@@ -2640,11 +2640,11 @@ static void DivePosition(s32 no, f32 ex, f32 ey, f32 ez, f32 count, s32 mode, s3
     while (step > 0.0f) {
         const math::Vec3& start = member->m_MoveTrack.m_Start;
         member->m_MoveTrack.m_Position.set_x(IntplSub(curve, start.get_x(), member->m_MoveTrack.m_Target.get_x(),
-                                              static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
+                                                      static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
         member->m_MoveTrack.m_Position.set_y(IntplSub(curve, start.get_y(), member->m_MoveTrack.m_Target.get_y(),
-                                              static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
+                                                      static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
         member->m_MoveTrack.m_Position.set_z(IntplSub(curve, start.get_z(), member->m_MoveTrack.m_Target.get_z(),
-                                              static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
+                                                      static_cast<s32>(member->m_DiveDepth), static_cast<s32>(member->m_MoveFrame)));
         math::Vec3 curPos = member->m_MoveTrack.m_Position;
         f32 height = static_cast<f32>(mode);
         f32 depth = static_cast<f32>(-mode);

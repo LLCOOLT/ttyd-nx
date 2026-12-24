@@ -70,7 +70,9 @@ namespace wld {
 namespace chr {
 
 // FAKE: the empty statement makes the body count as code, so that the vtable is still stored.
-KeyControl::~KeyControl() { ; }
+KeyControl::~KeyControl() {
+    ;
+}
 
 // No function of this file reads it; the player makes it on first use.
 KeyField** g_KeyFieldHolder;

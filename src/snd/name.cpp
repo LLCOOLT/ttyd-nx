@@ -5,10 +5,14 @@
 namespace snd {
 
 /** Keeps a copy of `name`. */
-Name::Name(const char* name) { SetName(name); }
+Name::Name(const char* name) {
+    SetName(name);
+}
 
 /** Frees the copy. */
-Name::~Name() { m_Name.reset(); }
+Name::~Name() {
+    m_Name.reset();
+}
 
 /** Keeps a copy of `name`, an empty text for null. */
 void Name::SetName(const char* name) {

@@ -72,7 +72,6 @@ public:
     f32 m_InterpolateFrames;
     bool m_SurroundChanged;
     bool m_Disabled;
-
 };
 
 }  // namespace snd

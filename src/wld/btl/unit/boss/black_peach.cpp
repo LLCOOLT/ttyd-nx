@@ -98,10 +98,14 @@ __attribute__((visibility("hidden"))) QueenHandWork* s_QueenHand;
 __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
 
 /** The poses of the hands. */
-static inline fld::nannpc::MassNpc* GetHandPoses() { return fld::nannpc::GetMassWork().table.get(); }
+static inline fld::nannpc::MassNpc* GetHandPoses() {
+    return fld::nannpc::GetMassWork().table.get();
+}
 
 /** The time of one frame. */
-static inline f32 GetTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
+static inline f32 GetTimeStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 /**
  * Shows the hands at random places of a grid of ten columns at the swarm's height (`x0` +
@@ -234,35 +238,35 @@ void QueenHandInit() {
 
     // The animations: one per run of entries with the same character and animation.
     {
-    char chr[0x20];
-    char anime[0x20];
-    chr[0] = '\0';
-    anime[0] = '\0';
-    // Set by the first entry (its animation always differs from the empty one).
-    s32 start;
-    work->animNum = -1;
-    s32 i = 1;
-    const fld::nannpc::Entry* entry = g_QueenHandEntries;
-    do {
-        if (strcmp(entry->chr, chr) != 0) {
-            strcpy(chr, entry->chr);
-            anime[0] = '\0';
-        }
-        if (strcmp(entry->anime, anime) != 0) {
-            start = i - 1;
-            strcpy(anime, entry->anime);
-            work->animNum++;
-        }
-        strcpy(work->anims[work->animNum].chr, chr);
-        strcpy(work->anims[work->animNum].anime, anime);
-        QueenHandAnim& anim = work->anims[work->animNum];
-        anim.start = start;
-        anim.count = i - start;
-        anim.frame = entry->frame;
-        i++;
-        entry++;
-    } while (entry->chr != nullptr);
-    work->animNum++;
+        char chr[0x20];
+        char anime[0x20];
+        chr[0] = '\0';
+        anime[0] = '\0';
+        // Set by the first entry (its animation always differs from the empty one).
+        s32 start;
+        work->animNum = -1;
+        s32 i = 1;
+        const fld::nannpc::Entry* entry = g_QueenHandEntries;
+        do {
+            if (strcmp(entry->chr, chr) != 0) {
+                strcpy(chr, entry->chr);
+                anime[0] = '\0';
+            }
+            if (strcmp(entry->anime, anime) != 0) {
+                start = i - 1;
+                strcpy(anime, entry->anime);
+                work->animNum++;
+            }
+            strcpy(work->anims[work->animNum].chr, chr);
+            strcpy(work->anims[work->animNum].anime, anime);
+            QueenHandAnim& anim = work->anims[work->animNum];
+            anim.start = start;
+            anim.count = i - start;
+            anim.frame = entry->frame;
+            i++;
+            entry++;
+        } while (entry->chr != nullptr);
+        work->animNum++;
     }
 
     if (s_QueenHand->num <= 0) {
@@ -414,7 +418,9 @@ void QueenHandSmallSetOffset(f32 x, f32 y, f32 z) {
 }
 
 /** The start of the HP drain: the hands sink into the floor. */
-s32 QueenHpDrain1Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
+s32 QueenHpDrain1Evt(bool isFirstCall) {
+    return SinkStep(isFirstCall, 0.0f, -80.0f);
+}
 
 /**
  * During the HP drain: the hands rise on the right, up to a little below the floor. `count`, the script function's
@@ -449,10 +455,14 @@ s32 QueenHpDrain2Evt(bool isFirstCall, s32* count) {
 }
 
 /** During the HP drain: the hands sink out of sight from a little below the floor. */
-s32 QueenHpDrain3Evt(bool isFirstCall) { return SinkStep(isFirstCall, -30.0f, -110.0f); }
+s32 QueenHpDrain3Evt(bool isFirstCall) {
+    return SinkStep(isFirstCall, -30.0f, -110.0f);
+}
 
 /** The end of the HP drain: the hands rise out of the floor again. */
-s32 QueenHpDrain5Evt(bool isFirstCall) { return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f); }
+s32 QueenHpDrain5Evt(bool isFirstCall) {
+    return RiseStep(isFirstCall, -80.0f, 0.0f, 20.0f, 0.0f, -13.0f, 30.0f);
+}
 
 /** The hands' entrance: they rise out of the floor. */
 s32 QueenHandSmallEntryEvt(bool isFirstCall) {
@@ -460,7 +470,9 @@ s32 QueenHandSmallEntryEvt(bool isFirstCall) {
 }
 
 /** The hands' defeat: they sink into the floor. */
-s32 QueenHandSmallDeadEvt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
+s32 QueenHandSmallDeadEvt(bool isFirstCall) {
+    return SinkStep(isFirstCall, 0.0f, -80.0f);
+}
 
 /** The hands wake from being stunned: all of them hop once on the spot. */
 s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
@@ -470,7 +482,7 @@ s32 QueenHandSmallRecoveryEvt(bool isFirstCall) {
     }
     switch (work->state) {
     case QUEEN_HAND_STATE_START: {
-                if (work->num > 0) {
+        if (work->num > 0) {
             fld::nannpc::MassNpc* pose = GetHandPoses();
             QueenHand* hand = work->hands;
             s32 i = 0;
@@ -542,7 +554,9 @@ s32 QueenHandSmallDrag3Evt(bool isFirstCall) {
 /**
  * The start of the hands' grasp, before QueenHandSmallDrag1Evt: they sink into the floor.
  */
-s32 QueenHandSmallDrag2Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
+s32 QueenHandSmallDrag2Evt(bool isFirstCall) {
+    return SinkStep(isFirstCall, 0.0f, -80.0f);
+}
 
 /**
  * The hands' grasp: they rise from the floor on Mario's side, wait 60 frames and sink again.
@@ -672,25 +686,25 @@ s32 QueenHandSmall1000hand2Evt(bool isFirstCall) {
 }
 
 data::ENTRYUNIT entry_shadow_queen = {"影の女王", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(75.0f, 0.0f, 0.0f)};
+                                      math::Vec3(75.0f, 0.0f, 0.0f)};
 
 data::ENTRYUNIT entry_shadow_hand_1 = {"大きい手１", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(15.0f, 0.0f, -50.0f)};
+                                       math::Vec3(15.0f, 0.0f, -50.0f)};
 
 data::ENTRYUNIT entry_shadow_hand_2 = {"大きい手２", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(160.0f, 0.0f, 50.0f)};
+                                       math::Vec3(160.0f, 0.0f, 50.0f)};
 
 data::ENTRYUNIT entry_shadow_hand_small = {"小さい手", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(95.0f, 0.0f, 0.0f)};
+                                           math::Vec3(95.0f, 0.0f, 0.0f)};
 
 data::ENTRYUNIT entry_shadow_hand_1_muteki = {"大きい手１無敵", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(15.0f, 0.0f, -50.0f)};
+                                              math::Vec3(15.0f, 0.0f, -50.0f)};
 
 data::ENTRYUNIT entry_shadow_hand_2_muteki = {"大きい手２無敵", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(160.0f, 0.0f, 50.0f)};
+                                              math::Vec3(160.0f, 0.0f, 50.0f)};
 
 data::ENTRYUNIT entry_shadow_hand_small_muteki = {"小さい手無敵", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(95.0f, 0.0f, 0.0f)};
+                                                  math::Vec3(95.0f, 0.0f, 0.0f)};
 
 /** The events of unit_shadow_hand_small and unit_shadow_hand_small_muteki by index. */
 data::BATTLEDATA shadow_hand_small_muteki_data_table[] = {

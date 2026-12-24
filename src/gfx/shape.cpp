@@ -289,7 +289,6 @@ Shape::Shape(models::DefaultObj* model, const CreateArg& arg)
         m_DepthRWType = data->GetInt()[0];
     }
 
-
     _collectVertexBuffers();
     _initializeVertexState();
 }
@@ -336,7 +335,6 @@ void Shape::_collectVertexBuffers() {
             }
         }
     }
-
 }
 
 /** Describes the shape's vertex data to the GPU: which buffer and format each input of its shader reads. */

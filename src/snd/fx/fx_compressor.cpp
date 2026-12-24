@@ -15,7 +15,9 @@ namespace fx {
 FxCompressor::FxCompressor(Manager* owner, const char* name, s32 type) : FxBase(owner, name, type, 6) {}
 
 /** Gives the effect back to its manager. */
-void FxCompressor::Release() { FxBase::Release(); }
+void FxCompressor::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -26,15 +28,15 @@ namespace atk {
 namespace {
 
 /** The mutex that guards the renderer's settings. */
-inline nn::os::MutexType* GetAudioMutex() { return &snd::target::AudioSystem::GetInstance()->m_Mutex; }
+inline nn::os::MutexType* GetAudioMutex() {
+    return &snd::target::AudioSystem::GetInstance()->m_Mutex;
+}
 
 }  // namespace
 
 /** A compressor for six channels that changes nothing yet: ratio 1, threshold and gain 0. */
 EffectCompressor::EffectCompressor()
-    : EffectBase(), m_AttackTime(TimeSpan::FromNanoSeconds(20000)), m_ReleaseTime(TimeSpan::FromMilliSeconds(300)),
-      m_Threshold(0.0f), m_Ratio(1.0f), m_OutGain(0.0f), m_IsMakeupGainEnabled(false), m_IsEnabled(false),
-      m_AddedFrame(0), m_ChannelMode(ChannelMode_6Ch) {
+    : EffectBase(), m_AttackTime(TimeSpan::FromNanoSeconds(20000)), m_ReleaseTime(TimeSpan::FromMilliSeconds(300)), m_Threshold(0.0f), m_Ratio(1.0f), m_OutGain(0.0f), m_IsMakeupGainEnabled(false), m_IsEnabled(false), m_AddedFrame(0), m_ChannelMode(ChannelMode_6Ch) {
     for (int i = 0; i < 6; i++) {
         m_Channels[i] = i;
     }
@@ -257,7 +259,9 @@ void EffectCompressor::SetMakeupGainEnabled(bool enabled) {
 }
 
 /** Whether the effect is switched on. */
-bool EffectCompressor::IsEnabled() const { return m_IsEnabled; }
+bool EffectCompressor::IsEnabled() const {
+    return m_IsEnabled;
+}
 
 /** Turns the effect on or off. */
 void EffectCompressor::SetEnabled(bool enabled) {
@@ -270,7 +274,9 @@ void EffectCompressor::SetEnabled(bool enabled) {
 }
 
 /** The toolkit's number for a compressor. */
-int EffectCompressor::GetEffectType() const { return 6; }
+int EffectCompressor::GetEffectType() const {
+    return 6;
+}
 
 }  // namespace atk
 }  // namespace nn

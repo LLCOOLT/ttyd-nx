@@ -94,7 +94,9 @@ static void wait_frame(f32 frame) {
 }
 
 /** Waits `msec` milliseconds of 60 frames a second. */
-static void wait_msec(f32 msec) { wait_frame(msec * 60.0f / 1000.0f); }
+static void wait_msec(f32 msec) {
+    wait_frame(msec * 60.0f / 1000.0f);
+}
 
 /** The number of frames since the game started. */
 static u32 get_tick_count() {
@@ -615,8 +617,8 @@ inline __attribute__((always_inline)) static void InheritWork(as::ContextHandle&
     child->m_InheritWork[0].setVariable(parent->m_InheritWork[0]);
     child->m_InheritWork[1].setVariable(parent->m_InheritWork[1]);
     child->m_InheritData = parent->m_InheritData;
-    // Kept (possibly original): the loop is unrolled as in the game.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the game.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
         handle.get()->m_LocalWork[i].setVariable(as::Context::current()->m_LocalWork[i]);
     }

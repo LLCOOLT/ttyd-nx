@@ -540,7 +540,6 @@ static_assert(offsetof(EventFeedbackBlurFilter, m_Msec) == 0x758, "EventFeedback
 static_assert(offsetof(EventFeedbackBlurFilter, m_IsStarting) == 0x766, "EventFeedbackBlurFilter layout");
 static_assert(sizeof(EventFeedbackBlurFilter::Params) == 0x4, "EventFeedbackBlurFilter::Params layout");
 
-
 namespace filters {
 /** The outline of characters behind the map ("PlayerSilhouette" and the two of the events). */
 class Silhouette : public ScreenSpaceObj {

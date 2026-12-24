@@ -20,9 +20,7 @@
 namespace gfx {
 
 OffscreenComponent::OffscreenComponent()
-    : m_TargetModel(nullptr), m_RenderType(RENDER_TYPE_ALL),
-      m_DepthCompType(DEPTH_COMP_TYPE_OWN), m_BlendPixelPattern(0),
-      m_NonBlendPixelAlphaType(0) {
+    : m_TargetModel(nullptr), m_RenderType(RENDER_TYPE_ALL), m_DepthCompType(DEPTH_COMP_TYPE_OWN), m_BlendPixelPattern(0), m_NonBlendPixelAlphaType(0) {
     m_Clip.m_EveryTime = false;
     m_Clip.m_Dirty = false;
     m_BlendRate[0] = 0.0f;
@@ -164,9 +162,14 @@ void OffscreenComponent::updateClip() {
         return math::Vec3(vaddq_f32(pos, vmulq_f32(scale, math::Vec3(x, y, z)._v)));
     };
     const math::Vec3 corners[8] = {
-        corner(0.5f, 0.5f, 0.5f),   corner(-0.5f, -0.5f, -0.5f), corner(-0.5f, 0.5f, 0.5f),
-        corner(-0.5f, -0.5f, 0.5f), corner(0.5f, -0.5f, 0.5f),   corner(0.5f, 0.5f, -0.5f),
-        corner(-0.5f, 0.5f, -0.5f), corner(0.5f, -0.5f, -0.5f),
+        corner(0.5f, 0.5f, 0.5f),
+        corner(-0.5f, -0.5f, -0.5f),
+        corner(-0.5f, 0.5f, 0.5f),
+        corner(-0.5f, -0.5f, 0.5f),
+        corner(0.5f, -0.5f, 0.5f),
+        corner(0.5f, 0.5f, -0.5f),
+        corner(-0.5f, 0.5f, -0.5f),
+        corner(0.5f, -0.5f, -0.5f),
     };
     nn::util::Vector3f screenPos[8];
     math::Vec3 maxPos(-FLT_MAX, -FLT_MAX, -FLT_MAX);
@@ -224,15 +227,15 @@ static bool ContainsText(const std::string& text, const char* part) {
 // Whether the shading model of the material of shape `shapeIndex` of `model` names an "offscreen" material;
 // `assign` gets its shader.
 // FAKE: a macro instead of a function, which decides how the test is compiled.
-#define IsOffscreenMaterial(model, shapeIndex, assignPtr)                                       \
-    ({                                                                                          \
-        const nn::g3d::ResModel* resModel =                                                     \
-            static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(model)->getResFile()); \
-        s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();                 \
+#define IsOffscreenMaterial(model, shapeIndex, assignPtr)                                                   \
+    ({                                                                                                      \
+        const nn::g3d::ResModel* resModel =                                                                 \
+            static_cast<const nn::g3d::ResModel*>(static_cast<models::DefaultObj*>(model)->getResFile());   \
+        s32 materialIndex = resModel->GetShape(shapeIndex)->GetMaterialIndex();                             \
         *(assignPtr) = static_cast<models::DefaultObj*>(model)->m_Materials[materialIndex]->m_ShaderAssign; \
-        std::string archive((*(assignPtr))->GetShaderArchiveName());                            \
-        std::string shadingModel((*(assignPtr))->GetShadingModelName());                        \
-        ContainsText(shadingModel, "offscreen");                                                \
+        std::string archive((*(assignPtr))->GetShaderArchiveName());                                        \
+        std::string shadingModel((*(assignPtr))->GetShadingModelName());                                    \
+        ContainsText(shadingModel, "offscreen");                                                            \
     })
 
 /**
@@ -247,7 +250,6 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         nn::gfx::CommandBuffer& cmd = buffer.m_Buffers[current];
         cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, address, sizeof(Constants));
         cmd.SetConstantBuffer(0xb, nn::gfx::ShaderStage_Pixel, address, sizeof(Constants));
-
     }
     if (shaderType == MODEL_SHADER_BASE) {
         switch (m_DepthCompType) {

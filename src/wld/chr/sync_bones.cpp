@@ -41,9 +41,7 @@ static inline const math::Mtx43& GetIdentityMtx() {
 }
 
 SyncBones::Bone::Bone()
-    : m_Locator(nullptr), m_Body(nullptr), m_Parent(nullptr), m_Mode(0), m_Settled(false), m_WasActive(false),
-      m_Fixed(false), m_Matrix(GetIdentityMtx()), m_PrevMatrix(GetIdentityMtx()), m_PrevInvMatrix(GetIdentityMtx()),
-      m_MtxE0(GetIdentityMtx()) {}
+    : m_Locator(nullptr), m_Body(nullptr), m_Parent(nullptr), m_Mode(0), m_Settled(false), m_WasActive(false), m_Fixed(false), m_Matrix(GetIdentityMtx()), m_PrevMatrix(GetIdentityMtx()), m_PrevInvMatrix(GetIdentityMtx()), m_MtxE0(GetIdentityMtx()) {}
 
 /** Whether two rows of a matrix differ in x, y or z. */
 static inline bool RowDiffers(const math::Vec3& a, const math::Vec3& b) {

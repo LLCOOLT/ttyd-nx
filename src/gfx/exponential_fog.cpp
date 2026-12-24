@@ -112,7 +112,7 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
 
 /** Initializes `sampler` with the default info `setup` changes, and registers it. */
 inline nn::gfx::DescriptorSlot InitializeSampler(nn::gfx::Sampler* sampler,
-                                           const std::function<void(nn::gfx::SamplerInfo&)>& setup) {
+                                                 const std::function<void(nn::gfx::SamplerInfo&)>& setup) {
     nn::gfx::SamplerInfo info = {};
     info.SetDefault();
     if (setup) {
@@ -143,7 +143,8 @@ ExponentialFog::ExponentialFog(Manager& manager)
           0.0f,
           -90.0f,
       },
-      m_DistFogEnable(false), m_HeightFogEnable(false) {
+      m_DistFogEnable(false),
+      m_HeightFogEnable(false) {
     // One program per combination of the two switches (see draw).
     for (s32 i = 0; i < 4; i++) {
         m_Shaders[i] = std::make_shared<Shader>("posteft", "exponential_fog");

@@ -79,7 +79,7 @@ class LightResFile : public GfxFile {
 public:
     /** One light: the CRC-32 of its name and its settings. */
     struct Light {
-            /** Not trivial, so that m_Lights moves its elements one at a time when it grows. */
+        /** Not trivial, so that m_Lights moves its elements one at a time when it grows. */
         ~Light() {}
 
         u32 m_NameHash;  // 0x00

@@ -480,21 +480,20 @@ s32 ZakogunAttack32(bool isFirstCall) {
         }
         return 0;
     }
-    case ZAKO_BALL_STATE_CHARGE:
-        {
-            f32 step = pouch::g_PouchData->fieldTimeStep;
-            while (step > 0.0f) {
-                f32 dt = std::fmin(step, 1.0f);
-                f32 move = dt * work->speed.get_x();
-                work->pos.set_x(work->pos.get_x() + move);
-                work->angle -= move;
-                work->speed.set_x(work->speed.get_x() + dt * -0.18f);
-                if (work->pos.get_x() <= -400.0f) {
-                    break;
-                }
-                step -= dt;
+    case ZAKO_BALL_STATE_CHARGE: {
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        while (step > 0.0f) {
+            f32 dt = std::fmin(step, 1.0f);
+            f32 move = dt * work->speed.get_x();
+            work->pos.set_x(work->pos.get_x() + move);
+            work->angle -= move;
+            work->speed.set_x(work->speed.get_x() + dt * -0.18f);
+            if (work->pos.get_x() <= -400.0f) {
+                break;
             }
+            step -= dt;
         }
+    }
         if (work->targetId != -1) {
             unit::BTLUNIT* target = g_BattleWork->m_Units[static_cast<u32>(work->targetId)];
             if (work->pos.get_x() <= target->m_Position.get_x() + 30.0f) {
@@ -511,21 +510,20 @@ s32 ZakogunAttack32(bool isFirstCall) {
         work->state = ZAKO_BALL_STATE_ROLL_IN;
         work->speed.set_x(-7.0f);
         break;
-    case ZAKO_BALL_STATE_ROLL_IN:
-        {
-            f32 step = pouch::g_PouchData->fieldTimeStep;
-            while (step > 0.0f) {
-                f32 dt = std::fmin(step, 1.0f);
-                f32 move = dt * work->speed.get_x();
-                work->pos.set_x(work->pos.get_x() + move);
-                work->angle -= move;
-                work->speed.set_x(work->speed.get_x() + dt * 0.12f);
-                if (work->speed.get_x() >= 0.0f) {
-                    break;
-                }
-                step -= dt;
+    case ZAKO_BALL_STATE_ROLL_IN: {
+        f32 step = pouch::g_PouchData->fieldTimeStep;
+        while (step > 0.0f) {
+            f32 dt = std::fmin(step, 1.0f);
+            f32 move = dt * work->speed.get_x();
+            work->pos.set_x(work->pos.get_x() + move);
+            work->angle -= move;
+            work->speed.set_x(work->speed.get_x() + dt * 0.12f);
+            if (work->speed.get_x() >= 0.0f) {
+                break;
             }
+            step -= dt;
         }
+    }
         if (work->speed.get_x() >= 0.0f) {
             work->state = ZAKO_BALL_STATE_END;
             snd::se::Stop(work->ballSe, snd::Fade(0.0f));

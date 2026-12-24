@@ -85,7 +85,9 @@ Manager::Entry& Manager::Entry::operator=(const Entry& other) {
 }
 
 /** Lets go of the callback. */
-Manager::Entry::~Entry() { func->Release(); }
+Manager::Entry::~Entry() {
+    func->Release();
+}
 
 /** Makes a manager without callbacks for up to 256 types of notice. */
 Manager::Manager()
@@ -100,10 +102,14 @@ Manager::Manager()
 Manager::~Manager() {}
 
 /** Script constructor and destructor (asCALL_CDECL_OBJLAST). */
-void Manager::Construct(Manager* self) { new (self) Manager(); }
+void Manager::Construct(Manager* self) {
+    new (self) Manager();
+}
 
 /** The script destructor. */
-void Manager::Destruct(Manager* self) { self->~Manager(); }
+void Manager::Destruct(Manager* self) {
+    self->~Manager();
+}
 
 /**
  * Adds `func` to the callbacks of `type`, at `index` or at the end, and returns its id (0 on failure).
@@ -386,7 +392,9 @@ u32 Manager::GetID(s32 type, s32 index) {
 }
 
 /** How many types have a list of callbacks. */
-s32 Manager::Size() { return static_cast<s32>(m_Types.size()); }
+s32 Manager::Size() {
+    return static_cast<s32>(m_Types.size());
+}
 
 /** The number of callbacks of `type`. */
 s32 Manager::TypeSize(s32 type) {

@@ -369,7 +369,7 @@ static void AddColorEditEntry(const std::string& path, std::function<nn::util::V
 /** A vector watch also adds an entry for each component, next to the vector's own entry. */
 template <>
 inline void _AddWatch<math::Vec3>(const as::string& path, const as::string& name,
-                           const std::function<math::Vec3()>& getter, ui::ColorType displayColorType) {
+                                  const std::function<math::Vec3()>& getter, ui::ColorType displayColorType) {
     AddEntry((path + name).c_str());
     as::string dir = "";
     size_t slash = name.find_last_of('/');
@@ -445,9 +445,9 @@ void _AddUsage(const as::string& path, const as::string& name, const as::string&
 
 /** Adds one of several buttons of which the pressed one sets a number, through functions. */
 inline void DebugWindow::AddRadioButton(const as::string& button_name, s32 index,
-                                 const std::function<s32()>& getter,
-                                 const std::function<void(const s32&)>& setter,
-                                 ui::ColorType displayColorType) {
+                                        const std::function<s32()>& getter,
+                                        const std::function<void(const s32&)>& setter,
+                                        ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
@@ -665,12 +665,9 @@ inline u32 DebugWindow::AddChildWindow(const as::string& window_name, asIScriptF
                   }
               })
             : std::function<void(ui::Window*)>();
-    AddWindowEntry(std::string(GetFullPath().c_str()), std::string((*child)->m_Window->GetWindowName().c_str()),
-                   [child, script]() {
+    AddWindowEntry(std::string(GetFullPath().c_str()), std::string((*child)->m_Window->GetWindowName().c_str()), [child, script]() {
                        AddEntry(((*child)->m_Window->GetFullPath() + "_f").c_str());
-                       CallWindowFunc((*child)->m_Func, *script, (*child)->m_Window, (*child)->m_Arg);
-                   },
-                   close);
+                       CallWindowFunc((*child)->m_Func, *script, (*child)->m_Window, (*child)->m_Arg); }, close);
     func->Release();
     if (func_arg != nullptr) {
         func_arg->Release();
@@ -963,8 +960,8 @@ void DebugWindow::AddEdit(const as::string& button_name, const std::function<f32
 }
 
 inline void DebugWindow::AddEdit(const as::string& button_name, const std::function<math::Vec3()>& getter,
-                          const std::function<void(const math::Vec3&)>& setter, math::Vec3 min, math::Vec3 max,
-                          ui::ColorType displayColorType) {
+                                 const std::function<void(const math::Vec3&)>& setter, math::Vec3 min, math::Vec3 max,
+                                 ui::ColorType displayColorType) {
     AddEntry(GetButtonPath(button_name).c_str());
 }
 

@@ -8,7 +8,9 @@
 namespace as {
 
 /** Frees the value. */
-Variable::~Variable() { clear(); }
+Variable::~Variable() {
+    clear();
+}
 
 /** A whole number. */
 Variable::Variable(s32 value) {

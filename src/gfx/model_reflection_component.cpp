@@ -155,7 +155,7 @@ struct ShapeBounds {
     bool m_HasRigid = false;                 // 0x98
     bool m_HasSkinned = false;               // 0x99
 };
-static_assert(sizeof(std::vector<nn::g3d::Sphere>) == sizeof(nn::g3d::Sphere*[3]));
+static_assert(sizeof(std::vector<nn::g3d::Sphere>) == sizeof(nn::g3d::Sphere* [3]));
 static_assert(offsetof(ShapeBounds, m_HasRigid) == 0x98);
 
 /** Grows `total` to hold `box`, or makes it `box` when it has none yet. */

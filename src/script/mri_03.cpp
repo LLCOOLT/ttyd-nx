@@ -12,7 +12,20 @@ namespace {
 
 /** The route's points as x, z pairs, in tenths of a unit from mri::s_Position2. */
 const s32 s_Route[] = {
-    -83, -216, -153, -195, -205, -154, -241, -95, -220, -25, -190, 0, -160, 40,
+    -83,
+    -216,
+    -153,
+    -195,
+    -205,
+    -154,
+    -241,
+    -95,
+    -220,
+    -25,
+    -190,
+    0,
+    -160,
+    40,
 };
 
 // The route's last point.

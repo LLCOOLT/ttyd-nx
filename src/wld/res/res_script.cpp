@@ -14,10 +14,14 @@
 namespace wld {
 namespace res {
 
-ResScript::~ResScript() { ResScript::unload(); }
+ResScript::~ResScript() {
+    ResScript::unload();
+}
 
 // FAKE: noinline on both: the game calls them, where the compiler would copy them into the callers.
-__attribute__((noinline)) void ResScript::load(const char* path) { load(path, false, false); }
+__attribute__((noinline)) void ResScript::load(const char* path) {
+    load(path, false, false);
+}
 
 __attribute__((noinline)) void ResScript::loadNow(const char* path) {
     strcpy(m_Name, path);

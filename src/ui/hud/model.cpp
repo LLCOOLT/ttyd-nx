@@ -70,7 +70,9 @@ inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
 }
 
 /** The text writer of a text locator. */
-inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.get()->m_Writer.get(); }
+inline msg::TextWriter* GetWriter(UI* ui) {
+    return ui->m_TextPane.get()->m_Writer.get();
+}
 
 /** The size of the buffer a message is expanded into. */
 const s32 TEXT_SIZE = 0x100;
@@ -91,7 +93,7 @@ inline void PrintText(msg::TextWriter* writer, const char* msgLabel, const char1
 /** The locators of the coin counter's digits, the highest first. */
 // FAKE: `used` keeps the table a plain table of pointers.
 __attribute__((used)) static const char* s_CoinDigitLocators[] = {"Lct_01", "Lct_02", "Lct_03",
-                                                                   "Lct_04", "Lct_05", "Lct_06"};
+                                                                  "Lct_04", "Lct_05", "Lct_06"};
 const s32 COIN_DIGIT_COUNT = 6;
 
 }  // namespace

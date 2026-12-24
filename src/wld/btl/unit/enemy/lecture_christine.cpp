@@ -9,7 +9,7 @@ namespace unit {
 namespace enemy {
 
 data::ENTRYUNIT entry_lecture_frankli = {"レクチャー腐乱栗", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MAPOBJ_PLAYER_BEFORE,
-    math::Vec3(0.0f, 0.0f, -45.0f)};
+                                         math::Vec3(0.0f, 0.0f, -45.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA lecture_christine_data_table[] = {

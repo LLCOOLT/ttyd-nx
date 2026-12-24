@@ -301,7 +301,9 @@ void tou_02::ext_fan_init() {
 }
 
 /** `deg` in radians. */
-static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
+static inline f32 DegToRad(f32 deg) {
+    return deg * 6.2831855f / 360.0f;
+}
 
 /** The voice of a fan by its motion (0 a toad, 1 a toadette, 2 a lakitu). */
 static inline const char* AudienceSe(s16 animIdx, const char* knp, const char* knpk, const char* jgm) {
@@ -653,31 +655,32 @@ stand_in_done:
             }
             continue;
 
-        blow: {
-            // Blown away from Mario's side.
-            f32 angle = wld::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(),
-                                      fan.pos.get_x(), fan.pos.get_z());
-            wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following;
-            f32 side = 90.0f;
-            if (following != nullptr && following->m_PartyMemberType == pouch::PARTY_CLOUD) {
-                side = following->m_Direction.isLeft() ? 270.0f : 90.0f;
+        blow:
+            {
+                // Blown away from Mario's side.
+                f32 angle = wld::AngleABf(mario->m_Position.get_x(), mario->m_Position.get_z(),
+                                          fan.pos.get_x(), fan.pos.get_z());
+                wld::fld::party::Party* following = wld::fld::party::g_Manager->m_Following;
+                f32 side = 90.0f;
+                if (following != nullptr && following->m_PartyMemberType == pouch::PARTY_CLOUD) {
+                    side = following->m_Direction.isLeft() ? 270.0f : 90.0f;
+                }
+                f32 away = math::CorrectDeg(side + math::WrapDeg(angle - side, 0.0f) * 0.5f);
+                fan.state = FAN_STATE_BLOWN;
+                fan.target = math::Vec3();
+                f32 speed = RandRange(0.1f, 0.2f);
+                f32 rad = DegToRad(away);
+                fan.driftX = speed * math::SinRad(rad);
+                fan.driftY = RandRange(0.03f, 0.06f);
+                fan.driftZ = speed * -math::CosRad(rad);
+                fan.timer = 120;
+                fan.voice = snd::se::PlayPos(
+                    "",
+                    AudienceSe(fan.animIdx, "SE_EVT_tou_Audience_KNP1", "SE_EVT_tou_Audience_KNPK1",
+                               "SE_EVT_tou_Audience_JGM1"),
+                    snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()),
+                    snd::Fade(0.0f), 0.0f, 1.0f);
             }
-            f32 away = math::CorrectDeg(side + math::WrapDeg(angle - side, 0.0f) * 0.5f);
-            fan.state = FAN_STATE_BLOWN;
-            fan.target = math::Vec3();
-            f32 speed = RandRange(0.1f, 0.2f);
-            f32 rad = DegToRad(away);
-            fan.driftX = speed * math::SinRad(rad);
-            fan.driftY = RandRange(0.03f, 0.06f);
-            fan.driftZ = speed * -math::CosRad(rad);
-            fan.timer = 120;
-            fan.voice = snd::se::PlayPos(
-                "",
-                AudienceSe(fan.animIdx, "SE_EVT_tou_Audience_KNP1", "SE_EVT_tou_Audience_KNPK1",
-                           "SE_EVT_tou_Audience_JGM1"),
-                snd::fnd::Vec3(fan.pos.get_x(), fan.pos.get_y(), fan.pos.get_z()),
-                snd::Fade(0.0f), 0.0f, 1.0f);
-        }
         }
 
         // FAKE: OUT_OF_LINE_ACCESSOR: a call here that the link inlines to nothing, so g_FanWork is

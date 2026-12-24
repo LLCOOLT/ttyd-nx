@@ -15,7 +15,9 @@
 namespace wld {
 namespace res {
 
-ResLight::~ResLight() { ResLight::unload(); }
+ResLight::~ResLight() {
+    ResLight::unload();
+}
 
 void ResLight::load(const char* path) {
     strcpy(m_Name, path);
@@ -34,15 +36,29 @@ void ResLight::unload() {
     }
 }
 
-bool ResLight::isLoaded() const { return m_File->isFlag(fs::File::FLAG_READY); }
+bool ResLight::isLoaded() const {
+    return m_File->isFlag(fs::File::FLAG_READY);
+}
 
 /** The classes' nodes in the type tree. */
-const ResType* ResFile::getType() const { return GetResType<ResFile>(); }
-const ResType* ResModel::getType() const { return GetResType<ResModel>(); }
-const ResType* ResTexture::getType() const { return GetResType<ResTexture>(); }
-const ResType* ResElf::getType() const { return GetResType<ResElf>(); }
-const ResType* ResScript::getType() const { return GetResType<ResScript>(); }
-const ResType* ResLight::getType() const { return GetResType<ResLight>(); }
+const ResType* ResFile::getType() const {
+    return GetResType<ResFile>();
+}
+const ResType* ResModel::getType() const {
+    return GetResType<ResModel>();
+}
+const ResType* ResTexture::getType() const {
+    return GetResType<ResTexture>();
+}
+const ResType* ResElf::getType() const {
+    return GetResType<ResElf>();
+}
+const ResType* ResScript::getType() const {
+    return GetResType<ResScript>();
+}
+const ResType* ResLight::getType() const {
+    return GetResType<ResLight>();
+}
 
 // The handle's typed lookup for the classes but ResScript (res_script.cpp).
 // Kept (possibly original): instantiated here, where the game has the code.

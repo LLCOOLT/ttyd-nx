@@ -19,10 +19,14 @@ File::~File() {
 }
 
 /** Starts loading the file m_Path on the loading thread; isReady tells when it is there. */
-void File::loadAsync() { m_File = fs::g_Manager->open<fs::File>(m_Path, &fs::g_Memory); }
+void File::loadAsync() {
+    m_File = fs::g_Manager->open<fs::File>(m_Path, &fs::g_Memory);
+}
 
 /** Loads the file m_Path before it returns. */
-void File::loadNow() { m_File = fs::g_Manager->openNow<fs::File>(m_Path, &fs::g_Memory); }
+void File::loadNow() {
+    m_File = fs::g_Manager->openNow<fs::File>(m_Path, &fs::g_Memory);
+}
 
 /** Whether the data is loaded. */
 bool File::isReady() {

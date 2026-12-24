@@ -64,7 +64,8 @@ void UIAudience::update() {
     }
     // The window slides in from the left with the window time.
     m_Offset = math::Vec3(IntplValue(-500.0f, -280.0f, math::MOVE_TYPE_DECEL, static_cast<s32>(m_WindowTime), 15,
-                                     false), -160.0f,
+                                     false),
+                          -160.0f,
                           0.0f);
 }
 

@@ -38,7 +38,9 @@ const s32 REPEAT_LV_STEP_STOP = 1002;  // keeps the display up for a while
 const s32 REPEAT_LV_STEP_CLOSE_WAIT = 1003;  // then closes it
 const s32 REPEAT_LV_STEP_CLOSED = 1004;
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 }  // namespace
 

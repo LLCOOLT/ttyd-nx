@@ -14,8 +14,14 @@ namespace shape {
 
 // FAKE: a second list of the types, so that the hit test table reaches them through pointers as the game's does.
 extern const std::type_info* const g_ShapeTypes[] = {
-    &typeid(Point), &typeid(Segment), &typeid(Sphere), &typeid(AABB),
-    &typeid(AACylinder), &typeid(YAOBB), &typeid(OBB), &typeid(Ellipse),
+    &typeid(Point),
+    &typeid(Segment),
+    &typeid(Sphere),
+    &typeid(AABB),
+    &typeid(AACylinder),
+    &typeid(YAOBB),
+    &typeid(OBB),
+    &typeid(Ellipse),
 };
 
 /** One channel of a tint: `(c * mul >> shift) + add`, and `full` for a full channel (255). */
@@ -85,7 +91,7 @@ const util::Color4u8 g_ShapeColor48(TintChannel(g_ShapeColor12.r, 5, 3, 96, 0xff
  * compiler passes `extent` by value and so loads it earlier than the original does.
  */
 inline bool HitSegmentCenteredBox(const math::Vec3& mid, const math::Vec3& half, const math::Vec3& extent,
-                                         f32 epsilon) {
+                                  f32 epsilon) {
     f32 hx = std::fabs(half.get_x());
     if (std::fabs(mid.get_x()) > extent.get_x() + hx) {
         return false;
@@ -114,7 +120,9 @@ inline bool HitSegmentCenteredBox(const math::Vec3& mid, const math::Vec3& half,
 }
 
 /** `v` clamped to [0, 1]. */
-static inline f32 Clamp01(f32 v) { return v < 0.0f ? 0.0f : std::min(v, 1.0f); }
+static inline f32 Clamp01(f32 v) {
+    return v < 0.0f ? 0.0f : std::min(v, 1.0f);
+}
 
 /**
  * The axes of an axis-aligned box: one identity matrix, copied on first use and shared by the AABB
@@ -126,7 +134,9 @@ static inline const math::Mtx43& AxisAlignedFrame() {
 }
 
 /** The row `axis` of `matrix` (one of the box's local axes). */
-static inline math::Vec3 BoxAxis(const math::Mtx43& matrix, s32 axis) { return math::Vec3(matrix._m.val[axis]); }
+static inline math::Vec3 BoxAxis(const math::Mtx43& matrix, s32 axis) {
+    return math::Vec3(matrix._m.val[axis]);
+}
 
 /** `dist` clamped to [-extent, extent], tested as BoxAxisDistance tests it. */
 static inline f32 ClampBoxDistance(f32 dist, f32 extent) {
@@ -835,17 +845,20 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
     math::Vec3 axis2 = BoxAxis(matrix, 2);
     math::Vec3 d = center - boxCenter;
     f32 dist0 = ClampBoxDistance(axis0.get_x() * d.get_x() + axis0.get_y() * d.get_y() +
-                                 axis0.get_z() * d.get_z(), extent.get_x());
+                                     axis0.get_z() * d.get_z(),
+                                 extent.get_x());
     f32 qx = boxCenter.get_x() + dist0 * axis0.get_x();
     f32 qy = boxCenter.get_y() + dist0 * axis0.get_y();
     f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
     f32 dist1 = ClampBoxDistance(axis1.get_x() * d.get_x() + axis1.get_y() * d.get_y() +
-                                 axis1.get_z() * d.get_z(), extent.get_y());
+                                     axis1.get_z() * d.get_z(),
+                                 extent.get_y());
     qx += dist1 * axis1.get_x();
     qy += dist1 * axis1.get_y();
     qz += dist1 * axis1.get_z();
     f32 dist2 = ClampBoxDistance(axis2.get_x() * d.get_x() + axis2.get_y() * d.get_y() +
-                                 axis2.get_z() * d.get_z(), extent.get_z());
+                                     axis2.get_z() * d.get_z(),
+                                 extent.get_z());
     qx += dist2 * axis2.get_x();
     qy += dist2 * axis2.get_y();
     qz += dist2 * axis2.get_z();
@@ -857,7 +870,7 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
 /** Whether the sphere meets the turned box. */
 // FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32& radius, math::Vec3 extent, const math::Vec3& boxCenter,
-                  const math::Mtx43& matrix) {
+                                            const math::Mtx43& matrix) {
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
     }
@@ -873,13 +886,15 @@ __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32&
     f32 qz = boxCenter.get_z() + dist0 * axis0.get_z();
     math::Vec3 axis1 = BoxAxis(matrix, 1);
     f32 dist1 = ClampBoxDistance(d.get_x() * axis1.get_x() + d.get_y() * axis1.get_y() +
-                                 d.get_z() * axis1.get_z(), extent.get_y());
+                                     d.get_z() * axis1.get_z(),
+                                 extent.get_y());
     qx += dist1 * axis1.get_x();
     qy += dist1 * axis1.get_y();
     qz += dist1 * axis1.get_z();
     math::Vec3 axis2 = BoxAxis(matrix, 2);
     f32 dist2 = ClampBoxDistance(d.get_x() * axis2.get_x() + d.get_y() * axis2.get_y() +
-                                 d.get_z() * axis2.get_z(), extent.get_z());
+                                     d.get_z() * axis2.get_z(),
+                                 extent.get_z());
     qx += dist2 * axis2.get_x();
     qy += dist2 * axis2.get_y();
     qz += dist2 * axis2.get_z();
@@ -937,4 +952,3 @@ bool CalcPushCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 height
 
 }  // namespace shape
 }  // namespace collision
-

@@ -126,7 +126,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         arg.m_SetCount = setCounts[std::string(chr)];
         arg.m_IsLot = lot;
         gfx::SceneObj* scene = fld::g_Manager->isBattle() ? g_Wld->m_GfxObj->m_Scenes[1].m_SceneObj
-                                                         : g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
+                                                          : g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj;
         gfx::models::ExtObj* model = new gfx::models::ExtObj(scene->m_Manager, scene, arg);
         scene->addModel(model);
         work.models[std::string(chr)] = model;
@@ -537,7 +537,9 @@ void extMain() {
         instance.m_Set = set;
         instance.m_Visible = (pose->flags & EXTPOSE_FLAG_DispOn) != 0;
         cur = work;
-        if (cur->disp == false) { instance.m_Visible = false; }
+        if (cur->disp == false) {
+            instance.m_Visible = false;
+        }
         instance.m_Alpha = pose->alpha;
     }
 }

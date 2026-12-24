@@ -42,7 +42,9 @@ const s32 GAUGE_TIMING2_STEP_CLOSED = 1005;
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 /** Where the marks are on the gauge (0 to 100): three of them, or four. */
 const f32 s_KeyPos3[] = {23.68f, 53.95f, 84.21f};

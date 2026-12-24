@@ -28,7 +28,9 @@ namespace snd {
 namespace {
 
 /** The child a handle names, or null. */
-inline Voice* GetChild(Handle& handle) { return handle.Get<Voice>(); }
+inline Voice* GetChild(Handle& handle) {
+    return handle.Get<Voice>();
+}
 
 /** A random index up to `max`. */
 inline s32 RandomIndex(s32 max) {
@@ -115,8 +117,7 @@ void SeqVoice::ForEachChild(F& func, G& cycleFunc) {
 SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
                    data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, Actor* actor, const PlayParam& param,
                    VoiceBase* parent)
-    : Voice(owner, name, param, parent), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
-      m_ParentVolume(1.0f), m_Prepared(false) {
+    : Voice(owner, name, param, parent), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true), m_ParentVolume(1.0f), m_Prepared(false) {
     m_Buffer = GetOwner()->m_SeqVoiceBufferAlloc.Alloc();
     m_Buffer->Set(data, sub);
     memcpy(m_Data, &m_Buffer->m_Voice, sizeof(data::VoiceBuffer));
@@ -138,8 +139,7 @@ SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::Seq
 SeqVoice::SeqVoice(Manager* owner, Slot* slot, const char* name, const data::SeqVoiceData* data,
                    data::SeqVoiceInfo* info, const data::VoiceBuffer* sub, f32 x, f32 y, f32 z, const PlayParam& param,
                    VoiceBase* parent)
-    : Voice(owner, name, param, parent), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true),
-      m_ParentVolume(1.0f), m_Prepared(false) {
+    : Voice(owner, name, param, parent), m_Buffer(nullptr), m_Info(info), m_Children(nullptr), m_Starting(true), m_ParentVolume(1.0f), m_Prepared(false) {
     m_Buffer = GetOwner()->m_SeqVoiceBufferAlloc.Alloc();
     m_Buffer->Set(data, sub);
     memcpy(m_Data, &m_Buffer->m_Voice, sizeof(data::VoiceBuffer));
@@ -308,8 +308,8 @@ void data::SeqVoiceBuffer::Set(const SeqVoiceData* data, const VoiceBuffer* sub)
         copyInt(element.m_3DFlags, m_Voice.m_3DFlags);
         copyFloat(element.m_ActorScale[0], m_Voice.m_ActorScale[0]);
         copyFloat(element.m_ActorScale[1], m_Voice.m_ActorScale[1]);
-        // Kept (possibly original): the loop is unrolled as in the original.
-        #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
         for (s32 j = 0; j < VoiceBuffer::OPTION_COUNT; j++) {
             if (j != VoiceBuffer::OPTION_SOUND_SIGNAL) {
                 copyInt(element.m_Options[j], m_Voice.m_Options[j]);
@@ -455,7 +455,9 @@ void SeqVoice::Release() {
 }
 
 /** Does the sequence's work for one frame. */
-void SeqVoice::Update() { UpdateVoice(false); }
+void SeqVoice::Update() {
+    UpdateVoice(false);
+}
 
 /** Releases the sequence once it has stopped. */
 void SeqVoice::ReleaseIfStopped() {
@@ -650,13 +652,13 @@ bool SeqVoice::IsOutOfRange() {
 
 // The end of a single-child play: the release if the data has an auto stop and the envelope is
 // still going, else the stop.
-#define SEQ_VOICE_END_SINGLE()                                                       \
-    do {                                                                             \
-        if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeEnd()) {                        \
-            m_State = STATE_END;                                                     \
-            return;                                                                  \
-        }                                                                            \
-        Kill();                                                                      \
+#define SEQ_VOICE_END_SINGLE()                               \
+    do {                                                     \
+        if (m_Data->m_MaxTime >= 0.0f && !IsEnvelopeEnd()) { \
+            m_State = STATE_END;                             \
+            return;                                          \
+        }                                                    \
+        Kill();                                              \
     } while (0)
 
 /** Plays an element picked at random, not the one that played last when there are more than two. */
@@ -1250,7 +1252,9 @@ void SeqVoice::StopWithFade(const Fade& fade, bool force) {
  * Lets the sequence fade out the way `fade` says. `force` makes the fade's time the release time
  * even if it is shorter.
  */
-void SeqVoice::Stop(Fade fade, bool force) { StopWithFade(fade, force); }
+void SeqVoice::Stop(Fade fade, bool force) {
+    StopWithFade(fade, force);
+}
 
 /** Ends the sequence at once if `actor` plays it. */
 void SeqVoice::KillFrom(Actor* actor) {
@@ -1261,7 +1265,9 @@ void SeqVoice::KillFrom(Actor* actor) {
 }
 
 /** Ends the sequence at once. */
-void SeqVoice::Kill() { KillVoice(); }
+void SeqVoice::Kill() {
+    KillVoice();
+}
 
 /**
  * Mutes the sequence and its elements over `fade` milliseconds if `actor` plays it; it plays on
@@ -1518,10 +1524,14 @@ bool SeqVoice::IsActive() {
 }
 
 /** Whether the sequence is muted. */
-bool SeqVoice::IsMuted() const { return m_Muted; }
+bool SeqVoice::IsMuted() const {
+    return m_Muted;
+}
 
 /** Whether the sequence is paused. */
-bool SeqVoice::IsPaused() const { return m_Paused; }
+bool SeqVoice::IsPaused() const {
+    return m_Paused;
+}
 
 /** How many children play under `label`. */
 u32 SeqVoice::CountLabel(const char* label) {
@@ -1591,7 +1601,9 @@ u32 SeqVoice::CountLabel(const char* label) {
 }
 
 /** The volume of the sequence, with those of all its slots. */
-f32 SeqVoice::CalcVolume() const { return const_cast<SeqVoice*>(this)->CalcVolume(nullptr); }
+f32 SeqVoice::CalcVolume() const {
+    return const_cast<SeqVoice*>(this)->CalcVolume(nullptr);
+}
 
 /**
  * The volume of the sequence with those of its slot, the sequence it is part of, the voice it is
@@ -1972,14 +1984,20 @@ f32 SeqVoice::GetCurrentVolume() const {
 }
 
 /** The number of the sequence's data. */
-s32 SeqVoice::GetDataNumber() const { return m_Info->m_Index; }
+s32 SeqVoice::GetDataNumber() const {
+    return m_Info->m_Index;
+}
 
 /** The number of the data whose limits the sequence shares. */
-s32 SeqVoice::GetDataGroupIndex() const { return m_Info->m_GroupIndex; }
+s32 SeqVoice::GetDataGroupIndex() const {
+    return m_Info->m_GroupIndex;
+}
 
 /** Sets whether the voice is only prepared. */
 // FAKE: an invented function, which only fixes the order of two instructions.
-static inline void SetPrepare(PlayParam& param, bool layer) { param.m_Prepare = layer; }
+static inline void SetPrepare(PlayParam& param, bool layer) {
+    param.m_Prepare = layer;
+}
 
 /**
  * Plays the element `data` as a child; `maxDistance` gets the distance at which it can still be heard. The child of a
@@ -2010,13 +2028,19 @@ VoiceHandle SeqVoice::PlayChild(const data::VoiceBuffer* data, data::SeqVoiceInf
 }
 
 /** The flags of the voice. */
-u32 Voice::GetFlags() const { return m_Flags; }
+u32 Voice::GetFlags() const {
+    return m_Flags;
+}
 
 /** Whether any of the given flags is set. */
-bool Voice::IsFlags(u32 flags) const { return (m_Flags & flags) != 0; }
+bool Voice::IsFlags(u32 flags) const {
+    return (m_Flags & flags) != 0;
+}
 
 /** Whether the voice plays only as long as it is held. */
-bool Voice::IsHold() const { return m_Hold; }
+bool Voice::IsHold() const {
+    return m_Hold;
+}
 
 namespace {
 
@@ -2407,11 +2431,7 @@ void Slot::Initialize() {
 
 /** A mixer slot with the settings of `data`, not yet connected to its parent. */
 Slot::Slot(Manager* owner, const data::SlotData* data)
-    : Obj(owner, data->name), m_Node(), m_Data(data::SlotBuffer::FakeTag{}, &m_Parent), m_Parent(Handle::FakeTag{}),
-      m_Voices(offsetof(Voice, m_SlotNode)), m_SeqVoices(offsetof(SeqVoice, m_SlotSubNode)),
-      m_VibVoices(offsetof(VibVoice, m_SlotSubNode)),
-      m_VoiceCount(0), m_SeqVoiceCount(0), m_VibVoiceCount(0), m_Serial(1),
-      m_ActionVolumes{{1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}} {
+    : Obj(owner, data->name), m_Node(), m_Data(data::SlotBuffer::FakeTag{}, &m_Parent), m_Parent(Handle::FakeTag{}), m_Voices(offsetof(Voice, m_SlotNode)), m_SeqVoices(offsetof(SeqVoice, m_SlotSubNode)), m_VibVoices(offsetof(VibVoice, m_SlotSubNode)), m_VoiceCount(0), m_SeqVoiceCount(0), m_VibVoiceCount(0), m_Serial(1), m_ActionVolumes{{1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}} {
     memset(&m_Data, 0, sizeof(m_Data));
     m_Data.Set(data);
     Initialize();

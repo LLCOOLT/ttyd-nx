@@ -44,25 +44,19 @@ CaptureFloor::CaptureFloor(Manager& manager) : RenderObj(manager) {
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         m_Textures[TEXTURE_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-            arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
-        }, nullptr);
+            arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED; }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_COLOR][i];
         m_Textures[TEXTURE_MASK][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-            arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
-        }, nullptr);
+            arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED; }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_MASK][i];
-        m_Textures[TEXTURE_SECOND_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
-                                     [](TextureInitArg& arg) {
+        m_Textures[TEXTURE_SECOND_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
                                          arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-                                         arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
-                                     }, nullptr);
+                                         arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED; }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_SECOND_COLOR][i];
-        m_Textures[TEXTURE_THIRD_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
-                                    [](TextureInitArg& arg) {
+        m_Textures[TEXTURE_THIRD_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
                                         arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-                                        arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
-                                    }, nullptr);
+                                        arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED; }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_THIRD_COLOR][i];
     }
 }

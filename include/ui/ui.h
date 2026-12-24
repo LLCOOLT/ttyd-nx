@@ -21,7 +21,7 @@ class DefaultObj;
 namespace shapes {
 class TextPane;
 }
-}
+}  // namespace gfx
 
 namespace ui {
 

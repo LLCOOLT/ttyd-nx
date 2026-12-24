@@ -726,7 +726,9 @@ static as::RegisterGlobalFunction s_MoamoaKouraHitCheck("rsh_05", asFUNCTION(Moa
 static as::RegisterGlobalFunction s_MoamoaGetStampPos("rsh_05", asFUNCTION(MoamoaGetStampPos), "math::Vec3 MoamoaGetStampPos(void)");
 
 /** `deg` in radians. */
-static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
+static inline f32 DegToRad(f32 deg) {
+    return deg * 6.2831855f / 360.0f;
+}
 
 /** Whether the context of `handle` is running. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
@@ -831,7 +833,7 @@ static inline as::ScriptHandle GetMapScript() {
 /** Runs the map script's event `decl` (one of the targets' escapes). */
 static inline void RunEscape(const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext("rsh_05", GetMapScript(), decl,
-        0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+                                                                  0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(context);
 }
 
@@ -1326,7 +1328,8 @@ void rsh_05::updateCrowd() {
             }
             bool busy =
                 (wld::fld::player::g_Manager->find("mario")->m_Flags->action &
-                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running;
+                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 ||
+                running;
             s32 flag = busy ? MOAMOAWORK_FLAG_PartyBusy : 0;
             // FAKE: the annotation keeps the flags that stay in front of the one that is added.
             g_Moamoa->m_Flags = (g_Moamoa->m_Flags & ~MOAMOAWORK_FLAG_PartyBusy) | __builtin_annotation(flag, "fake");

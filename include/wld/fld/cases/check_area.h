@@ -21,7 +21,7 @@ static inline bool IsInArea(const P* param, const math::Vec3& pos) {
     if (const AreaBox* box = param->m_Box; box != nullptr) {
         math::Vec3 p(pos.get_x(), pos.get_y(), pos.get_z());
         const math::Vec3* center = box->m_Center;
-        const f32 (*rows)[4] = box->m_Rows;
+        const f32(*rows)[4] = box->m_Rows;
         math::Vec3 diff = p - *center;
         math::Mtx43 mtx;
         nn::util::neon::MatrixTranspose4x3(&mtx._m, vld1q_f32(rows[0]), vld1q_f32(rows[1]),
@@ -71,7 +71,7 @@ static inline bool IsChrInArea(const Obj* obj, const P* param, chr::Chr* chr,
                                s32 firstType = collision::hit::HIT_PLACE_FOOT,
                                s32 secondType = collision::hit::HIT_PLACE_HEAD) {
     math::Vec3 pos = obj->m_CaseType == collision::hit::HIT_PLACE_NONE ? GetAreaCheckPos(firstType, chr)
-                                           : GetAreaCheckPos(obj->m_CaseType, chr);
+                                                                       : GetAreaCheckPos(obj->m_CaseType, chr);
     if (IsInArea(param, pos)) {
         return true;
     }

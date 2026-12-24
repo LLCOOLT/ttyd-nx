@@ -26,6 +26,8 @@ extern __attribute__((visibility("hidden"))) u32 g_SystemFlagsIgnored;
 extern __attribute__((visibility("hidden"))) u32 g_SystemFlags;
 
 /** The system flags in effect. */
-inline u32 GetActiveSystemFlags() { return g_SystemFlags & ~g_SystemFlagsIgnored; }
+inline u32 GetActiveSystemFlags() {
+    return g_SystemFlags & ~g_SystemFlagsIgnored;
+}
 
 }  // namespace sys

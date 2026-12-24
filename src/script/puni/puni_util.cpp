@@ -39,8 +39,7 @@ std::string MakeLswName(const std::string& base, s32 index, s32 part) {
 
 // FAKE: declared again as a function without side effects, so that the name made for it is not read again
 // after the call.
-extern "C" __attribute__((pure)) s32 GetLswPure(pouch::Switch* sw, const char* group, const char* name)
-    __asm__("_ZN5pouch6Switch6getLswEPKcS2_");
+extern "C" __attribute__((pure)) s32 GetLswPure(pouch::Switch* sw, const char* group, const char* name) __asm__("_ZN5pouch6Switch6getLswEPKcS2_");
 
 /** Reads the saved place `index` of the group `base` out of its two words. */
 void GetLswData(const std::string& base, s32 index, LswData* data) {
@@ -434,15 +433,24 @@ s32 CountMapLinks() {
 // Plays `label` at `pos` on `handle`, replacing the sound it plays unless that is `label` already; with
 // `onlyIdle` a playing sound is never replaced.
 // FAKE: macros instead of inline helpers: the game has the code written out at each use.
-#define PLAY_PUNI_SE(handle, label, pos, onlyIdle) do { const char* seLabel = (label); if (!(handle).isValid()) { (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } else if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) { snd::se::Stop((handle), snd::Fade(0.0f)); (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } } while (0)
+#define PLAY_PUNI_SE(handle, label, pos, onlyIdle)                                                                                             \
+    do {                                                                                                                                       \
+        const char* seLabel = (label);                                                                                                         \
+        if (!(handle).isValid()) {                                                                                                             \
+            (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); \
+        } else if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) {                                          \
+            snd::se::Stop((handle), snd::Fade(0.0f));                                                                                          \
+            (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); \
+        }                                                                                                                                      \
+    } while (0)
 
 // Stops the sound of `handle`, leaving it empty.
-#define STOP_PUNI_SE(handle)                                                                                      \
-    do {                                                                                                          \
-        if ((handle).isValid()) {                                                                                 \
-            snd::se::Stop((handle), snd::Fade(0.0f));                                                             \
-            (handle) = snd::Handle();                                                                             \
-        }                                                                                                         \
+#define STOP_PUNI_SE(handle)                          \
+    do {                                              \
+        if ((handle).isValid()) {                     \
+            snd::se::Stop((handle), snd::Fade(0.0f)); \
+            (handle) = snd::Handle();                 \
+        }                                             \
     } while (0)
 
 /**

@@ -9,7 +9,6 @@ namespace btl {
 namespace unit {
 namespace boss {
 
-
 }  // namespace boss
 }  // namespace unit
 }  // namespace btl

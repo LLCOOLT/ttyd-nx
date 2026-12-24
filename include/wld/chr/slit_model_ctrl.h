@@ -103,7 +103,8 @@ public:
 
     /** The model `index` (0 to 2) of the slit. */
     Model& getSlitModel(s32 index) {
-        return index == 0 ? m_Loads : index == 1 ? m_Loads2 : m_Loads3;
+        return index == 0 ? m_Loads : index == 1 ? m_Loads2
+                                                 : m_Loads3;
     }
 
     Model m_Loads;       // 0x000: "_slit_front"

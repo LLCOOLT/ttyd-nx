@@ -16,110 +16,170 @@ namespace unit {
 namespace enemy {
 
 data::ENTRYUNIT entry_barriern_satellite_normal = {"プチバリアン", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                                   math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /**
  * The paths of the satellites, five points each relative to the Yux: 1 to 10 fly back to it, 11 to 20 out from it.
  * Path 11 is for one satellite, 12 and 13 for two, 14 to 16 for three, 17 to 20 for four; each way back is 10 less.
  */
 math::Vec3 barriern_path1[] = {
-    math::Vec3(25.0f, 0.0f, 1.0f),  math::Vec3(20.0f, -30.0f, -1.0f), math::Vec3(12.5f, -40.0f, -1.0f),
-    math::Vec3(5.0f, -30.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, 0.0f, 1.0f),
+    math::Vec3(20.0f, -30.0f, -1.0f),
+    math::Vec3(12.5f, -40.0f, -1.0f),
+    math::Vec3(5.0f, -30.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path2[] = {
-    math::Vec3(25.0f, 0.0f, 1.0f),  math::Vec3(20.0f, -30.0f, -1.0f), math::Vec3(12.5f, -40.0f, -1.0f),
-    math::Vec3(5.0f, -30.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, 0.0f, 1.0f),
+    math::Vec3(20.0f, -30.0f, -1.0f),
+    math::Vec3(12.5f, -40.0f, -1.0f),
+    math::Vec3(5.0f, -30.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path3[] = {
-    math::Vec3(-25.0f, 0.0f, 1.0f),  math::Vec3(-20.0f, 30.0f, -1.0f), math::Vec3(-12.5f, 30.0f, -1.0f),
-    math::Vec3(-5.0f, 30.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(-25.0f, 0.0f, 1.0f),
+    math::Vec3(-20.0f, 30.0f, -1.0f),
+    math::Vec3(-12.5f, 30.0f, -1.0f),
+    math::Vec3(-5.0f, 30.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path4[] = {
-    math::Vec3(0.0f, 25.0f, 1.0f),  math::Vec3(0.0f, 45.0f, -1.0f), math::Vec3(0.0f, 50.0f, -1.0f),
-    math::Vec3(0.0f, 25.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(0.0f, 25.0f, 1.0f),
+    math::Vec3(0.0f, 45.0f, -1.0f),
+    math::Vec3(0.0f, 50.0f, -1.0f),
+    math::Vec3(0.0f, 25.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path5[] = {
-    math::Vec3(25.0f, -25.0f, 1.0f),  math::Vec3(40.0f, -40.0f, -1.0f), math::Vec3(30.0f, -35.0f, -1.0f),
-    math::Vec3(20.0f, -25.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, -25.0f, 1.0f),
+    math::Vec3(40.0f, -40.0f, -1.0f),
+    math::Vec3(30.0f, -35.0f, -1.0f),
+    math::Vec3(20.0f, -25.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path6[] = {
-    math::Vec3(-25.0f, -25.0f, 1.0f),  math::Vec3(-40.0f, -40.0f, -1.0f), math::Vec3(-30.0f, -35.0f, -1.0f),
-    math::Vec3(-20.0f, -25.0f, -1.0f), math::Vec3(-0.0f, 0.0f, -1.0f),
+    math::Vec3(-25.0f, -25.0f, 1.0f),
+    math::Vec3(-40.0f, -40.0f, -1.0f),
+    math::Vec3(-30.0f, -35.0f, -1.0f),
+    math::Vec3(-20.0f, -25.0f, -1.0f),
+    math::Vec3(-0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path7[] = {
-    math::Vec3(25.0f, 25.0f, 1.0f),  math::Vec3(30.0f, 35.0f, -1.0f), math::Vec3(40.0f, 45.0f, -1.0f),
-    math::Vec3(20.0f, 25.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, 25.0f, 1.0f),
+    math::Vec3(30.0f, 35.0f, -1.0f),
+    math::Vec3(40.0f, 45.0f, -1.0f),
+    math::Vec3(20.0f, 25.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path8[] = {
-    math::Vec3(-25.0f, 25.0f, 1.0f),  math::Vec3(-30.0f, 35.0f, -1.0f), math::Vec3(-40.0f, 45.0f, -1.0f),
-    math::Vec3(-20.0f, 25.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(-25.0f, 25.0f, 1.0f),
+    math::Vec3(-30.0f, 35.0f, -1.0f),
+    math::Vec3(-40.0f, 45.0f, -1.0f),
+    math::Vec3(-20.0f, 25.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path9[] = {
-    math::Vec3(25.0f, -25.0f, 1.0f),  math::Vec3(30.0f, -35.0f, -1.0f), math::Vec3(40.0f, -45.0f, -1.0f),
-    math::Vec3(20.0f, -25.0f, -1.0f), math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, -25.0f, 1.0f),
+    math::Vec3(30.0f, -35.0f, -1.0f),
+    math::Vec3(40.0f, -45.0f, -1.0f),
+    math::Vec3(20.0f, -25.0f, -1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path10[] = {
-    math::Vec3(-25.0f, -25.0f, 1.0f),  math::Vec3(-30.0f, -35.0f, -1.0f), math::Vec3(-40.0f, -45.0f, -1.0f),
-    math::Vec3(-20.0f, -25.0f, -1.0f), math::Vec3(-0.0f, 0.0f, -1.0f),
+    math::Vec3(-25.0f, -25.0f, 1.0f),
+    math::Vec3(-30.0f, -35.0f, -1.0f),
+    math::Vec3(-40.0f, -45.0f, -1.0f),
+    math::Vec3(-20.0f, -25.0f, -1.0f),
+    math::Vec3(-0.0f, 0.0f, -1.0f),
 };
 
 math::Vec3 barriern_path11[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),   math::Vec3(-35.0f, -35.0f, -1.0f), math::Vec3(-40.0f, 0.0f, -1.0f),
-    math::Vec3(30.0f, 40.0f, -1.0f), math::Vec3(25.0f, 0.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(-35.0f, -35.0f, -1.0f),
+    math::Vec3(-40.0f, 0.0f, -1.0f),
+    math::Vec3(30.0f, 40.0f, -1.0f),
+    math::Vec3(25.0f, 0.0f, 1.0f),
 };
 
 math::Vec3 barriern_path12[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),   math::Vec3(5.0f, 30.0f, -1.0f), math::Vec3(12.5f, 40.0f, -1.0f),
-    math::Vec3(20.0f, 30.0f, -1.0f), math::Vec3(25.0f, 0.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(5.0f, 30.0f, -1.0f),
+    math::Vec3(12.5f, 40.0f, -1.0f),
+    math::Vec3(20.0f, 30.0f, -1.0f),
+    math::Vec3(25.0f, 0.0f, 1.0f),
 };
 
 math::Vec3 barriern_path13[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),     math::Vec3(-5.0f, -30.0f, -1.0f), math::Vec3(-12.5f, -40.0f, -1.0f),
-    math::Vec3(-20.0f, -30.0f, -1.0f), math::Vec3(-25.0f, 0.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(-5.0f, -30.0f, -1.0f),
+    math::Vec3(-12.5f, -40.0f, -1.0f),
+    math::Vec3(-20.0f, -30.0f, -1.0f),
+    math::Vec3(-25.0f, 0.0f, 1.0f),
 };
 
 math::Vec3 barriern_path14[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),  math::Vec3(0.0f, 25.0f, -1.0f), math::Vec3(0.0f, 50.0f, -1.0f),
-    math::Vec3(0.0f, 45.0f, -1.0f), math::Vec3(0.0f, 25.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(0.0f, 25.0f, -1.0f),
+    math::Vec3(0.0f, 50.0f, -1.0f),
+    math::Vec3(0.0f, 45.0f, -1.0f),
+    math::Vec3(0.0f, 25.0f, 1.0f),
 };
 
 math::Vec3 barriern_path15[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),     math::Vec3(25.0f, -20.0f, -1.0f), math::Vec3(45.0f, -30.0f, -1.0f),
-    math::Vec3(30.0f, -25.0f, -1.0f), math::Vec3(25.0f, -25.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, -20.0f, -1.0f),
+    math::Vec3(45.0f, -30.0f, -1.0f),
+    math::Vec3(30.0f, -25.0f, -1.0f),
+    math::Vec3(25.0f, -25.0f, 1.0f),
 };
 
 math::Vec3 barriern_path16[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),      math::Vec3(-25.0f, -20.0f, -1.0f), math::Vec3(-45.0f, -30.0f, -1.0f),
-    math::Vec3(-30.0f, -25.0f, -1.0f), math::Vec3(-25.0f, -25.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(-25.0f, -20.0f, -1.0f),
+    math::Vec3(-45.0f, -30.0f, -1.0f),
+    math::Vec3(-30.0f, -25.0f, -1.0f),
+    math::Vec3(-25.0f, -25.0f, 1.0f),
 };
 
 math::Vec3 barriern_path17[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),    math::Vec3(25.0f, 20.0f, -1.0f), math::Vec3(45.0f, 30.0f, -1.0f),
-    math::Vec3(30.0f, 25.0f, -1.0f), math::Vec3(25.0f, 25.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, 20.0f, -1.0f),
+    math::Vec3(45.0f, 30.0f, -1.0f),
+    math::Vec3(30.0f, 25.0f, -1.0f),
+    math::Vec3(25.0f, 25.0f, 1.0f),
 };
 
 math::Vec3 barriern_path18[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),     math::Vec3(-25.0f, 20.0f, -1.0f), math::Vec3(-45.0f, 30.0f, -1.0f),
-    math::Vec3(-30.0f, 25.0f, -1.0f), math::Vec3(-25.0f, 25.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(-25.0f, 20.0f, -1.0f),
+    math::Vec3(-45.0f, 30.0f, -1.0f),
+    math::Vec3(-30.0f, 25.0f, -1.0f),
+    math::Vec3(-25.0f, 25.0f, 1.0f),
 };
 
 math::Vec3 barriern_path19[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),     math::Vec3(25.0f, -20.0f, -1.0f), math::Vec3(45.0f, -30.0f, -1.0f),
-    math::Vec3(30.0f, -25.0f, -1.0f), math::Vec3(25.0f, -25.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(25.0f, -20.0f, -1.0f),
+    math::Vec3(45.0f, -30.0f, -1.0f),
+    math::Vec3(30.0f, -25.0f, -1.0f),
+    math::Vec3(25.0f, -25.0f, 1.0f),
 };
 
 math::Vec3 barriern_path20[] = {
-    math::Vec3(0.0f, 0.0f, -1.0f),      math::Vec3(-25.0f, -20.0f, -1.0f), math::Vec3(-45.0f, -30.0f, -1.0f),
-    math::Vec3(-30.0f, -25.0f, -1.0f), math::Vec3(-25.0f, -25.0f, 1.0f),
+    math::Vec3(0.0f, 0.0f, -1.0f),
+    math::Vec3(-25.0f, -20.0f, -1.0f),
+    math::Vec3(-45.0f, -30.0f, -1.0f),
+    math::Vec3(-30.0f, -25.0f, -1.0f),
+    math::Vec3(-25.0f, -25.0f, 1.0f),
 };
 
 /** The unit's events by index. */
@@ -223,16 +283,26 @@ bool BarriernSatelliteToMain(BTLUNIT* unit, s32 n) {
 
 /** The way back of each path out (barriern_path11-20 to barriern_path1-10). */
 static math::Vec3* GetInsidePath(const void* outside) {
-    if (outside == barriern_path11) return barriern_path1;
-    if (outside == barriern_path12) return barriern_path2;
-    if (outside == barriern_path13) return barriern_path3;
-    if (outside == barriern_path14) return barriern_path4;
-    if (outside == barriern_path15) return barriern_path5;
-    if (outside == barriern_path16) return barriern_path6;
-    if (outside == barriern_path17) return barriern_path7;
-    if (outside == barriern_path18) return barriern_path8;
-    if (outside == barriern_path19) return barriern_path9;
-    if (outside == barriern_path20) return barriern_path10;
+    if (outside == barriern_path11)
+        return barriern_path1;
+    if (outside == barriern_path12)
+        return barriern_path2;
+    if (outside == barriern_path13)
+        return barriern_path3;
+    if (outside == barriern_path14)
+        return barriern_path4;
+    if (outside == barriern_path15)
+        return barriern_path5;
+    if (outside == barriern_path16)
+        return barriern_path6;
+    if (outside == barriern_path17)
+        return barriern_path7;
+    if (outside == barriern_path18)
+        return barriern_path8;
+    if (outside == barriern_path19)
+        return barriern_path9;
+    if (outside == barriern_path20)
+        return barriern_path10;
     return nullptr;
 }
 

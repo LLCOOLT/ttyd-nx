@@ -40,10 +40,38 @@ const size_t CHAR_BUFFER_SIZE = 0x120;
 
 /** The values of TextPane::m_Jitter. */
 const f32 JITTER[0x20] = {
-    -0.204906f, -0.314239f, 0.622509f,  0.874008f,  -0.632071f, 0.684859f,  -0.452685f, -0.911474f,
-    -0.197121f, -0.067316f, 0.958105f,  -0.985369f, 0.420201f,  -0.682914f, 0.246397f,  0.485023f,
-    -0.782744f, 0.918651f,  -0.88661f,  0.834292f,  0.181486f,  0.882374f,  0.614207f,  -0.999501f,
-    -0.988523f, 0.059364f,  0.763762f,  0.49934f,   -0.301624f, 0.233806f,  -0.241339f, -0.632147f,
+    -0.204906f,
+    -0.314239f,
+    0.622509f,
+    0.874008f,
+    -0.632071f,
+    0.684859f,
+    -0.452685f,
+    -0.911474f,
+    -0.197121f,
+    -0.067316f,
+    0.958105f,
+    -0.985369f,
+    0.420201f,
+    -0.682914f,
+    0.246397f,
+    0.485023f,
+    -0.782744f,
+    0.918651f,
+    -0.88661f,
+    0.834292f,
+    0.181486f,
+    0.882374f,
+    0.614207f,
+    -0.999501f,
+    -0.988523f,
+    0.059364f,
+    0.763762f,
+    0.49934f,
+    -0.301624f,
+    0.233806f,
+    -0.241339f,
+    -0.632147f,
 };
 
 /**
@@ -258,7 +286,7 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
 
         if (useShared) {
             m_Vertices.initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
-                                       nn::gfx::GpuAccess_VertexBuffer);
+                                  nn::gfx::GpuAccess_VertexBuffer);
         } else {
             Manager* manager = g_Manager;
             GpuMemory::InitArg poolArg;
@@ -270,7 +298,7 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
             m_Pool = pool;
 
             m_Vertices.initialize(pool, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
-                                       nn::gfx::GpuAccess_VertexBuffer);
+                                  nn::gfx::GpuAccess_VertexBuffer);
         }
     }
 
@@ -413,7 +441,16 @@ void TextPane::draw(CommandBuffer& cmd) {
     static_assert(sizeof(TextVertex) == 0x48, "TextVertex size");
 
     static const char* const RAINBOW_LABELS[10] = {
-        "RED", "BLUE", "GREEN", "PURPLE", "PINK", "ORANGE", "BROWN", "LIGHT_BLUE", "LIGHT_GREEN", "BLACK",
+        "RED",
+        "BLUE",
+        "GREEN",
+        "PURPLE",
+        "PINK",
+        "ORANGE",
+        "BROWN",
+        "LIGHT_BLUE",
+        "LIGHT_GREEN",
+        "BLACK",
     };
 
     {

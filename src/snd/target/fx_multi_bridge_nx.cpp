@@ -35,10 +35,14 @@ FxMultiBridgeNX::~FxMultiBridgeNX() {
 }
 
 /** Updates every effect on the bridge. */
-void FxMultiBridgeNX::Update() { fx::FxMultiBridge::Update(); }
+void FxMultiBridgeNX::Update() {
+    fx::FxMultiBridge::Update();
+}
 
 /** Moves the volumes of the effects on the bridge by `time` milliseconds. */
-void FxMultiBridgeNX::UpdateTime(f32 time) { fx::FxMultiBridge::UpdateTime(time); }
+void FxMultiBridgeNX::UpdateTime(f32 time) {
+    fx::FxMultiBridge::UpdateTime(time);
+}
 
 /** Switches the effect on if it is off. */
 void FxMultiBridgeNX::Enable() {
@@ -55,7 +59,9 @@ void FxMultiBridgeNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxMultiBridgeNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxMultiBridgeNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** The back-end part of the effect a handle names. */
 static inline FxBase* GetTargetOf(Handle& handle) {

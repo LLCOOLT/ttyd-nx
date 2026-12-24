@@ -38,7 +38,9 @@ FilePath::FilePath(const char* name, bool absolute) {
 }
 
 /** zstd's allocation function: its work memory comes from heap 1. */
-static void* ZstdAlloc(void*, size_t size) { return mem::g_Manager->Alloc(size, 0x10, 1); }
+static void* ZstdAlloc(void*, size_t size) {
+    return mem::g_Manager->Alloc(size, 0x10, 1);
+}
 
 /** zstd's free function. */
 static void ZstdFree(void*, void* address) {
@@ -239,10 +241,14 @@ void File::_reserveCache(s64 size) {
 }
 
 /** Finishes the file on the main thread once it is loaded. */
-void File::_setupTask() { onFlag(FLAG_READY); }
+void File::_setupTask() {
+    onFlag(FLAG_READY);
+}
 
 /** Frees the data. */
-File::~File() { m_Data.reset(); }
+File::~File() {
+    m_Data.reset();
+}
 
 }  // namespace fs
 

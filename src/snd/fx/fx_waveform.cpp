@@ -13,7 +13,9 @@ namespace fx {
 FxWaveform::FxWaveform(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxWaveform::Release() { FxBase::Release(); }
+void FxWaveform::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

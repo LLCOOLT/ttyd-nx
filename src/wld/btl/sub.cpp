@@ -264,7 +264,7 @@ void DispMain() {
         if ((member->m_Flags & (audience::BATTLE_AUDIENCE_FLAG_ENABLE |
                                 audience::BATTLE_AUDIENCE_FLAG_DRAW)) == (audience::BATTLE_AUDIENCE_FLAG_ENABLE |
                                                                           audience::BATTLE_AUDIENCE_FLAG_DRAW) &&
-                                                                          member->m_Timer > 0.0f) {
+            member->m_Timer > 0.0f) {
             member->m_Timer -= pouch::g_PouchData->fieldTimeStep;
         }
         member++;
@@ -345,12 +345,12 @@ f32 IntplSub(s32 mode, f32 start, f32 end, s32 cur, s32 steps) {
     }
     case math::MOVE_TYPE_DOUBLE_SIN:
         // An ease of the ease: the cosine ease of cur, eased again.
-    {
-        c = nn::util::CosEst((cur * 3.141592f) / steps);
-        f32 diff = end - start;
-        c = nn::util::CosEst((1.0f - c) * 0.5f * 3.141592f);
-        return start + diff * ((1.0f - c) * 0.5f);
-    }
+        {
+            c = nn::util::CosEst((cur * 3.141592f) / steps);
+            f32 diff = end - start;
+            c = nn::util::CosEst((1.0f - c) * 0.5f * 3.141592f);
+            return start + diff * ((1.0f - c) * 0.5f);
+        }
     case INTPLSUB_SIN_ACCEL: {
         f32 diff = end - start;
         c = nn::util::SinEst((cur * 1.570796f) / steps);
@@ -697,9 +697,12 @@ item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool 
     }
     {
         static const char* const s_EffectNames[] = {
-            "Eff_CMN_GEN_Starstone_Kirakira_01", "Eff_CMN_GEN_Starstone_Kirakira_02",
-            "Eff_CMN_GEN_Starstone_Kirakira_03", "Eff_CMN_GEN_Starstone_Kirakira_04",
-            "Eff_CMN_GEN_Starstone_Kirakira_05", "Eff_CMN_GEN_Starstone_Kirakira_06",
+            "Eff_CMN_GEN_Starstone_Kirakira_01",
+            "Eff_CMN_GEN_Starstone_Kirakira_02",
+            "Eff_CMN_GEN_Starstone_Kirakira_03",
+            "Eff_CMN_GEN_Starstone_Kirakira_04",
+            "Eff_CMN_GEN_Starstone_Kirakira_05",
+            "Eff_CMN_GEN_Starstone_Kirakira_06",
             "Eff_CMN_GEN_Starstone_Kirakira_07",
         };
         effect::EffectHandle sparkle = effect::Entry(g_BattleWork->m_EffectManager, name, s_EffectNames[star],
@@ -1095,7 +1098,6 @@ inline gfx::cam::Projection* GetProj() {
     return proj;
 }
 
-
 /** The camera modes without a unit to follow (camera.cpp); BattleCamera::main runs the one of m_Mode. */
 void CameraModeDefault(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 void CameraModeDefaultZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
@@ -1437,7 +1439,7 @@ static inline bool IsUntargetable(const unit::UNITPARTS* parts, u32 flags) {
     u32 kind = parts->m_Attribute & (unit::PARTSATTR_Body | unit::PARTSATTR_SecondBody |
                                      unit::PARTSATTR_SOUND_SOURCE);
     return (parts->m_Attribute & unit::PARTSATTR_BodyScopeOff) || kind == 0 ||
-        (!(flags & data::WEAPON_TARGET_FLAG_SOUND_SOURCE) && kind == unit::PARTSATTR_SOUND_SOURCE);
+           (!(flags & data::WEAPON_TARGET_FLAG_SOUND_SOURCE) && kind == unit::PARTSATTR_SOUND_SOURCE);
 }
 
 /**
@@ -1610,8 +1612,8 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
         u32 aflags = work->m_AttackFlags;
         if (((aflags & data::WEAPON_ATTACK_FLAG_TATTLE) && ((parts->m_Attribute & unit::PARTSATTR_ResearchScopeOff) ||
-                                ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam) == nullptr ||
-                                ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam)->tattle == nullptr)) ||
+                                                            ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam) == nullptr ||
+                                                            ::ui::hud::GetMonosiriData(unit->m_FixData->m_BasicParam)->tattle == nullptr)) ||
             ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_FLY_2) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||
             ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_CEIL) && (unit->m_Attribute & unit::UNITATTR_Ceil)) ||
             ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_FLY) && (unit->m_Attribute & unit::UNITATTR_Fly)) ||

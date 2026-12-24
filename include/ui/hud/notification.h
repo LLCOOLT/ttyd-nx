@@ -175,6 +175,5 @@ public:
 };
 static_assert(sizeof(NotificationNews) == 0xc00, "NotificationNews layout");
 
-
 }  // namespace hud
 }  // namespace ui

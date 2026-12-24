@@ -58,7 +58,6 @@ static inline NanNpc* FindNpc(const Id& id) {
     return nullptr;
 }
 
-
 /** `v` in the ground plane, scaled to length 1; (1, 0, 0) for the zero vector. */
 static math::Vec3 GroundDir(const math::Vec3& v) {
     math::Vec3 dir = v;
@@ -330,7 +329,6 @@ void AddNpc(__attribute__((noescape)) const Id& id) {
         }
     }
 }
-
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width) {

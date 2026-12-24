@@ -117,7 +117,9 @@ const HitInfo* HitInfoList::find(std::function<bool(const HitInfo&)> pred) const
 }
 
 /** The records in use. */
-const std::vector<HitInfoUnit*>& HitInfoList::getUnits() const { return m_Units; }
+const std::vector<HitInfoUnit*>& HitInfoList::getUnits() const {
+    return m_Units;
+}
 
 }  // namespace hit
 }  // namespace collision

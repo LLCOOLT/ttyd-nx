@@ -444,7 +444,6 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_FrontFace(arg.m_FrontFace),
       m_DepthTest(true),
       m_DepthStencilOverride(nullptr) {
-
     m_Elements.reset(new Element[m_Capacity]());
     m_Picked.reserve(m_Capacity);
     {
@@ -501,20 +500,20 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     }
     // FAKE: a function object called in place, which decides where the name buffer is on the stack.
     [this] {
-    CommandBuffer::InitArg bufferArg;
-    bufferArg.m_Name = nullptr;
-    bufferArg.m_Type = nn::gfx::CommandBufferType_Nested;  // nested: drawPickedParallel calls them
-    bufferArg.m_CommandSize = 0x40000;
-    bufferArg.m_ControlSize = 0x2000;
-    for (s32 i = 0; i < TASK_COUNT; i++) {
-        char name[0x20];
-        sprintf(name, "element_%d", i);
-        bufferArg.m_Name = name;
-        gfx::Manager* manager = g_Manager;
-        CommandBuffer* buffer = new CommandBuffer(manager, bufferArg);
-        manager->addCommandBuffer(buffer);
-        m_TaskBuffers[i] = buffer;
-    }
+        CommandBuffer::InitArg bufferArg;
+        bufferArg.m_Name = nullptr;
+        bufferArg.m_Type = nn::gfx::CommandBufferType_Nested;  // nested: drawPickedParallel calls them
+        bufferArg.m_CommandSize = 0x40000;
+        bufferArg.m_ControlSize = 0x2000;
+        for (s32 i = 0; i < TASK_COUNT; i++) {
+            char name[0x20];
+            sprintf(name, "element_%d", i);
+            bufferArg.m_Name = name;
+            gfx::Manager* manager = g_Manager;
+            CommandBuffer* buffer = new CommandBuffer(manager, bufferArg);
+            manager->addCommandBuffer(buffer);
+            m_TaskBuffers[i] = buffer;
+        }
     }();
     m_IsRunning = true;
     nn::os::AllocateTlsSlot(&m_TaskSlot, nullptr);

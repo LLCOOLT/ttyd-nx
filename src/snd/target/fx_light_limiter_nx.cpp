@@ -70,7 +70,9 @@ void FxLightLimiterNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxLightLimiterNX::IsRemovable() { return m_Target->m_Effect.get()->IsRemovable(); }
+bool FxLightLimiterNX::IsRemovable() {
+    return m_Target->m_Effect.get()->IsRemovable();
+}
 
 }  // namespace target
 }  // namespace snd

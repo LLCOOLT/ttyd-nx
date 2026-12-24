@@ -108,7 +108,7 @@ __attribute__((visibility("hidden"))) void partyBarrelMakeWeaponTable(CommandWor
 }
 
 data::ENTRYUNIT entry_npc_barrel = {"NPCボムゾウ", BTL_BELONG_NEUTRAL, seq::UNITMOVEPHASE_MAPOBJ_PLAYER_BEFORE,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                    math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA barrel_data_table[] = {
@@ -132,4 +132,3 @@ data::UNITFIXDATA unit_barrel("PARTY_BARREL_BASIC_PARAM", UNITATTR_HPGaugeOff, "
 }  // namespace unit
 }  // namespace btl
 }  // namespace wld
-

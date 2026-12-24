@@ -45,7 +45,9 @@ const u32 ANY_KEY_BUT_TRIGGERS = 0xf0f00;
 const u32 s_SignalButtons[4] = {BTLPAD_A, BTLPAD_B, BTLPAD_X, BTLPAD_Y};
 const u32 s_SignalStickDirs[4] = {BTLPAD_STICK_UP, BTLPAD_STICK_DOWN, BTLPAD_STICK_LEFT, BTLPAD_STICK_RIGHT};
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 }  // namespace
 
@@ -203,9 +205,9 @@ s32 SignalTimingMain() {
                                 ac->m_Step = SIGNAL_STEP_DONE;
                                 ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
                                 ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
-                                                                                           : ACSTATUS_FAILED;
+                                                                                   : ACSTATUS_FAILED;
                                 ac->m_ResultAC = ac->m_SignalHits >= ac->m_Params[3] ? ACRESULT_SUCCESS
-                                                                                           : ACRESULT_FAILED_LATE;
+                                                                                     : ACRESULT_FAILED_LATE;
                                 loop = true;
                                 break;
                             }
@@ -214,9 +216,9 @@ s32 SignalTimingMain() {
                             ac->m_Step = SIGNAL_STEP_DONE;
                             ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
                             ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
-                                                                                       : ACSTATUS_FAILED;
+                                                                               : ACSTATUS_FAILED;
                             ac->m_ResultAC = ac->m_SignalHits >= ac->m_Params[3] ? ACRESULT_SUCCESS
-                                                                                       : ACRESULT_FAILED_LATE;
+                                                                                 : ACRESULT_FAILED_LATE;
                             loop = true;
                         }
                     } else if (ac->m_SignalStep < count + ac->m_Params[6]) {
@@ -269,7 +271,7 @@ s32 SignalTimingMain() {
                     ac->m_Step = SIGNAL_STEP_DONE;
                     ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
                     ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
-                                                                               : ACSTATUS_FAILED;
+                                                                       : ACSTATUS_FAILED;
                     loop = true;
                 }
             }

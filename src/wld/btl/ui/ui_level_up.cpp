@@ -35,8 +35,7 @@ namespace ui {
 /** Sets the panels, lights and texts up. */
 // FAKE: noinline: the original's Manager::createUIs calls it as a function.
 __attribute__((noinline)) UILevelUp::UILevelUp(Manager* manager)
-    : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr), m_SelectObjects{},
-      m_SelectIndex(LEVEL_UP_SELECT_NONE), m_State(LEVEL_UP_STATE_NONE) {
+    : UIBase(manager), m_Layout(nullptr), m_Trans(nullptr), m_SelectObjects{}, m_SelectIndex(LEVEL_UP_SELECT_NONE), m_State(LEVEL_UP_STATE_NONE) {
     std::strcpy(m_Name, "UILevelUp");
 }
 

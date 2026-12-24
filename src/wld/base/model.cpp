@@ -294,7 +294,9 @@ f32 Model::getCameraAngle() {
     return math::CalcDir(diff[0], diff[2]);
 }
 
-const gfx::RuntimeTypeInfo* Model::getRuntimeTypeInfo() const { return getRuntimeTypeInfoStatic(); }
+const gfx::RuntimeTypeInfo* Model::getRuntimeTypeInfo() const {
+    return getRuntimeTypeInfoStatic();
+}
 
 /** Stops the sounds of the model's sound signal over `fade` milliseconds. */
 void FadeOutSoundSignal(Model* model, f32 fade) {

@@ -13,14 +13,18 @@
 namespace wld {
 namespace btl {
 
-AudienceMember* GetAudienceMember(s32 no) { return &g_BattleWork->m_Audience->m_Members[no]; }
+AudienceMember* GetAudienceMember(s32 no) {
+    return &g_BattleWork->m_Audience->m_Members[no];
+}
 
 bool IsAudienceSeated(s32 no) {
     return (g_BattleWork->m_Audience->m_Members[no].m_Flags & AUDIENCE_FLAG_SEATED_MASK) ==
            audience::BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
-f32 GetFieldTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
+f32 GetFieldTimeStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 namespace unit {
 

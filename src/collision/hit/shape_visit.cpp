@@ -21,10 +21,14 @@ void ShapeObj::ClearShape() {
 }
 
 /** Destroys the shape it holds. */
-ShapeObj::~ShapeObj() { ClearShape(); }
+ShapeObj::~ShapeObj() {
+    ClearShape();
+}
 
 /** The entry whose bounding sphere an instance of CalcShapeBounds sets, from its context. */
-static inline ShapeObj& BoundsOf(void* context) { return **static_cast<ShapeObj**>(context); }
+static inline ShapeObj& BoundsOf(void* context) {
+    return **static_cast<ShapeObj**>(context);
+}
 
 // CalcShapeBounds sets the bounding sphere of the shape's entry (`context` is a ShapeObj**), one for each kind.
 
@@ -219,9 +223,13 @@ static inline void PlaceAtStart(T& shape, const PlaceContext& place) {
     pos = OwnerFrame(place).Place(pos);
 }
 /** Places a point in the world. */
-static inline void PlaceOnOwner(shape::Point& shape, const PlaceContext& place) { PlaceAtStart(shape, place); }
+static inline void PlaceOnOwner(shape::Point& shape, const PlaceContext& place) {
+    PlaceAtStart(shape, place);
+}
 /** Places the hammer in the world. */
-static inline void PlaceOnOwner(user::HammerShape& shape, const PlaceContext& place) { PlaceAtStart(shape, place); }
+static inline void PlaceOnOwner(user::HammerShape& shape, const PlaceContext& place) {
+    PlaceAtStart(shape, place);
+}
 /** Places the spinning hammer in the world. */
 static inline void PlaceOnOwner(user::HammerKaitenShape& shape, const PlaceContext& place) {
     PlaceAtStart(shape, place);
@@ -279,9 +287,13 @@ static inline void PlaceRound(T& shape, const PlaceContext& place) {
     shape.radius += place.margin;
 }
 /** Places a sphere in the world and makes it larger by the margin. */
-static inline void PlaceOnOwner(shape::Sphere& shape, const PlaceContext& place) { PlaceRound(shape, place); }
+static inline void PlaceOnOwner(shape::Sphere& shape, const PlaceContext& place) {
+    PlaceRound(shape, place);
+}
 /** Places an upright cylinder in the world and makes it wider by the margin. */
-static inline void PlaceOnOwner(shape::AACylinder& shape, const PlaceContext& place) { PlaceRound(shape, place); }
+static inline void PlaceOnOwner(shape::AACylinder& shape, const PlaceContext& place) {
+    PlaceRound(shape, place);
+}
 
 /**
  * Places the copy of a shape in the world by its owner's matrix (`context` is a PlaceContext). HitShapeObj
@@ -402,8 +414,8 @@ void CheckHitMeshD(user::HammerKaitenShape& shape, void* context) {
     wld::col::HitHammerKaitenMesh(shape, hammer->m_Hammer, *hammer->m_Others, hammer->m_Step->m_Results);
 }
 
-#define INSTANCES(F)       \
-    template F(SMesh);     \
+#define INSTANCES(F)               \
+    template F(SMesh);             \
     template F(shape::Segment);    \
     template F(shape::Sphere);     \
     template F(shape::AABB);       \

@@ -177,7 +177,6 @@ inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
     return hash % numSlots;
 }
 
-
 /** The index of the text with this label: -1 not found, -2 no labels (src/msg/lms.cpp). */
 s32 LMS_GetTextIndexByLabel(const LMS_MessageBinary* msg, const char* label);
 /** The text with this label, or null. */
@@ -227,8 +226,12 @@ inline void LMS_SetMemFuncs(LMS_MallocFunc mallocFunc, LMS_FreeFunc freeFunc) {
 }
 
 /** Memory for the library, and its freeing. */
-inline void* LMSi_Malloc(size_t size) { return LMSi_MallocFunc(size); }
-inline void LMSi_Free(void* ptr) { LMSi_FreeFunc(ptr); }
+inline void* LMSi_Malloc(size_t size) {
+    return LMSi_MallocFunc(size);
+}
+inline void LMSi_Free(void* ptr) {
+    LMSi_FreeFunc(ptr);
+}
 
 /** Frees the block list of a loaded file. */
 inline void LMSi_CloseBinary(LMS_Binary* binary) {

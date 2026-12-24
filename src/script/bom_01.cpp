@@ -117,9 +117,15 @@ static wld::fld::nannpc::Entry s_Entries[51];
  */
 static math::Vec3 s_StayCenter(44.5f, 0.0f, 0.0f);
 static math::Vec3 s_Route[] = {
-    math::Vec3(-4.3f, 0.0f, 20.2f),  math::Vec3(-4.3f, 0.0f, -20.2f), math::Vec3(24.3f, 0.0f, -48.85f),
-    math::Vec3(60.3f, 0.0f, -48.85f), math::Vec3(93.3f, 0.0f, -20.2f), math::Vec3(93.3f, 0.0f, 20.2f),
-    math::Vec3(65.1f, 0.0f, 49.23f), math::Vec3(23.7f, 0.0f, 49.23f), math::Vec3(-4.3f, 0.0f, 20.2f),
+    math::Vec3(-4.3f, 0.0f, 20.2f),
+    math::Vec3(-4.3f, 0.0f, -20.2f),
+    math::Vec3(24.3f, 0.0f, -48.85f),
+    math::Vec3(60.3f, 0.0f, -48.85f),
+    math::Vec3(93.3f, 0.0f, -20.2f),
+    math::Vec3(93.3f, 0.0f, 20.2f),
+    math::Vec3(65.1f, 0.0f, 49.23f),
+    math::Vec3(23.7f, 0.0f, 49.23f),
+    math::Vec3(-4.3f, 0.0f, 20.2f),
     math::Vec3(0.0f, 0.0f, 0.0f),
 };
 
@@ -576,8 +582,7 @@ void bom_01::updateCrowd() {
             f32 angle = wld::AngleABf(0.0f, 0.0f, pos.get_x() - center.get_x(), pos.get_z() - center.get_z());
             f32 around = JumpDirection<140, 220, 170, 45, 70>(angle);
             f32 radius = RandStep(13.0f, 14.0f);
-            math::Vec3 target = s_StayCenter + math::Vec3(radius * math::SinDeg(around), 36.0f,
-                                                          radius * -math::CosDeg(around)) +
+            math::Vec3 target = s_StayCenter + math::Vec3(radius * math::SinDeg(around), 36.0f, radius * -math::CosDeg(around)) +
                                 math::Vec3(4.0f, 0.0f, 0.0f);
             f32 speed = RandStep(0.3f, 0.4f) * 0.7f;
             f32 gravity = RandStep(0.01f, 0.02f);

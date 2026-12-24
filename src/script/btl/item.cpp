@@ -568,11 +568,11 @@ static void DivePosition(const ItemHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             do {
                 const math::Vec3& start = item->m_MoveStartPosition;
                 item->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), item->m_MoveTargetPosition.get_x(), static_cast<s32>(item->m_MoveElapsed),
-                                                      static_cast<s32>(item->m_MoveFrame)));
+                                                    static_cast<s32>(item->m_MoveFrame)));
                 item->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), item->m_MoveTargetPosition.get_y(), static_cast<s32>(item->m_MoveElapsed),
-                                                      static_cast<s32>(item->m_MoveFrame)));
+                                                    static_cast<s32>(item->m_MoveFrame)));
                 item->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), item->m_MoveTargetPosition.get_z(), static_cast<s32>(item->m_MoveElapsed),
-                                                      static_cast<s32>(item->m_MoveFrame)));
+                                                    static_cast<s32>(item->m_MoveFrame)));
                 math::Vec3 cur = item->m_MovePosition;
                 if (type >= DIVE_TYPE_FLOOR) {
                     f32 floor = GetFloorY(cur.get_z());

@@ -19,8 +19,7 @@ __attribute__((visibility("hidden"))) ModelManager* g_ModelManager = nullptr;
 
 /** Sets the members of a new model of `manager`. */
 inline Model::Model(ModelManager* manager)
-    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager),
-      m_StateManager(this) {
+    : Chr(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager), m_StateManager(this) {
     m_BoneWorldPos = nullptr;
     m_BoneNum = 0;
     m_MoveStartPosition = math::Vec3();

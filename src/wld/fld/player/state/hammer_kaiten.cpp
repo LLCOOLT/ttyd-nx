@@ -19,7 +19,6 @@ namespace state {
 
 HammerKaiten::~HammerKaiten() {}
 
-
 /** An animation's name and its length. */
 struct LevelAnime {
     const char* name;
@@ -98,7 +97,7 @@ void HammerKaiten::enter(Player* player) {
     player->changeAnime("睨む", 0, 0.0f, false, false);
     m_Se = player->playSE("V_MAR_HammarR", 1.0f, 0.0f);
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
-        chr::STATUS_GROUND;
+                            chr::STATUS_GROUND;
     player->m_Flags->action |= ACTION_HAMMER;
     m_Step = HAMMER_KAITEN_STEP_READY;
     m_Spin.turned = 0.0f;

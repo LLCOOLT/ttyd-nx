@@ -55,8 +55,7 @@ const chr::ActionBalloonData* FindActionBalloon(u32 type) {
  * among the mobjs ("Mobj_Door..." or the Japanese name).
  */
 // FAKE: noinline, so that it stays a call, as in the game.
-__attribute__((noinline))
-static bool IsAccessHidden(chr::Chr* chr) {
+__attribute__((noinline)) static bool IsAccessHidden(chr::Chr* chr) {
     mobj::Mobj* mobj = nullptr;
     if (chr != nullptr) {
         const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
@@ -157,8 +156,7 @@ struct AccessShapeContext {
  * 4 from 0 and 8 from 270).
  */
 // FAKE: noinline, so that it stays a call, as in the game.
-__attribute__((noinline))
-static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
+__attribute__((noinline)) static bool IsInAccessShape(const AccessShapeContext& ctx, const s32* indices) {
     const collision::object::ObjRoot* chrObj = ctx.chr->m_HitShape;
     const collision::shape::YAOBB& box = *ctx.chrDotBox;
     math::Mtx43 inverse = chrObj->m_Matrix * box.matrix;
@@ -794,13 +792,13 @@ bool PlayerParam::hasAccess(std::string_view name) {
 /** The map object the player touches in front, or else the one under his feet, or none. */
 chr::ChrHandle PlayerParam::getFrontMobj() {
     if (collision::hit::RelayPoint* point =
-        collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_FRONT, collision::hit::HITOBJTYPE_MOBJ)) {
+            collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_FRONT, collision::hit::HITOBJTYPE_MOBJ)) {
         if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
             return chr::ChrHandle(mobj, util::Handle<chr::Chr>::DeferredTag{});
         }
     }
     if (collision::hit::RelayPoint* point =
-        collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_FOOT, collision::hit::HITOBJTYPE_MOBJ)) {
+            collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_FOOT, collision::hit::HITOBJTYPE_MOBJ)) {
         if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
             return chr::ChrHandle(mobj);
         }
@@ -880,10 +878,22 @@ void PlayerParam::updateBalloon() {
 struct AccessCells {
     AccessCells(s32 c0, s32 c1, s32 c2, s32 c3, s32 c4, s32 c5, s32 c6, s32 c7, s32 c8, s32 c9, s32 c10, s32 c11,
                 s32 c12, s32 c13, s32 c14, s32 c15) {
-        sides[0] = c0; sides[1] = c1; sides[2] = c2; sides[3] = c3;
-        sides[4] = c4; sides[5] = c5; sides[6] = c6; sides[7] = c7;
-        sides[8] = c8; sides[9] = c9; sides[10] = c10; sides[11] = c11;
-        sides[12] = c12; sides[13] = c13; sides[14] = c14; sides[15] = c15;
+        sides[0] = c0;
+        sides[1] = c1;
+        sides[2] = c2;
+        sides[3] = c3;
+        sides[4] = c4;
+        sides[5] = c5;
+        sides[6] = c6;
+        sides[7] = c7;
+        sides[8] = c8;
+        sides[9] = c9;
+        sides[10] = c10;
+        sides[11] = c11;
+        sides[12] = c12;
+        sides[13] = c13;
+        sides[14] = c14;
+        sides[15] = c15;
     }
 
     s32 sides[16];

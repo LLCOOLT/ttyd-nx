@@ -161,8 +161,7 @@ static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::GobjManager::ModelE
 s32 GetHammerLvOutOfLine(pouch::PouchData* pouch) __asm__("\001_ZN5pouch9PouchData11getHammerLvEv");
 
 // FAKE: math::Quat::SetRotationArc under a second name, for the same reason.
-math::Quat SetRotationArcOutOfLine(const math::Vec3& from, const math::Vec3& to)
-    __asm__("\001_ZN4math4Quat14SetRotationArcERKNS_4Vec3ES3_");
+math::Quat SetRotationArcOutOfLine(const math::Vec3& from, const math::Vec3& to) __asm__("\001_ZN4math4Quat14SetRotationArcERKNS_4Vec3ES3_");
 
 /** Four lanes picked by byte index (0-15 from `a`, 16-31 from `b`), two lanes per half (gfx's Lookup). */
 static inline float32x4_t LookupLanes(float32x4_t a, float32x4_t b, uint8x8_t low, uint8x8_t high) {
@@ -282,7 +281,7 @@ void Fall::enter(Player* player) {
     player->m_Jump.falling = true;
     player->m_Jump.step = 0.0f;
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
-        chr::STATUS_FALL;
+                            chr::STATUS_FALL;
     State* prev = player->m_StateManager->m_Prev;
     bool fromWalk = false;
     if (prev != nullptr && (prev->m_Id == STATE_WALK || prev->m_Id == STATE_RUN)) {
@@ -629,7 +628,7 @@ void Hammer::update(Player* player) {
     }
     bool hitStop = (hammer->m_HitFlags & HAMMER_HIT) &&
                    (hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT || hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_2 ||
-         hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_4);
+                    hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_4);
     bool blocked = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) || hammer->m_Kept ||
                    player->m_Hammer->m_State != HAMMER_STATE_NONE;
     bool onGround = player->isOnGround();
@@ -787,7 +786,7 @@ void Player::updateHammerHit() {
     u32 hitFlags = hammer->m_HitFlags;
     if ((hitFlags & HAMMER_HIT) && (hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT ||
                                     hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_2 ||
-         hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_4)) {
+                                    hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_4)) {
         if (hammer->m_State < HAMMER_STATE_STOP) {
             hammer->m_State = HAMMER_STATE_STOP;
         }

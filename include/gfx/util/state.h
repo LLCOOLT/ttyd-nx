@@ -80,8 +80,8 @@ void FinalizeBlendState(nn::gfx::BlendState* state);
  * state to it. Returns the state (EffectDrawObj hands it to its finalizer itself).
  */
 inline nn::gfx::DepthStencilState* InitializeDepthStencilState(nn::gfx::DepthStencilState* state,
-                                        const std::function<void(nn::gfx::DepthStencilStateInfo&)>& setup,
-                                        Finalizer* finalizer = nullptr) {
+                                                               const std::function<void(nn::gfx::DepthStencilStateInfo&)>& setup,
+                                                               Finalizer* finalizer = nullptr) {
     nn::gfx::DepthStencilStateInfo info = {};
     info.SetDefault();
     info.SetDepthTestEnabled(true);

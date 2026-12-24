@@ -197,37 +197,37 @@ void qqsortPointers(void** ptrs, size_t num) {
         if (s_Hi >= s_Lo) {
             do {
             body:
-            s32 c = s_Compare(*s_Hi, *mid);
-            if (c > 0) {
-                s_Gt = s_Hi;
-            } else if (c < 0) {
-                s32 d;
-                while (true) {
-                    if (s_Lo >= s_Hi) {
-                        goto partitioned;
+                s32 c = s_Compare(*s_Hi, *mid);
+                if (c > 0) {
+                    s_Gt = s_Hi;
+                } else if (c < 0) {
+                    s32 d;
+                    while (true) {
+                        if (s_Lo >= s_Hi) {
+                            goto partitioned;
+                        }
+                        d = s_Compare(*s_Lo, *mid);
+                        if (d >= 0) {
+                            break;
+                        }
+                        s_Lo++;
                     }
-                    d = s_Compare(*s_Lo, *mid);
-                    if (d >= 0) {
-                        break;
+                    s_Swap = *s_Lo;
+                    *s_Lo = *s_Hi;
+                    *s_Hi = s_Swap;
+                    if (d > 0) {
+                        s_Gt = s_Hi;
+                    } else {
+                        mid = s_Hi;
                     }
                     s_Lo++;
+                    s_Hi--;
+                    if (s_Hi >= s_Lo) {
+                        goto body;
+                    }
+                    break;
                 }
-                s_Swap = *s_Lo;
-                *s_Lo = *s_Hi;
-                *s_Hi = s_Swap;
-                if (d > 0) {
-                    s_Gt = s_Hi;
-                } else {
-                    mid = s_Hi;
-                }
-                s_Lo++;
                 s_Hi--;
-                if (s_Hi >= s_Lo) {
-                    goto body;
-                }
-                break;
-            }
-            s_Hi--;
             } while (s_Hi >= s_Lo);
         }
     partitioned:

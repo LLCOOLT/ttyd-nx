@@ -54,22 +54,34 @@ void FxVibNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxVibNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxVibNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Sets the frequency and Q of filter `index` (0 low, 1 high). */
-void FxVibNX::SetFilterParam(s32 index, u16 frequency, f32 q) { GetEffect()->SetFilterParam(index, frequency, q); }
+void FxVibNX::SetFilterParam(s32 index, u16 frequency, f32 q) {
+    GetEffect()->SetFilterParam(index, frequency, q);
+}
 
 /** The middle frequency of band `index`. */
-u16 FxVibNX::GetFrequency(s32 index) { return GetEffect()->GetFrequency(index); }
+u16 FxVibNX::GetFrequency(s32 index) {
+    return GetEffect()->GetFrequency(index);
+}
 
 /** The level of the low band on side `index` (0 left, 1 right). */
-f32 FxVibNX::GetLowLevel(s32 index) { return GetEffect()->m_Levels[index].low; }
+f32 FxVibNX::GetLowLevel(s32 index) {
+    return GetEffect()->m_Levels[index].low;
+}
 
 /** The level of the high band on side `index` (0 left, 1 right). */
-f32 FxVibNX::GetHighLevel(s32 index) { return GetEffect()->m_Levels[index].high; }
+f32 FxVibNX::GetHighLevel(s32 index) {
+    return GetEffect()->m_Levels[index].high;
+}
 
 /** Sets the function that gets the measured levels after each block. */
-void FxVibNX::SetCallback(Callback callback) { GetEffect()->SetCallback(this, callback); }
+void FxVibNX::SetCallback(Callback callback) {
+    GetEffect()->SetCallback(this, callback);
+}
 
 }  // namespace target
 }  // namespace snd

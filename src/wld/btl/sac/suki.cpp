@@ -82,8 +82,8 @@ static void main_star() {
         star.m_Rot = math::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
         ac->m_Suki.m_Alpha = 4;
         star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Ichigeki_Star_Up", star.m_Pos.get_x() * ui::g_DispScale,
-                                        star.m_Pos.get_y() * ui::g_DispScale, star.m_Pos.get_z() * ui::g_DispScale,
-                                        snd::Fade(0.0f), 0.0f, 1.0f);
+                                     star.m_Pos.get_y() * ui::g_DispScale, star.m_Pos.get_z() * ui::g_DispScale,
+                                     snd::Fade(0.0f), 0.0f, 1.0f);
         // fall through
     case SAC_STAR_STONE_RISE:
         star.m_Frame += pouch::g_PouchData->fieldTimeStep;
@@ -136,28 +136,28 @@ static void main_star() {
         switch (ac->m_Suki.m_Result) {
         case 1:
             star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Ichigeki_Success1", star.m_Pos.get_x() * ui::g_DispScale,
-                                            star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
-                                            snd::Fade(0.0f), 0.0f, 1.0f);
+                                         star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
             break;
         case 2:
             star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Ichigeki_Success2", star.m_Pos.get_x() * ui::g_DispScale,
-                                            star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
-                                            snd::Fade(0.0f), 0.0f, 1.0f);
+                                         star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
             break;
         case 3:
             star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Ichigeki_Success3", star.m_Pos.get_x() * ui::g_DispScale,
-                                            star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
-                                            snd::Fade(0.0f), 0.0f, 1.0f);
+                                         star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
             break;
         case 4:
             star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Ichigeki_Success4", star.m_Pos.get_x() * ui::g_DispScale,
-                                            star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
-                                            snd::Fade(0.0f), 0.0f, 1.0f);
+                                         star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
             break;
         default:
             star.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Ichigeki_Success5", star.m_Pos.get_x() * ui::g_DispScale,
-                                            star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
-                                            snd::Fade(0.0f), 0.0f, 1.0f);
+                                         star.m_Pos.get_y() * ui::g_DispScale, ui::g_DispScale * star.m_Pos.get_z(),
+                                         snd::Fade(0.0f), 0.0f, 1.0f);
             break;
         }
         break;
@@ -383,8 +383,8 @@ static void main_step(BattleWork* wp) {
  * running.
  */
 static void main_keys() {
-    // Kept (possibly original): the loop is unrolled completely.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled completely.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < SAC_SUKI_KEY_MAX; i++) {
         ACWork* ac = g_BattleWork->m_AC;
         SacSukiWork::Key& key = ac->m_Suki.m_Keys[i];

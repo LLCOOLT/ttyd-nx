@@ -146,7 +146,9 @@ static_assert(offsetof(MessageWindowOwner, m_StayPose) == 0xf2d0, "MessageWindow
 static_assert(sizeof(MessageWindowOwner) == 0xf310, "MessageWindowOwner layout");
 
 /** The work block that holds a message's work: the windows keep the address of its pointer. */
-inline wld::WorkBlock* WorkBlockOf(MessageWindowOwner** owner) { return reinterpret_cast<wld::WorkBlock*>(owner); }
+inline wld::WorkBlock* WorkBlockOf(MessageWindowOwner** owner) {
+    return reinterpret_cast<wld::WorkBlock*>(owner);
+}
 
 /** One slot (0xb0 bytes; GameCube WindowEntry). */
 struct MessageWindow {

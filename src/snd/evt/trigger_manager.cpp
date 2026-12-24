@@ -29,8 +29,7 @@ TriggerManager* TriggerManager::s_Instance;
 
 /** Makes room for as many triggers and trigger sets as the game asks for. */
 TriggerManager::TriggerManager(snd::Manager* owner)
-    : m_Owner(owner), m_Triggers(offsetof(Trigger, m_Link)), m_TriggerPool(),
-      m_TriggerSets(offsetof(TriggerSet, m_Link)), m_TriggerSetPool() {
+    : m_Owner(owner), m_Triggers(offsetof(Trigger, m_Link)), m_TriggerPool(), m_TriggerSets(offsetof(TriggerSet, m_Link)), m_TriggerSetPool() {
     nn::os::InitializeMutex(&m_Mutex, true, 0);
     m_TriggerPool.Setup(static_cast<u16>(g_ProxyMem->GetTriggerCount()));
     m_TriggerSetPool.Setup(static_cast<u16>(g_ProxyMem->GetTriggerSetCount()));
@@ -124,7 +123,9 @@ void TriggerManager::Update(f32 frames) {
 }
 
 /** Makes the sound trigger called `name` in the sound data. */
-Handle TriggerManager::CreateTrigger(const char* name) { return CreateTrigger(data::GetTriggerData(name)); }
+Handle TriggerManager::CreateTrigger(const char* name) {
+    return CreateTrigger(data::GetTriggerData(name));
+}
 
 /** Makes a sound trigger and tells the actions about it. An empty handle without data. */
 Handle TriggerManager::CreateTrigger(const data::TriggerData* data) {
@@ -271,10 +272,14 @@ f32 TriggerManager::GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32
 }
 
 /** Removes a trigger that asked for it. */
-void TriggerManager::ReleaseTrigger(Trigger* trigger) { DestroyTrigger(trigger); }
+void TriggerManager::ReleaseTrigger(Trigger* trigger) {
+    DestroyTrigger(trigger);
+}
 
 /** Removes a trigger set that asked for it. */
-void TriggerManager::ReleaseTriggerSet(TriggerSet* set) { DestroyTriggerSet(set); }
+void TriggerManager::ReleaseTriggerSet(TriggerSet* set) {
+    DestroyTriggerSet(set);
+}
 
 }  // namespace evt
 }  // namespace snd

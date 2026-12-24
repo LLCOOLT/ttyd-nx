@@ -82,7 +82,7 @@ void UIPowerGaugeLv2::draw() {
                     m_Key->setAnimeSpeed(0.0f, 9);
                     if (!m_PushSound.isValid() && ac->m_Result == ac::ACSTATUS_WAIT) {
                         m_PushSound = snd::se::Play("push", "SE_BTL_SYS_CLDA_Button_Push_Light_lp", snd::Fade(0.0f),
-                                                0.0f, 1.0f);
+                                                    0.0f, 1.0f);
                     }
                     if (ac->m_Result != ac::ACSTATUS_WAIT && m_PushSound.isValid()) {
                         snd::se::Stop(m_PushSound, snd::Fade(0.0f));

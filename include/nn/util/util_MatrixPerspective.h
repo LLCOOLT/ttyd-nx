@@ -15,8 +15,8 @@ namespace neon {
 /** A right-handed perspective projection (row vectors, z in [-1, 0] of w) in `*pOut`. */
 // FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void MatrixPerspectiveFieldOfViewRightHanded(float32x4x4_t* pOut, float fovy,
-                                                                                  float aspect, float nearZ,
-                                                                                  float farZ) {
+                                                                                   float aspect, float nearZ,
+                                                                                   float farZ) {
     float height = 1.0f / TanEst(fovy * 0.5f);
     float rcpDepth = -1.0f / (farZ - nearZ);
     float32x4x4_t m = {{{height / aspect, 0.0f, 0.0f, 0.0f},

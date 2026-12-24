@@ -85,7 +85,9 @@ Srt::Srt() {
     m_IsIdentity = true;
 }
 
-Srt::~Srt() { clearOrders(); }
+Srt::~Srt() {
+    clearOrders();
+}
 
 /** Adds a step that sets the position to a vector. */
 SrtOrderVec3* Srt::createSrtOrder_SetTranslateVec3() {
@@ -331,10 +333,22 @@ void Srt::setWorldMatrix(const nn::util::MatrixRowMajor4x3fType& matrix) {
     u64* dst = reinterpret_cast<u64*>(&m_WorldMatrix);
     u64 first;
     u64 second;
-    first = src[7]; second = src[5]; dst[5] = second; dst[7] = first;
-    first = src[3]; second = src[1]; dst[1] = second; dst[3] = first;
-    first = src[0]; second = src[2]; dst[0] = first; dst[2] = second;
-    first = src[4]; second = src[6]; dst[6] = second; dst[4] = first;
+    first = src[7];
+    second = src[5];
+    dst[5] = second;
+    dst[7] = first;
+    first = src[3];
+    second = src[1];
+    dst[1] = second;
+    dst[3] = first;
+    first = src[0];
+    second = src[2];
+    dst[0] = first;
+    dst[2] = second;
+    first = src[4];
+    second = src[6];
+    dst[6] = second;
+    dst[4] = first;
     m_IsIdentity = isIdentity();
 }
 

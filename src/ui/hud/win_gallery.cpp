@@ -988,7 +988,7 @@ s32 winSoundChapterMain(WinWork* wp) {
             }
         }
         g_WinModel.m_LogButtons[WIN_LOG_PAGE_SOUND].playPartAnim("Lct_New", isNew ? "Info_New_On" : "Info_New_Off",
-                                                                    0, false, false, false);
+                                                                 0, false, false, false);
         // FAKE: a choice that did not move jumps here, which only steers the compiler.
     stay:
         button = &g_WinModel.m_GalleryButtons[chapter];
@@ -1084,7 +1084,7 @@ inline void ExplainShow() {
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline s32 ListCursorUp(WinWork* wp, const s32& cursor, s32 count, s32 step,
-                                                                u32 key) {
+                                                              u32 key) {
     u32 repeat = wp->repeat;
     if (repeat & key) {
         winSoundNewClear(wp);

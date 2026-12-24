@@ -661,10 +661,29 @@ const s32 STATUS_CHANGE_INFO_MAX = 6;
 
 /** The statuses whose messages show, by priority (BattleStatusChangeMsgMain sorts them by age). */
 const s32 s_StatusChangeMsgPriority[] = {
-    STATUS_CHARGE, STATUS_POISON, STATUS_SLEEP, STATUS_STAN, STATUS_GURUGURU, STATUS_CONFUSION,
-    STATUS_BIRIBIRI, STATUS_DODGE, STATUS_FIRE, STATUS_FREEZE, STATUS_BIG, STATUS_SMALL,
-    STATUS_TUYOTUYO, STATUS_YOWAYOWA, STATUS_HARD, STATUS_SOFT, STATUS_ALLERGY, STATUS_TRANS,
-    STATUS_QUICK, STATUS_SLOW, STATUS_COUNTER, STATUS_BOMB_COUNTER, STATUS_REGENERATION_HP,
+    STATUS_CHARGE,
+    STATUS_POISON,
+    STATUS_SLEEP,
+    STATUS_STAN,
+    STATUS_GURUGURU,
+    STATUS_CONFUSION,
+    STATUS_BIRIBIRI,
+    STATUS_DODGE,
+    STATUS_FIRE,
+    STATUS_FREEZE,
+    STATUS_BIG,
+    STATUS_SMALL,
+    STATUS_TUYOTUYO,
+    STATUS_YOWAYOWA,
+    STATUS_HARD,
+    STATUS_SOFT,
+    STATUS_ALLERGY,
+    STATUS_TRANS,
+    STATUS_QUICK,
+    STATUS_SLOW,
+    STATUS_COUNTER,
+    STATUS_BOMB_COUNTER,
+    STATUS_REGENERATION_HP,
     STATUS_REGENERATION_FP,
 };
 const s32 STATUS_CHANGE_MSG_SHOWN = sizeof(s_StatusChangeMsgPriority) / sizeof(s_StatusChangeMsgPriority[0]);
@@ -868,7 +887,7 @@ bool BattleStatusChangeMsgMain() {
             index++;
         }
         const char* label = wp->m_StatusChangeMsgs[type].m_Changed != 0 ? s_StatusChangeMsgDefs[index].m_ChangeLabel
-                                                : s_StatusChangeMsgDefs[index].m_RecoverLabel;
+                                                                        : s_StatusChangeMsgDefs[index].m_RecoverLabel;
         if (label != nullptr) {
             u16 text[0x400];
             msg::g_Manager->copyLabelText(text, sizeof(text), label, false, false, false);

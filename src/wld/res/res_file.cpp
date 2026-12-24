@@ -10,7 +10,9 @@
 namespace wld {
 namespace res {
 
-ResFile::~ResFile() { ResFile::unload(); }
+ResFile::~ResFile() {
+    ResFile::unload();
+}
 
 // FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
 __attribute__((noinline)) void ResFile::load(const char* path) {
@@ -30,7 +32,9 @@ void ResFile::unload() {
     }
 }
 
-bool ResFile::isLoaded() const { return m_File->isFlag(fs::File::FLAG_READY); }
+bool ResFile::isLoaded() const {
+    return m_File->isFlag(fs::File::FLAG_READY);
+}
 
 }  // namespace res
 }  // namespace wld

@@ -11,7 +11,7 @@ namespace collision {
 namespace hit {
 class ShapeObjManager;
 }
-}
+}  // namespace collision
 
 namespace wld {
 
@@ -108,7 +108,7 @@ extern __attribute__((visibility("hidden"))) GfxObj* g_GfxObj;
 namespace fld {
 // Kept (possibly original): hidden visibility: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Instance;
-}
+}  // namespace fld
 
 }  // namespace wld
 

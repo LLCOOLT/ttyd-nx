@@ -16,7 +16,9 @@ namespace g3d {
  * word, as NintendoWare's bit helpers do: the visibility setters then test the old bit before the
  * store (tst + cset), not after it.
  */
-inline bool IsBitOn(const u32* bits, int index) { return (bits[index >> 5] & (1u << (index & 0x1f))) != 0; }
+inline bool IsBitOn(const u32* bits, int index) {
+    return (bits[index >> 5] & (1u << (index & 0x1f))) != 0;
+}
 inline void SetBit(u32* bits, int index, int value) {
     bits[index >> 5] = (bits[index >> 5] & ~(1u << (index & 0x1f))) | (static_cast<u32>(value) << (index & 0x1f));
 }
@@ -223,12 +225,7 @@ private:
 public:
     /** An empty object, until Initialize (inlined into the constructors of its holders). */
     ModelObj()
-        : m_pRes(nullptr), m_pBoneVisArray(nullptr), m_pMatVisArray(nullptr), m_MaterialBufferingCount(0),
-          m_ViewCount(0), m_Flags(0), m_pViewBlockArray(nullptr), m_pShapeUserArea(nullptr), m_ShapeCount(0),
-          m_MaterialCount(0), m_pSkeleton(nullptr), m_pShapeArray(nullptr), m_pMaterialArray(nullptr),
-          m_pBounding(nullptr), m_pUserPtr(nullptr), m_pBufferPtr(nullptr), m_pMemoryPool(nullptr),
-          m_MemoryPoolOffset(0), m_pBoneVisibilityCallback(nullptr), m_pMatVisibilityCallback(nullptr),
-          m_IsBlockBufferValid(false), m_LodCount(0) {}
+        : m_pRes(nullptr), m_pBoneVisArray(nullptr), m_pMatVisArray(nullptr), m_MaterialBufferingCount(0), m_ViewCount(0), m_Flags(0), m_pViewBlockArray(nullptr), m_pShapeUserArea(nullptr), m_ShapeCount(0), m_MaterialCount(0), m_pSkeleton(nullptr), m_pShapeArray(nullptr), m_pMaterialArray(nullptr), m_pBounding(nullptr), m_pUserPtr(nullptr), m_pBufferPtr(nullptr), m_pMemoryPool(nullptr), m_MemoryPoolOffset(0), m_pBoneVisibilityCallback(nullptr), m_pMatVisibilityCallback(nullptr), m_IsBlockBufferValid(false), m_LodCount(0) {}
 };
 static_assert(sizeof(ModelObj) == 0x90, "ModelObj size");
 static_assert(sizeof(ModelObj::InitializeArgument) == 0x168, "ModelObj::InitializeArgument layout");

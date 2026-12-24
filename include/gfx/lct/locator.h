@@ -160,15 +160,13 @@ public:
 
     /** The locator on bone `boneIndex`, or null. */
     Locator* findLocator(s32 boneIndex) {
-        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
-            const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
+        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
         return it == m_Locators.end() ? nullptr : &*it;
     }
     /** The locator on the bone called `name`, or null. */
     Locator* findLocator(const char* name) {
         s32 boneIndex = FindBoneIndex(m_Skeleton, name);
-        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](
-            const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
+        LocatorList::iterator it = std::find_if(m_Locators.begin(), m_Locators.end(), [boneIndex](const Locator& locator) { return locator.m_BoneIndex == boneIndex; });
         return it == m_Locators.end() ? nullptr : &*it;
     }
     /** A locator on the bone called `name` (find), enabled. */

@@ -186,19 +186,29 @@ static void suifu_set_anime_lag(s32 lag, s32 anime) {
 }
 
 /** Sets what the crowd on the ships does. */
-static void nannpc_set_action_mode(s32 action_mode) { muj_00::g_ActionMode = action_mode; }
+static void nannpc_set_action_mode(s32 action_mode) {
+    muj_00::g_ActionMode = action_mode;
+}
 
 /** What the crowd on the ships does. */
-static s32 nannpc_get_action_mode() { return muj_00::g_ActionMode; }
+static s32 nannpc_get_action_mode() {
+    return muj_00::g_ActionMode;
+}
 
 /** Gives the minions the animation in which they take it easy. */
-static void nannpc_set_dai3_anime_afford() { muj_00::g_Dai3Anime = 0; }
+static void nannpc_set_dai3_anime_afford() {
+    muj_00::g_Dai3Anime = 0;
+}
 
 /** Gives the minions the animation in which they fight. */
-static void nannpc_set_dai3_anime_fighting() { muj_00::g_Dai3Anime = 1; }
+static void nannpc_set_dai3_anime_fighting() {
+    muj_00::g_Dai3Anime = 1;
+}
 
 /** Gives the minions the animation in which they have lost. */
-static void nannpc_set_dai3_anime_loser() { muj_00::g_Dai3Anime = 2; }
+static void nannpc_set_dai3_anime_loser() {
+    muj_00::g_Dai3Anime = 2;
+}
 
 /**
  * Motion sequences (pairs of motion ids, ended by 0xffff) for the minions' fall and the sailors' gladness.
@@ -455,7 +465,9 @@ static void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& 
 }
 
 /** Ends tobikakaru_avoid_camera_on. */
-static void tobikakaru_avoid_camera_off() { muj_00::g_AvoidCamera = false; }
+static void tobikakaru_avoid_camera_off() {
+    muj_00::g_AvoidCamera = false;
+}
 
 namespace muj_00 {
 
@@ -481,7 +493,7 @@ extern __attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4];
  */
 void CollectShipCells(wld::fld::mobj::MobjHandle ship, s32 kind, std::vector<ShipCell>* cells);
 static void PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
-                s32 first, s32 count, const s16* anime, const s16* anime2, const u16** override);
+                       s32 first, s32 count, const s16* anime, const s16* anime2, const u16** override);
 /** A crowd NPC's place from its array values (PlaceCrowd), and a flying NPC's place along its arc. */
 s32 GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* cells, std::vector<ShipCell>* others,
                 math::Vec3* pos, f32* dir, f32* rate);
@@ -526,8 +538,8 @@ extern __attribute__((visibility("hidden"))) TobiWork* g_TobiWork;
 /** The motions of the second crowd and of the minions by g_Dai3Anime. */
 static const s16 s_Crowd2Anime[] = {24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, -1};
 static s16 s_Dai3AnimeAfford[] = {34, 34, 34, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38,
-                                        38, 39, 39, 39, 40, 40, 40, 41, 41, 41, 42, 42, 42, 43,
-                                        43, 43, 44, 44, 44, 45, 45, 45, 46, 46, 46, 47, -1};
+                                  38, 39, 39, 39, 40, 40, 40, 41, 41, 41, 42, 42, 42, 43,
+                                  43, 43, 44, 44, 44, 45, 45, 45, 46, 46, 46, 47, -1};
 static const s16 s_Dai3AnimeFighting[] = {135, 135, 136, 136, 137, 137, 138, 138, 139, 139, 140,
                                           140, 141, 141, 142, 142, 143, 143, 144, 144, -1};
 static const s16 s_Dai3AnimeLoser[] = {150, 150, 151, 151, 152, 152, 153, 153, 154, 154, 155,
@@ -1102,9 +1114,11 @@ math::Vec3 muj_00::GetJumpPos(f32 t, wld::fld::nannpc::NanNpc* npc, const s16* a
     } else {
         // Past the peak: the falling motion, once.
         const s16* cur = npc->animeTable;
-        for (s32 i = 0; i < 256 && *cur != -1; ++i, ++cur) {}
+        for (s32 i = 0; i < 256 && *cur != -1; ++i, ++cur) {
+        }
         const s16* end = anime;
-        for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {}
+        for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {
+        }
         if (cur != end) {
             SetRandomStep(npc, anime);
         }
@@ -1148,7 +1162,8 @@ static const s16* s_TobiLeapAnimes[3] = {s_TobiSuifuLeap, s_TobiElmosWalk, s_Tob
 /** The end (-1) of the motion ids at `table`, looked for in at most 256 of them. */
 static inline const s16* FindAnimeEnd(const s16* table) {
     const s16* end = table;
-    for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {}
+    for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {
+    }
     return end;
 }
 
@@ -1449,7 +1464,9 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
             if (override != nullptr) {
                 u32 odd = i & 1;
                 s32 pick = static_cast<s32>((i * 37 + 163) % 181 * odd +
-                                            static_cast<s32>((179 - i) * 29 + 331) % 311 * (odd ^ 1)) % 11 + 1;
+                                            static_cast<s32>((179 - i) * 29 + 331) % 311 * (odd ^ 1)) %
+                               11 +
+                           1;
                 table = reinterpret_cast<const s16*>(override[pick]);
             }
             // FAKE: `next`, so that both arms share one SetRandomStep.
@@ -1607,168 +1624,168 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
     }
 }
 
-    /**
+/**
      * The crowd's frame: the three crowds placed clear of the two ships, and the override and adjustment
      * histories moved on by one frame.
      */
-    static void nannpc_main_func(CScriptArray& nannpc_array, s32 nannpc_array_len) {
-        std::vector<muj_00::ShipCell> crtz;
-        bool noCrtz = true;
-        {
-            wld::fld::mobj::MobjHandle crtzShip =
-                wld::fld::mobj::GetHandle("Mobj_ShipCRTZ", wld::fld::mobj::MobjHandle(nullptr));
-            if (crtzShip.get() != nullptr) {
-                muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(crtzShip.get()), 2, &crtz);
-                noCrtz = false;
-            }
-        }
-        std::vector<muj_00::ShipCell> pkd;
-        bool noPkd = true;
-        {
-            wld::fld::mobj::MobjHandle pkdShip =
-                wld::fld::mobj::GetHandle("Mobj_ShipPKD", wld::fld::mobj::MobjHandle(nullptr));
-            if (pkdShip.get() != nullptr) {
-                muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(pkdShip.get()), 3, &pkd);
-                noPkd = false;
-            }
-        }
-        std::memmove(&muj_00::g_SuifuAnimeOverride[1], &muj_00::g_SuifuAnimeOverride[0],
-                     sizeof(muj_00::g_SuifuAnimeOverride) - sizeof(muj_00::g_SuifuAnimeOverride[0]));
-        std::memmove(&muj_00::g_Dai3AnimeOverride[1], &muj_00::g_Dai3AnimeOverride[0],
-                     sizeof(muj_00::g_Dai3AnimeOverride) - sizeof(muj_00::g_Dai3AnimeOverride[0]));
-        if (!noCrtz & !noPkd) {
-            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, SUIFU_FIRST, SUIFU_NUM, s_SuifuAnime1, s_SuifuAnime1,
-                               muj_00::g_SuifuAnimeOverride);
-            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, CROWD2_FIRST, CROWD2_NUM, s_Crowd2Anime, s_Crowd2Anime,
-                               nullptr);
-            u32 dai3 = muj_00::g_Dai3Anime;
-            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &pkd, &crtz, DAI3_FIRST, DAI3_NUM,
-                               s_Dai3Animes[dai3], s_Dai3Animes2[dai3],
-                               muj_00::g_Dai3AnimeOverride);
-        }
-        f32* rates = muj_00::g_AdjustRates;
-        if (rates[0] != 0.0f || rates[1] != 0.0f || rates[2] != 0.0f || rates[3] != 0.0f || rates[4] != 0.0f) {
-            std::memmove(&rates[1], &rates[0], sizeof(f32) * 4);
+static void nannpc_main_func(CScriptArray& nannpc_array, s32 nannpc_array_len) {
+    std::vector<muj_00::ShipCell> crtz;
+    bool noCrtz = true;
+    {
+        wld::fld::mobj::MobjHandle crtzShip =
+            wld::fld::mobj::GetHandle("Mobj_ShipCRTZ", wld::fld::mobj::MobjHandle(nullptr));
+        if (crtzShip.get() != nullptr) {
+            muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(crtzShip.get()), 2, &crtz);
+            noCrtz = false;
         }
     }
+    std::vector<muj_00::ShipCell> pkd;
+    bool noPkd = true;
+    {
+        wld::fld::mobj::MobjHandle pkdShip =
+            wld::fld::mobj::GetHandle("Mobj_ShipPKD", wld::fld::mobj::MobjHandle(nullptr));
+        if (pkdShip.get() != nullptr) {
+            muj_00::CollectShipCells(wld::fld::mobj::MobjHandle(pkdShip.get()), 3, &pkd);
+            noPkd = false;
+        }
+    }
+    std::memmove(&muj_00::g_SuifuAnimeOverride[1], &muj_00::g_SuifuAnimeOverride[0],
+                 sizeof(muj_00::g_SuifuAnimeOverride) - sizeof(muj_00::g_SuifuAnimeOverride[0]));
+    std::memmove(&muj_00::g_Dai3AnimeOverride[1], &muj_00::g_Dai3AnimeOverride[0],
+                 sizeof(muj_00::g_Dai3AnimeOverride) - sizeof(muj_00::g_Dai3AnimeOverride[0]));
+    if (!noCrtz & !noPkd) {
+        muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, SUIFU_FIRST, SUIFU_NUM, s_SuifuAnime1, s_SuifuAnime1,
+                           muj_00::g_SuifuAnimeOverride);
+        muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, CROWD2_FIRST, CROWD2_NUM, s_Crowd2Anime, s_Crowd2Anime,
+                           nullptr);
+        u32 dai3 = muj_00::g_Dai3Anime;
+        muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &pkd, &crtz, DAI3_FIRST, DAI3_NUM,
+                           s_Dai3Animes[dai3], s_Dai3Animes2[dai3],
+                           muj_00::g_Dai3AnimeOverride);
+    }
+    f32* rates = muj_00::g_AdjustRates;
+    if (rates[0] != 0.0f || rates[1] != 0.0f || rates[2] != 0.0f || rates[3] != 0.0f || rates[4] != 0.0f) {
+        std::memmove(&rates[1], &rates[0], sizeof(f32) * 4);
+    }
+}
 
-    /**
+/**
      * Gives each NPC of the three crowds its flying work, with four values per NPC from `nannpc_array2`
      * (`nannpc_array_len` floats per NPC): its wait and three parameters.
      */
-    static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
-        muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(g_ScriptAllocator.Allocate(0x7260, 0x20));
-        muj_00::g_TobiWork = tobi;
-        muj_00::g_AvoidCamera = false;
-        // The three groups of NPCs read their rows of the array in turn.
-        auto initGroup = [&](s64 group, s32 first, s32 count, u32 start) {
-            for (s32 i = 0; i < count; i++, tobi++) {
-                wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[first + i];
-                u32 k = start + i * nannpc_array_len;
-                npc->mode = 0;
-                npc->userWork = tobi;
-                tobi->m_Group = group;
-                tobi->m_State = muj_00::TOBI_START;
-                tobi->m_Cell = static_cast<s32>(*static_cast<f32*>(nannpc_array2.At(k)));
-                tobi->m_Param[0] = *static_cast<f32*>(nannpc_array2.At(k + 1));
-                tobi->m_Param[1] = *static_cast<f32*>(nannpc_array2.At(k + 2));
-                tobi->m_Param[2] = *static_cast<f32*>(nannpc_array2.At(k + 3));
-            }
-        };
-        initGroup(0, SUIFU_FIRST, SUIFU_NUM, 0);
-        initGroup(1, CROWD2_FIRST, CROWD2_NUM, nannpc_array_len * SUIFU_NUM);
-        initGroup(2, DAI3_FIRST, DAI3_NUM, nannpc_array_len * (SUIFU_NUM + CROWD2_NUM));
-    }
+static void tobikakaru_init(CScriptArray& nannpc_array2, s32 nannpc_array_len) {
+    muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(g_ScriptAllocator.Allocate(0x7260, 0x20));
+    muj_00::g_TobiWork = tobi;
+    muj_00::g_AvoidCamera = false;
+    // The three groups of NPCs read their rows of the array in turn.
+    auto initGroup = [&](s64 group, s32 first, s32 count, u32 start) {
+        for (s32 i = 0; i < count; i++, tobi++) {
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[first + i];
+            u32 k = start + i * nannpc_array_len;
+            npc->mode = 0;
+            npc->userWork = tobi;
+            tobi->m_Group = group;
+            tobi->m_State = muj_00::TOBI_START;
+            tobi->m_Cell = static_cast<s32>(*static_cast<f32*>(nannpc_array2.At(k)));
+            tobi->m_Param[0] = *static_cast<f32*>(nannpc_array2.At(k + 1));
+            tobi->m_Param[1] = *static_cast<f32*>(nannpc_array2.At(k + 2));
+            tobi->m_Param[2] = *static_cast<f32*>(nannpc_array2.At(k + 3));
+        }
+    };
+    initGroup(0, SUIFU_FIRST, SUIFU_NUM, 0);
+    initGroup(1, CROWD2_FIRST, CROWD2_NUM, nannpc_array_len * SUIFU_NUM);
+    initGroup(2, DAI3_FIRST, DAI3_NUM, nannpc_array_len * (SUIFU_NUM + CROWD2_NUM));
+}
 
-    /**
+/**
      * The crowds land: the sailors and the minions stop flying and take a random step of their motions, the
      * second crowd only stops.
      */
-    static void tobikakaru_end() {
-        for (s32 i = 0; i < SUIFU_NUM; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[SUIFU_FIRST + i];
-            npc->update = nullptr;
-            SetRandomStep(npc, s_SuifuAnime1);
-        }
-        for (s32 i = 0; i < CROWD2_NUM; i++) {
-            wld::fld::nannpc::g_Work.table[CROWD2_FIRST + i].update = nullptr;
-        }
-        for (s32 i = 0; i < DAI3_NUM; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[DAI3_FIRST + i];
-            npc->update = nullptr;
-            SetRandomStep(npc, s_Dai3AnimeAfford);
-        }
+static void tobikakaru_end() {
+    for (s32 i = 0; i < SUIFU_NUM; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[SUIFU_FIRST + i];
+        npc->update = nullptr;
+        SetRandomStep(npc, s_SuifuAnime1);
     }
+    for (s32 i = 0; i < CROWD2_NUM; i++) {
+        wld::fld::nannpc::g_Work.table[CROWD2_FIRST + i].update = nullptr;
+    }
+    for (s32 i = 0; i < DAI3_NUM; i++) {
+        wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[DAI3_FIRST + i];
+        npc->update = nullptr;
+        SetRandomStep(npc, s_Dai3AnimeAfford);
+    }
+}
 
-    /**
+/**
      * A sailor looking about: in mode 1 or 2 it takes a random step of that motion, then (mode 101) it turns
      * round every 21 to 42 frames.
      */
-    static void suifu_update(wld::fld::nannpc::NanNpc* npc) {
-        switch (npc->mode) {
-        case 0:
-            npc->mode = 101;
-            npc->lag = math::Randf(30.0f);
-            return;
-        case 1:
-            SetRandomStep(npc, s_SuifuAnime1);
-            npc->mode = 101;
-            npc->lag = math::Randf(30.0f);
-            return;
-        case 2:
-            SetRandomStep(npc, s_SuifuAnime2);
-            npc->mode = 101;
-            npc->lag = math::Randf(30.0f);
-            return;
-        default:
-            npc->lag = npc->lag - pouch::g_PouchData->fieldTimeStep;
-            if (npc->lag <= 0.0f) {
-                npc->lag = math::Randf(21.0f) + 21.0f;
-                f32 dir = npc->dir <= 180.0f ? 270.0f : 90.0f;
-                if (!(npc->dir >= 0.0f)) {
-                    dir = 90.0f;
-                }
-                npc->dir = dir;
+static void suifu_update(wld::fld::nannpc::NanNpc* npc) {
+    switch (npc->mode) {
+    case 0:
+        npc->mode = 101;
+        npc->lag = math::Randf(30.0f);
+        return;
+    case 1:
+        SetRandomStep(npc, s_SuifuAnime1);
+        npc->mode = 101;
+        npc->lag = math::Randf(30.0f);
+        return;
+    case 2:
+        SetRandomStep(npc, s_SuifuAnime2);
+        npc->mode = 101;
+        npc->lag = math::Randf(30.0f);
+        return;
+    default:
+        npc->lag = npc->lag - pouch::g_PouchData->fieldTimeStep;
+        if (npc->lag <= 0.0f) {
+            npc->lag = math::Randf(21.0f) + 21.0f;
+            f32 dir = npc->dir <= 180.0f ? 270.0f : 90.0f;
+            if (!(npc->dir >= 0.0f)) {
+                dir = 90.0f;
             }
-            return;
+            npc->dir = dir;
         }
+        return;
     }
+}
 
-    /** The script API of namespace `muj_00`. */
-    static as::RegisterGlobalProperty s_NanNpcActionMode_Default("muj_00", "const as_s32 NanNpcActionMode_Default", &NanNpcActionMode_Default);
-    static as::RegisterGlobalProperty s_NanNpcActionMode_LookShip("muj_00", "const as_s32 NanNpcActionMode_LookShip", &NanNpcActionMode_LookShip);
-    static as::RegisterGlobalProperty s_NanNpcActionMode_Attack("muj_00", "const as_s32 NanNpcActionMode_Attack", &NanNpcActionMode_Attack);
-    static as::RegisterGlobalProperty s_NanNpcActionMode_Event("muj_00", "const as_s32 NanNpcActionMode_Event", &NanNpcActionMode_Event);
-    static as::RegisterGlobalProperty s_NanNpcActionMode_num("muj_00", "const as_s32 NanNpcActionMode_num", &NanNpcActionMode_num);
-    static as::RegisterGlobalProperty s_NanNpcPhase_None("muj_00", "const as_s32 NanNpcPhase_None", &NanNpcPhase_None);
-    static as::RegisterGlobalProperty s_NanNpcPhase_Ground("muj_00", "const as_s32 NanNpcPhase_Ground", &NanNpcPhase_Ground);
-    static as::RegisterGlobalProperty s_NanNpcPhase_Floating("muj_00", "const as_s32 NanNpcPhase_Floating", &NanNpcPhase_Floating);
-    static as::RegisterGlobalProperty s_NanNpcPhase_Sail("muj_00", "const as_s32 NanNpcPhase_Sail", &NanNpcPhase_Sail);
-    static as::RegisterGlobalProperty s_NanNpcPhase_num("muj_00", "const as_s32 NanNpcPhase_num", &NanNpcPhase_num);
-    static as::RegisterGlobalFunction s_nannpc_mode_setup("muj_00", asFUNCTION(nannpc_mode_setup), "void nannpc_mode_setup()");
-    static as::RegisterGlobalFunction s_muj_00_suifu_random_sub("muj_00", asFUNCTION(muj_00_suifu_random_sub), "void muj_00_suifu_random_sub()");
-    static as::RegisterGlobalFunction s_muj_00_suifu_random_loop("muj_00", asFUNCTION(muj_00_suifu_random_loop), "void muj_00_suifu_random_loop()");
-    static as::RegisterGlobalFunction s_suifu_kyorokyoro_start("muj_00", asFUNCTION(suifu_kyorokyoro_start), "void suifu_kyorokyoro_start(int nAnime)");
-    static as::RegisterGlobalFunction s_suifu_kyorokyoro_end("muj_00", asFUNCTION(suifu_kyorokyoro_end), "void suifu_kyorokyoro_end(int nCode)");
-    static as::RegisterGlobalFunction s_suifu_set_anime("muj_00", asFUNCTION(suifu_set_anime), "void suifu_set_anime(int nAnime)");
-    static as::RegisterGlobalFunction s_suifu_set_anime_lag("muj_00", asFUNCTION(suifu_set_anime_lag), "void suifu_set_anime_lag(int nLag, int nAnime)");
-    // The kinds 0 and 1 have no cells.
-    namespace muj_00 {
-    __attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4] = {ShipGrid(0, 0, 0), ShipGrid(0, 0, 0), ShipGrid(4, 9, 2),
-                                                                     ShipGrid(5, 2, 3)};
-    }  // namespace muj_00
-    static as::RegisterGlobalFunction s_nannpc_set_action_mode("muj_00", asFUNCTION(nannpc_set_action_mode), "void nannpc_set_action_mode(s32 action_mode)");
-    static as::RegisterGlobalFunction s_nannpc_get_action_mode("muj_00", asFUNCTION(nannpc_get_action_mode), "s32 nannpc_get_action_mode()");
-    static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_afford("muj_00", asFUNCTION(nannpc_set_dai3_anime_afford), "void nannpc_set_dai3_anime_afford()");
-    static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_fighting("muj_00", asFUNCTION(nannpc_set_dai3_anime_fighting), "void nannpc_set_dai3_anime_fighting()");
-    static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_loser("muj_00", asFUNCTION(nannpc_set_dai3_anime_loser), "void nannpc_set_dai3_anime_loser()");
-    static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_fall("muj_00", asFUNCTION(nannpc_change_anime_dai3_fall), "void nannpc_change_anime_dai3_fall(s32 phase)");
-    static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_default("muj_00", asFUNCTION(nannpc_change_anime_dai3_default), "void nannpc_change_anime_dai3_default(s32 phase)");
-    static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_glad("muj_00", asFUNCTION(nannpc_change_anime_suifu_glad), "void nannpc_change_anime_suifu_glad(s32 phase)");
-    static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_default("muj_00", asFUNCTION(nannpc_change_anime_suifu_default), "void nannpc_change_anime_suifu_default(s32 phase)");
-    static as::RegisterGlobalFunction s_nannpc_main_func("muj_00", asFUNCTION(nannpc_main_func), "void nannpc_main_func(array<f32>& nannpc_array, s32 nannpc_array_len)");
-    static as::RegisterGlobalFunction s_nannpc_adjus_elmost_init("muj_00", asFUNCTION(nannpc_adjus_elmost_init), "void nannpc_adjus_elmost_init(f32 adjustRate)");
-    static as::RegisterGlobalFunction s_tobikakaru_init("muj_00", asFUNCTION(tobikakaru_init), "void tobikakaru_init(array<f32>& nannpc_array2, s32 nannpc_array_len)");
-    static as::RegisterGlobalFunction s_tobikakaru_end("muj_00", asFUNCTION(tobikakaru_end), "void tobikakaru_end()");
-    static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_on("muj_00", asFUNCTION(tobikakaru_avoid_camera_on), "void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius)");
-    static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_off("muj_00", asFUNCTION(tobikakaru_avoid_camera_off), "void tobikakaru_avoid_camera_off()");
+/** The script API of namespace `muj_00`. */
+static as::RegisterGlobalProperty s_NanNpcActionMode_Default("muj_00", "const as_s32 NanNpcActionMode_Default", &NanNpcActionMode_Default);
+static as::RegisterGlobalProperty s_NanNpcActionMode_LookShip("muj_00", "const as_s32 NanNpcActionMode_LookShip", &NanNpcActionMode_LookShip);
+static as::RegisterGlobalProperty s_NanNpcActionMode_Attack("muj_00", "const as_s32 NanNpcActionMode_Attack", &NanNpcActionMode_Attack);
+static as::RegisterGlobalProperty s_NanNpcActionMode_Event("muj_00", "const as_s32 NanNpcActionMode_Event", &NanNpcActionMode_Event);
+static as::RegisterGlobalProperty s_NanNpcActionMode_num("muj_00", "const as_s32 NanNpcActionMode_num", &NanNpcActionMode_num);
+static as::RegisterGlobalProperty s_NanNpcPhase_None("muj_00", "const as_s32 NanNpcPhase_None", &NanNpcPhase_None);
+static as::RegisterGlobalProperty s_NanNpcPhase_Ground("muj_00", "const as_s32 NanNpcPhase_Ground", &NanNpcPhase_Ground);
+static as::RegisterGlobalProperty s_NanNpcPhase_Floating("muj_00", "const as_s32 NanNpcPhase_Floating", &NanNpcPhase_Floating);
+static as::RegisterGlobalProperty s_NanNpcPhase_Sail("muj_00", "const as_s32 NanNpcPhase_Sail", &NanNpcPhase_Sail);
+static as::RegisterGlobalProperty s_NanNpcPhase_num("muj_00", "const as_s32 NanNpcPhase_num", &NanNpcPhase_num);
+static as::RegisterGlobalFunction s_nannpc_mode_setup("muj_00", asFUNCTION(nannpc_mode_setup), "void nannpc_mode_setup()");
+static as::RegisterGlobalFunction s_muj_00_suifu_random_sub("muj_00", asFUNCTION(muj_00_suifu_random_sub), "void muj_00_suifu_random_sub()");
+static as::RegisterGlobalFunction s_muj_00_suifu_random_loop("muj_00", asFUNCTION(muj_00_suifu_random_loop), "void muj_00_suifu_random_loop()");
+static as::RegisterGlobalFunction s_suifu_kyorokyoro_start("muj_00", asFUNCTION(suifu_kyorokyoro_start), "void suifu_kyorokyoro_start(int nAnime)");
+static as::RegisterGlobalFunction s_suifu_kyorokyoro_end("muj_00", asFUNCTION(suifu_kyorokyoro_end), "void suifu_kyorokyoro_end(int nCode)");
+static as::RegisterGlobalFunction s_suifu_set_anime("muj_00", asFUNCTION(suifu_set_anime), "void suifu_set_anime(int nAnime)");
+static as::RegisterGlobalFunction s_suifu_set_anime_lag("muj_00", asFUNCTION(suifu_set_anime_lag), "void suifu_set_anime_lag(int nLag, int nAnime)");
+// The kinds 0 and 1 have no cells.
+namespace muj_00 {
+__attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4] = {ShipGrid(0, 0, 0), ShipGrid(0, 0, 0), ShipGrid(4, 9, 2),
+                                                                 ShipGrid(5, 2, 3)};
+}  // namespace muj_00
+static as::RegisterGlobalFunction s_nannpc_set_action_mode("muj_00", asFUNCTION(nannpc_set_action_mode), "void nannpc_set_action_mode(s32 action_mode)");
+static as::RegisterGlobalFunction s_nannpc_get_action_mode("muj_00", asFUNCTION(nannpc_get_action_mode), "s32 nannpc_get_action_mode()");
+static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_afford("muj_00", asFUNCTION(nannpc_set_dai3_anime_afford), "void nannpc_set_dai3_anime_afford()");
+static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_fighting("muj_00", asFUNCTION(nannpc_set_dai3_anime_fighting), "void nannpc_set_dai3_anime_fighting()");
+static as::RegisterGlobalFunction s_nannpc_set_dai3_anime_loser("muj_00", asFUNCTION(nannpc_set_dai3_anime_loser), "void nannpc_set_dai3_anime_loser()");
+static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_fall("muj_00", asFUNCTION(nannpc_change_anime_dai3_fall), "void nannpc_change_anime_dai3_fall(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_change_anime_dai3_default("muj_00", asFUNCTION(nannpc_change_anime_dai3_default), "void nannpc_change_anime_dai3_default(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_glad("muj_00", asFUNCTION(nannpc_change_anime_suifu_glad), "void nannpc_change_anime_suifu_glad(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_change_anime_suifu_default("muj_00", asFUNCTION(nannpc_change_anime_suifu_default), "void nannpc_change_anime_suifu_default(s32 phase)");
+static as::RegisterGlobalFunction s_nannpc_main_func("muj_00", asFUNCTION(nannpc_main_func), "void nannpc_main_func(array<f32>& nannpc_array, s32 nannpc_array_len)");
+static as::RegisterGlobalFunction s_nannpc_adjus_elmost_init("muj_00", asFUNCTION(nannpc_adjus_elmost_init), "void nannpc_adjus_elmost_init(f32 adjustRate)");
+static as::RegisterGlobalFunction s_tobikakaru_init("muj_00", asFUNCTION(tobikakaru_init), "void tobikakaru_init(array<f32>& nannpc_array2, s32 nannpc_array_len)");
+static as::RegisterGlobalFunction s_tobikakaru_end("muj_00", asFUNCTION(tobikakaru_end), "void tobikakaru_end()");
+static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_on("muj_00", asFUNCTION(tobikakaru_avoid_camera_on), "void tobikakaru_avoid_camera_on(const math::Vec3& eye, const math::Vec3& at, const f32 radius)");
+static as::RegisterGlobalFunction s_tobikakaru_avoid_camera_off("muj_00", asFUNCTION(tobikakaru_avoid_camera_off), "void tobikakaru_avoid_camera_off()");

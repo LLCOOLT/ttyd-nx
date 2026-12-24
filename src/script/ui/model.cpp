@@ -85,13 +85,17 @@ s32 IconGetIndex(const char* name, bool is3d);
 gfx::SceneObj* FindScene(const char* name);
 
 /** The text writer of locator `ui`'s pane (also in src/ui/hud/model.cpp). */
-inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.get()->m_Writer.get(); }
+inline msg::TextWriter* GetWriter(UI* ui) {
+    return ui->m_TextPane.get()->m_Writer.get();
+}
 
 }  // namespace hud
 }  // namespace ui
 
 /** The layout item a script's `work` stands for: the scripts keep its address as a number. */
-inline ui::hud::Model* GetModel(u64 work) { return reinterpret_cast<ui::hud::Model*>(work); }
+inline ui::hud::Model* GetModel(u64 work) {
+    return reinterpret_cast<ui::hud::Model*>(work);
+}
 
 /** The work of a Create native: a new layout item on the HUD's list. */
 inline ui::hud::Model* NewModel() {

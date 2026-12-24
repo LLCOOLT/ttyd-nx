@@ -177,38 +177,38 @@ void Gmap::init(const char* name, const MapData* data) {
         }
         m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
         [this](const as::ScriptHandle& script) {
-        chr::ScriptFunc* funcs = m_ActionFuncs;
-        // FAKE: an empty asm, so that the handle's test below is made where it stands and not kept as a flag.
-        FAKE_CLOBBER();
-        // Each function takes its own copy of the script's handle; "exit" only when the script
-        // has it (looked up even without a script).
-        as::ScriptHandle prepare(script.get());
-        funcs[GMAP_ACTION_PREPARE].set("prepare", "prepare", prepare, true, false, nullptr);
-        chr::ScriptFunc& startFunc = m_ActionFuncs[GMAP_ACTION_START];
-        as::ScriptHandle start(script.get());
-        startFunc.set("start", "start", start, true, false, nullptr);
-        if (as::g_Manager->findFunction(script.get(), "void exit(void)", nullptr, false) != nullptr) {
-            as::Script* exitScript = script.get();
-            chr::ScriptFunc& exitFunc = m_ActionFuncs[GMAP_ACTION_EXIT];
-            as::ScriptHandle exit(exitScript);
-            exitFunc.set("exit", "exit", exit, true, false, nullptr);
-        }
+            chr::ScriptFunc* funcs = m_ActionFuncs;
+            // FAKE: an empty asm, so that the handle's test below is made where it stands and not kept as a flag.
+            FAKE_CLOBBER();
+            // Each function takes its own copy of the script's handle; "exit" only when the script
+            // has it (looked up even without a script).
+            as::ScriptHandle prepare(script.get());
+            funcs[GMAP_ACTION_PREPARE].set("prepare", "prepare", prepare, true, false, nullptr);
+            chr::ScriptFunc& startFunc = m_ActionFuncs[GMAP_ACTION_START];
+            as::ScriptHandle start(script.get());
+            startFunc.set("start", "start", start, true, false, nullptr);
+            if (as::g_Manager->findFunction(script.get(), "void exit(void)", nullptr, false) != nullptr) {
+                as::Script* exitScript = script.get();
+                chr::ScriptFunc& exitFunc = m_ActionFuncs[GMAP_ACTION_EXIT];
+                as::ScriptHandle exit(exitScript);
+                exitFunc.set("exit", "exit", exit, true, false, nullptr);
+            }
 
-        // The action table is the map's three functions, none running.
-        m_ActionScripts.m_Owner.assign(this);
-        m_ActionScripts.m_Funcs = funcs;
-        m_ActionScripts.m_Num = GMAP_ACTION_NUM;
-        m_ActionScripts.m_Last = nullptr;
-        m_ActionScripts.m_LastType = 0;
-        m_ActionScripts.m_Stopped.reset();
-        m_ActionScripts.m_Current.reset();
-        for (u32 i = 0; i < m_ActionScripts.m_Num; i++) {
-            m_ActionScripts.m_Funcs[i].m_Context.reset();
-            m_ActionScripts.m_Funcs[i].m_Started = false;
-        }
-        for (u32& word : m_ActionScripts.m_RunWords) {
-            word = 0;
-        }
+            // The action table is the map's three functions, none running.
+            m_ActionScripts.m_Owner.assign(this);
+            m_ActionScripts.m_Funcs = funcs;
+            m_ActionScripts.m_Num = GMAP_ACTION_NUM;
+            m_ActionScripts.m_Last = nullptr;
+            m_ActionScripts.m_LastType = 0;
+            m_ActionScripts.m_Stopped.reset();
+            m_ActionScripts.m_Current.reset();
+            for (u32 i = 0; i < m_ActionScripts.m_Num; i++) {
+                m_ActionScripts.m_Funcs[i].m_Context.reset();
+                m_ActionScripts.m_Funcs[i].m_Started = false;
+            }
+            for (u32& word : m_ActionScripts.m_RunWords) {
+                word = 0;
+            }
         }(m_ScriptRes.getAs<res::ResScript>()->getScript());
     }
 

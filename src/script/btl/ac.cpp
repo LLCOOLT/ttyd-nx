@@ -827,39 +827,39 @@ static inline __attribute__((always_inline)) wld::btl::ui::UIBase* GetACUI(s32 t
     }
 }
 
-#define CASE_UI_CALL(actype, uitype, method) \
-    case ac::actype: \
+#define CASE_UI_CALL(actype, uitype, method)                                \
+    case ac::actype:                                                        \
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::uitype>()->method(); \
         break
 
 /** Enters the display of action command `type`; the script is suspended after the call. */
 static void SetupUI(s32 type) {
     switch (type) {
-    CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, entry);
-    CASE_UI_CALL(ACTYPE_TIMING_WIDE, UITimingWide, entry);
-    CASE_UI_CALL(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft, entry);
-    CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, entry);
-    CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, entry);
-    CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, entry);
-    CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, entry);
-    CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, entry);
-    CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, entry);
-    CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, entry);
-    CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, entry);
-    CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, entry);
-    CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, entry);
-    CASE_UI_CALL(ACTYPE_SHOT, UIShot, entry);
-    CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, entry);
-    CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, entry);
-    CASE_UI_CALL(ACTYPE_GUARD, UIGuard, entry);
-    CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, entry);
-    CASE_UI_CALL(ACTYPE_DEKA, UIDeka, entry);
-    CASE_UI_CALL(ACTYPE_GENKI, UIGenki, entry);
-    CASE_UI_CALL(ACTYPE_MUKI, UIMuki, entry);
-    CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, entry);
-    CASE_UI_CALL(ACTYPE_SUKI, UISuki, entry);
-    CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, entry);
-    CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, entry);
+        CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, entry);
+        CASE_UI_CALL(ACTYPE_TIMING_WIDE, UITimingWide, entry);
+        CASE_UI_CALL(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft, entry);
+        CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, entry);
+        CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, entry);
+        CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, entry);
+        CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, entry);
+        CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, entry);
+        CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, entry);
+        CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, entry);
+        CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, entry);
+        CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, entry);
+        CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, entry);
+        CASE_UI_CALL(ACTYPE_SHOT, UIShot, entry);
+        CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, entry);
+        CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, entry);
+        CASE_UI_CALL(ACTYPE_GUARD, UIGuard, entry);
+        CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, entry);
+        CASE_UI_CALL(ACTYPE_DEKA, UIDeka, entry);
+        CASE_UI_CALL(ACTYPE_GENKI, UIGenki, entry);
+        CASE_UI_CALL(ACTYPE_MUKI, UIMuki, entry);
+        CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, entry);
+        CASE_UI_CALL(ACTYPE_SUKI, UISuki, entry);
+        CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, entry);
+        CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, entry);
     default:
         break;
     }
@@ -869,31 +869,31 @@ static void SetupUI(s32 type) {
 /** Releases the display of action command `type`. */
 static void UnsetUI(s32 type) {
     switch (type) {
-    CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, release);
-    CASE_UI_CALL(ACTYPE_TIMING_WIDE, UITimingWide, release);
-    CASE_UI_CALL(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft, release);
-    CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, release);
-    CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, release);
-    CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, release);
-    CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, release);
-    CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, release);
-    CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, release);
-    CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, release);
-    CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, release);
-    CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, release);
-    CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, release);
-    CASE_UI_CALL(ACTYPE_SHOT, UIShot, release);
-    CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, release);
-    CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, release);
-    CASE_UI_CALL(ACTYPE_GUARD, UIGuard, release);
-    CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, release);
-    CASE_UI_CALL(ACTYPE_DEKA, UIDeka, release);
-    CASE_UI_CALL(ACTYPE_GENKI, UIGenki, release);
-    CASE_UI_CALL(ACTYPE_MUKI, UIMuki, release);
-    CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, release);
-    CASE_UI_CALL(ACTYPE_SUKI, UISuki, release);
-    CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, release);
-    CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, release);
+        CASE_UI_CALL(ACTYPE_TIMING_A, UITimingA, release);
+        CASE_UI_CALL(ACTYPE_TIMING_WIDE, UITimingWide, release);
+        CASE_UI_CALL(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft, release);
+        CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, release);
+        CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, release);
+        CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, release);
+        CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, release);
+        CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, release);
+        CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, release);
+        CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, release);
+        CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, release);
+        CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, release);
+        CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, release);
+        CASE_UI_CALL(ACTYPE_SHOT, UIShot, release);
+        CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, release);
+        CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, release);
+        CASE_UI_CALL(ACTYPE_GUARD, UIGuard, release);
+        CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, release);
+        CASE_UI_CALL(ACTYPE_DEKA, UIDeka, release);
+        CASE_UI_CALL(ACTYPE_GENKI, UIGenki, release);
+        CASE_UI_CALL(ACTYPE_MUKI, UIMuki, release);
+        CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, release);
+        CASE_UI_CALL(ACTYPE_SUKI, UISuki, release);
+        CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, release);
+        CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, release);
     default:
         break;
     }
@@ -904,28 +904,28 @@ static void UnsetUI(s32 type) {
 static void AutoUnsetUI(s32 type) {
     if (type != ac::ACTYPE_TIMING_A && type != ac::ACTYPE_STICK_KEEP_LEFT) {
         switch (type) {
-        CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, requestDelete);
-        CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, requestDelete);
-        CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, requestDelete);
-        CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, requestDelete);
-        CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, requestDelete);
-        CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, requestDelete);
-        CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, requestDelete);
-        CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, requestDelete);
-        CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, requestDelete);
-        CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, requestDelete);
-        CASE_UI_CALL(ACTYPE_SHOT, UIShot, requestDelete);
-        CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, requestDelete);
-        CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, requestDelete);
-        CASE_UI_CALL(ACTYPE_GUARD, UIGuard, requestDelete);
-        CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, requestDelete);
-        CASE_UI_CALL(ACTYPE_DEKA, UIDeka, requestDelete);
-        CASE_UI_CALL(ACTYPE_GENKI, UIGenki, requestDelete);
-        CASE_UI_CALL(ACTYPE_MUKI, UIMuki, requestDelete);
-        CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, requestDelete);
-        CASE_UI_CALL(ACTYPE_SUKI, UISuki, requestDelete);
-        CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, requestDelete);
-        CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, requestDelete);
+            CASE_UI_CALL(ACTYPE_REPEATEDLY, UIRepeatDly, requestDelete);
+            CASE_UI_CALL(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv, requestDelete);
+            CASE_UI_CALL(ACTYPE_GAUGE_TIMING, UIGaugeTiming, requestDelete);
+            CASE_UI_CALL(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2, requestDelete);
+            CASE_UI_CALL(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming, requestDelete);
+            CASE_UI_CALL(ACTYPE_AIR_GAUGE, UIAirGauge, requestDelete);
+            CASE_UI_CALL(ACTYPE_BUTTON_DOWN, UIButtonDown, requestDelete);
+            CASE_UI_CALL(ACTYPE_POWER_GAUGE, UIPowerGauge, requestDelete);
+            CASE_UI_CALL(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2, requestDelete);
+            CASE_UI_CALL(ACTYPE_SIGNAL_TIMING, UISignalTiming, requestDelete);
+            CASE_UI_CALL(ACTYPE_SHOT, UIShot, requestDelete);
+            CASE_UI_CALL(ACTYPE_SHOT_TARGET, UIShotTarget, requestDelete);
+            CASE_UI_CALL(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget, requestDelete);
+            CASE_UI_CALL(ACTYPE_GUARD, UIGuard, requestDelete);
+            CASE_UI_CALL(ACTYPE_BAKUGAME, UIBakugame, requestDelete);
+            CASE_UI_CALL(ACTYPE_DEKA, UIDeka, requestDelete);
+            CASE_UI_CALL(ACTYPE_GENKI, UIGenki, requestDelete);
+            CASE_UI_CALL(ACTYPE_MUKI, UIMuki, requestDelete);
+            CASE_UI_CALL(ACTYPE_SCISSOR, UIScissor, requestDelete);
+            CASE_UI_CALL(ACTYPE_SUKI, UISuki, requestDelete);
+            CASE_UI_CALL(ACTYPE_ZUBASTAR, UIZubastar, requestDelete);
+            CASE_UI_CALL(ACTYPE_MONOSIRI_VIEW, UIMonosiriView, requestDelete);
         default:
             break;
         }
@@ -935,8 +935,8 @@ static void AutoUnsetUI(s32 type) {
 
 #undef CASE_UI_CALL
 
-#define CASE_UI_READY(actype, uitype) \
-    case ac::actype: \
+#define CASE_UI_READY(actype, uitype)                                                \
+    case ac::actype:                                                                 \
         ready = g_BattleWork->m_UIManager->getUI<wld::btl::ui::uitype>()->isReady(); \
         break
 
@@ -944,31 +944,31 @@ static void AutoUnsetUI(s32 type) {
 static void WaitReadyUI(s32 type) {
     bool ready = true;
     switch (type) {
-    CASE_UI_READY(ACTYPE_TIMING_A, UITimingA);
-    CASE_UI_READY(ACTYPE_TIMING_WIDE, UITimingWide);
-    CASE_UI_READY(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft);
-    CASE_UI_READY(ACTYPE_REPEATEDLY, UIRepeatDly);
-    CASE_UI_READY(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv);
-    CASE_UI_READY(ACTYPE_GAUGE_TIMING, UIGaugeTiming);
-    CASE_UI_READY(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2);
-    CASE_UI_READY(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming);
-    CASE_UI_READY(ACTYPE_AIR_GAUGE, UIAirGauge);
-    CASE_UI_READY(ACTYPE_BUTTON_DOWN, UIButtonDown);
-    CASE_UI_READY(ACTYPE_POWER_GAUGE, UIPowerGauge);
-    CASE_UI_READY(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2);
-    CASE_UI_READY(ACTYPE_SIGNAL_TIMING, UISignalTiming);
-    CASE_UI_READY(ACTYPE_SHOT, UIShot);
-    CASE_UI_READY(ACTYPE_SHOT_TARGET, UIShotTarget);
-    CASE_UI_READY(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget);
-    CASE_UI_READY(ACTYPE_GUARD, UIGuard);
-    CASE_UI_READY(ACTYPE_BAKUGAME, UIBakugame);
-    CASE_UI_READY(ACTYPE_DEKA, UIDeka);
-    CASE_UI_READY(ACTYPE_GENKI, UIGenki);
-    CASE_UI_READY(ACTYPE_MUKI, UIMuki);
-    CASE_UI_READY(ACTYPE_SCISSOR, UIScissor);
-    CASE_UI_READY(ACTYPE_SUKI, UISuki);
-    CASE_UI_READY(ACTYPE_ZUBASTAR, UIZubastar);
-    CASE_UI_READY(ACTYPE_MONOSIRI_VIEW, UIMonosiriView);
+        CASE_UI_READY(ACTYPE_TIMING_A, UITimingA);
+        CASE_UI_READY(ACTYPE_TIMING_WIDE, UITimingWide);
+        CASE_UI_READY(ACTYPE_STICK_KEEP_LEFT, UIKeepLeft);
+        CASE_UI_READY(ACTYPE_REPEATEDLY, UIRepeatDly);
+        CASE_UI_READY(ACTYPE_REPEATEDLY_LV, UIRepeatDlyLv);
+        CASE_UI_READY(ACTYPE_GAUGE_TIMING, UIGaugeTiming);
+        CASE_UI_READY(ACTYPE_GAUGE_TIMING2, UIGaugeTiming2);
+        CASE_UI_READY(ACTYPE_PENDULUM_CRANE_TIMING, UIPendulumCraneTiming);
+        CASE_UI_READY(ACTYPE_AIR_GAUGE, UIAirGauge);
+        CASE_UI_READY(ACTYPE_BUTTON_DOWN, UIButtonDown);
+        CASE_UI_READY(ACTYPE_POWER_GAUGE, UIPowerGauge);
+        CASE_UI_READY(ACTYPE_POWER_GAUGE_LV2, UIPowerGaugeLv2);
+        CASE_UI_READY(ACTYPE_SIGNAL_TIMING, UISignalTiming);
+        CASE_UI_READY(ACTYPE_SHOT, UIShot);
+        CASE_UI_READY(ACTYPE_SHOT_TARGET, UIShotTarget);
+        CASE_UI_READY(ACTYPE_MONOSIRI_TARGET, UIMonosiriTarget);
+        CASE_UI_READY(ACTYPE_GUARD, UIGuard);
+        CASE_UI_READY(ACTYPE_BAKUGAME, UIBakugame);
+        CASE_UI_READY(ACTYPE_DEKA, UIDeka);
+        CASE_UI_READY(ACTYPE_GENKI, UIGenki);
+        CASE_UI_READY(ACTYPE_MUKI, UIMuki);
+        CASE_UI_READY(ACTYPE_SCISSOR, UIScissor);
+        CASE_UI_READY(ACTYPE_SUKI, UISuki);
+        CASE_UI_READY(ACTYPE_ZUBASTAR, UIZubastar);
+        CASE_UI_READY(ACTYPE_MONOSIRI_VIEW, UIMonosiriView);
     }
     if (!ready) {
         as::Context::running()->wait();

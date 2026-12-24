@@ -76,7 +76,9 @@ void FxCpuLightLimiterNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxCpuLightLimiterNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxCpuLightLimiterNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 }  // namespace target
 }  // namespace snd

@@ -241,7 +241,7 @@ void ZakogunExtMain2() {
                 num = under ? 3 : num;
                 div = under ? 2 : div;
             }
-                        ZakoGun& self = zakogun[i];
+            ZakoGun& self = zakogun[i];
             zako.poseBase = base;
             zako.home.set_z(-10.0f);
             zako.poseNum = num;

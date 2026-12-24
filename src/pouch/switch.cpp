@@ -157,7 +157,9 @@ bool Switch::getLswf(const char* group, const char* name) {
 }
 
 /** Whether the global word `name` has been set. */
-bool Switch::hasGsw(const char* name) { return m_Gsw.find(name) != m_Gsw.end(); }
+bool Switch::hasGsw(const char* name) {
+    return m_Gsw.find(name) != m_Gsw.end();
+}
 
 /**
  * Copies the global words named in `words` and the flags named in `flags` into m_SavedGsw and
@@ -218,6 +220,6 @@ namespace {
 
 // FAKE: a second use of vector<u32>::push_back, so that addMessageFlag calls it.
 typedef std::vector<u32, pouch::detail::scoped_allocator<u32> > FlagHashVector;
-__attribute__((used)) void (FlagHashVector::*const s_KeepFlagHashPushBack)(u32&&) = &FlagHashVector::push_back;
+__attribute__((used)) void (FlagHashVector::* const s_KeepFlagHashPushBack)(u32&&) = &FlagHashVector::push_back;
 
 }  // namespace

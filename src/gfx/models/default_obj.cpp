@@ -2412,7 +2412,7 @@ static inline s32 PatchIndexCount(const MeshData* data, s64 firstOffset, s32 las
 }
 
 /** The level of detail a shape is drawn with: the model's `level`, clamped to the shape's levels. */
-static inline s32 LodFor(const DefaultObj* model, s32 DefaultObj::*level, s32 shapeIndex) {
+static inline s32 LodFor(const DefaultObj* model, s32 DefaultObj::* level, s32 shapeIndex) {
     if (model->m_RenderPass == DefaultObj::RENDER_PASS_AFTER_2D) {
         return 0;
     }
@@ -2672,7 +2672,8 @@ void DefaultObj::createLights(const LightSetting& setting) {
     // The file's lights: a header (its count at +4) and 0x60-byte records of a name, the kind
     // (a Kind), a position and the direction of a spot light.
     struct LightRecord {
-        enum Kind { KIND_POINT = 1, KIND_SPOT = 2 };
+        enum Kind { KIND_POINT = 1,
+                    KIND_SPOT = 2 };
         char m_Name[0x20];  // 0x00
         s32 m_Kind;         // 0x20
         f32 m_Position[3];  // 0x24
@@ -3561,7 +3562,7 @@ void DefaultObj::_createBoneLights() {
                     if (params != nullptr) {
                         // The colour times the intensity, the radii and the shadow.
                         SetLightColor(light, {nn::util::neon::VectorSet(params[3] * params[0], params[1] * params[3],
-                                                                  params[2] * params[3], 0.0f)});
+                                                                        params[2] * params[3], 0.0f)});
                         light.setInnerRadius(params[4]);
                         light.setOuterRadius(params[5]);
                         if (paramData->GetCount() >= 7 && static_cast<s32>(params[6]) != 0) {
@@ -3582,7 +3583,7 @@ void DefaultObj::_createBoneLights() {
                     if (params != nullptr) {
                         // The colour times the intensity, the cone angles, the radii and the shadow.
                         SetLightColor(light, {nn::util::neon::VectorSet(params[3] * params[0], params[1] * params[3],
-                                                                  params[2] * params[3], 0.0f)});
+                                                                        params[2] * params[3], 0.0f)});
                         light.setConeAngles(params[4], params[5]);
                         f32 innerRadius = params[6];
                         light.setRadius(params[7], innerRadius);

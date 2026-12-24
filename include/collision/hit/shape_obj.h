@@ -99,14 +99,10 @@ struct ShapeKindOf<shape::Ellipse> {
 
 struct ShapeObj {
     ShapeObj()
-        : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
-          m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_BoundsCenter(),
-          m_BoundsRadius(__builtin_inff()) {}
+        : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE), m_ShapeFuncs(nullptr), m_Group(0), m_CollideMask(0), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_BoundsCenter(), m_BoundsRadius(__builtin_inff()) {}
     /** An entry of the group `group` that collides with the groups of `mask`. */
     ShapeObj(u32 group, u32 mask)
-        : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE),
-          m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_BoundsCenter(),
-          m_BoundsRadius(__builtin_inff()) {}
+        : m_Name(), m_Owner(nullptr), m_Enabled(true), m_Active(true), m_ShapeKind(SHAPE_KIND_NONE), m_ShapeFuncs(nullptr), m_Group(group), m_CollideMask(mask), reserved_98{-1, -1}, m_BlockedMask(-1), m_BlocksMask(-1), m_BoundsCenter(), m_BoundsRadius(__builtin_inff()) {}
     /** Destroys the shape it holds. */
     ~ShapeObj();
 

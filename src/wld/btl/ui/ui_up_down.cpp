@@ -59,7 +59,8 @@ void UIUpDown::draw() {
             }
             // FAKE: branch weights, here and in the next test, for the order of the original's code.
             if (__builtin_expect_with_probability(mark.m_Kind == UP_DOWN_KIND_DEFENSE_UP ||
-                                                  mark.m_Kind == UP_DOWN_KIND_DEFENSE_DOWN, 1, 0.55)) {
+                                                      mark.m_Kind == UP_DOWN_KIND_DEFENSE_DOWN,
+                                                  1, 0.55)) {
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense",
                                       TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense_Thick",

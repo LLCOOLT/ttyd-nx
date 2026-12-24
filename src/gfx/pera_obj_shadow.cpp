@@ -77,14 +77,52 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
 
     {
         static const nn::util::Float4 CUBE_VERTICES[8] = {
-            {-0.5f, 0.5f, -0.5f, 1.0f},  {-0.5f, 0.5f, 0.5f, 1.0f},
-            {0.5f, 0.5f, -0.5f, 1.0f},   {0.5f, 0.5f, 0.5f, 1.0f},
-            {-0.5f, -0.5f, -0.5f, 1.0f}, {-0.5f, -0.5f, 0.5f, 1.0f},
-            {0.5f, -0.5f, -0.5f, 1.0f},  {0.5f, -0.5f, 0.5f, 1.0f},
+            {-0.5f, 0.5f, -0.5f, 1.0f},
+            {-0.5f, 0.5f, 0.5f, 1.0f},
+            {0.5f, 0.5f, -0.5f, 1.0f},
+            {0.5f, 0.5f, 0.5f, 1.0f},
+            {-0.5f, -0.5f, -0.5f, 1.0f},
+            {-0.5f, -0.5f, 0.5f, 1.0f},
+            {0.5f, -0.5f, -0.5f, 1.0f},
+            {0.5f, -0.5f, 0.5f, 1.0f},
         };
         static const u32 CUBE_INDICES[36] = {
-            0, 1, 2, 2, 1, 3, 1, 5, 3, 3, 5, 7, 3, 7, 2, 2, 7, 6,
-            0, 4, 1, 1, 4, 5, 2, 6, 4, 2, 4, 0, 5, 4, 6, 5, 6, 7,
+            0,
+            1,
+            2,
+            2,
+            1,
+            3,
+            1,
+            5,
+            3,
+            3,
+            5,
+            7,
+            3,
+            7,
+            2,
+            2,
+            7,
+            6,
+            0,
+            4,
+            1,
+            1,
+            4,
+            5,
+            2,
+            6,
+            4,
+            2,
+            4,
+            0,
+            5,
+            4,
+            6,
+            5,
+            6,
+            7,
         };
 
         Mesh* mesh = new Mesh(&manager.m_Device);
@@ -294,8 +332,14 @@ const f32 LARGE_VOLUME_AREA = 4900.0f;
  * top left and round, then the far one (the order g3d's volume planes are built in).
  */
 const f32 VOLUME_CORNERS[8][3] = {
-    {-1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f},
-    {-1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 1.0f},
+    {-1.0f, 1.0f, 0.0f},
+    {-1.0f, -1.0f, 0.0f},
+    {1.0f, -1.0f, 0.0f},
+    {1.0f, 1.0f, 0.0f},
+    {-1.0f, 1.0f, 1.0f},
+    {-1.0f, -1.0f, 1.0f},
+    {1.0f, -1.0f, 1.0f},
+    {1.0f, 1.0f, 1.0f},
 };
 
 /**
@@ -464,7 +508,6 @@ inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32
     float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
     float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
 
-
     float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
@@ -632,7 +675,8 @@ void PeraObjShadow::calc() {
         // scene's light, normalized.
         float32x4_t direction = m_Channels[caster.m_Channel].m_UsesDir
                                     ? CalcLightDirection(m_Channels[caster.m_Channel].m_Azimuth,
-                                                         m_Channels[caster.m_Channel].m_Altitude)._v
+                                                         m_Channels[caster.m_Channel].m_Altitude)
+                                          ._v
                                     : sceneLight.m_Light->m_Direction._v;
         f32 lengthSquared;
         nn::util::Vector3fType lightDir;
@@ -704,7 +748,7 @@ void PeraObjShadow::calc() {
             float32x4_t p = nn::util::neon::Vector4Transform(corner, inverse);
             f32 invW = 1.0f / vgetq_lane_f32(p, 3);
             corners[i]._v = nn::util::neon::VectorSet(vgetq_lane_f32(p, 0) * invW, vgetq_lane_f32(p, 1) * invW,
-                                                        vgetq_lane_f32(p, 2) * invW, 0.0f);
+                                                      vgetq_lane_f32(p, 2) * invW, 0.0f);
         }
         nn::g3d::Aabb box;
         box.min._v = vdupq_n_f32(FLT_MAX);
@@ -1185,7 +1229,7 @@ void Volume::update(const nn::util::MatrixRowMajor4x3f& world, const nn::util::M
 // call.
 static inline nn::gfx::DepthStencilState* GetState(PeraObjShadow* object, size_t offset, s32 index) {
     return reinterpret_cast<nn::gfx::DepthStencilState*>(reinterpret_cast<uintptr_t>(object) +
-                                                           (offset + index * sizeof(nn::gfx::DepthStencilState)));
+                                                         (offset + index * sizeof(nn::gfx::DepthStencilState)));
 }
 
 /** The finalizer at `offset` of `object`. */

@@ -469,7 +469,7 @@ static void _set_effect_luck() {
         BattleSetStatusDamageFromWeapon(system, unit, parts, lucky, BTL_CODE_FLAG_LASTATTACK);
         math::Vec3 pos = unit->m_Position;
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(BTL_PRIZELV_LUCKY, pos.get_x(), pos.get_y(),
-                                                                           pos.get_z());
+                                                                            pos.get_z());
     }
     as::Context::current()->done();
 }

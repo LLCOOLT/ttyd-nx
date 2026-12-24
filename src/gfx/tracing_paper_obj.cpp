@@ -63,7 +63,7 @@ static_assert(offsetof(TracingPaperObj, m_LastEmptyLayer) == 0xd24, "");
 void TracingPaperObj::_simpleDraw(CommandBuffer& buffer) {
     s32 count = m_ElementManager->pickup(
         [](const element::Element* e) { return e->m_CollectType != element::COLLECT_COMBINE_ALBEDO &&
-        e->m_RenderCategory == RENDER_CATEGORY_TRACING_PAPER; },
+                                               e->m_RenderCategory == RENDER_CATEGORY_TRACING_PAPER; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count == 0) {
         return;
@@ -415,8 +415,14 @@ void SetSceneLight(TracingPaperObj::SceneConstants* constants, s32 index, const 
 
 /** The corners of the cube from -1 to 1: around the front face (z 1), then around the back face. */
 const f32 BOX_CORNERS[8][3] = {
-    {-1.0f, 1.0f, 1.0f},  {-1.0f, -1.0f, 1.0f},  {1.0f, -1.0f, 1.0f},  {1.0f, 1.0f, 1.0f},
-    {-1.0f, 1.0f, -1.0f}, {-1.0f, -1.0f, -1.0f}, {1.0f, -1.0f, -1.0f}, {1.0f, 1.0f, -1.0f},
+    {-1.0f, 1.0f, 1.0f},
+    {-1.0f, -1.0f, 1.0f},
+    {1.0f, -1.0f, 1.0f},
+    {1.0f, 1.0f, 1.0f},
+    {-1.0f, 1.0f, -1.0f},
+    {-1.0f, -1.0f, -1.0f},
+    {1.0f, -1.0f, -1.0f},
+    {1.0f, 1.0f, -1.0f},
 };
 
 /** The corners of `box`: the cube scaled by the half size, unrotated, moved to the middle. */
@@ -523,13 +529,13 @@ void TracingPaperObj::calc() {
         nn::util::Vector3fType corners[8];
         CalcBoxCorners(corners, group.second.m_Bounds);
         float32x4_t front = CalcLightPosition(corners[0], corners[2], nn::util::neon::VectorSet(0.0f, 0.0f, -1.0f),
-                                             m_Lights[LIGHT_FRONT].m_Absorption);
+                                              m_Lights[LIGHT_FRONT].m_Absorption);
         float32x4_t back = CalcLightPosition(corners[4], corners[6], nn::util::neon::VectorSet(0.0f, 0.0f, 1.0f),
-                                            m_Lights[LIGHT_BACK].m_Absorption);
+                                             m_Lights[LIGHT_BACK].m_Absorption);
         float32x4_t top = CalcLightPosition(corners[4], corners[3], nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f),
-                                           m_Lights[LIGHT_COUNT + 0].m_Absorption);
+                                            m_Lights[LIGHT_COUNT + 0].m_Absorption);
         float32x4_t bottom = CalcLightPosition(corners[5], corners[2], nn::util::neon::VectorSet(0.0f, 1.0f, 0.0f),
-                                              m_Lights[LIGHT_COUNT + 1].m_Absorption);
+                                               m_Lights[LIGHT_COUNT + 1].m_Absorption);
         UniformBuffer& buffer = m_LayerBuffers[index].m_Buffer;
         LayerConstants* layer = buffer.map<LayerConstants>();
         SetLightPosition(layer, 0, front);

@@ -410,7 +410,7 @@ void Item::setup(const SetupParam* param) {
     setupHitObj();
     m_HitObjMode = 3;
     m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_HAMMER | chr::CHECK_FLG_HAMMER_IMPACT_RANGE |
-        chr::CHECK_FLG_HAMMER_SHAKE_RANGE;
+                       chr::CHECK_FLG_HAMMER_SHAKE_RANGE;
     m_SystemFlag = sys::SYSTEM_FLAG_MENU;
     m_CorrectOverlapPlayer = true;
 
@@ -587,7 +587,7 @@ void Item::setup(const SetupParam* param) {
     m_HitShapeKind = modelData->m_HitShapeKind;
     m_HitObject = GetHitObject(
         (m_HitShapeKind != collision::hit::SHAPE_KIND_NONE) ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
-                               : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
+                                                            : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
@@ -781,7 +781,8 @@ bool Item::getItem(bool useEffect, bool useSe) {
                 char ctxName[256];
                 std::sprintf(ctxName, "%s_%s", m_Name, "get_async");
                 return as::string(ctxName);
-            }().c_str(),
+            }()
+                .c_str(),
             gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
             VoidFuncDecl(m_GetFunc.c_str()).c_str(), 0, RUN_CTRL_MENU, as::CONTEXT_MAIN_THREAD);
         if (ctx.get() != nullptr) {
@@ -844,7 +845,7 @@ void Item::setEntryJump() {
     StartJump(this, FindJumpData(name));
     m_Jump.scale = m_JumpGravity;
     m_StatusFlags = (m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL)) |
-        (chr::STATUS_JUMP | chr::STATUS_FALL);
+                    (chr::STATUS_JUMP | chr::STATUS_FALL);
 }
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.

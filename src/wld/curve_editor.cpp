@@ -78,9 +78,39 @@ static const std::vector<std::string> s_EaseTypes = {"Custom", "Ease In", "Ease 
 
 // Every curve with every easing and their count.
 static const std::vector<BoneMap> s_CurveEasings = {
-    {0, -1}, {0, -1}, {0, -1}, {5, 1}, {5, 2}, {5, 3}, {1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2},
-    {2, 3},  {3, 1},  {3, 2},  {3, 3}, {4, 1}, {4, 2}, {4, 3}, {6, 1}, {6, 2}, {6, 3}, {7, 1},
-    {7, 2},  {7, 3},  {8, 1},  {8, 2}, {8, 3}, {9, 1}, {9, 2}, {9, 3}, {10, 1}, {10, 2}, {10, 3},
+    {0, -1},
+    {0, -1},
+    {0, -1},
+    {5, 1},
+    {5, 2},
+    {5, 3},
+    {1, 1},
+    {1, 2},
+    {1, 3},
+    {2, 1},
+    {2, 2},
+    {2, 3},
+    {3, 1},
+    {3, 2},
+    {3, 3},
+    {4, 1},
+    {4, 2},
+    {4, 3},
+    {6, 1},
+    {6, 2},
+    {6, 3},
+    {7, 1},
+    {7, 2},
+    {7, 3},
+    {8, 1},
+    {8, 2},
+    {8, 3},
+    {9, 1},
+    {9, 2},
+    {9, 3},
+    {10, 1},
+    {10, 2},
+    {10, 3},
 };
 static const s32 s_CurveEasingCount = static_cast<s32>(s_CurveEasings.size());
 
@@ -103,9 +133,17 @@ static const std::vector<EditColor> s_PointColors = {{1.0f, 1.0f, 1.0f, 1.0f}};
 
 // Sizes.
 static const std::vector<std::vector<f32>> s_Sizes = {
-    {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
-    {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 0.0f},
-    {2.0f, 2.0f, 2.0f, 2.0f}, {4.0f, 4.0f, 4.0f, 4.0f}, {4.0f, 4.0f, 4.0f, 4.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {2.0f, 2.0f, 2.0f, 2.0f},
+    {4.0f, 4.0f, 4.0f, 4.0f},
+    {4.0f, 4.0f, 4.0f, 4.0f},
 };
 
 static const std::vector<EditColor> s_BackColors = {{0.0f, 0.0f, 0.0f, 0.0f}};
@@ -164,9 +202,13 @@ namespace player {
 namespace state {
 
 /** The names that the debug menu would show the parameters under; both are empty. */
-const char* PlaneMode::Params::GetName() const { return ""; }
+const char* PlaneMode::Params::GetName() const {
+    return "";
+}
 
-const char* PlaneMode::Params::GetGroup() const { return ""; }
+const char* PlaneMode::Params::GetGroup() const {
+    return "";
+}
 
 }  // namespace state
 }  // namespace player

@@ -58,16 +58,24 @@ void BitmapFontFile::_setupTask() {
 }
 
 /** The file's textures are read by the GPU. */
-bool BitmapFontFile::_isGpuResource() { return true; }
+bool BitmapFontFile::_isGpuResource() {
+    return true;
+}
 
 /** The font has to be set up after the file is read. */
-bool BitmapFontFile::_needsSetup() { return true; }
+bool BitmapFontFile::_needsSetup() {
+    return true;
+}
 
 /** Sets the baseline of the font. */
-void BitmapFontFile::setBaselinePos(s32 value) { m_Font.m_BaselinePos = value; }
+void BitmapFontFile::setBaselinePos(s32 value) {
+    m_Font.m_BaselinePos = value;
+}
 
 /** The font in the file. */
-nn::font::Font* BitmapFontFile::getFont() { return &m_Font; }
+nn::font::Font* BitmapFontFile::getFont() {
+    return &m_Font;
+}
 
 /** Limits the font to `count` ranges of characters, from `first[i]` to `last[i]`. */
 void BitmapFontFile::setCodeRange(s32 count, void* first, void* last) {
@@ -86,4 +94,3 @@ int _ResFont::GetBaselinePos() const {
 }
 
 }  // namespace font
-

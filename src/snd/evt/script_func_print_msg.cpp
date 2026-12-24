@@ -18,7 +18,9 @@ void RegisterScriptParsers() {
 }
 
 /** The command's name in the sound scripts. */
-std::string ScriptParserPrintMsg::GetName() const { return "print_msg"; }
+std::string ScriptParserPrintMsg::GetName() const {
+    return "print_msg";
+}
 
 /** Reads a "print_msg" command: makes its step, then takes the message. */
 IScriptParser::ParseResult ScriptParserPrintMsg::Parse(Script* script, s32 phase, const std::string& arg) {
@@ -35,10 +37,14 @@ IScriptParser::ParseResult ScriptParserPrintMsg::Parse(Script* script, s32 phase
 }
 
 /** Prints nothing in this version. */
-ScriptFuncBase::Result ScriptFuncPrintMsg::Execute(bool first) { return RESULT_NEXT; }
+ScriptFuncBase::Result ScriptFuncPrintMsg::Execute(bool first) {
+    return RESULT_NEXT;
+}
 
 /** The command's name in the sound scripts. */
-std::string ScriptParserPrintVal::GetName() const { return "print_val"; }
+std::string ScriptParserPrintVal::GetName() const {
+    return "print_val";
+}
 
 /** Reads a "print_val" command: makes its step, then takes the value to print. */
 IScriptParser::ParseResult ScriptParserPrintVal::Parse(Script* script, s32 phase, const std::string& arg) {
@@ -57,7 +63,9 @@ IScriptParser::ParseResult ScriptParserPrintVal::Parse(Script* script, s32 phase
 }
 
 /** Prints nothing in this version. */
-ScriptFuncBase::Result ScriptFuncPrintVal::Execute(bool first) { return RESULT_NEXT; }
+ScriptFuncBase::Result ScriptFuncPrintVal::Execute(bool first) {
+    return RESULT_NEXT;
+}
 
 }  // namespace evt
 }  // namespace snd

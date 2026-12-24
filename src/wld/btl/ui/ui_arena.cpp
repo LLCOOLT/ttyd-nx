@@ -287,14 +287,14 @@ s32 JudgeRule(BattleWork* wp, UIArena* arena) {
     }
     case BATTLERULETYPE_JUMP_ONLY: {
         s32 n = wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
-            wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
-            wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
+                wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
+                wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
         return n != 0 ? RULE_BROKEN : RULE_KEPT;
     }
     case BATTLERULETYPE_HAMMER_ONLY: {
         s32 n = wp->m_MarioJumpMoves + wp->m_MarioSpecialAttacks + wp->m_MarioSpecialSupports +
-            wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
-            wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
+                wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount + wp->m_MarioPartyChanges + wp->m_MarioCharges +
+                wp->m_MarioSuperCharges + wp->m_MarioAppeals + wp->m_Escapes[0];
         return n != 0 ? RULE_BROKEN : RULE_KEPT;
     }
     case BATTLERULETYPE_PARTY_ABILITY_COUNT:

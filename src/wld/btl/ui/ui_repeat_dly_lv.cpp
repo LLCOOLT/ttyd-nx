@@ -561,8 +561,7 @@ void UIRepeatDlyLv::draw() {
                             snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv1", snd::Fade(0.0f), 0.0f, 1.0f);
                             if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_A &&
                                 !(ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY)) {
-                                PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv1",
-                                                                                0.0f, 1.0f, 0.0f);
+                                PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv1", 0.0f, 1.0f, 0.0f);
                             }
                         }
                     } else if (gauge < t3) {
@@ -574,8 +573,7 @@ void UIRepeatDlyLv::draw() {
                             snd::se::Play("lv", "SE_BTL_SYS_Gauge_Lv2", snd::Fade(0.0f), 0.0f, 1.0f);
                             if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_A &&
                                 !(ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY)) {
-                                PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv2",
-                                                                                0.0f, 1.0f, 0.0f);
+                                PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Lv2", 0.0f, 1.0f, 0.0f);
                             }
                         }
                     } else {
@@ -591,8 +589,7 @@ void UIRepeatDlyLv::draw() {
                             __builtin_expect_with_probability(gauge >= 1.0f, 1, 0.9)) {
                             if (ac->m_Params[0] == REPEAT_DLY_LV_KEY_A &&
                                 !(ac->m_Flag & ac::ACFLAG_REPEATEDLY_LV_AC100_PENALTY)) {
-                                PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Max",
-                                                                                0.0f, 1.0f, 0.0f);
+                                PartyUnit(g_BattleWork)->getBodyParts()->playSe("SE_BTL_BOMB_Sugo_Max", 0.0f, 1.0f, 0.0f);
                             }
                         }
                     }

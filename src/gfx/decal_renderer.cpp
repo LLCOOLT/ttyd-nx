@@ -189,7 +189,9 @@ bool IsDecalShown(const DecalComponent* component, const DecalComponent::Decal& 
 
 /** Whether a model has decals and they need not be placed again first. */
 // FAKE: the helper is invented.
-bool IsUpdated(const DecalComponent* component) { return component != nullptr && !component->m_NeedsUpdate; }
+bool IsUpdated(const DecalComponent* component) {
+    return component != nullptr && !component->m_NeedsUpdate;
+}
 
 /** The value of shader parameter `name` of the material of shape `shapeIndex`, or null. */
 const f32* FindMaterialParam(models::DefaultObj* model, s32 shapeIndex, const char* name) {
@@ -350,20 +352,56 @@ DecalRenderer::Kind FindKind(const char* name) {
 
 /** Two triangles for each face of the box. */
 const u32 DecalRenderer::BOX_INDICES[36] = {
-    0, 1, 2, 2, 1, 3,  // y = 0
-    1, 5, 3, 3, 5, 7,  // z = 0.5
-    3, 7, 2, 2, 7, 6,  // x = 0.5
-    0, 4, 1, 1, 4, 5,  // x = -0.5
-    2, 6, 4, 2, 4, 0,  // z = -0.5
-    5, 4, 6, 5, 6, 7,  // y = -1
+    0,
+    1,
+    2,
+    2,
+    1,
+    3,  // y = 0
+    1,
+    5,
+    3,
+    3,
+    5,
+    7,  // z = 0.5
+    3,
+    7,
+    2,
+    2,
+    7,
+    6,  // x = 0.5
+    0,
+    4,
+    1,
+    1,
+    4,
+    5,  // x = -0.5
+    2,
+    6,
+    4,
+    2,
+    4,
+    0,  // z = -0.5
+    5,
+    4,
+    6,
+    5,
+    6,
+    7,  // y = -1
 };
 
 namespace {
 
 /** The unit box: x and z from -0.5 to 0.5, y from 0 down to -1 (the decal projects along y). */
 const nn::util::Float4 s_BoxVertices[8] = {
-    {-0.5f, 0.0f, -0.5f, 1.0f},  {-0.5f, 0.0f, 0.5f, 1.0f},  {0.5f, 0.0f, -0.5f, 1.0f},  {0.5f, 0.0f, 0.5f, 1.0f},
-    {-0.5f, -1.0f, -0.5f, 1.0f}, {-0.5f, -1.0f, 0.5f, 1.0f}, {0.5f, -1.0f, -0.5f, 1.0f}, {0.5f, -1.0f, 0.5f, 1.0f},
+    {-0.5f, 0.0f, -0.5f, 1.0f},
+    {-0.5f, 0.0f, 0.5f, 1.0f},
+    {0.5f, 0.0f, -0.5f, 1.0f},
+    {0.5f, 0.0f, 0.5f, 1.0f},
+    {-0.5f, -1.0f, -0.5f, 1.0f},
+    {-0.5f, -1.0f, 0.5f, 1.0f},
+    {0.5f, -1.0f, -0.5f, 1.0f},
+    {0.5f, -1.0f, 0.5f, 1.0f},
 };
 
 /** The depth test and the stencil bit of a receive-mask variant. */
@@ -832,9 +870,7 @@ DecalRenderer::DecalRenderer(Manager& manager)
         &m_Finalizer);
     // FAKE: both choices are the same pointer; the test disappears at the link and keeps a second copy of the
     // member's address.
-    kururin.m_MaskClearShader = __builtin_constant_p(reinterpret_cast<uintptr_t>(this)) ?
-                                    std::shared_ptr<Shader>() :
-                                    std::make_shared<Shader>("filter", "pass");
+    kururin.m_MaskClearShader = __builtin_constant_p(reinterpret_cast<uintptr_t>(this)) ? std::shared_ptr<Shader>() : std::make_shared<Shader>("filter", "pass");
     kururin.m_MaskClearShader->selectProgram();
     m_UsesKindShaders = true;
     m_CullsDecals = true;
@@ -987,7 +1023,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         bool inside = IsCameraInBox(decal, m_Camera);
         SetBlend(buffer, m_DrawCache, entry.m_OnForward ? &m_ShadowForwardBlend : &m_ShadowBlend);
         m_ShadowShader.find(
-            {decal.m_PasteType, inside, entry.m_OnForward, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten})
+                          {decal.m_PasteType, inside, entry.m_OnForward, decal.m_UsesDecalShield, decal.m_UsesDistanceAtten})
             ->m_Program->Load(&buffer.current());
         if (m_DrawCache.m_UsesReceiveMask) {
             SetDepthStencil(buffer, m_DrawCache, &m_Kururin.m_MaskTest);

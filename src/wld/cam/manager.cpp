@@ -446,10 +446,7 @@ void Manager::periodState(f32 frames, f32 pow, math::bezier::EasingParam& easing
 }
 
 Manager::Manager(gfx::CameraController* controller)
-    : m_Controller(controller), m_Camera(controller->m_Camera), m_CharacterBlend(nullptr),
-      m_RoadData(nullptr), m_StateCapacity(16), m_ChangeFrames(0.0f), m_UseMoveRot(false),
-      m_ChangeCount(0.0f), m_PrevLevel(0), m_Level(0), m_ListenerPos(), m_ChangeAtOnce(false),
-      m_ForceUpdatePera(false) {
+    : m_Controller(controller), m_Camera(controller->m_Camera), m_CharacterBlend(nullptr), m_RoadData(nullptr), m_StateCapacity(16), m_ChangeFrames(0.0f), m_UseMoveRot(false), m_ChangeCount(0.0f), m_PrevLevel(0), m_Level(0), m_ListenerPos(), m_ChangeAtOnce(false), m_ForceUpdatePera(false) {
     m_States = new MainCamera*[m_StateCapacity];
     for (s32 i = 0; i < m_StateCapacity; i++) {
         m_States[i] = new MainCamera(controller);
@@ -564,7 +561,7 @@ void Manager::update(f32 step) {
                     rate = CalcSwingRate(count, frames);
                     if (!(pow >= 1.0f)) {
                         rate = rate * pow +
-                              intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames) * (1.0f - pow);
+                               intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, count, frames) * (1.0f - pow);
                     }
                 }
             } else {

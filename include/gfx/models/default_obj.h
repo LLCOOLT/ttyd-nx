@@ -36,7 +36,7 @@ namespace nn {
 namespace g3d {
 class MaterialObj;
 class ResFile;
-}
+}  // namespace g3d
 namespace gfx {
 class ResTextureFile;
 }
@@ -55,7 +55,7 @@ class SrtOrderRotateVec3;
 namespace lct {
 class Locator;
 class Manager;
-}
+}  // namespace lct
 struct ExtraSampler;
 namespace models {
 

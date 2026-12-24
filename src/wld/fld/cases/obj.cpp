@@ -43,19 +43,19 @@ inline bool Hit(Obj* obj, chr::Chr* chr, bool met) {
         goto miss;
     }
     {
-    as::Context* running = obj->m_Running.get();
-    if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
-        if ((obj->m_Flags & Obj::FLG_OVER_WRITE) != 0) {
-            as::g_Manager->stopContext(obj->m_Running, true);
-            obj->m_Running.reset();
-        } else if ((obj->m_Flags & Obj::FLG_UNIQUE) != 0) {
-            return true;
+        as::Context* running = obj->m_Running.get();
+        if (running != nullptr && running->m_State == as::Context::STATE_RUNNING) {
+            if ((obj->m_Flags & Obj::FLG_OVER_WRITE) != 0) {
+                as::g_Manager->stopContext(obj->m_Running, true);
+                obj->m_Running.reset();
+            } else if ((obj->m_Flags & Obj::FLG_UNIQUE) != 0) {
+                return true;
+            }
         }
-    }
-    // checkChr comes here too: then the character kept is no player.
-    obj->m_Player = player::PlayerHandle(static_cast<player::Player*>(chr));
-    obj->m_Flags |= Obj::FLAG_HIT;
-    return true;
+        // checkChr comes here too: then the character kept is no player.
+        obj->m_Player = player::PlayerHandle(static_cast<player::Player*>(chr));
+        obj->m_Flags |= Obj::FLAG_HIT;
+        return true;
     }
 miss:
     if ((obj->m_Flags & Obj::FLAG_HIT) == 0) {

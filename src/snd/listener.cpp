@@ -14,10 +14,7 @@ static const f32 DISABLED_HEIGHT = -100000.0f;
 /** A listener called `name` that has not been placed yet. */
 // FAKE: m_Surround is copied from a temporary, which only keeps its clears apart from those before it.
 Listener::Listener(Manager* owner, const char* name, s32 index, s32 type)
-    : Obj(owner, name), m_Node(), m_Target(nullptr),
-      m_Surround(static_cast<const data::SurroundData&>(data::SurroundData())), m_Front(0.0f, 0.0f, -1.0f), m_TargetPos(),
-      m_PrevPos(), m_Interpolate(false), m_PosLocked(false), m_InterpolateFrames(8.0f), m_SurroundChanged(false),
-      m_Disabled(false) {
+    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Surround(static_cast<const data::SurroundData&>(data::SurroundData())), m_Front(0.0f, 0.0f, -1.0f), m_TargetPos(), m_PrevPos(), m_Interpolate(false), m_PosLocked(false), m_InterpolateFrames(8.0f), m_SurroundChanged(false), m_Disabled(false) {
     m_Target = target::g_Target->CreateSound3DListener(index, type);
     m_Target->SetMaxBiquadFilterValue(0.8f);
     m_Target->SetInteriorSize(50.0f);

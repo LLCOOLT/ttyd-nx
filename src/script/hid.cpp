@@ -704,7 +704,9 @@ static bool IsHandheld() {
  * Whether the Party button was pressed in this frame. The partner button (X), tested without finishing the
  * native call.
  */
-static bool IsTrigParty() { return (hid::g_Manager->m_PadTrigger & hid::PAD_X) != 0; }
+static bool IsTrigParty() {
+    return (hid::g_Manager->m_PadTrigger & hid::PAD_X) != 0;
+}
 
 /** The script API of namespace `hid`. */
 static as::RegisterGlobalFunction s_IsButtonA("hid", asFUNCTION(IsButtonA), "bool IsButtonA()");

@@ -8,7 +8,6 @@ namespace wld {
 namespace btl {
 namespace util {
 
-
 }  // namespace util
 }  // namespace btl
 }  // namespace wld

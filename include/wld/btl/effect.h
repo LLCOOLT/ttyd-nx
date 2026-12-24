@@ -27,7 +27,7 @@ namespace gfx {
 namespace lct {
 class Locator;
 }
-}
+}  // namespace gfx
 
 namespace wld {
 namespace btl {

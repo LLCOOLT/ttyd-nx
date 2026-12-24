@@ -293,9 +293,13 @@ s32 Sprintf(char* buffer, size_t size, const char* format, ...);
 void SetProxy(IProxy* proxy);
 
 /** Allocates from the installed IProxyMem. */
-inline void* Alloc(size_t size, s32 alignment) { return g_ProxyMem->Alloc(size, alignment); }
+inline void* Alloc(size_t size, s32 alignment) {
+    return g_ProxyMem->Alloc(size, alignment);
+}
 
 /** Frees memory that came from the installed IProxyMem. */
-inline void Free(void* ptr) { g_ProxyMem->Free(ptr); }
+inline void Free(void* ptr) {
+    g_ProxyMem->Free(ptr);
+}
 
 }  // namespace snd

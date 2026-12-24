@@ -164,18 +164,7 @@ void FF::OnPlay(Voice* voice, const char* flag_name) {}
 
 /** Nothing plays yet; Initialize makes the players. */
 Game::Game()
-    : m_BGM(nullptr), m_EnvBGM(nullptr), m_Wind(nullptr), m_FF(nullptr), m_Env(nullptr), m_GroupCtrl(nullptr),
-      reserved_38(nullptr), reserved_40(nullptr), m_Initialized(false), m_FinalMix(), m_FinalMixFilter(),
-      m_MuteBGM(false), m_MuteAmb(false), m_MuteSE(false), m_LowerBGM(false), m_FinalMixEnabled(false),
-      m_Headphone(false), m_PitchCtrlBGM(false), m_PitchCtrlFF(false), m_PitchCtrlSE(false),
-      m_ContentArchive(true), m_Effect(nullptr), reserved_88(nullptr), m_AuxBus(nullptr), m_Surround(nullptr),
-      m_VibrationSurround(nullptr), m_Group(nullptr), m_FinalMixData(nullptr), m_PrevEffect(nullptr),
-      m_PrevAuxBus(nullptr), m_PrevSurround(nullptr), m_PrevVibrationSurround(nullptr),
-      m_PrevFinalMixData(nullptr), m_Events(), m_Triggers(), m_ActionSets(), m_CheckStopBGM(true),
-      m_OutputChannels(2), m_AudioDeviceEvent(), m_ListenerPos(), m_ListenerDir(0.0f), m_JumpDist(80.0f),
-      m_JumpFadeIn(500.0f), m_JumpVolume(0.1f), m_Jumping(false), m_CutScene(false),
-      m_DisableCutSceneChangeVolCtrl(false), m_SkipStart(0), m_SkipPause(0), m_SkipResume(0),
-      m_MasterVolume(1.0f) {}
+    : m_BGM(nullptr), m_EnvBGM(nullptr), m_Wind(nullptr), m_FF(nullptr), m_Env(nullptr), m_GroupCtrl(nullptr), reserved_38(nullptr), reserved_40(nullptr), m_Initialized(false), m_FinalMix(), m_FinalMixFilter(), m_MuteBGM(false), m_MuteAmb(false), m_MuteSE(false), m_LowerBGM(false), m_FinalMixEnabled(false), m_Headphone(false), m_PitchCtrlBGM(false), m_PitchCtrlFF(false), m_PitchCtrlSE(false), m_ContentArchive(true), m_Effect(nullptr), reserved_88(nullptr), m_AuxBus(nullptr), m_Surround(nullptr), m_VibrationSurround(nullptr), m_Group(nullptr), m_FinalMixData(nullptr), m_PrevEffect(nullptr), m_PrevAuxBus(nullptr), m_PrevSurround(nullptr), m_PrevVibrationSurround(nullptr), m_PrevFinalMixData(nullptr), m_Events(), m_Triggers(), m_ActionSets(), m_CheckStopBGM(true), m_OutputChannels(2), m_AudioDeviceEvent(), m_ListenerPos(), m_ListenerDir(0.0f), m_JumpDist(80.0f), m_JumpFadeIn(500.0f), m_JumpVolume(0.1f), m_Jumping(false), m_CutScene(false), m_DisableCutSceneChangeVolCtrl(false), m_SkipStart(0), m_SkipPause(0), m_SkipResume(0), m_MasterVolume(1.0f) {}
 
 namespace ff {
 

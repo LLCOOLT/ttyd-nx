@@ -85,7 +85,9 @@ void FxI3dl2ReverbNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxI3dl2ReverbNX::IsRemovable() { return m_Target->m_Effect.get()->IsRemovable(); }
+bool FxI3dl2ReverbNX::IsRemovable() {
+    return m_Target->m_Effect.get()->IsRemovable();
+}
 
 }  // namespace target
 }  // namespace snd

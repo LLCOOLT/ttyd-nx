@@ -44,7 +44,9 @@ const s32 SHOT_TARGET_STEP_CLOSED = 1005;
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 /**
  * Where a part is hit (the GameCube release's BtlUnit_GetHitPos): the part's position (its own

@@ -130,9 +130,13 @@ void TaskManager::push(Task* task) {
 namespace {
 
 /** Run by one worker only, which takes it off the queue up front. */
-inline bool IsSingle(const TaskDesc& d) { return !d.m_IsParallel && d.m_IsExclusive; }
+inline bool IsSingle(const TaskDesc& d) {
+    return !d.m_IsParallel && d.m_IsExclusive;
+}
 /** Whether a task can run beside others. */
-inline bool IsShared(const TaskDesc& d) { return d.m_IsParallel || !d.m_IsExclusive; }
+inline bool IsShared(const TaskDesc& d) {
+    return d.m_IsParallel || !d.m_IsExclusive;
+}
 
 /** Makes one call of `task` on worker `index`. */
 void RunTask(Task* task, s32 index) {

@@ -396,17 +396,10 @@ inline math::Vec3 CopyLanes(const math::Vec3& v) {
 
 // FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) StatusIconDisp::StatusIconDisp()
-    : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(CopyLanes(math::Vec3::Zero())),
-      m_Translate(CopyLanes(math::Vec3::Zero())), m_Rotate(CopyLanes(math::Vec3::Zero())),
-      m_RotateOffset(CopyLanes(math::Vec3::Zero())),
-      m_Color(0), m_Flags(0), m_BalloonOffset(0.0f, 0.0f, 0.0f), m_BalloonScale(1.0f, 1.0f, 1.0f),
-      m_Unit(nullptr), m_Index(-1), m_PrevIndex(-1), m_Tilt(0.0f), m_Balloon(-1), m_Serial(0),
-      m_TurnBounce(0.0f) {}
+    : m_Type(0), m_Turn(0), m_PrevTurn(0), m_Power(0), m_Frame(0.0f), m_Scale(CopyLanes(math::Vec3::Zero())), m_Translate(CopyLanes(math::Vec3::Zero())), m_Rotate(CopyLanes(math::Vec3::Zero())), m_RotateOffset(CopyLanes(math::Vec3::Zero())), m_Color(0), m_Flags(0), m_BalloonOffset(0.0f, 0.0f, 0.0f), m_BalloonScale(1.0f, 1.0f, 1.0f), m_Unit(nullptr), m_Index(-1), m_PrevIndex(-1), m_Tilt(0.0f), m_Balloon(-1), m_Serial(0), m_TurnBounce(0.0f) {}
 
 StatusIconWork::StatusIconWork()
-    : m_Position(CopyLanes(math::Vec3::Zero())), m_Offset(CopyLanes(math::Vec3::Zero())), m_Flags(0),
-      m_GuruguruAngle(0.0f), reserved_31b4(),
-      m_RegenerationHpFrame(0), m_RegenerationFpFrame(0), m_NoIcons(false) {}
+    : m_Position(CopyLanes(math::Vec3::Zero())), m_Offset(CopyLanes(math::Vec3::Zero())), m_Flags(0), m_GuruguruAngle(0.0f), reserved_31b4(), m_RegenerationHpFrame(0), m_RegenerationFpFrame(0), m_NoIcons(false) {}
 
 /** Makes the balloons. */
 void UIStatusIcon::entry() {
@@ -920,14 +913,55 @@ inline const char* MonosiriKind(const char* kind) {
 
 /** The area codes of the tattle log's places, in the order of g_MonosiriPlaces from index 1. */
 const char* const s_MonosiriAreas[] = {
-    "gor", "tik", "gon", "hei", "nok", "stn", "stnroad", "win", "hou", "mri", "uro", "tou", "usu", "gra",
-    "jin", "muj", "dou", "rsh", "hom", "eki", "pik", "sin", "bom1", "bom", "moo", "aji", "las", "jon",
+    "gor",
+    "tik",
+    "gon",
+    "hei",
+    "nok",
+    "stn",
+    "stnroad",
+    "win",
+    "hou",
+    "mri",
+    "uro",
+    "tou",
+    "usu",
+    "gra",
+    "jin",
+    "muj",
+    "dou",
+    "rsh",
+    "hom",
+    "eki",
+    "pik",
+    "sin",
+    "bom1",
+    "bom",
+    "moo",
+    "aji",
+    "las",
+    "jon",
 };
 
 /** The maps whose enemies count for another area than their own, and the area each counts for. */
 const char* const s_MonosiriMaps[] = {
-    "tou_01", "hei_02", "hei_03", "hei_04", "hei_05", "hei_06", "hei_07", "hei_08", "hei_09",
-    "hei_10", "hei_11", "hei_12", "pik_02", "pik_03", "bom_00", "bom_03", "bom_04",
+    "tou_01",
+    "hei_02",
+    "hei_03",
+    "hei_04",
+    "hei_05",
+    "hei_06",
+    "hei_07",
+    "hei_08",
+    "hei_09",
+    "hei_10",
+    "hei_11",
+    "hei_12",
+    "pik_02",
+    "pik_03",
+    "bom_00",
+    "bom_03",
+    "bom_04",
 };
 
 /**

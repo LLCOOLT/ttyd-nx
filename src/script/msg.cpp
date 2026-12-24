@@ -501,9 +501,19 @@ static void SetPriority(msg::Handle<msg::Message> handle) {
  * action command monitor, the tutorial mail.
  */
 static const f32 s_IndexPos[][2] = {
-    {0.0f, 0.0f},      {-350.0f, -300.0f}, {0.0f, -300.0f}, {350.0f, -300.0f}, {-350.0f, 0.0f},
-    {0.0f, 0.0f},      {350.0f, 0.0f},     {-350.0f, 350.0f}, {0.0f, 350.0f},  {350.0f, 350.0f},
-    {0.0f, 250.0f},    {0.0f, 242.0f},     {-100.0f, 350.0f},
+    {0.0f, 0.0f},
+    {-350.0f, -300.0f},
+    {0.0f, -300.0f},
+    {350.0f, -300.0f},
+    {-350.0f, 0.0f},
+    {0.0f, 0.0f},
+    {350.0f, 0.0f},
+    {-350.0f, 350.0f},
+    {0.0f, 350.0f},
+    {350.0f, 350.0f},
+    {0.0f, 250.0f},
+    {0.0f, 242.0f},
+    {-100.0f, 350.0f},
 };
 
 /** Puts a message window at one of the fixed places on the screen. */
@@ -1480,7 +1490,7 @@ static void GetEvt(wld::fld::item::ItemHandle handle, bool quick, bool isFull, b
         // The badges have a message of their own.
         s32 kind = wld::fld::item::GetData(handle->m_Data->id)->kind;
         const char* label = static_cast<u32>(kind - wld::fld::item::ITEM_KIND_BADGE_JUMP) < 6 ? "Info_GetItem_Get_02"
-                                                                                             : "Info_GetItem_Get_00";
+                                                                                              : "Info_GetItem_Get_00";
         // The notification is see-through when the item is shown above the border of the screen;
         // isTransparent skips the test and leaves it opaque.
         bool transparent = false;

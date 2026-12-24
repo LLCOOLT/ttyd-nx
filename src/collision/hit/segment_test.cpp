@@ -123,8 +123,8 @@ bool collision::hit::CheckCTree::checkSegmentScene(const CollisionSegment& segme
  * `exclude`: at most `max`, and null when there are none.
  */
 std::unique_ptr<FaceHitList, FaceHitListDeleter> collision::hit::CheckCTree::collectFaces(const math::Vec3& center,
-                                                                                         const math::Vec3& half,
-                                                                                         u64 exclude, u32 max) const {
+                                                                                          const math::Vec3& half,
+                                                                                          u64 exclude, u32 max) const {
     FaceHitList* list = new FaceHitList;
     list->m_Max = max;
     list->m_Found = 0;

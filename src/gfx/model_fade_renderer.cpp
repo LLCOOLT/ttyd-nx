@@ -121,16 +121,16 @@ void ModelFadeRenderer::_initializeState() {
         reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +
                                                offsetof(ModelFadeRenderer, m_TranslucentBlend)),
         util::BLEND_MODE_ALPHA, 1, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int) {
-        info.SetDefault();
-        info.SetBlendEnabled(true);
-        info.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
-        info.SetColorBlendFunction(nn::gfx::BlendFunction_Add);
-        info.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
-        info.SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_One);
-        info.SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_One);
-        info.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
-        info.SetChannelMask(0xf);
-    });
+            info.SetDefault();
+            info.SetBlendEnabled(true);
+            info.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
+            info.SetColorBlendFunction(nn::gfx::BlendFunction_Add);
+            info.SetSourceColorBlendFactor(nn::gfx::BlendFactor_SourceAlpha);
+            info.SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_One);
+            info.SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_One);
+            info.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
+            info.SetChannelMask(0xf);
+        });
     util::InitializeBlendState(reinterpret_cast<nn::gfx::BlendState*>(reinterpret_cast<uintptr_t>(this) +
                                                                       offsetof(ModelFadeRenderer, m_OpaqueBlend)),
                                util::BLEND_MODE_OPAQUE, 1, 0xf, false);

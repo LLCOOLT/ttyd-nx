@@ -46,8 +46,10 @@ as::ScriptHandle s_ScriptHandle;
 
 // The debug menu: label, scene to go to.
 const char* s_Menu[] = {
-    "起動メニューに戻る", "A_Boot",
-    "*タイトル", "B_Title",
+    "起動メニューに戻る",
+    "A_Boot",
+    "*タイトル",
+    "B_Title",
 };
 
 SceneEntry s_Entry = {"E_StaffCredit", E_StaffCredit::Create, s_Menu, 2, 4};
@@ -98,7 +100,7 @@ bool IsRunning(const ScriptThread& thread) {
 /** Runs `decl` of the ending's script in the context `name`. */
 void RunScript(ScriptThread& thread, const char* name, const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext(name, s_ScriptHandle, decl,
-        0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+                                                                  0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     thread.serial = context.m_Serial;
     thread.index = context.m_Index;
     thread.object = context.get();

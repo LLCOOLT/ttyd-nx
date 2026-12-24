@@ -40,19 +40,31 @@ inline bool IsAny(const char* id, const char* const* list, s32 count) {
 
 /** The items an enemy attacks with. */
 const char* const s_AttackItems[] = {
-    "ITEM_USE_KAMINARI_GOROGORO", "ITEM_USE_FIRE_FLOWER",     "ITEM_USE_POW_BLOCK",
-    "ITEM_USE_KAMINARI_DOKKAN",   "ITEM_USE_KIRAKIRA_OTOSHI", "ITEM_USE_KOORINO_IBUKI",
-    "ITEM_USE_YURAYURA_JISHIN",   "ITEM_USE_SUITOORU",
+    "ITEM_USE_KAMINARI_GOROGORO",
+    "ITEM_USE_FIRE_FLOWER",
+    "ITEM_USE_POW_BLOCK",
+    "ITEM_USE_KAMINARI_DOKKAN",
+    "ITEM_USE_KIRAKIRA_OTOSHI",
+    "ITEM_USE_KOORINO_IBUKI",
+    "ITEM_USE_YURAYURA_JISHIN",
+    "ITEM_USE_SUITOORU",
 };
 /** The items that give the other side a bad status. */
 const char* const s_StatusAttackItems[] = {
-    "ITEM_USE_NEMURE_YOIKOYO", "ITEM_USE_STOP_WATCH",     "ITEM_USE_GURUGURU_MEMAWASHI",
-    "ITEM_USE_MINIMINI_KUN",   "ITEM_USE_FUNYAFUNYA_KUN", "ITEM_USE_MADOWASENO_KONA",
+    "ITEM_USE_NEMURE_YOIKOYO",
+    "ITEM_USE_STOP_WATCH",
+    "ITEM_USE_GURUGURU_MEMAWASHI",
+    "ITEM_USE_MINIMINI_KUN",
+    "ITEM_USE_FUNYAFUNYA_KUN",
+    "ITEM_USE_MADOWASENO_KONA",
 };
 /** The items that give the enemy a good status. */
 const char* const s_StatusSupportItems[] = {
-    "ITEM_USE_DEKADEKA_DRINK",  "ITEM_USE_KATIKATI_KOURA", "ITEM_USE_TERESANO_FUKU",
-    "ITEM_USE_BIRIBIRI_KINOKO", "ITEM_USE_TEKI_YOKEERU",
+    "ITEM_USE_DEKADEKA_DRINK",
+    "ITEM_USE_KATIKATI_KOURA",
+    "ITEM_USE_TERESANO_FUKU",
+    "ITEM_USE_BIRIBIRI_KINOKO",
+    "ITEM_USE_TEKI_YOKEERU",
 };
 
 #define COUNT(a) static_cast<s32>(sizeof(a) / sizeof((a)[0]))
@@ -96,10 +108,10 @@ inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
     if (wp->getUnit(attackUnitId)->m_Token & unit::UNITTOKEN_CONFUSE_ACT) {
         if ((targetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK) == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
             g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                               data::WEAPON_TARGET_FLAG_SIDE_OTHER;
         } else if ((targetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK) == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
             g_WeaponTargetWork.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                               data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     SamplingEnemy(&g_WeaponTargetWork);

@@ -358,53 +358,53 @@ void Party::forceCancelAction() {
     }
 }
 
-#define RUN_DAMAGE_EVENT(nameFormat, utilDecl, func, preAction, setup)                                         \
-    if (m_DamageEventStarted) {                                                                                \
-        return;                                                                                                \
-    }                                                                                                          \
-    m_DamageEventStarted = true;                                                                               \
-    preAction;                                                                                                 \
-    forceCancelAction();                                                                                       \
-    if (m_Data->script != nullptr && m_SubCommand.get() != nullptr) {                              \
-        as::g_Manager->stopContext(m_SubCommand, true);                                                        \
-    }                                                                                                          \
-    if (m_PartyMemberType < pouch::PARTY_COUNT) {                                                              \
-        player::Player* mario = player::GetMario();                                                            \
-        as::Context* event = mario->m_PartyEvent.get();                                                        \
-        if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {                                \
-            as::g_Manager->stopContext(mario->m_PartyEvent, true);                                             \
-            mario->m_PartyEvent.reset();                                                                       \
-        }                                                                                                      \
-    }                                                                                                          \
-    char name[256];                                                                                            \
-    sprintf(name, nameFormat, m_Name);                                                                         \
-    std::string decl;                                                                                          \
-    const char* ns = m_Data->scriptNamespace;                                                                  \
-    if (ns == nullptr) {                                                                                       \
-        decl = utilDecl;                                                                                       \
-    } else {                                                                                                   \
-        decl = "void " + std::string(ns) + "::" + func;                                                        \
-    }                                                                                                          \
-    if (m_Script.get() != nullptr && as::g_Manager->findFunction(m_Script, decl.c_str()) != nullptr) {         \
-        m_DamageEvent = as::g_Manager->createNamedContext(name, m_Script, decl.c_str(), 0,        \
-                                                              RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);    \
-    } else if (m_ScriptRes.get() != nullptr &&                                                                 \
-               as::g_Manager->findFunction(m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str()) !=  \
-                   nullptr) {                                                                                  \
-        m_DamageEvent = as::g_Manager->createNamedContext(                                                     \
-            name, m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str(), 0, RUN_CTRL_FIELD_ENV,    \
-            as::CONTEXT_MAIN_THREAD);                                                                          \
-    } else if (as::g_Manager->findFunction(                                                                    \
-                   res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),     \
-                   decl.c_str()) != nullptr) {                                                                 \
-        m_DamageEvent = as::g_Manager->createNamedContext(                                                     \
-            name, res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),      \
-            decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);                                     \
-    }                                                                                                          \
-    if (as::Context* context = m_DamageEvent.get()) {                                                          \
-        context->m_Party = PartyHandle(this);                                                                  \
-        setup;                                                                                                 \
-        as::g_Manager->executeContext(m_DamageEvent);                                                          \
+#define RUN_DAMAGE_EVENT(nameFormat, utilDecl, func, preAction, setup)                                        \
+    if (m_DamageEventStarted) {                                                                               \
+        return;                                                                                               \
+    }                                                                                                         \
+    m_DamageEventStarted = true;                                                                              \
+    preAction;                                                                                                \
+    forceCancelAction();                                                                                      \
+    if (m_Data->script != nullptr && m_SubCommand.get() != nullptr) {                                         \
+        as::g_Manager->stopContext(m_SubCommand, true);                                                       \
+    }                                                                                                         \
+    if (m_PartyMemberType < pouch::PARTY_COUNT) {                                                             \
+        player::Player* mario = player::GetMario();                                                           \
+        as::Context* event = mario->m_PartyEvent.get();                                                       \
+        if (event != nullptr && event->m_State == as::Context::STATE_RUNNING) {                               \
+            as::g_Manager->stopContext(mario->m_PartyEvent, true);                                            \
+            mario->m_PartyEvent.reset();                                                                      \
+        }                                                                                                     \
+    }                                                                                                         \
+    char name[256];                                                                                           \
+    sprintf(name, nameFormat, m_Name);                                                                        \
+    std::string decl;                                                                                         \
+    const char* ns = m_Data->scriptNamespace;                                                                 \
+    if (ns == nullptr) {                                                                                      \
+        decl = utilDecl;                                                                                      \
+    } else {                                                                                                  \
+        decl = "void " + std::string(ns) + "::" + func;                                                       \
+    }                                                                                                         \
+    if (m_Script.get() != nullptr && as::g_Manager->findFunction(m_Script, decl.c_str()) != nullptr) {        \
+        m_DamageEvent = as::g_Manager->createNamedContext(name, m_Script, decl.c_str(), 0,                    \
+                                                          RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);       \
+    } else if (m_ScriptRes.get() != nullptr &&                                                                \
+               as::g_Manager->findFunction(m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str()) != \
+                   nullptr) {                                                                                 \
+        m_DamageEvent = as::g_Manager->createNamedContext(                                                    \
+            name, m_ScriptRes.getAs<res::ResScript>()->getScript(), decl.c_str(), 0, RUN_CTRL_FIELD_ENV,      \
+            as::CONTEXT_MAIN_THREAD);                                                                         \
+    } else if (as::g_Manager->findFunction(                                                                   \
+                   res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),    \
+                   decl.c_str()) != nullptr) {                                                                \
+        m_DamageEvent = as::g_Manager->createNamedContext(                                                    \
+            name, res::ResHandle(fld::g_Manager->m_ScriptRes.get()).getAs<res::ResScript>()->getScript(),     \
+            decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);                                    \
+    }                                                                                                         \
+    if (as::Context* context = m_DamageEvent.get()) {                                                         \
+        context->m_Party = PartyHandle(this);                                                                 \
+        setup;                                                                                                \
+        as::g_Manager->executeContext(m_DamageEvent);                                                         \
     }
 
 /** The partner touched spikes: runs its damage event. */
@@ -585,7 +585,8 @@ bool Party::checkFollowJump() {
         CollisionResult floor;
         CollisionResult* wall = new (wallStore) CollisionResult;
         blocked = CheckMapSegment(AssignedSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
-                                                  dest + math::Vec3(0.0f, 1.0f, 0.0f)), wall);
+                                                  dest + math::Vec3(0.0f, 1.0f, 0.0f)),
+                                  wall);
         if (!blocked) {
             blocked = g_CollisionScene->checkFloor(
                 AssignedSegment(pos + math::Vec3(0.0f, height, 0.0f), dest + math::Vec3(0.0f, height, 0.0f)),
@@ -914,7 +915,7 @@ u64 Party::getCollisionMask() {
         if ((player::GetMario()->m_Flags->action & (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) ||
             running) {
             mask = (mario->m_Flags->action & player::ACTION_KOURA_ATTACK_RET) ? KOOPS_HOLD_COLLISION_MASK
-                                                                             : KOOPS_COLLISION_MASK;
+                                                                              : KOOPS_COLLISION_MASK;
         }
     }
     if (m_PartyMemberType == pouch::PARTY_CLOUD) {
@@ -940,7 +941,7 @@ std::shared_ptr<void> Party::getExtension() {
  */
 static void SetupHitObject(Party* party, const data::ModelSet* data, f32 area) {
     party->m_StatusFlags = (party->m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) |
-        (area == 0.0f ? chr::STATUS_NO_HIT_SIZE : 0u);
+                           (area == 0.0f ? chr::STATUS_NO_HIT_SIZE : 0u);
     party->m_HitShapeKind = data->m_HitShapeKind;
     party->m_HitObject = GetHitObject(
         party->m_HitShapeKind != collision::hit::SHAPE_KIND_NONE
@@ -1219,31 +1220,26 @@ static inline bool IsBadHomeFloor(u32 type) {
 }
 
 Party::Party(Manager* manager)
-    : chr::Chr(GetOwner(manager), nullptr), m_StateManager(nullptr), m_Script(),
-      m_ScriptRes(), m_ActionFuncs(), m_ActionScript(),
-      m_EventFuncs{chr::ScriptFunc(chr::ScriptFunc::ClearBoth()), chr::ScriptFunc(), chr::ScriptFunc(), chr::ScriptFunc()},
-      m_Command(), m_SubCommand(), m_CancelAction(), m_StayEvent(), m_Tired(false),
-      m_Data(nullptr), m_TargetGroundPos(), m_NextFollower(nullptr), m_TargetDistance(0.0f),
-      m_FollowDest(), m_HomePosCandidate(), m_ValidHomePos(), m_GroundY(0.0f), m_StepDistance(0.0f),
-      m_FollowHeight(0.0f), m_NowDir(0.0f), m_FollowOffsetPosition(), m_DirectFollow(false),
-      m_JumpDisabled(false), m_FollowPointJump(false), m_SlimTimer(0.0f), m_FollowHistory(),
-      m_Trace(1), m_PrevStateId(0), m_StateTime(0), m_FollowJumpCount(0), m_StayCount(0),
-      m_StepJump(false), m_StepJumpUp(false), m_BaseSpeed(0.0f), m_JumpWait(0), m_StepCount(0),
-      m_StepCheckRecursive(false), m_Affect(), m_ActionContext(), m_ActionId(-1), m_ActionRunning(false),
-      m_ActionDecls(), reserved_2600{}, m_PartyMemberType(0), reserved_2614(true), m_Returned(true), reserved_2616(true),
-      m_FollowReset{true, true, true}, m_StopRequest{}, m_StopWaitGround{}, m_Action{}, m_ActionWait{},
-      m_StopNoMove(false), m_NoFollowMove(false), m_Following(false), m_FollowJump(false), reserved_262c(0),
-      m_LostLevel(0), m_StepEffectWhileStop(false), reserved_2635(false), m_NoStuckAction(false), reserved_2637(false),
-      m_StopFall(false), m_StopResolve(false), m_StrongStopResolve(false), m_NearFollow(false), m_FollowMinDistance(0.0f),
-      m_FollowTakingPlayer(false), m_CheckToHitMapUpper(true), m_CheckToHitMapLower(true),
-      m_CheckToHitMapSide(true), m_SeparateTime(0), m_SeparateDistance(0.0f), m_Separating(false),
-      m_StuckCount(0), m_StuckTargetPos(), m_AirTime(0), m_StopNames(),
+    : chr::Chr(GetOwner(manager), nullptr), m_StateManager(nullptr), m_Script(), m_ScriptRes(), m_ActionFuncs(), m_ActionScript(), m_EventFuncs{chr::ScriptFunc(chr::ScriptFunc::ClearBoth()), chr::ScriptFunc(), chr::ScriptFunc(), chr::ScriptFunc()}, m_Command(), m_SubCommand(), m_CancelAction(), m_StayEvent(), m_Tired(false), m_Data(nullptr), m_TargetGroundPos(), m_NextFollower(nullptr), m_TargetDistance(0.0f), m_FollowDest(), m_HomePosCandidate(), m_ValidHomePos(), m_GroundY(0.0f), m_StepDistance(0.0f), m_FollowHeight(0.0f), m_NowDir(0.0f), m_FollowOffsetPosition(), m_DirectFollow(false), m_JumpDisabled(false), m_FollowPointJump(false), m_SlimTimer(0.0f), m_FollowHistory(), m_Trace(1), m_PrevStateId(0), m_StateTime(0), m_FollowJumpCount(0), m_StayCount(0), m_StepJump(false), m_StepJumpUp(false), m_BaseSpeed(0.0f), m_JumpWait(0), m_StepCount(0), m_StepCheckRecursive(false), m_Affect(), m_ActionContext(), m_ActionId(-1), m_ActionRunning(false), m_ActionDecls(), reserved_2600{}, m_PartyMemberType(0), reserved_2614(true), m_Returned(true), reserved_2616(true), m_FollowReset{true, true, true}, m_StopRequest{}, m_StopWaitGround{}, m_Action{}, m_ActionWait{}, m_StopNoMove(false), m_NoFollowMove(false), m_Following(false), m_FollowJump(false), reserved_262c(0), m_LostLevel(0), m_StepEffectWhileStop(false), reserved_2635(false), m_NoStuckAction(false), reserved_2637(false), m_StopFall(false), m_StopResolve(false), m_StrongStopResolve(false), m_NearFollow(false), m_FollowMinDistance(0.0f), m_FollowTakingPlayer(false), m_CheckToHitMapUpper(true), m_CheckToHitMapLower(true), m_CheckToHitMapSide(true), m_SeparateTime(0), m_SeparateDistance(0.0f), m_Separating(false), m_StuckCount(0), m_StuckTargetPos(), m_AirTime(0), m_StopNames(),
       // FAKE: a read between the members, so that their clears are not joined too early
-      m_StopTime((__builtin_assume(*reinterpret_cast<const u64*>(&m_SeparateTime) == 0), 0)), m_FollowWait(0),
-      m_LostCount(0), m_DebugDraw(false), m_DebugDrawFollowPath(false), m_IsFollower(false),
-      m_DebugDrawFollowRays(false), reserved_26a0(0), m_ReturnPos(), m_StayTime(0),
-      m_ReturnLimit(10), reserved_26d0(), m_MoveVoicePhase(0.0f), m_MoveVoiceFadeTime(0.0f),
-      m_MoveSound(true), m_SlitModel(new chr::SlitModelCtrl()), m_KouraHitChr(), m_ReleaseAbilityKeep(false) {
+      m_StopTime((__builtin_assume(*reinterpret_cast<const u64*>(&m_SeparateTime) == 0), 0)),
+      m_FollowWait(0),
+      m_LostCount(0),
+      m_DebugDraw(false),
+      m_DebugDrawFollowPath(false),
+      m_IsFollower(false),
+      m_DebugDrawFollowRays(false),
+      reserved_26a0(0),
+      m_ReturnPos(),
+      m_StayTime(0),
+      m_ReturnLimit(10),
+      reserved_26d0(),
+      m_MoveVoicePhase(0.0f),
+      m_MoveVoiceFadeTime(0.0f),
+      m_MoveSound(true),
+      m_SlitModel(new chr::SlitModelCtrl()),
+      m_KouraHitChr(),
+      m_ReleaseAbilityKeep(false) {
     setWorkCount(16);
     m_ActionDecls[ACTION_RETURN_HOME] = std::string("void return_home(string)");
     m_ActionDecls[ACTION_HAMMER_HIT] = std::string("void hammer_hit(string)");
@@ -1278,9 +1274,12 @@ Party::~Party() {
 
 /** Yoshi's model files by his colour (pouch PartyInfo::color): the body, the back and the dots. */
 static const char* const s_YoshiColorFiles[7][3] = {
-    {"YOSB", "YOSB_Back", "YOSB_Dot"},       {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
-    {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},    {"YOSBO", "YOSBO_Back", "YOSBO_Dot"},
-    {"YOSBP", "YOSBP_Back", "YOSBP_Dot"},    {"YOSBBL", "YOSBBL_Back", "YOSBBL_Dot"},
+    {"YOSB", "YOSB_Back", "YOSB_Dot"},
+    {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
+    {"YOSBB", "YOSBB_Back", "YOSBB_Dot"},
+    {"YOSBO", "YOSBO_Back", "YOSBO_Dot"},
+    {"YOSBP", "YOSBP_Back", "YOSBP_Dot"},
+    {"YOSBBL", "YOSBBL_Back", "YOSBBL_Dot"},
     {"YOSBW", "YOSBW_Back", "YOSBW_Dot"},
 };
 
@@ -1831,9 +1830,15 @@ static inline f32 FlatDistance(const math::Vec3& pos, const math::Vec3& to) {
 }
 
 /** The position of `chr`, one number at a time. */
-static inline f32 PosX(const chr::Chr* chr) { return chr->m_Position.get_x(); }
-static inline f32 PosY(const chr::Chr* chr) { return chr->m_Position.get_y(); }
-static inline f32 PosZ(const chr::Chr* chr) { return chr->m_Position.get_z(); }
+static inline f32 PosX(const chr::Chr* chr) {
+    return chr->m_Position.get_x();
+}
+static inline f32 PosY(const chr::Chr* chr) {
+    return chr->m_Position.get_y();
+}
+static inline f32 PosZ(const chr::Chr* chr) {
+    return chr->m_Position.get_z();
+}
 
 /** Mario cannot be followed: in a pipe or a door, stopped, in an event of his own or not shown. */
 static inline bool IsPlayerAway(player::Player* player) {
@@ -2015,37 +2020,37 @@ void Party::update() {
                     CheckWallBetween(from, to);
                 }
             }
-                switch (m_LostLevel) {
-                case LOST_LEVEL_NONE:
-                    m_LostLevel = LOST_LEVEL_TRACE;
-                    m_FollowWait = 4;
-                    m_LostCount = 0;
-                    break;
-                case LOST_LEVEL_TRACE:
-                    if (!m_Trace.m_Path.empty()) {
-                        Trace::TracePoint& pt = m_Trace.m_Path.back();
-                        m_FollowDest = math::Vec3(pt.pos);
-                        m_FollowPointJump = (pt.mode == Trace::TracePoint::MODE_JUMP);
-                        m_Trace.pop();
-                        if (!m_Trace.m_Restarted) {
-                            if (m_FollowWait >= 1) {
-                                m_FollowWait = 0;
+            switch (m_LostLevel) {
+            case LOST_LEVEL_NONE:
+                m_LostLevel = LOST_LEVEL_TRACE;
+                m_FollowWait = 4;
+                m_LostCount = 0;
+                break;
+            case LOST_LEVEL_TRACE:
+                if (!m_Trace.m_Path.empty()) {
+                    Trace::TracePoint& pt = m_Trace.m_Path.back();
+                    m_FollowDest = math::Vec3(pt.pos);
+                    m_FollowPointJump = (pt.mode == Trace::TracePoint::MODE_JUMP);
+                    m_Trace.pop();
+                    if (!m_Trace.m_Restarted) {
+                        if (m_FollowWait >= 1) {
+                            m_FollowWait = 0;
+                            m_LostCount = 0;
+                        } else {
+                            bool isStay = m_StateManager->m_Current->m_Id == STATE_STAY;
+                            if ((isStay && m_TargetDistance < 4.5f) || (!isStay && m_TargetDistance < 3.0f)) {
                                 m_LostCount = 0;
-                            } else {
-                                bool isStay = m_StateManager->m_Current->m_Id == STATE_STAY;
-                                if ((isStay && m_TargetDistance < 4.5f) || (!isStay && m_TargetDistance < 3.0f)) {
-                                    m_LostCount = 0;
-                                    break;
-                                }
-                                if (m_LostCount++ >= 50) {
-                                    m_LostCount = 0;
-                                    m_LostLevel = LOST_LEVEL_LOST;
-                                }
+                                break;
+                            }
+                            if (m_LostCount++ >= 50) {
+                                m_LostCount = 0;
+                                m_LostLevel = LOST_LEVEL_LOST;
                             }
                         }
                     }
-                    break;
                 }
+                break;
+            }
         }
     }
 after_follow_reset:;
@@ -2267,15 +2272,15 @@ after_damage_check:
                     FAKE_VALUE(takingPlayer);
                     if (m_Target.isSecond) {
                         if (m_Target.second != nullptr) {
-                        if (static_cast<player::Player*>(m_Target.second)->isDamageEvent(true)) {
-                            goto after_follow_move;
-                        }
-                        // FAKE: the target is read again after isDamageEvent.
-                        FAKE_CLOBBER();
-                        player::Player* p = static_cast<player::Player*>(m_Target.second);
-                        if (!p->m_StopWait->stopped || p->m_StopWait->restarting) {
-                            takingPlayer = p->m_StopWait->request && prevTaking;
-                        }
+                            if (static_cast<player::Player*>(m_Target.second)->isDamageEvent(true)) {
+                                goto after_follow_move;
+                            }
+                            // FAKE: the target is read again after isDamageEvent.
+                            FAKE_CLOBBER();
+                            player::Player* p = static_cast<player::Player*>(m_Target.second);
+                            if (!p->m_StopWait->stopped || p->m_StopWait->restarting) {
+                                takingPlayer = p->m_StopWait->request && prevTaking;
+                            }
                         }
                         reinterpret_cast<u8&>(m_FollowTakingPlayer) = takingPlayer;
                     } else {
@@ -2445,8 +2450,8 @@ after_follow_move:
             };
 
             bool found = tryHomeOffset(signedWidth * 0.5f, 0.0f) || tryHomeOffset(0.0f, signedWidth * -0.5f) ||
-                tryHomeOffset(0.0f, signedWidth * 0.5f) || tryHomeOffset(signedWidth * 0.5f, 0.0f) ||
-                tryHomeOffset(signedWidth * -0.5f, 0.0f, true);
+                         tryHomeOffset(0.0f, signedWidth * 0.5f) || tryHomeOffset(signedWidth * 0.5f, 0.0f) ||
+                         tryHomeOffset(signedWidth * -0.5f, 0.0f, true);
             m_HomePosCandidate = found ? foundPos : tPos;
         }
     }
@@ -2824,10 +2829,12 @@ after_stuck:
     f32 height = m_HitHeight;
     const nn::util::Color4f* wallColor = &nn::util::Color4f::ConstantWhite;
     if (!CheckSceneSegment(AssignedSegment(pos + math::Vec3(0.0f, 1.0f, 0.0f),
-                                         dest + math::Vec3(0.0f, 1.0f, 0.0f)), g_CollisionScene)) {
+                                           dest + math::Vec3(0.0f, 1.0f, 0.0f)),
+                           g_CollisionScene)) {
         wallColor = &nn::util::Color4f::ConstantRed;
         if (CheckSceneSegment(AssignedSegment(pos + math::Vec3(0.0f, height, 0.0f),
-                                            dest + math::Vec3(0.0f, height, 0.0f)), g_CollisionScene)) {
+                                              dest + math::Vec3(0.0f, height, 0.0f)),
+                              g_CollisionScene)) {
             wallColor = &nn::util::Color4f::ConstantWhite;
         }
     }
@@ -3323,7 +3330,9 @@ static inline collision::hit::ShapeObj* FindShape(Party* party, std::string_view
 }
 
 /** Sets how the map's small objects (grass, scraps) answer to what touches them. */
-static inline void SetInfluenceMode(gfx::GobjManager* gobj, s32 mode) { gobj->m_InfluenceMode = mode; }
+static inline void SetInfluenceMode(gfx::GobjManager* gobj, s32 mode) {
+    gobj->m_InfluenceMode = mode;
+}
 
 /** Empties the path of `trace` and frees all its points. */
 static inline void ResetTrace(Trace& trace) {

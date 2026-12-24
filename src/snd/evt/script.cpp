@@ -19,7 +19,9 @@ namespace {
 char s_Token[0x400];
 
 /** Tabs, line ends, spaces and commas separate words. */
-inline bool IsSeparator(u8 c) { return c == '\t' || c == '\n' || c == '\r' || c == ' ' || c == ','; }
+inline bool IsSeparator(u8 c) {
+    return c == '\t' || c == '\n' || c == '\r' || c == ' ' || c == ',';
+}
 
 /** Allocates a step of the script. */
 template <typename T>
@@ -46,9 +48,7 @@ Script::~Script() {
 
 /** An empty script called `name`. */
 Script::Script(Manager* manager, const char* name)
-    : Name(name), HandlePtr(), m_Manager(manager), m_Begin(nullptr), m_End(nullptr), m_Current(nullptr),
-      m_Locals(), m_PlayedVoice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_Error(false),
-      m_FirstStep(false), m_Voice(), m_Actor(), m_Slot() {}
+    : Name(name), HandlePtr(), m_Manager(manager), m_Begin(nullptr), m_End(nullptr), m_Current(nullptr), m_Locals(), m_PlayedVoice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_Error(false), m_FirstStep(false), m_Voice(), m_Actor(), m_Slot() {}
 
 /** Parses the script text into steps, line by line. */
 void Script::Parse(const char* text) {
@@ -58,13 +58,19 @@ void Script::Parse(const char* text) {
 }
 
 /** Sets the voice that the steps work on. */
-void Script::SetVoice(const Handle& voice) { m_Voice = voice; }
+void Script::SetVoice(const Handle& voice) {
+    m_Voice = voice;
+}
 
 /** Sets the mixer slot that the steps work on. */
-void Script::SetSlot(const Handle& slot) { m_Slot = slot; }
+void Script::SetSlot(const Handle& slot) {
+    m_Slot = slot;
+}
 
 /** Sets the actor that the steps work on. */
-void Script::SetActor(const Handle& actor) { m_Actor = actor; }
+void Script::SetActor(const Handle& actor) {
+    m_Actor = actor;
+}
 
 /**
  * Turns an argument into the number the steps keep: "#flag" stands for an event flag, "$n" for
@@ -720,10 +726,14 @@ void Script::Start() {
 }
 
 /** Whether a step is still to run. */
-bool Script::IsRunning() const { return m_Current != nullptr; }
+bool Script::IsRunning() const {
+    return m_Current != nullptr;
+}
 
 /** Local variable `index`. */
-s32 Script::GetLocal(s32 index) const { return m_Locals[index]; }
+s32 Script::GetLocal(s32 index) const {
+    return m_Locals[index];
+}
 
 /**
  * The value of a step's argument: a plain number, a local variable (from LOCAL_BASE downwards) or

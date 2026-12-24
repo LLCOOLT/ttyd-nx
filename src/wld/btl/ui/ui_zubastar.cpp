@@ -322,7 +322,7 @@ void UIZubastar::start() {
         model->m_Objs.data()[model->m_CurrentObj]->obj->m_VisibilityAnimToScale = true;
     }
     static const char* const s_Anims[7] = {"AC_Gauge_Meter_Point1", "AC_Gauge_Meter_Point2", "AC_Gauge_Meter_Point3",
-                                           "AC_Gauge_Meter_Up0",    "AC_Gauge_Meter_Up1",    "AC_Gauge_Meter_Up2",
+                                           "AC_Gauge_Meter_Up0", "AC_Gauge_Meter_Up1", "AC_Gauge_Meter_Up2",
                                            "AC_Gauge_Meter_Up3"};
     for (s32 i = 0; i < 7; i++) {
         m_Gauge->changeAnime(s_Anims[i], 3 + i, 0, 0.0f);

@@ -31,25 +31,51 @@ using namespace as;
  * Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes
  * last).
  */
-static void ConstructScriptHandle(ScriptHandle* self) { new (self) ScriptHandle(); }
-static void DestructScriptHandle(ScriptHandle* self) { self->~ScriptHandle(); }
-static void ConstructContextHandle(ContextHandle* self) { new (self) ContextHandle(); }
-static void DestructContextHandle(ContextHandle* self) { self->~ContextHandle(); }
+static void ConstructScriptHandle(ScriptHandle* self) {
+    new (self) ScriptHandle();
+}
+static void DestructScriptHandle(ScriptHandle* self) {
+    self->~ScriptHandle();
+}
+static void ConstructContextHandle(ContextHandle* self) {
+    new (self) ContextHandle();
+}
+static void DestructContextHandle(ContextHandle* self) {
+    self->~ContextHandle();
+}
 
 /** The same for Variable: empty, with each kind of value it can hold, and as a copy. */
-static void ConstructVariable(Variable* self) { new (self) Variable(); }
-static void ConstructVariableS8(s8 value, Variable* self) { new (self) Variable(static_cast<s32>(value)); }
-static void ConstructVariableU8(u8 value, Variable* self) { new (self) Variable(static_cast<u32>(value)); }
-static void ConstructVariableS16(s16 value, Variable* self) { new (self) Variable(static_cast<s32>(value)); }
-static void ConstructVariableU16(u16 value, Variable* self) { new (self) Variable(static_cast<u32>(value)); }
-static void ConstructVariableS32(s32 value, Variable* self) { new (self) Variable(value); }
-static void ConstructVariableU32(u32 value, Variable* self) { new (self) Variable(value); }
-static void ConstructVariableF32(f32 value, Variable* self) { new (self) Variable(value); }
+static void ConstructVariable(Variable* self) {
+    new (self) Variable();
+}
+static void ConstructVariableS8(s8 value, Variable* self) {
+    new (self) Variable(static_cast<s32>(value));
+}
+static void ConstructVariableU8(u8 value, Variable* self) {
+    new (self) Variable(static_cast<u32>(value));
+}
+static void ConstructVariableS16(s16 value, Variable* self) {
+    new (self) Variable(static_cast<s32>(value));
+}
+static void ConstructVariableU16(u16 value, Variable* self) {
+    new (self) Variable(static_cast<u32>(value));
+}
+static void ConstructVariableS32(s32 value, Variable* self) {
+    new (self) Variable(value);
+}
+static void ConstructVariableU32(u32 value, Variable* self) {
+    new (self) Variable(value);
+}
+static void ConstructVariableF32(f32 value, Variable* self) {
+    new (self) Variable(value);
+}
 static void ConstructVariableString(const string& value, Variable* self) {
     new (self) Variable();
     self->refString() = value;
 }
-static void ConstructVariableBool(bool value, Variable* self) { new (self) Variable(value); }
+static void ConstructVariableBool(bool value, Variable* self) {
+    new (self) Variable(value);
+}
 static void ConstructVariableCopy(const Variable& value, Variable* self) {
     new (self) Variable();
     self->setVariable(value);
@@ -62,7 +88,9 @@ static void ConstructVariableRef(void* ref, s32 typeId, Variable* self) {
     new (self) Variable();
     self->setRef(ref, typeId);
 }
-static void DestructVariable(Variable* self) { self->~Variable(); }
+static void DestructVariable(Variable* self) {
+    self->~Variable();
+}
 
 static RegisterNamespace s_Namespace("as");
 static RegisterGlobalProperty s_RunCtrlLevel1("as", "const as_s32 AS_RUNCTRL_LEVEL1", &AS_RUNCTRL_LEVEL1);

@@ -52,7 +52,6 @@ protected:
     MeshData() {}
 
 public:
-
     std::unique_ptr<CCollisionSceneWiiU> m_Scene;
     std::unique_ptr<CTreeWiiU> m_Tree;
     std::string m_MeshName;

@@ -18,7 +18,9 @@ namespace ctrl {
 static const s32 GOAL_HIT_PLACE = collision::hit::HIT_PLACE_KNOCKUP;
 
 // FAKE: a second user of the table of GetDefaultExitFunc (as in link_door.cpp).
-__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
+__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) {
+    return GetDefaultExitFunc(type);
+}
 
 /** Enters the case that ends the map when the goal block is hit. */
 void LinkGoalBlock::entry(LinkNode* link) {

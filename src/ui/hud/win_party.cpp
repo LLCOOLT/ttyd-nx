@@ -269,8 +269,13 @@ namespace {
 
 /** The move pictures' animations, by party menu entry. */
 const char* const s_AcImgTypes[WIN_PARTY_ENTRY_COUNT] = {
-    "Wdw_AcImg_Type_KURS", "Wdw_AcImg_Type_NOKT", "Wdw_AcImg_Type_CLDA", "Wdw_AcImg_Type_YOSB",
-    "Wdw_AcImg_Type_VVA",  "Wdw_AcImg_Type_BOMB", "Wdw_AcImg_Type_TYUR",
+    "Wdw_AcImg_Type_KURS",
+    "Wdw_AcImg_Type_NOKT",
+    "Wdw_AcImg_Type_CLDA",
+    "Wdw_AcImg_Type_YOSB",
+    "Wdw_AcImg_Type_VVA",
+    "Wdw_AcImg_Type_BOMB",
+    "Wdw_AcImg_Type_TYUR",
 };
 
 /** The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]). */
@@ -654,35 +659,36 @@ s32 winPartyMain(WinWork* wp) {
             winPartySkillsReset(wp);
             winPartySkillCursor(wp, -1, wp->partySkill);
         }
-    skill: {
-        // A partner of a lower rank has fewer moves: the cursor stays on the last one.
-        s32 lv = pouch::g_PouchData->party[g_WinPartyEntries[wp->partyEntry].id].lv;
-        wp->partySkillCount = lv + 2;
-        s32 skillNow = wp->partySkill;
-        s32 last = lv + 1;
-        if (skillNow > last) {
-            wp->partySkill = last;
-            winPartySkillCursor(wp, skillNow, last);
-        }
-        std::string part = "Lct_Skill";
-        part += std::to_string(wp->partySkill + 1);
-        math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_PARTY, part.c_str(), "Lct_C_");
-        f32 x = vgetq_lane_f32(pos._v, 0);
-        f32 y = vgetq_lane_f32(pos._v, 1);
-        if (wp->cursorX != x || wp->cursorY != y) {
-            if (!__builtin_isnan(x) && !__builtin_isnan(y)) {
-                if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
-                    x = std::fmax(std::min(x, 1920.0f), -1920.0f);
-                    y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
-                }
-                wp->cursorX = x;
-                wp->cursorY = y;
+    skill:
+        {
+            // A partner of a lower rank has fewer moves: the cursor stays on the last one.
+            s32 lv = pouch::g_PouchData->party[g_WinPartyEntries[wp->partyEntry].id].lv;
+            wp->partySkillCount = lv + 2;
+            s32 skillNow = wp->partySkill;
+            s32 last = lv + 1;
+            if (skillNow > last) {
+                wp->partySkill = last;
+                winPartySkillCursor(wp, skillNow, last);
             }
+            std::string part = "Lct_Skill";
+            part += std::to_string(wp->partySkill + 1);
+            math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_PARTY, part.c_str(), "Lct_C_");
+            f32 x = vgetq_lane_f32(pos._v, 0);
+            f32 y = vgetq_lane_f32(pos._v, 1);
+            if (wp->cursorX != x || wp->cursorY != y) {
+                if (!__builtin_isnan(x) && !__builtin_isnan(y)) {
+                    if (x > 3840.0f || x < -3840.0f || y > 2160.0f || y < -2160.0f) {
+                        x = std::fmax(std::min(x, 1920.0f), -1920.0f);
+                        y = std::fmax(std::min(x, 1080.0f), -1080.0f);  // BUG: from x, not y
+                    }
+                    wp->cursorX = x;
+                    wp->cursorY = y;
+                }
+            }
+            const char* skillName = g_WinPartyEntries[wp->partyEntry].skills[wp->partySkill];
+            winExplainSet(wp, 0, winGetWeapon(skillName)->m_MsgExplain, "", "", -1);
+            break;
         }
-        const char* skillName = g_WinPartyEntries[wp->partyEntry].skills[wp->partySkill];
-        winExplainSet(wp, 0, winGetWeapon(skillName)->m_MsgExplain, "", "", -1);
-        break;
-    }
     }
     case WIN_PARTY_STATE_IMG_IN: {
         // The move picture's window opens.

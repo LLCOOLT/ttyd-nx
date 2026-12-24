@@ -149,7 +149,9 @@ inline float32x4_t VectorPermute(float32x4_t a, float32x4_t b, uint8x8_t low, ui
     return vcombine_f32(VectorPermute2(a, b, low), VectorPermute2(a, b, high));
 }
 
-inline float32x4_t VectorZero() { return vdupq_n_f32(0.0f); }
+inline float32x4_t VectorZero() {
+    return vdupq_n_f32(0.0f);
+}
 
 /** (x, y, z, 0), built from two halves. */
 inline float32x4_t VectorSet(float x, float y, float z) {
@@ -171,7 +173,9 @@ inline float32x2_t VectorDot(float32x4_t a, float32x4_t b) {
     return vpadd_f32(sum, sum);
 }
 
-inline float VectorLengthSquared(float32x4_t v) { return vget_lane_f32(VectorDot(v, v), 0); }
+inline float VectorLengthSquared(float32x4_t v) {
+    return vget_lane_f32(VectorDot(v, v), 0);
+}
 
 inline float VectorLength(float32x4_t v) {
     float32x2_t dot = VectorDot(v, v);
@@ -209,7 +213,9 @@ inline float32x4_t VectorLerp(float32x4_t from, float32x4_t to, float t) {
     return vfmaq_n_f32(from, vsubq_f32(to, from), t);
 }
 
-inline float32x4_t VectorNegate(float32x4_t v) { return vsubq_f32(vdupq_n_f32(0.0f), v); }
+inline float32x4_t VectorNegate(float32x4_t v) {
+    return vsubq_f32(vdupq_n_f32(0.0f), v);
+}
 
 /** Lanes x, y and z of `v`; w becomes 0. */
 inline float32x4_t VectorMaskW(float32x4_t v) {
@@ -309,11 +315,9 @@ inline float32x4x4_t MatrixMultiply4x4(float32x4x4_t a, float32x4x4_t b) {
 inline float32x4_t QuaternionMultiply(float32x4_t a, float32x4_t b) {
     const float32x4_t sign = {1.0f, 1.0f, 1.0f, -1.0f};
     float32x4_t r = vmulq_f32(b, VectorSwizzle(a, detail::SwizzleWW, detail::SwizzleWW));
-    r = vfmaq_f32(r, vmulq_f32(VectorSwizzle(a, detail::SwizzleXY, detail::SwizzleZX),
-                               VectorSwizzle(b, detail::SwizzleWW, detail::SwizzleWX)),
+    r = vfmaq_f32(r, vmulq_f32(VectorSwizzle(a, detail::SwizzleXY, detail::SwizzleZX), VectorSwizzle(b, detail::SwizzleWW, detail::SwizzleWX)),
                   sign);
-    r = vfmaq_f32(r, vmulq_f32(VectorSwizzle(a, detail::SwizzleYZ, detail::SwizzleXY),
-                               VectorSwizzle(b, detail::SwizzleZX, detail::SwizzleYY)),
+    r = vfmaq_f32(r, vmulq_f32(VectorSwizzle(a, detail::SwizzleYZ, detail::SwizzleXY), VectorSwizzle(b, detail::SwizzleZX, detail::SwizzleYY)),
                   sign);
     return vfmsq_f32(r, VectorSwizzle(a, detail::SwizzleZX, detail::SwizzleYZ),
                      VectorSwizzle(b, detail::SwizzleYZ, detail::SwizzleXZ));
@@ -488,15 +492,13 @@ inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {
         __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
-        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")
-    };
+        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
     uint64x2_t r2u_ann = {
         // FAKE: the annotation hides `vgetq_lane_u64(r2u, 0)` from the optimiser.
         __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
-        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
-    };
+        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")};
     float32x4_t r2_yzxw_ann = vreinterpretq_f32_u64(r2u_ann);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw_ann);
     float32x4_t detTerm = vsubq_f32(p0, p1);

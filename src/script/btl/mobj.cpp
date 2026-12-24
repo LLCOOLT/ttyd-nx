@@ -889,11 +889,11 @@ static void DivePosition(const MobjHandle& handle, f32 ex, f32 ey, f32 ez, f32 c
             do {
                 const math::Vec3& start = mobj->m_MoveStart;
                 mobj->m_MovePos.set_x(wld::btl::IntplSub(intpl, start.get_x(), mobj->m_MoveTarget.get_x(), static_cast<s32>(mobj->m_MoveFrame),
-                                                      static_cast<s32>(mobj->m_MoveCount)));
+                                                         static_cast<s32>(mobj->m_MoveCount)));
                 mobj->m_MovePos.set_y(wld::btl::IntplSub(intpl, start.get_y(), mobj->m_MoveTarget.get_y(), static_cast<s32>(mobj->m_MoveFrame),
-                                                      static_cast<s32>(mobj->m_MoveCount)));
+                                                         static_cast<s32>(mobj->m_MoveCount)));
                 mobj->m_MovePos.set_z(wld::btl::IntplSub(intpl, start.get_z(), mobj->m_MoveTarget.get_z(), static_cast<s32>(mobj->m_MoveFrame),
-                                                      static_cast<s32>(mobj->m_MoveCount)));
+                                                         static_cast<s32>(mobj->m_MoveCount)));
                 math::Vec3 cur = mobj->m_MovePos;
                 if (type >= 100) {
                     wld::btl::StageData* stage = wld::btl::g_BattleWork->m_StageData;

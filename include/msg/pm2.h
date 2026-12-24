@@ -36,8 +36,8 @@ const s32 PRINT_BATTLE = 2;
  * the speaking unit's index in `speaker`.
  */
 s32 PrintCore(bool first, s32* result, s32* state, u32* toge, s32 index, const math::Vec3* pos, s32 kind,
-               const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
-               PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan);
+              const char* label, PrintCallbackFunc callback, const char* speaker, wld::chr::ChrHandle chr,
+              PrintValues values, std::string voice, std::string talk, std::string stay, f32 voicePan);
 
 /**
  * Parts of PrintCore (src/msg/message.cpp): points the tail of `message` at the battle unit `unit` names (the

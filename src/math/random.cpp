@@ -29,10 +29,14 @@ s32 Randi(s32 min, s32 max) {
 }
 
 /** Starts the row of random numbers that `seed` stands for. */
-void Seed(u32 seed) { g_RandomEngine.seed(seed); }
+void Seed(u32 seed) {
+    g_RandomEngine.seed(seed);
+}
 
 /** Starts a new row of random numbers, from the number the console gives. */
-void Seed() { g_RandomEngine.seed(g_RandomDevice()); }
+void Seed() {
+    g_RandomEngine.seed(g_RandomDevice());
+}
 
 }  // namespace math
 

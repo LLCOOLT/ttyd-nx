@@ -181,7 +181,7 @@ static void ShareDepth(FrameBuffer* frame, const FrameBuffer& other) {
  * changes.
  */
 void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
-                              const std::function<void(DepthBuffer*, s32, s32)>& resize) {
+                       const std::function<void(DepthBuffer*, s32, s32)>& resize) {
     for (Manager::GeneralBuffer<DepthBuffer>& general : manager->m_GeneralDepthBuffers) {
         if (general.m_Buffer != nullptr) {
             continue;
@@ -483,26 +483,26 @@ void Manager::_initializeGeneralBuffer() {
     [[maybe_unused]] auto standIn3 = StandIn([] {});
     [[maybe_unused]] auto standIn4 = StandIn([] {});
     [[maybe_unused]] auto standIn5 = StandIn([] {});
-    createColorBuffer("full_r11g11b10", 1600, 900, nn::gfx::ImageFormat_R11_G11_B10_Float,
-                      [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
-                      std::function<void(TextureInitArg&)>(),
-                      std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
-    createColorBuffer("full_r8g8b8a8", 1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm,
-                      [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
-                      std::function<void(TextureInitArg&)>(),
-                      std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
+    createColorBuffer("full_r11g11b10", 1600, 900, nn::gfx::ImageFormat_R11_G11_B10_Float, [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); }, std::function<void(TextureInitArg&)>(), std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
+    createColorBuffer("full_r8g8b8a8", 1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); }, std::function<void(TextureInitArg&)>(), std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
     CreateDepthBuffer(this, "full_d24s8", 1600, 900, nn::gfx::ImageFormat_D24_Unorm_S8_Uint,
                       [](DepthBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); });
 }
 
 /** Adds `camera` to the manager's camera list. */
-void Manager::addCamera(Camera* camera) { m_Cameras.push_back(camera); }
+void Manager::addCamera(Camera* camera) {
+    m_Cameras.push_back(camera);
+}
 
 /** Adds a GPU memory to the manager's list. */
-void Manager::addGpuMemory(GpuMemory* memory) { m_GpuMemories.push_back(memory); }
+void Manager::addGpuMemory(GpuMemory* memory) {
+    m_GpuMemories.push_back(memory);
+}
 
 /** Adds a command buffer to the ones the manager flips each frame. */
-void Manager::addCommandBuffer(CommandBuffer* buffer) { m_CommandBuffers.push_back(buffer); }
+void Manager::addCommandBuffer(CommandBuffer* buffer) {
+    m_CommandBuffers.push_back(buffer);
+}
 
 /** Takes `camera` off the manager's cameras. */
 void Manager::removeCamera(Camera* camera) {

@@ -235,8 +235,7 @@ void Model::setup() {
     if (m_ModelData->m_Files->m_Kind == 0) {
         // FAKE: the model through a function of another file, inlined only when the program is linked: so the test for
         // an empty list stays, as in the original.
-        chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->())->addComponent<gfx::TessellationComponent>()->setup(
-            chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
+        chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->())->addComponent<gfx::TessellationComponent>()->setup(chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
     if (m_ModelLoads.m_ModelKind == chr::ModelCtrl::KIND_PAPER) {
         s32 count = m_ModelLoads.m_Model.get()->m_Objs.size();

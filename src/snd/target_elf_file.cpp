@@ -36,13 +36,19 @@ void TargetElfFile::LoadNow() {
 }
 
 /** Whether the file has been read. */
-bool TargetElfFile::IsLoaded() { return m_File->isFlag(fs::File::FLAG_READY); }
+bool TargetElfFile::IsLoaded() {
+    return m_File->isFlag(fs::File::FLAG_READY);
+}
 
 /** The bytes of the file, null before Load. */
-void* TargetElfFile::GetData() { return m_File != nullptr ? m_File->getData() : nullptr; }
+void* TargetElfFile::GetData() {
+    return m_File != nullptr ? m_File->getData() : nullptr;
+}
 
 /** The size of the file, 0 before Load. */
-u32 TargetElfFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
+u32 TargetElfFile::GetSize() {
+    return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0;
+}
 
 /** The address of the symbol `name` in the module. The module is relocated at the first call. */
 void* TargetElfFile::FindSymbol(const char* name) {

@@ -52,7 +52,9 @@ const hit::ShapeObj* ObjRoot::FindShape(std::string_view name) const {
 }
 
 /** Whether the object is switched on. */
-static inline bool IsObjOn(const ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+static inline bool IsObjOn(const ObjRoot& obj) {
+    return obj.m_Enabled && obj.m_Active;
+}
 
 /**
  * The bounding sphere of every shape (its own, or the object's when the object's are fixed); then the groups

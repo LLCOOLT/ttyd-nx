@@ -16,7 +16,7 @@ namespace ui {
 namespace hud {
 s32 IconGetIndex(const char* name, bool is3d);
 }
-}
+}  // namespace ui
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/command.h"
@@ -125,28 +125,27 @@ static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
  * Shows the layout (at its last frame when `settled`), the cursor and the scroll arrows as a list of `num` entries
  * opens, and clears the icons of its buttons.
  */
-#define ShowList(list, num, settled)                                            \
-    do {                                                                        \
-        (list)->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);                      \
-        (list)->m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);            \
-        (list)->m_Layout->hideLocator("Num_Audience");                          \
-        if (settled) {                                                          \
-            (list)->m_Layout->setAnimeFrame(999.0f, 0);                         \
-        }                                                                       \
-        (list)->m_Layout->show();                                               \
-        (list)->m_Cursor->changeAnime("Cursor_Finger1_Loop", 0, 0, 0.0f);       \
-        (list)->m_Cursor->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);        \
-        (list)->m_Cursor->show();                                               \
-        (list)->m_ScrollArrow->changeAnime("Scroll_Arrow_Loop", 1, 0, 0.0f);    \
-        (list)->m_ScrollArrow->changeAnime("Scroll_Arrow_Type", 0, 0, 0.0f);    \
-        (list)->m_ScrollArrow->setAnimeFrame(0.0f, 0);                          \
-        (list)->m_ScrollArrow->setAnimeSpeed(0.0f, 0);                          \
-        (list)->m_ScrollArrow->show();                                          \
-        _Pragma("clang loop unroll(disable)")                                     \
-        for (s32 i = 0; i < (num) && i < COMMAND_LIST_BUTTON_MAX; i++) {        \
-            (list)->m_Buttons[i].m_Layout->deleteAnime(2);                      \
-        }                                                                       \
-        (list)->m_Visible = true;                                               \
+#define ShowList(list, num, settled)                                                                           \
+    do {                                                                                                       \
+        (list)->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);                                                     \
+        (list)->m_Layout->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);                                           \
+        (list)->m_Layout->hideLocator("Num_Audience");                                                         \
+        if (settled) {                                                                                         \
+            (list)->m_Layout->setAnimeFrame(999.0f, 0);                                                        \
+        }                                                                                                      \
+        (list)->m_Layout->show();                                                                              \
+        (list)->m_Cursor->changeAnime("Cursor_Finger1_Loop", 0, 0, 0.0f);                                      \
+        (list)->m_Cursor->m_Position = math::Vec3(0.0f, -1000.0f, 0.0f);                                       \
+        (list)->m_Cursor->show();                                                                              \
+        (list)->m_ScrollArrow->changeAnime("Scroll_Arrow_Loop", 1, 0, 0.0f);                                   \
+        (list)->m_ScrollArrow->changeAnime("Scroll_Arrow_Type", 0, 0, 0.0f);                                   \
+        (list)->m_ScrollArrow->setAnimeFrame(0.0f, 0);                                                         \
+        (list)->m_ScrollArrow->setAnimeSpeed(0.0f, 0);                                                         \
+        (list)->m_ScrollArrow->show();                                                                         \
+        _Pragma("clang loop unroll(disable)") for (s32 i = 0; i < (num) && i < COMMAND_LIST_BUTTON_MAX; i++) { \
+            (list)->m_Buttons[i].m_Layout->deleteAnime(2);                                                     \
+        }                                                                                                      \
+        (list)->m_Visible = true;                                                                              \
     } while (0)
 
 UICommandList::UICommandList(Manager* manager)
@@ -726,8 +725,8 @@ void UICommandList::updateWeapon() {
     data::WEAPON* selected = m_Weapons[cursor->m_Index].m_Weapon;
     updateScroll();
     bool changed = false;
-    // Kept (possibly original): the loop stays rolled, as in the original.
-    #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
@@ -758,8 +757,8 @@ void UICommandList::updateWeapon() {
     if (changed) {
         // The buttons' enables changed: take every entry again, with fresh texts.
         updateScroll();
-        // Kept (possibly original): the loop stays rolled, as in the original.
-        #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
             UICommandListButton& button = m_Buttons[i];
             button.m_Name = "";
@@ -799,8 +798,8 @@ void UICommandList::updateOperation() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
     updateScroll();
-    // Kept (possibly original): the loop stays rolled, as in the original.
-    #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
@@ -815,7 +814,7 @@ void UICommandList::updateOperation() {
         button.m_Enable = entry.m_Enable;
         // BUG: this tests the icon of the operation at the button's index, not the entry's.
         const char* icon = std::strcmp(command->m_Operations[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
-                                                                                            : entry.m_Icon;
+                                                                                             : entry.m_Icon;
         button.m_Icon = icon;
         button.m_Name = entry.m_Name;
         button.m_Cost = entry.m_Cost;
@@ -837,8 +836,8 @@ void UICommandList::updateChangeParty() {
     CommandCursor* cursor = m_Entries;
     updateScroll();
     bool changed = false;
-    // Kept (possibly original): the loop stays rolled, as in the original.
-    #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
@@ -867,8 +866,8 @@ void UICommandList::updateChangeParty() {
     }
     if (changed) {
         updateScroll();
-        // Kept (possibly original): the loop stays rolled, as in the original.
-        #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
         for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
             UICommandListButton& button = m_Buttons[i];
             button.m_Name = "";
@@ -895,8 +894,8 @@ void UICommandList::updateMultiItem() {
     CommandWork* command = g_BattleWork->m_Command;
     CommandCursor* cursor = m_Entries;
     updateScroll();
-    // Kept (possibly original): the loop stays rolled, as in the original.
-    #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {
         UICommandListButton& button = m_Buttons[i];
         std::string prev(button.m_Name);
@@ -911,7 +910,7 @@ void UICommandList::updateMultiItem() {
         button.m_Enable = entry.m_Enable;
         // BUG: as in updateOperation, this tests the icon of the entry at the button's index.
         const char* icon = std::strcmp(command->m_MultiItems[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
-                                                                                            : entry.m_Icon;
+                                                                                             : entry.m_Icon;
         button.m_Icon = icon;
         button.m_Name = entry.m_Name;
         button.m_Cost = entry.m_Cost;
@@ -957,7 +956,7 @@ void UICommandList::updateMonosiri() {
         button.m_Enable = entry.m_Enable;
         // BUG: as in updateOperation, this tests the icon of the entry at the button's index.
         const char* icon = std::strcmp(command->m_MonosiriList[i].m_Icon, "ICON_ID_NONE") == 0 ? "ICON_ID_ITEM_COIN"
-                                                                                              : entry.m_Icon;
+                                                                                               : entry.m_Icon;
         button.m_Icon = icon;
         button.m_Name = entry.m_Name;
         button.m_Count = 0;

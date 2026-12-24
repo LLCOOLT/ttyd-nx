@@ -197,7 +197,6 @@ bool Env2dObj::destroy() {
     return false;
 }
 
-
 /** Replaces the first `from` in `text` with `to`. */
 static inline void ReplaceFirst(std::string& text, const char* fromName, const char* toName) {
     std::string from = fromName;

@@ -18,9 +18,9 @@ namespace post {
 Tonemap::Tonemap(Manager& manager)
     : ScreenSpaceObj(manager, {0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false}) {
     nn::gfx::Device* device = &m_Manager->m_Device;
-    // One shader per vignette variant, without and with the exponent curve.
-    // Kept (possibly original): the pragma keeps the loop from being unrolled.
-    #pragma clang loop unroll(disable)
+// One shader per vignette variant, without and with the exponent curve.
+// Kept (possibly original): the pragma keeps the loop from being unrolled.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < VARIANT_COUNT; i++) {
         m_LinearShaders[i] = std::make_shared<Shader>("tonemap", "tonemap");
         m_LinearShaders[i]->addOption("apply_exp_curve", 0);

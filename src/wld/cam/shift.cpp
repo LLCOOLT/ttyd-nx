@@ -185,7 +185,9 @@ moved:
 
 void Shift::calc() {}
 
-f32 Shift::getValue() { return m_Value; }
+f32 Shift::getValue() {
+    return m_Value;
+}
 
 }  // namespace cam
 }  // namespace wld

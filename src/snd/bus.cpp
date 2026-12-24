@@ -84,6 +84,8 @@ void Bus::Change(s32 mode, const data::BusData* data) {
 }
 
 /** Switches to the bus set-up called `id` in the sound data. */
-void Bus::Change(s32 mode, const char* id) { Change(mode, data::GetAuxBusData(id)); }
+void Bus::Change(s32 mode, const char* id) {
+    Change(mode, data::GetAuxBusData(id));
+}
 
 }  // namespace snd

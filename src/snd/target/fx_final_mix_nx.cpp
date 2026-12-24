@@ -54,7 +54,9 @@ void FxFinalMixNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxFinalMixNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxFinalMixNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Sets the filter of every band that `data` names. */
 void FxFinalMixNX::SetData(const data::FinalMixData* data) {
@@ -150,7 +152,9 @@ void FxFinalMixNX::SetData(const data::FinalMixData* data) {
 }
 
 /** Takes the filter settings called `name` from the sound data. */
-void FxFinalMixNX::SetData(const char* name) { SetData(data::FindFinalMixData(name)); }
+void FxFinalMixNX::SetData(const char* name) {
+    SetData(data::FindFinalMixData(name));
+}
 
 /** Starts the filtering, if the effect is on. */
 void FxFinalMixNX::Start() {

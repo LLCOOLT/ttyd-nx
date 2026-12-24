@@ -459,22 +459,32 @@ void ModelEmitter::draw() {}
 void ModelEmitter::updateBind() {}
 
 /** Sets whether the emitter set is calculated while the manager leaves out hidden effects. */
-void NormalEmitter::setVisible(bool visible) { m_IsVisible = visible; }
+void NormalEmitter::setVisible(bool visible) {
+    m_IsVisible = visible;
+}
 
 /** What setVisible has set. */
-bool NormalEmitter::isVisible() { return m_IsVisible; }
+bool NormalEmitter::isVisible() {
+    return m_IsVisible;
+}
 
 /** With `stop`, has the emitter set calculated even while its clock stands still. */
-void NormalEmitter::setStopCalc(bool stop) { m_IsStopCalc = stop; }
+void NormalEmitter::setStopCalc(bool stop) {
+    m_IsStopCalc = stop;
+}
 
 /** A plain emitter never ends by itself. */
-bool Emitter::isLoop() { return true; }
+bool Emitter::isLoop() {
+    return true;
+}
 
 /** A plain emitter is always visible. */
 void Emitter::setVisible(bool visible) {}
 
 /** A plain emitter is always visible. */
-bool Emitter::isVisible() { return true; }
+bool Emitter::isVisible() {
+    return true;
+}
 
 /** A plain emitter cannot be stopped. */
 void Emitter::setStopCalc(bool stop) {}
@@ -495,7 +505,9 @@ void Emitter::setColor0(const float32x4_t* color) {}
 void Emitter::setColor1(const float32x4_t* color) {}
 
 /** Marks the emitter as ended; the next calc reports it. */
-void ModelEmitter::kill() { m_IsKilled = true; }
+void ModelEmitter::kill() {
+    m_IsKilled = true;
+}
 
 namespace {
 
@@ -1424,7 +1436,7 @@ static s32 RandomFrame(s32 last) {
  */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj* scene, const char* name, fs::File* file,
-                           const EffectData* data)
+                                                     const EffectData* data)
     : Emitter(category, scene, name, data), m_IsKilled(false) {
     EffectModelCreateArg arg;
     arg.m_File = file;

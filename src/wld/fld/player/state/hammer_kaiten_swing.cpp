@@ -161,7 +161,7 @@ void HammerKaitenSwing::enter(Player* player) {
         player->changeAnime("かいてんハンマータメ1回転", 0, 0.0f, false, false);
     }
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
-        chr::STATUS_GROUND;
+                            chr::STATUS_GROUND;
     if (g_MoveWork.kaitenResizesHit) {
         math::Vec3 size = player->m_Style->m_HitSize;
         size.set_x(KAITEN_HIT_RADIUS);

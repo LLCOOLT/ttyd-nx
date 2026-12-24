@@ -16,7 +16,9 @@ namespace fx {
 FxSpeaker::FxSpeaker(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxSpeaker::Release() { FxBase::Release(); }
+void FxSpeaker::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -45,7 +47,9 @@ FxSpeaker::FxSpeaker() : m_Meters() {
 }
 
 /** Frees the filters. */
-FxSpeaker::~FxSpeaker() { m_Filters.reset(nullptr); }
+FxSpeaker::~FxSpeaker() {
+    m_Filters.reset(nullptr);
+}
 
 /** Runs one block of sound through the speaker's filters and measures the level of each band. */
 void FxSpeaker::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {

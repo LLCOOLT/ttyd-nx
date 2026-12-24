@@ -35,16 +35,16 @@ namespace unit {
 namespace boss {
 
 data::ENTRYUNIT entry_boss_moamoa_tentacle_a = {"モアモアの触手Ａ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(0.0f, -1000.0f, 0.0f)};
+                                                math::Vec3(0.0f, -1000.0f, 0.0f)};
 
 data::ENTRYUNIT entry_boss_moamoa_tentacle_b = {"モアモアの触手Ｂ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(0.0f, -1000.0f, 0.0f)};
+                                                math::Vec3(0.0f, -1000.0f, 0.0f)};
 
 data::ENTRYUNIT entry_boss_moamoa_tentacle_c = {"モアモアの触手Ｃ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(0.0f, -1000.0f, 0.0f)};
+                                                math::Vec3(0.0f, -1000.0f, 0.0f)};
 
 data::ENTRYUNIT entry_boss_moamoa_mouth = {"モアモアの口", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(0.0f, -1000.0f, 0.0f)};
+                                           math::Vec3(0.0f, -1000.0f, 0.0f)};
 
 std::random_device moamoa_random_device;
 std::mt19937 moamoa_random_engine(moamoa_random_device());
@@ -53,10 +53,17 @@ ExtMoamoaWork* moamoa_work;
 
 /** The models and motions of the moamoa types (after the GameCube release's group_tbl). */
 static const char* const s_MoamoaGroups[][2] = {
-    {"MOA", "N_WaitA1"}, {"MOAB", "N_WaitA1"}, {"c_kinodebu", "N_PanicA1"},
-    {"c_puku_c", "N_SurpriseA1"}, {"c_powan", "N_RunB1"}, {"c_smoko", "N_WaitC1"},
-    {"c_rose", "N_PanicA1"}, {"c_papab", "N_RunB1"}, {"c_mamab", "N_RunB1"},
-    {"c_konari", "N_RunC1"}, {"MOA", "N_WaitB1"},
+    {"MOA", "N_WaitA1"},
+    {"MOAB", "N_WaitA1"},
+    {"c_kinodebu", "N_PanicA1"},
+    {"c_puku_c", "N_SurpriseA1"},
+    {"c_powan", "N_RunB1"},
+    {"c_smoko", "N_WaitC1"},
+    {"c_rose", "N_PanicA1"},
+    {"c_papab", "N_RunB1"},
+    {"c_mamab", "N_RunB1"},
+    {"c_konari", "N_RunC1"},
+    {"MOA", "N_WaitB1"},
 };
 
 /** The large crowd's entries of the swarm (the GameCube release's ext_moamoa_data). */
@@ -714,7 +721,9 @@ void MoamoaOn(s32 unitId) {
         work->groups[work->numGroups].start = start;
         work->groups[work->numGroups].num = i - start;
         work->groups[work->numGroups].speed = (elem->type < EXT_MOAMOA_TYPE_KINODEBU ||
-                                               elem->type == EXT_MOAMOA_TYPE_MOA_WAIT_B) ? entry->frame : 12.0f;
+                                               elem->type == EXT_MOAMOA_TYPE_MOA_WAIT_B)
+                                                  ? entry->frame
+                                                  : 12.0f;
         i++;
         entry++;
         chr = entry->chr;

@@ -23,7 +23,9 @@ inline bool IsPlaying(Voice* voice) {
 }
 
 /** Whether the voice plays and its start delay is over. */
-inline bool IsStarted(Voice* voice) { return IsPlaying(voice) && voice->GetDelay() == 0.0f; }
+inline bool IsStarted(Voice* voice) {
+    return IsPlaying(voice) && voice->GetDelay() == 0.0f;
+}
 
 }  // namespace
 
@@ -62,7 +64,9 @@ Slot::~Slot() {
 }
 
 /** Gives the slot back to the manager. */
-void Slot::Release() { m_Owner->ReleaseSlot(this); }
+void Slot::Release() {
+    m_Owner->ReleaseSlot(this);
+}
 
 /** Has no work once a frame. */
 void Slot::Update() {}
@@ -456,7 +460,7 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
         if (others != 0) {
             if (lowest == voice) {
                 g_Proxy->Print("#SoundLibrary warning : Slot LowPriority : %s : %d\n", voice->m_Label,
-                                voice->GetPriority());
+                               voice->GetPriority());
                 return false;
             }
             g_Proxy->Print(lowStopWarning, lowest->m_Label, lowest->GetPriority());

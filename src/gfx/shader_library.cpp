@@ -13,12 +13,33 @@ namespace gfx {
 
 /** The archives under contents:/shaders/. */
 static const char* const s_ArchiveNames[] = {
-    "basic",  "base",      "base_ex",      "chara",        "forward",
-    "shadow", "lighting",  "reflection",   "posteft",      "tonemap",
-    "aa",     "decal",     "filter",       "ui",           "font",
-    "grass",  "final",     "housedoor",    "aurora_sheet", "layerd_tracing_paper",
-    "virtual", "wave",     "ext",          "vat",          "tessellation",
-    "change_layer", "receive_shadow",
+    "basic",
+    "base",
+    "base_ex",
+    "chara",
+    "forward",
+    "shadow",
+    "lighting",
+    "reflection",
+    "posteft",
+    "tonemap",
+    "aa",
+    "decal",
+    "filter",
+    "ui",
+    "font",
+    "grass",
+    "final",
+    "housedoor",
+    "aurora_sheet",
+    "layerd_tracing_paper",
+    "virtual",
+    "wave",
+    "ext",
+    "vat",
+    "tessellation",
+    "change_layer",
+    "receive_shadow",
 };
 
 /** Builds the programs of every shading model of `archive`. */
@@ -69,6 +90,8 @@ void ShaderLibrary::load(const char* name) {
 }
 
 // FAKE: an invented function that nothing calls; it puts the code of std::make_shared<Shader> into this file.
-std::shared_ptr<Shader> MakeShader() { return std::make_shared<Shader>("", ""); }
+std::shared_ptr<Shader> MakeShader() {
+    return std::make_shared<Shader>("", "");
+}
 
 }  // namespace gfx

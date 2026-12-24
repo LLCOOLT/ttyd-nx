@@ -48,8 +48,11 @@ static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "");
 MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height)
     : gfx::ScreenSpaceObj(manager,
                           gfx::ScreenSpaceObj::InitArg(gfx::util::BLEND_MODE_OPAQUE, false, 0, 0xff, 0xff,
-                                                        nn::gfx::ComparisonFunction_Equal, false)),
-      m_Movie(movie), m_VideoWidth(width), m_VideoHeight(height), m_FramesMutex(true) {
+                                                       nn::gfx::ComparisonFunction_Equal, false)),
+      m_Movie(movie),
+      m_VideoWidth(width),
+      m_VideoHeight(height),
+      m_FramesMutex(true) {
     // The shaders that draw to the screen, by SHADER_MASK and SHADER_GAMMA, then the one that draws into the
     // colour textures.
     m_Shaders[0] = std::make_shared<gfx::Shader>("ui", "movie");

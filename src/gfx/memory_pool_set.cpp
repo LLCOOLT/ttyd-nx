@@ -14,7 +14,6 @@
 #include "scene/startup_data.h"
 #include "fs/memory.h"
 
-
 namespace fs {
 /** The start-up data's file list: this copy ignores its memory argument and allocates from fs::g_Memory. */
 template <>

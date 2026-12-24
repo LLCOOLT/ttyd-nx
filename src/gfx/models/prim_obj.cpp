@@ -97,9 +97,7 @@ __attribute__((always_inline)) inline void PrimObj::initializeStates() {
 }
 
 PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
-    : ModelObj(manager, scene, arg), m_VertexBuffer(), m_VertexCount(arg.m_VertexCount),
-      m_LineWidth(arg.m_LineWidth), m_IsRainbow(arg.m_IsRainbow), m_PrimitiveTopology(arg.m_PrimitiveTopology),
-      m_UsesTexture(arg.m_UsesTexture), m_UseSrgb(arg.m_UseSrgb), m_Mask(nullptr) {
+    : ModelObj(manager, scene, arg), m_VertexBuffer(), m_VertexCount(arg.m_VertexCount), m_LineWidth(arg.m_LineWidth), m_IsRainbow(arg.m_IsRainbow), m_PrimitiveTopology(arg.m_PrimitiveTopology), m_UsesTexture(arg.m_UsesTexture), m_UseSrgb(arg.m_UseSrgb), m_Mask(nullptr) {
     Manager* gfxManager = m_Manager;
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = "Pool_PrimObj";

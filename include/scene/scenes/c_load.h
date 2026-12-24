@@ -19,7 +19,7 @@ namespace ui {
 namespace hud {
 class Selector;
 }
-}
+}  // namespace ui
 
 namespace scene {
 namespace scenes {

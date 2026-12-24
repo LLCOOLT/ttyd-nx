@@ -196,36 +196,34 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     GpuMemory* memory;
     size_t size;
     {
-    nn::gfx::Device* device = &g_Manager->m_Device;
-    nn::gfx::TextureInfo info = {};
-    s32 height = arg.m_Height;
-    m_Height = height;
-    info.SetDefault();
-    info.SetWidth(width);
-    info.SetHeight(height);
-    info.SetDepth(1);
-    info.SetArrayLength(1);
-    info.SetImageStorageDimension(nn::gfx::ImageStorageDimension_2d);
-    info.SetMipCount(mipCount);
-    info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
-    info.SetGpuAccessFlags(nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer);
-    size = nn::gfx::Texture::CalculateMipDataSize(device, info);
-    nn::gfx::Texture::CalculateMipDataAlignment(device, info);
+        nn::gfx::Device* device = &g_Manager->m_Device;
+        nn::gfx::TextureInfo info = {};
+        s32 height = arg.m_Height;
+        m_Height = height;
+        info.SetDefault();
+        info.SetWidth(width);
+        info.SetHeight(height);
+        info.SetDepth(1);
+        info.SetArrayLength(1);
+        info.SetImageStorageDimension(nn::gfx::ImageStorageDimension_2d);
+        info.SetMipCount(mipCount);
+        info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
+        info.SetGpuAccessFlags(nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer);
+        size = nn::gfx::Texture::CalculateMipDataSize(device, info);
+        nn::gfx::Texture::CalculateMipDataAlignment(device, info);
     }
     {
-    GpuMemory::InitArg memoryArg;
-    memoryArg.m_Name = arg.m_Name;
-    memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached |
-                               nn::gfx::MemoryPoolProperty_Compressible;
-    memoryArg.m_Size = size;
-    Manager* manager = g_Manager;
-    memory = new GpuMemory(manager, memoryArg);
-    manager->addGpuMemory(memory);
-    m_Memory = memory;
+        GpuMemory::InitArg memoryArg;
+        memoryArg.m_Name = arg.m_Name;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached |
+                                   nn::gfx::MemoryPoolProperty_Compressible;
+        memoryArg.m_Size = size;
+        Manager* manager = g_Manager;
+        memory = new GpuMemory(manager, memoryArg);
+        manager->addGpuMemory(memory);
+        m_Memory = memory;
     }
-    m_Target.initialize(m_Width, m_Height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, memory,
-                        [this](TextureInitArg& textureArg) { textureArg.m_MultisampleCount = m_MipCount; },
-                        nullptr);
+    m_Target.initialize(m_Width, m_Height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, memory, [this](TextureInitArg& textureArg) { textureArg.m_MultisampleCount = m_MipCount; }, nullptr);
     // The mips are written as images (_makeMipmap).
     ColorBuffer* texture = m_Target.m_Texture.get();
     texture->m_HasImageSlots = true;
@@ -239,24 +237,24 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     // The camera that draws the albedo: orthographic over the volume, 1 to 200 deep.
     Camera* camera;
     {
-    Camera::InitArg cameraArg;
-    cameraArg.m_Name = "CombineAlbedo";
-    cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
-    cameraArg.m_Aspect = 16.0f / 9.0f;
-    f32 halfWidth = volumeSize.x * 0.5f;
-    f32 halfHeight = volumeSize.y * -0.5f;
-    cameraArg.m_Left = volumeCenter.x - halfWidth;
-    cameraArg.m_Right = volumeCenter.x + halfWidth;
-    cameraArg.m_Bottom = volumeCenter.y - halfHeight;
-    cameraArg.m_Top = halfHeight + volumeCenter.y;
-    cameraArg.reserved_2c = 0.0f;
-    cameraArg.m_Scale = 1.0f;
-    cameraArg.m_Near = 1.0f;
-    cameraArg.m_Far = 200.0f;
-    cameraArg.m_Memory = model.get()->m_BufferMemory;
-    cameraArg.m_IsOrtho = true;
-    Manager* manager = g_Manager;
-    m_CameraHolder.reset(new Camera(manager, cameraArg));
+        Camera::InitArg cameraArg;
+        cameraArg.m_Name = "CombineAlbedo";
+        cameraArg.m_FovyRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180 * 45.0f;
+        cameraArg.m_Aspect = 16.0f / 9.0f;
+        f32 halfWidth = volumeSize.x * 0.5f;
+        f32 halfHeight = volumeSize.y * -0.5f;
+        cameraArg.m_Left = volumeCenter.x - halfWidth;
+        cameraArg.m_Right = volumeCenter.x + halfWidth;
+        cameraArg.m_Bottom = volumeCenter.y - halfHeight;
+        cameraArg.m_Top = halfHeight + volumeCenter.y;
+        cameraArg.reserved_2c = 0.0f;
+        cameraArg.m_Scale = 1.0f;
+        cameraArg.m_Near = 1.0f;
+        cameraArg.m_Far = 200.0f;
+        cameraArg.m_Memory = model.get()->m_BufferMemory;
+        cameraArg.m_IsOrtho = true;
+        Manager* manager = g_Manager;
+        m_CameraHolder.reset(new Camera(manager, cameraArg));
     }
     camera = m_CameraHolder.get();
     cam::View* view = camera->m_View;

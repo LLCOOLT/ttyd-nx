@@ -21,7 +21,9 @@ extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEven
 namespace sw {
 
 /** The name of the switch. */
-const as::string& SwitchName::GetName() const { return m_Name; }
+const as::string& SwitchName::GetName() const {
+    return m_Name;
+}
 
 /**
  * The name is `base` with "_A<ia>" if `ia` is not negative, then "B<ib>" if `ib` is not either,
@@ -44,7 +46,9 @@ void SwitchName::SetName(const as::string& base, s32 ia, s32 ib, s32 ic) {
 }
 
 /** Whether the switch has a name. */
-bool SwitchName::IsValid() const { return m_Name != ""; }
+bool SwitchName::IsValid() const {
+    return m_Name != "";
+}
 
 /** Names the global flag `base` with up to three numbers and sets it to `v`. */
 gswf::gswf(bool v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(base, ia, ib, ic) {
@@ -181,7 +185,7 @@ static s32 ConvertNo(const as::string& v) {
     const char* name = v.c_str();
     u32 hash = snd::fnd::CalcCrc32(name, 0);
     return *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                 pouch::s_GswEventTable.m_Count, hash, name, 0))
+                                                pouch::s_GswEventTable.m_Count, hash, name, 0))
                 ->m_Data;
 }
 
@@ -190,7 +194,7 @@ static s32 ConvertNo(const as::string& v, s32 offset) {
     const char* name = v.c_str();
     u32 hash = snd::fnd::CalcCrc32(name, 0);
     return *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                 pouch::s_GswEventTable.m_Count, hash, name, 0))
+                                                pouch::s_GswEventTable.m_Count, hash, name, 0))
                 ->m_Data +
            offset;
 }

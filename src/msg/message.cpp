@@ -256,7 +256,9 @@ void Message::Star::stateOutWait() {
 TextWriter::~TextWriter() {}
 
 /** Sets value `no`, which a tag of the message puts into its text, to `text`. */
-void Message::setValue(s32 no, const char* text) { m_Values[no] = Value(text); }
+void Message::setValue(s32 no, const char* text) {
+    m_Values[no] = Value(text);
+}
 
 /**
  * Opens the files of the window's layout, and of the speaker icon and the key star where the style shows
@@ -674,7 +676,9 @@ bool Message::isSmallTalk() const {
 }
 
 /** The hash a flag name is kept under in the switch's list. */
-static inline u32 FlagHash(const char* name) { return crc32(0, name, strlen(name)); }
+static inline u32 FlagHash(const char* name) {
+    return crc32(0, name, strlen(name));
+}
 
 /** Whether `name` has only ASCII characters. */
 static inline bool IsAscii(const std::string& name) {
@@ -868,7 +872,9 @@ bool Message::isEchoOrEnding() const {
 }
 
 /** Whether the whole text has been shown. */
-bool Message::isTextEnd() const { return m_State == STATE_TEXT_END; }
+bool Message::isTextEnd() const {
+    return m_State == STATE_TEXT_END;
+}
 
 /** Whether the window waits for the key inside or at the end of the text. */
 bool Message::isPageKeyWait() const {
@@ -887,13 +893,19 @@ bool Message::isKeyWait() const {
 }
 
 /** Whether the window waits to turn the page or turns it. */
-bool Message::isNextPageWait() const { return m_State == STATE_NEXT_KEY || m_State == STATE_NEXT_PAGE; }
+bool Message::isNextPageWait() const {
+    return m_State == STATE_NEXT_KEY || m_State == STATE_NEXT_PAGE;
+}
 
 /** Whether the window has closed. */
-bool Message::isFinish() const { return m_State == STATE_FINISH; }
+bool Message::isFinish() const {
+    return m_State == STATE_FINISH;
+}
 
 /** Whether a selection that the text opened is running. */
-bool Message::isSelect() const { return m_State == STATE_SELECT_WAIT || m_State == STATE_SELECT; }
+bool Message::isSelect() const {
+    return m_State == STATE_SELECT_WAIT || m_State == STATE_SELECT;
+}
 
 /** Where the line after the one at `text` starts: behind the line feed or the terminator. */
 static inline const u16* NextLine(const u16* text) {
@@ -1198,7 +1210,9 @@ nn::util::Color4u8 GetBlackOrWhite(bool black) {
 /** The project's colour `label`. */
 // FAKE: a function of its own, not inline: ui::SetupTextUI then ends in a jump to its last call, as in the
 // original.
-nn::util::Color4u8 GetColorByLabel(const char* label) { return GetLabelColor(label); }
+nn::util::Color4u8 GetColorByLabel(const char* label) {
+    return GetLabelColor(label);
+}
 
 /** The width of `count` lines of `text` (`length` units) from line `first`, printed with `writer`. */
 f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s32 count) {
@@ -1592,17 +1606,28 @@ inline void ShowTail(gfx::lct::Locator* locator, bool show) {
 // FAKE: annotations: each test reads the place anew, so that the tests are not turned into a table.
 inline s32 TogeFixFrame(s32 fix) {
     s32 frame = 1;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_RIGHT) frame = 4;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_MIDDLE_LEFT) frame = 2;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_MIDDLE_RIGHT) frame = 3;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_CENTER) frame = 2;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_RIGHT)
+        frame = 4;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_MIDDLE_LEFT)
+        frame = 2;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_MIDDLE_RIGHT)
+        frame = 3;
     // FAKE: annotations, as above.
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_SIDE_LEFT) frame = 0;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_SIDE_RIGHT) frame = 5;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_LEFT) frame = 9;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_RIGHT) frame = 6;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_MIDDLE_LEFT) frame = 8;
-    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_MIDDLE_RIGHT) frame = 7;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_CENTER)
+        frame = 2;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_SIDE_LEFT)
+        frame = 0;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_SIDE_RIGHT)
+        frame = 5;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_LEFT)
+        frame = 9;
+    // FAKE: annotations, as above.
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_RIGHT)
+        frame = 6;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_MIDDLE_LEFT)
+        frame = 8;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_MIDDLE_RIGHT)
+        frame = 7;
     return frame;
 }
 
@@ -1715,7 +1740,9 @@ static char16_t s_AddText[0x2000];
 /** Stores `v` as insert value `n`. */
 // FAKE: a function of its own that takes the value by value: the copy then has the place on the stack it has in the
 // original.
-static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) { values.values[n] = v; }
+static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) {
+    values.values[n] = v;
+}
 
 /**
  * Appends a page break and the expanded text of `param`'s label to the text, taking its insert values; the
@@ -2401,10 +2428,20 @@ struct ExpandIcon {
 };
 /** The pictures of TAG_BUTTON_ICON: the pad's buttons and sticks, a heart and a star. */
 static const ExpandIcon s_ExpandIcons[14] = {
-    {"PAD_A", 0xe0e0},    {"PAD_B", 0xe0e1},     {"STICK", 0xe101},         {"HM", 0x2665},
-    {"PAD_X_ON", 0xe0e2}, {"PAD_Y_ON", 0xe0e3},  {"PAD_Z_OFF", 0xe0e7},     {"BUTTON_L", 0xe0e4},
-    {"BUTTON_R", 0xe0e5}, {"ANM_PAD_A", 0xe0e0}, {"ANM_PAD_START", 0xe0f1}, {"ANM_STICK_RIGHT", 0xe101},
-    {"AC_ON", 0x2605},    {"black_key", 0x2605},
+    {"PAD_A", 0xe0e0},
+    {"PAD_B", 0xe0e1},
+    {"STICK", 0xe101},
+    {"HM", 0x2665},
+    {"PAD_X_ON", 0xe0e2},
+    {"PAD_Y_ON", 0xe0e3},
+    {"PAD_Z_OFF", 0xe0e7},
+    {"BUTTON_L", 0xe0e4},
+    {"BUTTON_R", 0xe0e5},
+    {"ANM_PAD_A", 0xe0e0},
+    {"ANM_PAD_START", 0xe0f1},
+    {"ANM_STICK_RIGHT", 0xe101},
+    {"AC_ON", 0x2605},
+    {"black_key", 0x2605},
 };
 
 /** Writes the character of the picture called `name` at `p`; nothing when there is none. */
@@ -2454,7 +2491,7 @@ static inline char16_t* EmitYoshi(char16_t* p) {
 static const char* const s_DeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein"};
 static const char* const s_DeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein"};
 static const char* const s_DeEinem[6] = {"Article_einem", "Article_einer", "Article_einem",
-                                        "Article_den",   "Article_den",   "Article_den"};
+                                         "Article_den", "Article_den", "Article_den"};
 static const char* const s_FrUpper[6] = {"Article_Un", "Article_Une", "Article_Les", "Article_Des"};
 static const char* const s_FrLower[6] = {"Article_un", "Article_une", "Article_les", "Article_des"};
 static const char* const s_EsUpper[6] = {"Article_Un", "Article_Una", nullptr, nullptr, "Article_Unos", "Article_Unas"};
@@ -2462,9 +2499,9 @@ static const char* const s_EsLower[6] = {"Article_un", "Article_una", nullptr, n
 static const char* const s_NlDe[6] = {"Article_de", "Article_de", "Article_het", "Article_de"};
 static const char* const s_NlEen[6] = {"Article_een", "Article_een", "Article_een"};
 static const char* const s_DeEinUpper[6] = {"Article_Ein", "Article_Eine", "Article_Ein",
-                                           "Article_Die", "Article_Die",  "Article_Die"};
+                                            "Article_Die", "Article_Die", "Article_Die"};
 static const char* const s_DeEinenLower[6] = {"Article_einen", "Article_eine", "Article_ein",
-                                             "Article_die",   "Article_die",  "Article_die"};
+                                              "Article_die", "Article_die", "Article_die"};
 
 /**
  * The gender that the tag `type` of the group TAG_GROUP_GRAMMAR gives a name, an index into the tables of articles;
@@ -2472,21 +2509,29 @@ static const char* const s_DeEinenLower[6] = {"Article_einen", "Article_eine", "
  */
 static inline s32 GenderOfTag(u16 type, s32 gender) {
     switch (type) {
-    case 6: return 0;
+    case 6:
+        return 0;
     case 7:
-    case 28: return 1;
+    case 28:
+        return 1;
     case 8:
     case 9:
-    case 13: return 2;
+    case 13:
+        return 2;
     case 10:
     case 14:
     case 22:
-    case 25: return 3;
+    case 25:
+        return 3;
     case 11:
-    case 15: return 4;
-    case 12: return 5;
-    case 16: return 5;
-    default: return gender;
+    case 15:
+        return 4;
+    case 12:
+        return 5;
+    case 16:
+        return 5;
+    default:
+        return gender;
     }
 }
 
@@ -2516,21 +2561,29 @@ static inline s32 ReadGender(const char* label) {
 // two gender loops apart as in the original.
 static inline s32 GenderOfValueTag(u16 type, s32 gender) {
     switch (type) {
-    case 6: return 0;
-    case 7: return 1;
+    case 6:
+        return 0;
+    case 7:
+        return 1;
     case 8:
     case 9:
-    case 13: return 2;
+    case 13:
+        return 2;
     case 10:
     case 14:
     case 22:
-    case 25: return 3;
+    case 25:
+        return 3;
     case 11:
-    case 15: return 4;
+    case 15:
+        return 4;
     case 12:
-    case 16: return 5;
-    case 28: return 1;
-    default: return gender;
+    case 16:
+        return 5;
+    case 28:
+        return 1;
+    default:
+        return gender;
     }
 }
 
@@ -2593,11 +2646,14 @@ static inline bool UseVowelParticle(s32 value, const u16* first, const u16* seco
     switch (value % 10) {
     case 1:
     case 7:
-    case 8: return IsRoParticle(first, second);
+    case 8:
+        return IsRoParticle(first, second);
     case 0:
     case 3:
-    case 6: return false;
-    default: return true;
+    case 6:
+        return false;
+    default:
+        return true;
     }
 }
 
@@ -2607,12 +2663,15 @@ static inline bool UseVowelParticle(u16 last, const u16* first, const u16* secon
         switch (last) {
         case '0':
         case '3':
-        case '6': return false;
+        case '6':
+            return false;
         case '2':
         case '4':
         case '5':
-        case '9': return true;
-        default: return IsRoParticle(first, second);
+        case '9':
+            return true;
+        default:
+            return IsRoParticle(first, second);
         }
     }
     if (last >= 0xac00 && last <= 0xd7a3) {
@@ -2702,7 +2761,9 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     hasColor = true;
                     break;
                 }
-                case TAG_SIZE: scale = text[4]; break;
+                case TAG_SIZE:
+                    scale = text[4];
+                    break;
                 }
                 break;
             case TAG_GROUP_ALIGN:
@@ -3662,18 +3723,18 @@ Message::Message(Manager* manager, const MessageParam& param)
 
     bool isLastPage = true;
     {
-    std::vector<std::string> parts;
-    util::Split(parts, std::string(m_Label), '#');
-    if (parts.size() >= 2) {
-        s32 page;
-        std::sscanf(parts[1].c_str(), "%d", &page);
-        if (page > 0) {
-            page--;
+        std::vector<std::string> parts;
+        util::Split(parts, std::string(m_Label), '#');
+        if (parts.size() >= 2) {
+            s32 page;
+            std::sscanf(parts[1].c_str(), "%d", &page);
+            if (page > 0) {
+                page--;
+            }
+            m_Page = page;
+            nn::util::Strlcpy(m_Label, parts[0].c_str(), sizeof(m_Label));
+            isLastPage = (page == GetPageNum(m_Label) - 1);
         }
-        m_Page = page;
-        nn::util::Strlcpy(m_Label, parts[0].c_str(), sizeof(m_Label));
-        isLastPage = (page == GetPageNum(m_Label) - 1);
-    }
     }
 
     if (!isSmallTalk() && GetSkipFlag(m_Label)) {
@@ -3885,10 +3946,38 @@ namespace {
 
 /** The random numbers that tilt and shake the letters (gfx::shapes::TextPane::m_ShaderParams). */
 const f32 SHADER_PARAMS[0x20] = {
-    -0.204906f, -0.314239f, 0.622509f,  0.874008f,  -0.632071f, 0.684859f,  -0.452685f, -0.911474f,
-    -0.197121f, -0.067316f, 0.958105f,  -0.985369f, 0.420201f,  -0.682914f, 0.246397f,  0.485023f,
-    -0.782744f, 0.918651f,  -0.88661f,  0.834292f,  0.181486f,  0.882374f,  0.614207f,  -0.999501f,
-    -0.988523f, 0.059364f,  0.763762f,  0.49934f,   -0.301624f, 0.233806f,  -0.241339f, -0.632147f,
+    -0.204906f,
+    -0.314239f,
+    0.622509f,
+    0.874008f,
+    -0.632071f,
+    0.684859f,
+    -0.452685f,
+    -0.911474f,
+    -0.197121f,
+    -0.067316f,
+    0.958105f,
+    -0.985369f,
+    0.420201f,
+    -0.682914f,
+    0.246397f,
+    0.485023f,
+    -0.782744f,
+    0.918651f,
+    -0.88661f,
+    0.834292f,
+    0.181486f,
+    0.882374f,
+    0.614207f,
+    -0.999501f,
+    -0.988523f,
+    0.059364f,
+    0.763762f,
+    0.49934f,
+    -0.301624f,
+    0.233806f,
+    -0.241339f,
+    -0.632147f,
 };
 
 /** The paper model of a partner that speaks in a window with a face. */
@@ -5131,15 +5220,33 @@ inline const MessageStyle* GetTogeStyle(Message* message) {
 
 /** The function of each state, in the order of Message::State. */
 static void (Message::* const s_StateFuncs[Message::STATE_COUNT])() = {
-    &Message::stateLoad,          &Message::stateCreate,     &Message::stateReady,
-    &Message::stateOpen,          &Message::stateOpenWait,   &Message::statePrint,
-    &Message::statePageKey,       &Message::statePageDelay,  &Message::stateKey,
-    &Message::statePageTimer,     &Message::stateTextEnd,    &Message::stateClose,
-    &Message::stateCloseWait,     &Message::stateFinish,     &Message::stateNextKey,
-    &Message::stateNextDelay,     &Message::stateNextPage,   &Message::stateIdle,
-    &Message::stateSelectWait,    &Message::stateSelect,     &Message::stateScrollKey,
-    &Message::stateScrollDelay,   &Message::stateScrollOut,  &Message::stateScrollOutWait,
-    &Message::stateScroll,        &Message::stateScrollIn,   &Message::stateScrollInWait,
+    &Message::stateLoad,
+    &Message::stateCreate,
+    &Message::stateReady,
+    &Message::stateOpen,
+    &Message::stateOpenWait,
+    &Message::statePrint,
+    &Message::statePageKey,
+    &Message::statePageDelay,
+    &Message::stateKey,
+    &Message::statePageTimer,
+    &Message::stateTextEnd,
+    &Message::stateClose,
+    &Message::stateCloseWait,
+    &Message::stateFinish,
+    &Message::stateNextKey,
+    &Message::stateNextDelay,
+    &Message::stateNextPage,
+    &Message::stateIdle,
+    &Message::stateSelectWait,
+    &Message::stateSelect,
+    &Message::stateScrollKey,
+    &Message::stateScrollDelay,
+    &Message::stateScrollOut,
+    &Message::stateScrollOutWait,
+    &Message::stateScroll,
+    &Message::stateScrollIn,
+    &Message::stateScrollInWait,
 };
 
 /**
@@ -5184,7 +5291,7 @@ void Message::update() {
             }
             toge.m_ScaleFrame = frame;
             toge.m_Scale = intplGetValue(toge.m_ScaleInterp, toge.m_ScaleFrom,
-                                            toge.m_ScaleTo, frame, toge.m_ScaleFrames);
+                                         toge.m_ScaleTo, frame, toge.m_ScaleFrames);
         } else {
             toge.m_Scale = toge.m_ScaleTo;
         }
@@ -5819,7 +5926,7 @@ void Message::updateWindowPos() {
             }
             u32 hidden = (m_Model->m_HideFlags & gfx::RenderObj::HIDE_MASK) != 0;
             m_SpeakerIconModel->m_HideFlags = (m_SpeakerIconModel->m_HideFlags & ~gfx::RenderObj::HIDE_BY_SCRIPT) |
-                hidden;
+                                              hidden;
             // The SDK's MatrixSetScaleRotateXyz: the rotation's rows times the scale; the bone's
             // translation stays. The icon is mirrored on the right side.
             math::Mtx43 iconMtx(

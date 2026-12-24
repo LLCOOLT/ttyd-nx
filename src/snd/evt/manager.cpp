@@ -52,7 +52,9 @@ Manager* Manager::Create(snd::Manager* owner) {
 }
 
 /** The library's event manager. */
-Manager* Manager::GetInstance() { return s_Instance; }
+Manager* Manager::GetInstance() {
+    return s_Instance;
+}
 
 /** Does nothing; the pools are ready when they are made. */
 void Manager::Initialize() {}
@@ -266,7 +268,9 @@ void Manager::DestroyEvent(Event* event) {
 }
 
 /** Adds a parser for further commands of the sound scripts. */
-void Manager::AddScriptParser(IScriptParser* parser) { m_ScriptParsers.PushBack(parser); }
+void Manager::AddScriptParser(IScriptParser* parser) {
+    m_ScriptParsers.PushBack(parser);
+}
 
 }  // namespace evt
 }  // namespace snd

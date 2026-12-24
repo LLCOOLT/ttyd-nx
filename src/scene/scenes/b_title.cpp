@@ -37,9 +37,12 @@ namespace {
 
 // The debug menu: label, scene to go to.
 const char* s_Menu[] = {
-    "起動メニューに戻る", "A_Boot",
-    "*ロードへ", "C_Load",
-    "*マップチェンジへ", "D_GamePlay",
+    "起動メニューに戻る",
+    "A_Boot",
+    "*ロードへ",
+    "C_Load",
+    "*マップチェンジへ",
+    "D_GamePlay",
 };
 
 SceneEntry s_Entry = {"B_Title", B_Title::Create, s_Menu, 3, 4};
@@ -93,7 +96,7 @@ bool B_Title::exec() {
         // The title event's script, which stays with the common resources.
         wld::res::PushCategory(wld::res::RES_CATEGORY_COMMON);
         wld::res::g_ResManager->load<wld::res::ResScript>("contents:/script/wld/fld/evt/evt_title.bin",
-                                                                      false, true);
+                                                          false, true);
         wld::res::g_ResManager->popCategory();
         wld::res::PushCategory(RES_CATEGORY_SCENE);
         wld::btl::data::LoadResources("Title");

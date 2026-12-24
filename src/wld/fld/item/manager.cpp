@@ -133,9 +133,22 @@ bool Manager::isDisposGot(const DisposData* dispos) {
 
 // FAKE: `used` keeps the table one of pointers; the compiler would store it as offsets.
 __attribute__((used)) static const char* const s_ItemStateNames[ITEM_STATE_NUM] = {
-    "EntryWait", "WaitOrder",      "Entry",          "Bound",     "EscapeBound", "Fall",
-    "Rise",      "WaterFall",      "Wait",           "Reaction",  "AroundReaction",
-    "GetAction", "GetQuick",       "NoTouchGetQuick", "Pause",    "Zombie",
+    "EntryWait",
+    "WaitOrder",
+    "Entry",
+    "Bound",
+    "EscapeBound",
+    "Fall",
+    "Rise",
+    "WaterFall",
+    "Wait",
+    "Reaction",
+    "AroundReaction",
+    "GetAction",
+    "GetQuick",
+    "NoTouchGetQuick",
+    "Pause",
+    "Zombie",
     "OutSideControl",
 };
 
@@ -256,7 +269,9 @@ s32 GetType(const char* id) {
 /** The flag of an item that has been collected. */
 // FAKE: the name is ours and nothing calls it, so it is not in the game. A function like it must have been here: the
 // string functions it uses are in this file's part of the game.
-as::string MakeCollectedFlag(const as::string& id) { return "SysItem_" + id + "_Collected"; }
+as::string MakeCollectedFlag(const as::string& id) {
+    return "SysItem_" + id + "_Collected";
+}
 
 /** The loaded script called `name`, or an empty handle. */
 // FAKE: the body of as::Manager::findScript, written out for UseItem.

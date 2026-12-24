@@ -56,7 +56,6 @@ using pouch::g_PouchData;
 namespace ui {
 namespace hud {
 
-
 // ---- The msg::pm2 select core, the select window's helpers and the counter windows. The names follow the
 // GameCube version's winmgr and evt_window.
 
@@ -121,8 +120,8 @@ static inline ui::hud::MessageWindow& WindowOf(s32* window) {
 /** Opens a choice at the first call and then waits: 0 while it is open, 2 once `result` holds the choice. */
 // FAKE: noinline: the original calls it as a function and does not use that it only returns 0 or 2.
 __attribute__((noinline)) s32 SelectCore(bool first, s32* window, s32* result, s32 reserved,
-                                           const char* label, s32 cursor, const WindowParam* param,
-                                           const math::Vec3* pos) {
+                                         const char* label, s32 cursor, const WindowParam* param,
+                                         const math::Vec3* pos) {
     if (first) {
         u16 text[0x400];
         const char* ownerLabel;
@@ -691,8 +690,8 @@ void SelectTitleDisp();
 namespace {
 
 /** The seven partners in the select window's row order (GC party_id). */
-const u16 s_PartyIds[7] = {pouch::PARTY_CHRISTINE, pouch::PARTY_NOKOTARO, pouch::PARTY_CLOUD,  pouch::PARTY_YOSHI,
-                           pouch::PARTY_VIVIAN,    pouch::PARTY_BARREL,   pouch::PARTY_CHUCHULINA};
+const u16 s_PartyIds[7] = {pouch::PARTY_CHRISTINE, pouch::PARTY_NOKOTARO, pouch::PARTY_CLOUD, pouch::PARTY_YOSHI,
+                           pouch::PARTY_VIVIAN, pouch::PARTY_BARREL, pouch::PARTY_CHUCHULINA};
 
 }  // namespace
 
@@ -1094,7 +1093,7 @@ SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 canCancel
             }
             if (atMin == 2 || *s_MarioStats[i] > s_MaxStats[i]) {
                 work->items[i].flags = work->items[i].flags |
-                    (*s_MarioStats[i] > s_MaxStats[i] ? ITEM_UNSELECTABLE | ITEM_STAT_MAX : ITEM_UNSELECTABLE);
+                                       (*s_MarioStats[i] > s_MaxStats[i] ? ITEM_UNSELECTABLE | ITEM_STAT_MAX : ITEM_UNSELECTABLE);
             }
         }
         work->itemCount = 3;
@@ -1455,7 +1454,6 @@ s32 SelectCompBteresa(const void* a, const void* b) {
     }
     return 0;
 }
-
 
 namespace {
 
@@ -2040,25 +2038,26 @@ void SetSelectItemHelp(CounterEntry* entry) {
     // The windows that give a badge show the hands.
     bool showsHands;
     switch (kind) {
-        case WINMGR_SELECT_SHOP_RECEIVE:
-        case WINMGR_SELECT_MODE_BADGEBUY:
-        case WINMGR_SELECT_MODE_BADGECHANGE:
-        case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
-        case WINMGR_SELECT_MODE_BOTTAKURU100:
-        case WINMGR_SELECT_MODE_BOTTAKURU_WIN:
-        case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
-        case WINMGR_SELECT_MODE_BTERESACHANGE:
-            showsHands = true;
-            break;
-        default:
-            showsHands = false;
-            break;
+    case WINMGR_SELECT_SHOP_RECEIVE:
+    case WINMGR_SELECT_MODE_BADGEBUY:
+    case WINMGR_SELECT_MODE_BADGECHANGE:
+    case WINMGR_SELECT_MODE_BOTTAKURUCHANGE:
+    case WINMGR_SELECT_MODE_BOTTAKURU100:
+    case WINMGR_SELECT_MODE_BOTTAKURU_WIN:
+    case WINMGR_SELECT_MODE_BOTTAKURU_DOU:
+    case WINMGR_SELECT_MODE_BTERESACHANGE:
+        showsHands = true;
+        break;
+    default:
+        showsHands = false;
+        break;
     }
     Explain* explain = g_Manager->m_Explain;
     if (explain != nullptr && !explain->m_HeldByMenu) {
         explain->m_NeedBp = item->kind - static_cast<u32>(wld::fld::item::ITEM_KIND_BADGE_JUMP) <
-                                      wld::fld::item::ITEM_KIND_BADGE_OTHER - wld::fld::item::ITEM_KIND_BADGE_JUMP + 1
-                                  ? item->needBp : -1;
+                                    wld::fld::item::ITEM_KIND_BADGE_OTHER - wld::fld::item::ITEM_KIND_BADGE_JUMP + 1
+                                ? item->needBp
+                                : -1;
         explain->m_ShowHands = showsHands;
         explain->m_ShowShine = false;
         explain->setTexts(item, item->contentsLabel, "", "");
@@ -2070,19 +2069,19 @@ void SetSelectItemHelp(CounterEntry* entry) {
 void PlaySelectDecideSE() {
     s32 kind = GetSelectWork()->getKindIndex();
     switch (kind) {
-        default:
-            snd::se::Play("", "SE_SYS_Decide_Small", snd::Fade(0.0f), 0.0f, 1.0f);
-            break;
-        case WINMGR_SELECT_KEYITEM:
-        case WINMGR_SELECT_ITEM:
-        case WINMGR_SELECT_SHOP_LEAVE:
-        case WINMGR_SELECT_SHOP_RECEIVE:
-        case WINMGR_SELECT_MODE_LUIGI:
-        case WINMGR_SELECT_MODE_JOHOYAKETI:
-        case WINMGR_SELECT_MODE_QUEST:
-        case WINMGR_SELECT_MODE_ACMASTER:
-            snd::se::Play("", "SE_SYS_Decide_Middle", snd::Fade(0.0f), 0.0f, 1.0f);
-            break;
+    default:
+        snd::se::Play("", "SE_SYS_Decide_Small", snd::Fade(0.0f), 0.0f, 1.0f);
+        break;
+    case WINMGR_SELECT_KEYITEM:
+    case WINMGR_SELECT_ITEM:
+    case WINMGR_SELECT_SHOP_LEAVE:
+    case WINMGR_SELECT_SHOP_RECEIVE:
+    case WINMGR_SELECT_MODE_LUIGI:
+    case WINMGR_SELECT_MODE_JOHOYAKETI:
+    case WINMGR_SELECT_MODE_QUEST:
+    case WINMGR_SELECT_MODE_ACMASTER:
+        snd::se::Play("", "SE_SYS_Decide_Middle", snd::Fade(0.0f), 0.0f, 1.0f);
+        break;
     }
 }
 
@@ -2100,7 +2099,7 @@ void SelectPartyHelp(CounterEntry* entry) {
         rank = kind - static_cast<u32>(WINMGR_SELECT_MODE_PARTYSELECT) <= 1 ? "lankup" : "lankdown";
     }
     static const u16 s_PartnerIds[] = {pouch::PARTY_CHRISTINE, pouch::PARTY_NOKOTARO, pouch::PARTY_CLOUD,
-                                       pouch::PARTY_YOSHI,     pouch::PARTY_VIVIAN,   pouch::PARTY_BARREL,
+                                       pouch::PARTY_YOSHI, pouch::PARTY_VIVIAN, pouch::PARTY_BARREL,
                                        pouch::PARTY_CHUCHULINA};
     static const char* const s_PartnerSuffixes[] = {"_kur", "_nok", "_win", "_yos", "_viv", "_bom", "_chu"};
     pouch::PouchData* pouch = g_PouchData;
@@ -2389,7 +2388,9 @@ inline msg::MessageParam MakeMessageParam(const char* label) {
 
 /** Gives `to` the value `from`. */
 // FAKE: a function of its own that takes the value by value: the original has a copy of it at each call.
-inline void CopyValue(msg::Value& to, msg::Value from) { to = from; }
+inline void CopyValue(msg::Value& to, msg::Value from) {
+    to = from;
+}
 
 /** Moves the selector's cells to `pos`. */
 inline void SetSelectorPos(Selector* selector, const math::Vec3& pos) {
@@ -3356,7 +3357,9 @@ Selector::~Selector() {
 }
 
 /** Nothing to wait for: update builds the layouts. */
-bool Selector::prepare() { return true; }
+bool Selector::prepare() {
+    return true;
+}
 
 /** Whether the animation of button `row` has ended. */
 bool Selector::isButtonAnimEnd(s32 row) {
@@ -3564,9 +3567,7 @@ void Selector::update() {
             if (btnModel == nullptr) {
                 continue;
             }
-            playButtonAnim(i, (m_DecideWait < 1 && i == m_CursorRow)
-                                  ? "Btn_Select_Talk_Select"
-                                  : "Btn_Select_Talk_Default",
+            playButtonAnim(i, (m_DecideWait < 1 && i == m_CursorRow) ? "Btn_Select_Talk_Select" : "Btn_Select_Talk_Default",
                            0);
             const char* viewAnim = m_Rows[i].m_Coins > 0
                                        ? "Btn_Select_Talk_View_Coin"
@@ -3673,24 +3674,24 @@ decided:
         m_Wait--;
     } else {
         switch (m_State) {
-            case STATE_CHOOSE:
-                updateCursor();
-                if (msg::g_Manager->m_DebugDraw) {
-                    dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.75f);
-                    dbg::g_DrawManager->m_Style2D->m_Mode = 0;
-                }
-                break;
-            case STATE_PUSH:
-                waitButtonsAnimEnd();
-                break;
-            case STATE_OUT:
-                m_Wait = 10;
-                startOut();
-                m_State++;
-                break;
-            case STATE_END:
-                m_State = STATE_CLOSED;
-                break;
+        case STATE_CHOOSE:
+            updateCursor();
+            if (msg::g_Manager->m_DebugDraw) {
+                dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.75f);
+                dbg::g_DrawManager->m_Style2D->m_Mode = 0;
+            }
+            break;
+        case STATE_PUSH:
+            waitButtonsAnimEnd();
+            break;
+        case STATE_OUT:
+            m_Wait = 10;
+            startOut();
+            m_State++;
+            break;
+        case STATE_END:
+            m_State = STATE_CLOSED;
+            break;
         }
     }
     // The finger points at the row the cursor is on.

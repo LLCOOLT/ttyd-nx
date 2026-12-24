@@ -116,7 +116,13 @@ namespace {
 
 /** The statuses whose poses a unit plays, first found first (GameCube TTYD's _status_pose_table). */
 const s32 s_StatusPoseTable[] = {
-    STATUS_DEAD, STATUS_STAN, STATUS_FREEZE, STATUS_SLEEP, STATUS_POISON, STATUS_CONFUSION, STATUS_GURUGURU,
+    STATUS_DEAD,
+    STATUS_STAN,
+    STATUS_FREEZE,
+    STATUS_SLEEP,
+    STATUS_POISON,
+    STATUS_CONFUSION,
+    STATUS_GURUGURU,
 };
 
 // The effects of a paper model (gfx::models::PeraChara::EffectType) a status or a hit gives a part. Names invented.
@@ -326,7 +332,7 @@ static inline void SetWorldMatrix(gfx::Srt& srt, const nn::util::MatrixRowMajor4
 /** Sets the effects of the part's paper models and keeps its place this frame in its blur history. */
 // FAKE: not static, like the two below: so each is compiled on its own before it is inlined.
 void DispPartsEffect(UNITPARTS* parts, Model* model, bool turnGray, bool isBurned, bool isBlack,
-                   BTLUNIT* unit) {
+                     BTLUNIT* unit) {
     bool isPoison = HasStatus(unit, STATUS_POISON);
     bool isCharge = HasStatus(unit, STATUS_CHARGE);
 

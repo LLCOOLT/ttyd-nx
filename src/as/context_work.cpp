@@ -15,11 +15,7 @@ namespace as {
 
 /** A script of `manager` with nothing loaded. */
 Script::Script(Manager* manager)
-    : m_Manager(manager), m_File(nullptr), m_Stream(nullptr), m_Module(nullptr), m_Next(nullptr),
-      m_Name(), m_Path(), m_BuildState(0), m_FromFile(false), m_Loaded(false), m_Built(false),
-      m_Compiling(false), m_Deferred(false), m_Bound(false), reserved_142(false), m_Persistent(false),
-      m_GlobalSearch(false), m_SearchChanged(false), m_Precompiled(false), m_ImportCount(0),
-      m_ImportNames(), pad_3cd0(), m_CompileTime(0), m_BindTime(0) {}
+    : m_Manager(manager), m_File(nullptr), m_Stream(nullptr), m_Module(nullptr), m_Next(nullptr), m_Name(), m_Path(), m_BuildState(0), m_FromFile(false), m_Loaded(false), m_Built(false), m_Compiling(false), m_Deferred(false), m_Bound(false), reserved_142(false), m_Persistent(false), m_GlobalSearch(false), m_SearchChanged(false), m_Precompiled(false), m_ImportCount(0), m_ImportNames(), pad_3cd0(), m_CompileTime(0), m_BindTime(0) {}
 
 /** Has nothing to free but its members. */
 Script::~Script() {}

@@ -129,7 +129,7 @@ const auto StencilSetup = [](SubRenderPass, nn::gfx::DepthStencilState& state, c
     state.ToData()->nvnStencilBackRef = e->m_RenderFlags | 1;
     state.ToData()->nvnStencilFrontRef = e->m_RenderFlags | 1;
 };
-}
+}  // namespace
 
 /** Sets the depth-stencil state and setup that drawPicked applies to `elements`. */
 static void SetDepthStencil(element::Manager* elements, nn::gfx::DepthStencilState* state,

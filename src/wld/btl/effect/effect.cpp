@@ -380,9 +380,9 @@ after_follow_effect:
                     math::Vec3 scale(vmulq_f32(unit->m_Scale._v, m_FollowScaleRate._v));
                     math::Vec3 unitRot = unit->m_Rotate;
                     f32 rx = WrapDeg360(unitRot.get_x() + m_FollowRotate.get_x());
-                    f32 dirY = unit->m_FaceDirection < 0  ? 90.0f
-                             : unit->m_FaceDirection == 0 ? 360.0f
-                                                          : 270.0f;
+                    f32 dirY = unit->m_FaceDirection < 0    ? 90.0f
+                               : unit->m_FaceDirection == 0 ? 360.0f
+                                                            : 270.0f;
                     f32 ry = WrapDeg360(m_FollowRotate.get_y() + dirY);
                     f32 rz = WrapDeg360(unitRot.get_z() + m_FollowRotate.get_z());
                     SetVec3(m_Position, pos);

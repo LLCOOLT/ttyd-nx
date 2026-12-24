@@ -9,7 +9,6 @@ namespace btl {
 namespace unit {
 namespace enemy {
 
-
 }  // namespace enemy
 }  // namespace unit
 }  // namespace btl

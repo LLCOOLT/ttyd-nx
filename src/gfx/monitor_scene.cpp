@@ -199,7 +199,6 @@ void MonitorScene::draw(CommandBuffer& buffer) {
     }
 }
 
-
 /**
  * Updates the scene's objects and models on the worker pool, gives the element managers the camera's view and
  * binds m_Target to m_SourceScene's models.
@@ -245,7 +244,8 @@ void MonitorScene::update() {
                     }
                     index++;
                 }
-            }, worldCounter);
+            },
+                           worldCounter);
         }
         usesMatrices = m_UsesSharedTarget;
         SetElementView(m_ElementManager.get(), m_Camera, usesMatrices);
@@ -301,7 +301,6 @@ void MonitorScene::calc() {
 
 /** Has nothing to prepare. */
 void MonitorScene::prepareDraw() {}
-
 
 /** The width of the picture. */
 f32 MonitorScene::getWidth() const {

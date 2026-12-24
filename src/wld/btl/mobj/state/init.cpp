@@ -31,7 +31,6 @@ void Init::exit(Mobj* mobj) {
     mobj->m_StateReady = true;
 }
 
-
 }  // namespace state
 }  // namespace mobj
 }  // namespace btl

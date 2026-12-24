@@ -136,10 +136,10 @@ __attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, Seq
     info->m_OrderPos = 0;
     info->m_DecimationVolume = 1.0f;
     switch (data->type) {
-#define SEQUENTIAL_ORDER                        \
-    for (s32 i = 0; i < info->m_Count; i++) {   \
-        info->m_Order[i] = static_cast<u8>(i);  \
-    }                                           \
+#define SEQUENTIAL_ORDER                       \
+    for (s32 i = 0; i < info->m_Count; i++) {  \
+        info->m_Order[i] = static_cast<u8>(i); \
+    }                                          \
     break;
     case SeqVoiceBuffer::TYPE_RANDOM:
         SEQUENTIAL_ORDER
@@ -275,7 +275,9 @@ void InitializeSlotData() {
 }
 
 /** Frees the name index of the slot data. */
-void FinalizeSlotData() { DestroyFind(s_SlotFind); }
+void FinalizeSlotData() {
+    DestroyFind(s_SlotFind);
+}
 
 /** The slot data number `index` in the order of the data, or null. */
 SlotData* GetSlotData(s32 index) {
@@ -427,7 +429,9 @@ void InitializeVoiceData() {
 }
 
 /** Frees the name index of the voices. */
-void FinalizeVoiceData() { DestroyFind(s_VoiceFind); }
+void FinalizeVoiceData() {
+    DestroyFind(s_VoiceFind);
+}
 
 /** The voice called `name`, null when there is none. `info` receives its present state. */
 VoiceData* FindVoiceData(const char* name, VoiceInfo** info) {
@@ -662,7 +666,9 @@ void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 categor
 }
 
 /** Frees the name index of the sequence data. */
-void FinalizeSeqVoiceData() { DestroyFind(s_SeqVoiceFind); }
+void FinalizeSeqVoiceData() {
+    DestroyFind(s_SeqVoiceFind);
+}
 
 /** The position of the sequence `name` in the index, -1 if there is none. */
 s32 GetSeqVoiceDataIndex(const char* name, u32 hash) {
@@ -699,7 +705,9 @@ SeqVoiceData* GetSeqVoiceData(u32 id, SeqVoiceInfo** info, bool unsorted) {
 }
 
 /** Starts the play order of a sequence anew: in order, or shuffled if its type says so. */
-void ResetSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info) { ShuffleOrder(data, info); }
+void ResetSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info) {
+    ShuffleOrder(data, info);
+}
 
 /** The distance settings called `name`, null if there are none. */
 const SurroundData* GetSurroundData(const char* name) {
@@ -788,7 +796,9 @@ void InitializeSoundSignalData() {
 }
 
 /** Frees the name index of the sound signals. */
-void FinalizeSoundSignalData() { DestroyFind(s_SoundSignalFind); }
+void FinalizeSoundSignalData() {
+    DestroyFind(s_SoundSignalFind);
+}
 
 /** The position of the sound signal `name` in the index, -1 if there is none. */
 s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
@@ -863,7 +873,9 @@ void InitializeEffectSignalData() {
 }
 
 /** Frees the name index of the effect signals. */
-void FinalizeEffectSignalData() { DestroyFind(s_EffectSignalFind); }
+void FinalizeEffectSignalData() {
+    DestroyFind(s_EffectSignalFind);
+}
 
 /** The position of the effect signal `name` in the index, -1 if there is none. */
 s32 GetEffectSignalDataIndex(const char* name, u32 hash) {
@@ -950,7 +962,9 @@ void InitializeVibrationData() {
 }
 
 /** Frees the name index of the vibrations. */
-void FinalizeVibrationData() { DestroyFind(s_VibrationFind); }
+void FinalizeVibrationData() {
+    DestroyFind(s_VibrationFind);
+}
 
 /** The vibration `name` and its play state, null if there is none. */
 VibrationData* FindVibrationData(const char* name, VibrationInfo** info) {

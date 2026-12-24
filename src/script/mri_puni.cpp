@@ -300,10 +300,14 @@ static bool SnapToFloor(const mri::PuniSystem* system, s32 floor, math::Vec3& po
 static bool SnapToFloors(const mri::PuniSystem* system, const math::Vec3& from, math::Vec3& pos) {
     pos = from;
     bool onFloor = false;
-    if (SnapToFloor(system, 0, pos)) onFloor = true;
-    if (SnapToFloor(system, 1, pos)) onFloor = true;
-    if (SnapToFloor(system, 2, pos)) onFloor = true;
-    if (SnapToFloor(system, 3, pos)) onFloor = true;
+    if (SnapToFloor(system, 0, pos))
+        onFloor = true;
+    if (SnapToFloor(system, 1, pos))
+        onFloor = true;
+    if (SnapToFloor(system, 2, pos))
+        onFloor = true;
+    if (SnapToFloor(system, 3, pos))
+        onFloor = true;
     return onFloor;
 }
 
@@ -370,9 +374,11 @@ static inline f32 NearestFloor(const mri::PuniSystem* system, f32 y) {
     f = system->m_FloorY[2];
     d = std::fabs(y - f);
     bool closer = distance > d;
-    if (closer) distance = d;
+    if (closer)
+        distance = d;
     f32 last = system->m_FloorY[3];
-    if (closer) floor = f;
+    if (closer)
+        floor = f;
     d = std::fabs(y - last);
     return distance > d ? last : floor;
 }
@@ -441,7 +447,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     }
     mri::PuniSystem* system = mri::g_PuniSystem;
     system->m_MapFlags = (system->m_MapFlags & ~(mri::PUNIGP_FLAG_PIPE | mri::PUNIGP_FLAG_NOMAPCHANGE)) |
-        (system->m_MapFlags & mri::PUNIGP_FLAG_PIPE) | (sameMap ? mri::PUNIGP_FLAG_NOMAPCHANGE : 0);
+                         (system->m_MapFlags & mri::PUNIGP_FLAG_PIPE) | (sameMap ? mri::PUNIGP_FLAG_NOMAPCHANGE : 0);
     links->getPos(links->findIndex(links->m_LastExitNode.c_str()), x, y, z, true);
     f32 startX = x;
     f32 startZ = z;
@@ -594,11 +600,14 @@ static s32 GetHagureData(s32 index, s32& outX, s32& outY, s32& outZ) {
     const u8* bytes = data.m_Bytes;
     s32 area = data.m_Area;
     s32 x = bytes[1] | (bytes[2] << 8);
-    if (bytes[2] & 0x80) x |= 0xffff0000;
+    if (bytes[2] & 0x80)
+        x |= 0xffff0000;
     s32 y = bytes[3] | (bytes[4] << 8);
-    if (bytes[4] & 0x80) y |= 0xffff0000;
+    if (bytes[4] & 0x80)
+        y |= 0xffff0000;
     s32 z = bytes[5] | (bytes[6] << 8);
-    if (bytes[6] & 0x80) z |= 0xffff0000;
+    if (bytes[6] & 0x80)
+        z |= 0xffff0000;
     outX = x;
     outY = y;
     outZ = z;
@@ -657,41 +666,48 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
             s32 lswZ;
             s32 area = GetHagureData(num - 1, lswX, lswY, lswZ);
             bool stray = area != 0;
-            if (stray && mri::g_PuniSystem->m_AreaCode != area) continue;
-            if (IsTrapUsed(num)) continue;
+            if (stray && mri::g_PuniSystem->m_AreaCode != area)
+                continue;
+            if (IsTrapUsed(num))
+                continue;
             u32 kindFlag;
             wld::fld::npc::Npc* npc;
             switch (num - 1) {
             case mri::GUIDE_NUM - 1:
-                if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDE")) continue;
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDE"))
+                    continue;
                 mri::g_PuniSystem->m_Guide = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::GUIDESTRING.c_str(), wld::fld::npc::NpcHandle()));
                 npc->show();
                 kindFlag = mri::PUNI_FLAG_Guide;
                 break;
             case mri::GUIDESIS_NUM - 1:
-                if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) continue;
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS"))
+                    continue;
                 mri::g_PuniSystem->m_GuideSis = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::GUIDESISSTRING.c_str(), wld::fld::npc::NpcHandle()));
                 npc->show();
                 kindFlag = mri::PUNI_FLAG_GuideSis;
                 break;
             case mri::RIVAL_NUM - 1:
-                if (!pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) continue;
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_RIVAL"))
+                    continue;
                 mri::g_PuniSystem->m_Rival = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::RIVALSTRING.c_str(), wld::fld::npc::NpcHandle()));
                 npc->show();
                 kindFlag = mri::PUNI_FLAG_Rival;
                 break;
             case mri::CHIBITOGE_NUM - 1:
-                if (!pouch::g_Switch->getGswf("GSWF_MRI_CHIBITOGE")) continue;
+                if (!pouch::g_Switch->getGswf("GSWF_MRI_CHIBITOGE"))
+                    continue;
                 mri::g_PuniSystem->m_ChibiToge = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::CHIBITOGESTRING.c_str(), wld::fld::npc::NpcHandle()));
                 npc->show();
                 kindFlag = mri::PUNI_FLAG_ChibiToge;
                 break;
             default:
-                if (pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX") + mri::PUNI_NUM <= num) continue;
+                if (pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX") + mri::PUNI_NUM <= num)
+                    continue;
                 kindFlag = mri::PUNI_FLAG_Puni;
                 break;
             }
@@ -1294,11 +1310,14 @@ static void GetLSWIndex(const as::string& base, s32 index, s32& area, math::Vec3
         mri::GetLswData(group, index, &data);
         const u8* bytes = data.m_Bytes;
         s32 x = bytes[1] | (bytes[2] << 8);
-        if (bytes[2] & 0x80) x |= 0xffff0000;
+        if (bytes[2] & 0x80)
+            x |= 0xffff0000;
         s32 y = bytes[3] | (bytes[4] << 8);
-        if (bytes[4] & 0x80) y |= 0xffff0000;
+        if (bytes[4] & 0x80)
+            y |= 0xffff0000;
         s32 z = bytes[5] | (bytes[6] << 8);
-        if (bytes[6] & 0x80) z |= 0xffff0000;
+        if (bytes[6] & 0x80)
+            z |= 0xffff0000;
         area = data.m_Area;
         pos = math::Vec3(x * 0.1f, y * 0.1f, z * 0.1f);
     }

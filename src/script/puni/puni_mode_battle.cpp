@@ -66,7 +66,8 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
             continue;
         }
         f32 distance = (math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z()) -
-                        math::Vec3(other->m_Pos.get_x(), 0.0f, other->m_Pos.get_z())).Length();
+                        math::Vec3(other->m_Pos.get_x(), 0.0f, other->m_Pos.get_z()))
+                           .Length();
         if (isnan(distance)) {
             distance = 0.0f;
         }
@@ -193,36 +194,36 @@ static bool CheckMoveSegment(Puni* puni, CollisionResult* result) {
 void puniModeDamage(Puni* puni) {
     switch (puni->m_SubMode) {
     case 0:  // the sound of the hit
-        {
-            s32 no = puni->m_Number;
-            if (no < DUMMY_NUM) {
-                if (!(puni->m_Flags & PUNI_FLAG_Active)) {
-                    return;
-                }
-                if (no >= PUNI_NUM) {
-                    snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNI_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
-                                     puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-                } else if (no == GUIDE_NUM) {
-                    snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIG_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
-                                     puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-                } else if (no == GUIDESIS_NUM) {
-                    snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIS_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
-                                     puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-                } else if (no == CHIBITOGE_NUM) {
-                    snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGET_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
-                                     puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-                } else if (no == RIVAL_NUM) {
-                    snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIR_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
-                                     puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
-                }
-            } else if (no >= TOGE_NUM) {
-                if (!(puni->m_Flags & PUNI_FLAG_Active)) {
-                    return;
-                }
-                snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGE_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+    {
+        s32 no = puni->m_Number;
+        if (no < DUMMY_NUM) {
+            if (!(puni->m_Flags & PUNI_FLAG_Active)) {
+                return;
+            }
+            if (no >= PUNI_NUM) {
+                snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNI_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                 puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (no == GUIDE_NUM) {
+                snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIG_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                 puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (no == GUIDESIS_NUM) {
+                snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIS_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                 puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (no == CHIBITOGE_NUM) {
+                snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGET_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                                 puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+            } else if (no == RIVAL_NUM) {
+                snd::se::PlayPos("", "SE_EVT_mri_PuniToge_PNIR_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                                  puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
             }
+        } else if (no >= TOGE_NUM) {
+            if (!(puni->m_Flags & PUNI_FLAG_Active)) {
+                return;
+            }
+            snd::se::PlayPos("", "SE_EVT_mri_PuniToge_TGE_Rebound", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
+                             puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
         }
+    }
         if (g_PuniSystem->m_FightSeCount1++ < 6) {
             snd::se::PlayPos("", "SFX_STG2_FIGHT_TOGE1", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                              puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);

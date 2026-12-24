@@ -15,7 +15,8 @@ GaussianFilter::GaussianFilter(Manager& manager) {
     for (s32 type = 0; type < TYPE_COUNT; type++) {
         for (s32 phase = 0; phase < PHASE_COUNT; phase++) {
             // FAKE: the phase's set is picked here, after the shader is made.
-            ShaderSet& set = phase == 0 ? m_Phase0 : phase == 1 ? m_Phase1 : m_Phase2;
+            ShaderSet& set = phase == 0 ? m_Phase0 : phase == 1 ? m_Phase1
+                                                                : m_Phase2;
             set.m_Shaders[type] = std::make_shared<Shader>("filter", "gaussianFilter_cs");
             std::shared_ptr<Shader>& shader = set.m_Shaders[type];
             shader->addOption("type", type);
@@ -31,12 +32,12 @@ GaussianFilter::GaussianFilter(Manager& manager) {
     m_LateParamBuffer.initialize(bufferMemory, sizeof(Params));
     m_LateParamBuffer.clear<Params>();
     workSet->initialize(1, 1, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
-                      [](nn::gfx::SamplerInfo& info) {
-                          info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
-                          info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
-                          info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
-                          info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
-                      });
+                        [](nn::gfx::SamplerInfo& info) {
+                            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
+                            info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
+                            info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
+                            info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
+                        });
     // The compute passes write the work texture as an image.
     ColorBuffer* work = workSet->m_Texture.get();
     work->m_HasImageSlots = true;

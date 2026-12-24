@@ -75,33 +75,219 @@ as::ContextHandle s_NozzleEnemyEvent;
  * is at most 10.
  */
 const char* const s_ArenaRuleMessagesLow[69] = {
-    "test", "stg3_tou_cp_011", "a", "stg3_tou_cp_012", "a", "stg3_tou_cp_014", "stg3_tou_cp_019", "a", "a", "a",
-    "a", "stg3_tou_cp_020", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_010", "a",
-    "stg3_tou_cp_018", "a", "a", "a", "a", "a", "stg3_tou_cp_015", "a", "a", "a",
-    "a", "a", "stg3_tou_cp_016", "a", "a", "a", "a", "a", "a", "a",
-    "a", "a", "a", "stg3_tou_cp_021", "a", "a", "a", "a", "stg3_tou_cp_013", "a",
-    "a", "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_017",
-    "a", "a", "a", "stg3_tou_cp_024", "stg3_tou_cp_023", "stg3_tou_cp_022", "a", "a", "stg3_tou_cp_101",
+    "test",
+    "stg3_tou_cp_011",
+    "a",
+    "stg3_tou_cp_012",
+    "a",
+    "stg3_tou_cp_014",
+    "stg3_tou_cp_019",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_020",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_010",
+    "a",
+    "stg3_tou_cp_018",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_015",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_016",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_021",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_013",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_017",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_024",
+    "stg3_tou_cp_023",
+    "stg3_tou_cp_022",
+    "a",
+    "a",
+    "stg3_tou_cp_101",
 };
 /** The rule messages once Mario's rank is above 10, until the champion's match. */
 const char* const s_ArenaRuleMessagesHigh[69] = {
-    "a", "stg3_tou_cp_001", "a", "stg3_tou_cp_002", "a", "stg3_tou_cp_004", "stg3_tou_cp_008", "a", "a", "a",
-    "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_000", "a",
-    "a", "a", "a", "a", "a", "a", "stg3_tou_cp_005", "a", "a", "a",
-    "a", "a", "stg3_tou_cp_006", "a", "a", "a", "a", "a", "a", "a",
-    "a", "a", "a", "stg3_tou_cp_009", "a", "a", "a", "a", "stg3_tou_cp_003", "a",
-    "a", "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_007",
-    "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_100",
+    "a",
+    "stg3_tou_cp_001",
+    "a",
+    "stg3_tou_cp_002",
+    "a",
+    "stg3_tou_cp_004",
+    "stg3_tou_cp_008",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_000",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_005",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_006",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_009",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_003",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_007",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_100",
 };
 /** The rule messages from the champion's match on (story point "STG3_34"). */
 const char* const s_ArenaRuleMessagesChampion[69] = {
-    "a", "stg3_tou_cp_041", "a", "stg3_tou_cp_042", "a", "stg3_tou_cp_044", "stg3_tou_cp_049", "a", "a", "a",
-    "a", "stg3_tou_cp_050", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_040", "a",
-    "stg3_tou_cp_048", "a", "a", "a", "a", "a", "stg3_tou_cp_045", "a", "a", "a",
-    "a", "a", "stg3_tou_cp_046", "a", "a", "a", "a", "a", "a", "a",
-    "a", "a", "a", "stg3_tou_cp_051", "a", "a", "a", "a", "stg3_tou_cp_043", "a",
-    "a", "a", "a", "a", "a", "a", "a", "a", "a", "stg3_tou_cp_047",
-    "a", "a", "a", "stg3_tou_cp_054", "stg3_tou_cp_053", "stg3_tou_cp_052", "a", "a", "stg3_tou_cp_102",
+    "a",
+    "stg3_tou_cp_041",
+    "a",
+    "stg3_tou_cp_042",
+    "a",
+    "stg3_tou_cp_044",
+    "stg3_tou_cp_049",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_050",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_040",
+    "a",
+    "stg3_tou_cp_048",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_045",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_046",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_051",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_043",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_047",
+    "a",
+    "a",
+    "a",
+    "stg3_tou_cp_054",
+    "stg3_tou_cp_053",
+    "stg3_tou_cp_052",
+    "a",
+    "a",
+    "stg3_tou_cp_102",
 };
 
 /**
@@ -173,8 +359,8 @@ __attribute__((always_inline)) inline bool CountDownSleep(BTLUNIT* unit) {
 /** Counts a status kept in a turn and power pair down by a turn; true when it ended. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool CountDownStatusDirect(BTLUNIT* unit, s32 type,
-                                                                 s32 unit::UnitStatus::*turnField,
-                                                                 s32 unit::UnitStatus::*powerField) {
+                                                                 s32 unit::UnitStatus::* turnField,
+                                                                 s32 unit::UnitStatus::* powerField) {
     s32 turn;
     s32 power;
     unit->getStatus(type, &turn, &power);
@@ -769,62 +955,62 @@ void CommandWork::seqTurn() {
             }
             continue;
         }
-#define SEQ_TURN_STATUS(state, type, value)                                                          \
-    case state: {                                                                                   \
-        recovered = false;                                                                                \
-        any = false;                                                                                \
-        for (s32 i = 0; i < UNIT_MAX; i++) {                                                        \
-            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);                                       \
-            if (unit == nullptr) {                                                                  \
-                continue;                                                                           \
-            }                                                                                       \
-            bool counted = false;                                                                   \
-            if (IsAlive(unit) && CountDownStatus(unit, type, counted)) {                            \
+#define SEQ_TURN_STATUS(state, type, value)                                                    \
+    case state: {                                                                              \
+        recovered = false;                                                                     \
+        any = false;                                                                           \
+        for (s32 i = 0; i < UNIT_MAX; i++) {                                                   \
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);                                 \
+            if (unit == nullptr) {                                                             \
+                continue;                                                                      \
+            }                                                                                  \
+            bool counted = false;                                                              \
+            if (IsAlive(unit) && CountDownStatus(unit, type, counted)) {                       \
                 RunRecoveryEvent(unit, "status_recovery", "subsetevt_status_recovery", value); \
-                any = true;                                                                         \
-                recovered = true;                                                                   \
-            }                                                                                       \
-            if (recovered) {                                                                        \
-                PlayRecoverySe(unit);                                                               \
-            }                                                                                       \
-        }                                                                                           \
-        BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);             \
-        if (!any) {                                                                                 \
-            BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);         \
-        }                                                                                           \
-        continue;                                                                                   \
+                any = true;                                                                    \
+                recovered = true;                                                              \
+            }                                                                                  \
+            if (recovered) {                                                                   \
+                PlayRecoverySe(unit);                                                          \
+            }                                                                                  \
+        }                                                                                      \
+        BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);        \
+        if (!any) {                                                                            \
+            BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);    \
+        }                                                                                      \
+        continue;                                                                              \
     }
-#define SEQ_TURN_STATUS_TURN(state, type)                                                           \
-    case state: {                                                                                   \
-        recovered = false;                                                                                \
-        any = false;                                                                                \
-        for (s32 i = 0; i < UNIT_MAX; i++) {                                                        \
-            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);                                       \
-            if (unit == nullptr) {                                                                  \
-                continue;                                                                           \
-            }                                                                                       \
-            bool counted = false;                                                                   \
-            if (IsAlive(unit) && CountDownStatusTurn(unit, type, counted)) {                       \
-                RunRecoveryEvent(unit, "status_recovery", "subsetevt_status_recovery", -1);        \
-                any = true;                                                                         \
-                recovered = true;                                                                   \
-            }                                                                                       \
-            if (recovered) {                                                                        \
-                PlayRecoverySe(unit);                                                               \
-            }                                                                                       \
-        }                                                                                           \
-        BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);             \
-        if (!any) {                                                                                 \
-            BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);         \
-        }                                                                                           \
-        continue;                                                                                   \
+#define SEQ_TURN_STATUS_TURN(state, type)                                                   \
+    case state: {                                                                           \
+        recovered = false;                                                                  \
+        any = false;                                                                        \
+        for (s32 i = 0; i < UNIT_MAX; i++) {                                                \
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);                              \
+            if (unit == nullptr) {                                                          \
+                continue;                                                                   \
+            }                                                                               \
+            bool counted = false;                                                           \
+            if (IsAlive(unit) && CountDownStatusTurn(unit, type, counted)) {                \
+                RunRecoveryEvent(unit, "status_recovery", "subsetevt_status_recovery", -1); \
+                any = true;                                                                 \
+                recovered = true;                                                           \
+            }                                                                               \
+            if (recovered) {                                                                \
+                PlayRecoverySe(unit);                                                       \
+            }                                                                               \
+        }                                                                                   \
+        BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);     \
+        if (!any) {                                                                         \
+            BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1); \
+        }                                                                                   \
+        continue;                                                                           \
     }
-        SEQ_TURN_STATUS(BTLSEQ_TURN_STAN, STATUS_STAN, -1)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_GURUGURU, STATUS_GURUGURU, -1)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_CONFUSION, STATUS_CONFUSION, -1)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_BIRIBIRI, STATUS_BIRIBIRI, -1)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_DODGE, STATUS_DODGE, -1)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_FIRE, STATUS_FIRE, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_STAN, STATUS_STAN, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_GURUGURU, STATUS_GURUGURU, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_CONFUSION, STATUS_CONFUSION, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_BIRIBIRI, STATUS_BIRIBIRI, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_DODGE, STATUS_DODGE, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_FIRE, STATUS_FIRE, -1)
         case BTLSEQ_TURN_FREEZE: {
             // Freeze: the ice breaks for 1 damage when it ends.
             s32 i;
@@ -874,43 +1060,43 @@ void CommandWork::seqTurn() {
             }
             continue;
         }
-#define SEQ_TURN_STATUS_DIRECT(state, type, turnField, powerField, value)                           \
-    case state: {                                                                                   \
-        recovered = false;                                                                                \
-        any = false;                                                                                \
-        for (s32 i = 0; i < UNIT_MAX; i++) {                                                        \
-            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);                                       \
-            if (unit == nullptr) {                                                                  \
-                continue;                                                                           \
-            }                                                                                       \
-            if (IsAlive(unit) && CountDownStatusDirect(unit, type, &unit::UnitStatus::turnField,    \
-                                                       &unit::UnitStatus::powerField)) {            \
-                RunRecoveryEvent(unit, "status_recovery", "subsetevt_status_recovery", value); \
-                any = true;                                                                         \
-                recovered = true;                                                                   \
-            }                                                                                       \
-            if (recovered) {                                                                        \
-                PlayRecoverySe(unit);                                                               \
-            }                                                                                       \
-        }                                                                                           \
-        BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);             \
-        if (!any) {                                                                                 \
-            BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);         \
-        }                                                                                           \
-        continue;                                                                                   \
+#define SEQ_TURN_STATUS_DIRECT(state, type, turnField, powerField, value)                        \
+    case state: {                                                                                \
+        recovered = false;                                                                       \
+        any = false;                                                                             \
+        for (s32 i = 0; i < UNIT_MAX; i++) {                                                     \
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);                                   \
+            if (unit == nullptr) {                                                               \
+                continue;                                                                        \
+            }                                                                                    \
+            if (IsAlive(unit) && CountDownStatusDirect(unit, type, &unit::UnitStatus::turnField, \
+                                                       &unit::UnitStatus::powerField)) {         \
+                RunRecoveryEvent(unit, "status_recovery", "subsetevt_status_recovery", value);   \
+                any = true;                                                                      \
+                recovered = true;                                                                \
+            }                                                                                    \
+            if (recovered) {                                                                     \
+                PlayRecoverySe(unit);                                                            \
+            }                                                                                    \
+        }                                                                                        \
+        BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);          \
+        if (!any) {                                                                              \
+            BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);      \
+        }                                                                                        \
+        continue;                                                                                \
     }
-        SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_BIG, STATUS_BIG, m_SizeTurn, m_SizePower, STATUS_BIG)
-        SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_SMALL, STATUS_SMALL, m_SizeTurn, m_SizePower, STATUS_SMALL)
-        SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_POISON, STATUS_POISON)
-        SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_TUYOTUYO, STATUS_TUYOTUYO, m_AttackTurn, m_AttackPower, -1)
-        SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_YOWAYOWA, STATUS_YOWAYOWA, m_AttackTurn, m_AttackPower, -1)
-        SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_HARD, STATUS_HARD)
-        SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_SOFT, STATUS_SOFT)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_ALLERGY, STATUS_ALLERGY, -1)
-        SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_REGENERATION_HP_TURN, STATUS_REGENERATION_HP)
-        SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_REGENERATION_FP_TURN, STATUS_REGENERATION_FP)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_TRANS, STATUS_TRANS, -1)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_QUICK, STATUS_QUICK, -1)
+            SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_BIG, STATUS_BIG, m_SizeTurn, m_SizePower, STATUS_BIG)
+            SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_SMALL, STATUS_SMALL, m_SizeTurn, m_SizePower, STATUS_SMALL)
+            SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_POISON, STATUS_POISON)
+            SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_TUYOTUYO, STATUS_TUYOTUYO, m_AttackTurn, m_AttackPower, -1)
+            SEQ_TURN_STATUS_DIRECT(BTLSEQ_TURN_YOWAYOWA, STATUS_YOWAYOWA, m_AttackTurn, m_AttackPower, -1)
+            SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_HARD, STATUS_HARD)
+            SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_SOFT, STATUS_SOFT)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_ALLERGY, STATUS_ALLERGY, -1)
+            SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_REGENERATION_HP_TURN, STATUS_REGENERATION_HP)
+            SEQ_TURN_STATUS_TURN(BTLSEQ_TURN_REGENERATION_FP_TURN, STATUS_REGENERATION_FP)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_TRANS, STATUS_TRANS, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_QUICK, STATUS_QUICK, -1)
         case BTLSEQ_TURN_SLOW: {
             // Slow: the moves are worked out again when it ends.
             recovered = false;
@@ -964,27 +1150,26 @@ void CommandWork::seqTurn() {
             }
             continue;
         }
-        SEQ_TURN_STATUS(BTLSEQ_TURN_COUNTER, STATUS_COUNTER, -1)
-        SEQ_TURN_STATUS(BTLSEQ_TURN_BOMB_COUNTER, STATUS_BOMB_COUNTER, STATUS_BOMB_COUNTER)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_COUNTER, STATUS_COUNTER, -1)
+            SEQ_TURN_STATUS(BTLSEQ_TURN_BOMB_COUNTER, STATUS_BOMB_COUNTER, STATUS_BOMB_COUNTER)
 #undef SEQ_TURN_STATUS
 #undef SEQ_TURN_STATUS_TURN
 #undef SEQ_TURN_STATUS_DIRECT
         case BTLSEQ_TURN_MARIO_JUMP:
             // Mario's disabled jumps, hammers and items.
-        {
-            if (g_BattleWork->m_MarioJumpDisableTurn > 0) {
-                g_BattleWork->m_MarioJumpDisableTurn--;
-                if (g_BattleWork->m_MarioJumpDisableTurn == 0) {
-                    RunMarioCommandRecovery();
-                    BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);
-                    continue;
+            {
+                if (g_BattleWork->m_MarioJumpDisableTurn > 0) {
+                    g_BattleWork->m_MarioJumpDisableTurn--;
+                    if (g_BattleWork->m_MarioJumpDisableTurn == 0) {
+                        RunMarioCommandRecovery();
+                        BattleSetSeq(g_BattleWork, SEQ_TURN, BattleGetSeq(g_BattleWork, SEQ_TURN) + 1);
+                        continue;
+                    }
                 }
             }
-        }
             BattleSetSeq(g_BattleWork, SEQ_TURN, BTLSEQ_TURN_MARIO_HAMMER);
             continue;
-        case BTLSEQ_TURN_MARIO_HAMMER:
-        {
+        case BTLSEQ_TURN_MARIO_HAMMER: {
             if (g_BattleWork->m_MarioHammerDisableTurn > 0) {
                 g_BattleWork->m_MarioHammerDisableTurn--;
                 if (g_BattleWork->m_MarioHammerDisableTurn == 0) {
@@ -996,8 +1181,7 @@ void CommandWork::seqTurn() {
         }
             BattleSetSeq(g_BattleWork, SEQ_TURN, BTLSEQ_TURN_MARIO_ITEM);
             continue;
-        case BTLSEQ_TURN_MARIO_ITEM:
-        {
+        case BTLSEQ_TURN_MARIO_ITEM: {
             if (g_BattleWork->m_MarioItemDisableTurn > 0) {
                 g_BattleWork->m_MarioItemDisableTurn--;
                 if (g_BattleWork->m_MarioItemDisableTurn == 0) {
@@ -1868,25 +2052,24 @@ void CommandWork::seqAct() {
         BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
     }
         // fall through
-    case BTLSEQ_ACT_STATUS_DISP_WAIT:
-        {
-            s32 num = 0;
-            for (s32 i = 0; i < UNIT_MAX; i++) {
-                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
-                if (unit == nullptr) {
-                    continue;
-                }
-                s32 turn, power;
-                unit->getStatus(STATUS_DEAD, &turn, &power);
-                if (turn == 0 && unit->m_Hp > 0 &&
-                    !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
-                    num += unit->isDispStatus();
-                }
+    case BTLSEQ_ACT_STATUS_DISP_WAIT: {
+        s32 num = 0;
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+            if (unit == nullptr) {
+                continue;
             }
-            if (num > 0) {
-                return;
+            s32 turn, power;
+            unit->getStatus(STATUS_DEAD, &turn, &power);
+            if (turn == 0 && unit->m_Hp > 0 &&
+                !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
+                num += unit->isDispStatus();
             }
         }
+        if (num > 0) {
+            return;
+        }
+    }
         if (!checkConcluded(false)) {
             BattleStatusChangeMsgAdjust();
         }
@@ -1992,21 +2175,20 @@ void CommandWork::seqAct() {
         BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
         return;
     }
-    case BTLSEQ_ACT_EVENT_WAIT:
-        {
-            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
-            // FAKE: the same wait in both arms, because the original makes the test.
-            if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
-                (unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY))) {
-                if (!waitAllActiveEvtEnd(false)) {
-                    return;
-                }
-            } else {
-                if (!waitAllActiveEvtEnd(false)) {
-                    return;
-                }
+    case BTLSEQ_ACT_EVENT_WAIT: {
+        BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, g_BattleWork->m_AttackUnitId);
+        // FAKE: the same wait in both arms, because the original makes the test.
+        if ((g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_SAC_END) ||
+            (unit != nullptr && (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY))) {
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
+            }
+        } else {
+            if (!waitAllActiveEvtEnd(false)) {
+                return;
             }
         }
+    }
         {
             s32 num = 0;
             for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -2027,25 +2209,24 @@ void CommandWork::seqAct() {
         }
         BattleSetSeq(g_BattleWork, SEQ_ACT, BattleGetSeq(g_BattleWork, SEQ_ACT) + 1);
         // fall through
-    case BTLSEQ_ACT_STATUS_DISP_WAIT_2:
-        {
-            s32 num = 0;
-            for (s32 i = 0; i < UNIT_MAX; i++) {
-                BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
-                if (unit == nullptr) {
-                    continue;
-                }
-                s32 turn, power;
-                unit->getStatus(STATUS_DEAD, &turn, &power);
-                if (turn == 0 && unit->m_Hp > 0 &&
-                    !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
-                    num += unit->isDispStatus();
-                }
+    case BTLSEQ_ACT_STATUS_DISP_WAIT_2: {
+        s32 num = 0;
+        for (s32 i = 0; i < UNIT_MAX; i++) {
+            BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, i);
+            if (unit == nullptr) {
+                continue;
             }
-            if (num > 0) {
-                return;
+            s32 turn, power;
+            unit->getStatus(STATUS_DEAD, &turn, &power);
+            if (turn == 0 && unit->m_Hp > 0 &&
+                !(unit->m_Attribute & (unit::UNITATTR_Noncombatant | unit::UNITATTR_Corpse))) {
+                num += unit->isDispStatus();
             }
         }
+        if (num > 0) {
+            return;
+        }
+    }
         if (!checkConcluded(false)) {
             BattleStatusChangeMsgAdjust();
         }

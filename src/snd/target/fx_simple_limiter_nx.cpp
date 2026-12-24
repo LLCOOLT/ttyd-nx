@@ -54,7 +54,9 @@ void FxSimpleLimiterNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxSimpleLimiterNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxSimpleLimiterNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Starts the limiting, if the effect is on. */
 void FxSimpleLimiterNX::Start() {

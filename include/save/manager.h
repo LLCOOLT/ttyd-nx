@@ -27,7 +27,7 @@ namespace save {
 namespace data {
 class Config;
 class Pouch;
-}
+}  // namespace data
 
 // The name the save data is mounted under ("save").
 extern const char* g_MountName;

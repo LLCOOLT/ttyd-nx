@@ -8,7 +8,7 @@ namespace unit {
 namespace enemy {
 
 data::ENTRYUNIT entry_togenoko = {"トゲノコ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+                                  math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The events of unit_togenoko by index. */
 data::BATTLEDATA togenokoNormal_data_table[] = {

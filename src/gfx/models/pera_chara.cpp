@@ -233,8 +233,8 @@ void PeraChara::bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeI
         if (env != nullptr) {
             hasEnv = true;
             if (env->m_RainbowTexture.IsValid()) {
-        buffer.current().SetTextureAndSampler(5, nn::gfx::ShaderStage_Pixel, env->m_RainbowTexture,
-                                              env->m_GoldSampler.m_Slot);
+                buffer.current().SetTextureAndSampler(5, nn::gfx::ShaderStage_Pixel, env->m_RainbowTexture,
+                                                      env->m_GoldSampler.m_Slot);
             }
         } else {
             hasEnv = false;

@@ -211,7 +211,7 @@ void Viewproj::copyTo(Viewproj* source) {
     Projection* target = m_Projection;
     const Projection* projection = source->m_Projection;
     target->setZoom(projection->m_ZoomCenterX, projection->m_ZoomCenterY, projection->m_ZoomScale,
-                          projection->m_ZoomAlpha, projection->m_ZoomClipping);
+                    projection->m_ZoomAlpha, projection->m_ZoomClipping);
     m_Projection->setFovyScale(source->m_Projection->m_FovyScale);
     projection = source->m_Projection;
     if (projection->m_IsPerspective) {
@@ -763,26 +763,44 @@ __attribute__((always_inline)) static inline float Atan2L(float y, float x) {
             if (x >= y) {
                 return Poly(y / x);
             }
-            { float offset = nn::util::detail::FloatPiDivided2; return offset - Poly(x / y); }
+            {
+                float offset = nn::util::detail::FloatPiDivided2;
+                return offset - Poly(x / y);
+            }
         }
         y = -y;
         if (x >= y) {
             return -Poly(y / x);
         }
-        { float offset = -nn::util::detail::FloatPiDivided2; return offset + Poly(x / y); }
+        {
+            float offset = -nn::util::detail::FloatPiDivided2;
+            return offset + Poly(x / y);
+        }
     }
     x = -x;
     if (y >= 0.0f) {
         if (x >= y) {
-            { float offset = nn::util::detail::FloatPi; return offset - Poly(y / x); }
+            {
+                float offset = nn::util::detail::FloatPi;
+                return offset - Poly(y / x);
+            }
         }
-        { float offset = nn::util::detail::FloatPiDivided2; return offset + Poly(x / y); }
+        {
+            float offset = nn::util::detail::FloatPiDivided2;
+            return offset + Poly(x / y);
+        }
     }
     y = -y;
     if (x >= y) {
-        { float offset = -nn::util::detail::FloatPi; return offset + Poly(y / x); }
+        {
+            float offset = -nn::util::detail::FloatPi;
+            return offset + Poly(y / x);
+        }
     }
-    { float offset = -nn::util::detail::FloatPiDivided2; return offset - Poly(x / y); }
+    {
+        float offset = -nn::util::detail::FloatPiDivided2;
+        return offset - Poly(x / y);
+    }
 }
 
 /**

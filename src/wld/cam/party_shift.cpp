@@ -214,7 +214,9 @@ f32 PartyShift::update(f32 maxSpeed, f32 rate, f32 step, Target* target, bool re
     return value / rate;
 }
 
-f32 PartyShift::getValue() { return -m_Value; }
+f32 PartyShift::getValue() {
+    return -m_Value;
+}
 
 void PartyShift::calc() {}
 

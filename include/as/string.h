@@ -26,9 +26,13 @@ public:
 };
 
 template <class T, class U>
-inline bool operator==(const StringAllocator<T>&, const StringAllocator<U>&) { return true; }
+inline bool operator==(const StringAllocator<T>&, const StringAllocator<U>&) {
+    return true;
+}
 template <class T, class U>
-inline bool operator!=(const StringAllocator<T>&, const StringAllocator<U>&) { return false; }
+inline bool operator!=(const StringAllocator<T>&, const StringAllocator<U>&) {
+    return false;
+}
 
 typedef std::basic_string<char, std::char_traits<char>, StringAllocator<char> > basic_string;
 

@@ -301,13 +301,11 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
     util::InitializeDepthStencilState(&m_CasterDepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(true);
-        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-    }, &m_Finalizer);
+        info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual); }, &m_Finalizer);
     util::InitializeDepthStencilState(&m_BlurDepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(false);
         info.SetDepthWriteEnabled(false);
-        info.SetStencilTestEnabled(false);
-    }, &m_Finalizer);
+        info.SetStencilTestEnabled(false); }, &m_Finalizer);
     util::InitializeDepthStencilState(&m_ReceiverDepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilReadMask(2);
         info.SetStencilWriteMask(2);
@@ -321,8 +319,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
         back.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
         back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
-        back.SetStencilRef(2);
-    }, &m_Finalizer);
+        back.SetStencilRef(2); }, &m_Finalizer);
     {
         nn::gfx::RasterizerStateInfo info = {};
         info.SetDefault();

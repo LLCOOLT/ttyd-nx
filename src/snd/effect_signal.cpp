@@ -21,9 +21,7 @@ namespace snd {
  * effects.
  */
 EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* name, s32 channelNum)
-    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Channels(nullptr), m_DebugState(0), m_DebugName(), m_Suffix(),
-      m_IsTriggerDisabled(false), m_IgnoresPlayMode(false), m_IsReleasing(false), m_ActiveChannels(0),
-      m_ChannelNum(channelNum), m_Factory(factory) {
+    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Channels(nullptr), m_DebugState(0), m_DebugName(), m_Suffix(), m_IsTriggerDisabled(false), m_IgnoresPlayMode(false), m_IsReleasing(false), m_ActiveChannels(0), m_ChannelNum(channelNum), m_Factory(factory) {
     Channel* channels = static_cast<Channel*>(Alloc(sizeof(Channel) * channelNum, ALLOC_ALIGNMENT));
     Channel* previous = m_Channels;
     m_Channels = channels;
@@ -393,7 +391,9 @@ void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
 }
 
 /** Lets the frames start effects again. */
-void EffectSignal::EnableTrigger() { m_IsTriggerDisabled = false; }
+void EffectSignal::EnableTrigger() {
+    m_IsTriggerDisabled = false;
+}
 
 /** Creates the effect of an entry, at its bone or at its own place. */
 void EffectSignal::CreateEffect(Channel* channel, Element* element, const data::EffectSignalEntry* entry) {

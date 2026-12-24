@@ -11,13 +11,19 @@ namespace fade {
 SoundSignalTarget::~SoundSignalTarget() {}
 
 /** A fade's model lives as long as its target. */
-bool SoundSignalTarget::isAlive() { return true; }
+bool SoundSignalTarget::isAlive() {
+    return true;
+}
 
 /** Whether the model is shown. */
-bool SoundSignalTarget::isDisp() { return (m_Model->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0; }
+bool SoundSignalTarget::isDisp() {
+    return (m_Model->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0;
+}
 
 /** A fade is not an effect. */
-bool SoundSignalTarget::isEffect() { return false; }
+bool SoundSignalTarget::isEffect() {
+    return false;
+}
 
 /** The current frame of the animation on channel `index`, 0 without one. */
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
@@ -38,16 +44,24 @@ f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
 }
 
 /** A fade's model has no light animation. */
-f32 SoundSignalTarget::getLightAnimeFrame(s32 index) { return 0.0f; }
+f32 SoundSignalTarget::getLightAnimeFrame(s32 index) {
+    return 0.0f;
+}
 
 /** A fade's model has no light animation. */
-f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) { return 0.0f; }
+f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) {
+    return 0.0f;
+}
 
 /** Whether the animation loops; always true, whatever it does. */
-bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
+bool SoundSignalTarget::isAnimeLooped(s32 index) {
+    return true;
+}
 
 /** The model's name. */
-const char* SoundSignalTarget::getName() { return m_Model->m_Name; }
+const char* SoundSignalTarget::getName() {
+    return m_Model->m_Name;
+}
 
 /** The name of the first model of the model's file. */
 const char* SoundSignalTarget::getAnimeName() {
@@ -80,7 +94,9 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
 }
 
 /** Runs the model's animation now, so that its bones are up to date. */
-void SoundSignalTarget::updateBones() { m_Model->calcAnimOnce(); }
+void SoundSignalTarget::updateBones() {
+    m_Model->calcAnimOnce();
+}
 
 /** Nothing to update. */
 void SoundSignalTarget::update() {}

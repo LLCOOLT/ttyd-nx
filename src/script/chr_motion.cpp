@@ -37,7 +37,7 @@ static inline void SetAnimeSignals(Chr* chr, bool noSoundSignal, bool noEffectSi
  */
 // FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
-                            bool noEffectSignal) {
+                                                      bool noEffectSignal) {
     if (Chr* chr = handle.get()) {
         const char* name = anime.c_str();
         SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
@@ -52,7 +52,7 @@ __attribute__((noinline)) static void ChangeAnimeCore(ChrHandle handle, const as
  */
 // FAKE: noinline: the game calls it out of line. Inlined, the tests for a missing script context are dropped.
 __attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
-                                 bool noEffectSignal, f32 fadeFrame) {
+                                                           bool noEffectSignal, f32 fadeFrame) {
     Chr* chr = handle.get();
     const char* name = anime.c_str();
     SetAnimeSignals(chr, noSoundSignal, noEffectSignal);
@@ -66,7 +66,7 @@ __attribute__((noinline)) static void ChangeAnimeXFadeCore(ChrHandle handle, con
  */
 // FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void ChangeAnimeForceCore(ChrHandle handle, const as::string& anime, s32 index, bool noSoundSignal,
-                                 bool noEffectSignal) {
+                                                           bool noEffectSignal) {
     Chr* chr = handle.get();
     const char* name = anime.c_str();
     SetAnimeSignals(chr, noSoundSignal, noEffectSignal);

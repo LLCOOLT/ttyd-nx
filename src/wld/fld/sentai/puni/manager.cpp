@@ -395,7 +395,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
             rightHit = checkHit(start + rightHitDir * mri::PUNI_HANKEI, leftStep, &result);
         }
         leftSlideHit = (leftHit == mri::PUNI_HIT_NONE && rightHit == mri::PUNI_HIT_NONE) ? mri::PUNI_HIT_NONE
-                                                                                        : mri::PUNI_HIT_OTHER;
+                                                                                         : mri::PUNI_HIT_OTHER;
     }
     math::Vec3 rightDelta;
     math::Vec3 rightStep;
@@ -419,7 +419,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
             rightHit = checkHit(start + rightHitDir * mri::PUNI_HANKEI, rightStep, &result);
         }
         rightSlideHit = (leftHit == mri::PUNI_HIT_NONE && rightHit == mri::PUNI_HIT_NONE) ? mri::PUNI_HIT_NONE
-                                                                                         : mri::PUNI_HIT_OTHER;
+                                                                                          : mri::PUNI_HIT_OTHER;
     }
     if (leftSlideHit != mri::PUNI_HIT_NONE && rightSlideHit != mri::PUNI_HIT_NONE) {
         return;

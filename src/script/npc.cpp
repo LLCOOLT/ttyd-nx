@@ -218,7 +218,7 @@ static void SwitchAction(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_Reaction].set("npc_action", func_name.c_str(), CurrentScript(), true, false,
-                                            nullptr);
+                                                         nullptr);
 }
 
 /** Sets the script function an NPC runs when it sees Mario. */
@@ -226,7 +226,7 @@ static void SwitchFind(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_Find].set("npc_find", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                     CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when it loses sight of Mario. */
@@ -234,7 +234,7 @@ static void SwitchLost(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_Lost].set("npc_lost", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                     CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs on its way back. */
@@ -242,7 +242,7 @@ static void SwitchReturn(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_Return].set("npc_return", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                       CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs after Mario fled from its battle. */
@@ -250,7 +250,7 @@ static void SwitchEscaped(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_Escaped].set("npc_escaped", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                        CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when a battle starts. */
@@ -258,7 +258,7 @@ static void SwitchEncount(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_Encount].set("npc_encount", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                        CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when it is beaten. */
@@ -266,7 +266,7 @@ static void SwitchExit(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_Exit].set("npc_exit", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                     CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when the star beats it. */
@@ -274,7 +274,7 @@ static void SwitchExitByStar(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_ExitByStar].set("npc_exit_star", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                           CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when a first strike beats it. */
@@ -282,7 +282,7 @@ static void SwitchExitByFirstAttack(NpcHandle handle, const as::string& func_nam
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_ExitByFirstAttack].set("npc_exit_first_attack", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                                  CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when a dash beats it. */
@@ -290,7 +290,7 @@ static void SwitchExitByDashAttack(NpcHandle handle, const as::string& func_name
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_ExitByDashAttack].set("npc_exit_dash_attack", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                                 CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when something on the map beats it. */
@@ -298,7 +298,7 @@ static void SwitchExitByGimmick(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
     npc->m_ActionWork.m_Actions[ActionType_ExitByGimmick].set("npc_exit_gimmick", func_name.c_str(),
-                                              CurrentScript(), true, false, nullptr);
+                                                              CurrentScript(), true, false, nullptr);
 }
 
 /** Sets the script function an NPC runs when Mario talks to it. */
@@ -1453,7 +1453,7 @@ static inline const DisposNpc* FindDispos(const as::string& dispos_name) {
 /** Enters the NPC of the record `dispos_id`, at `pos` and turned to `dir` when they are forced. */
 // FAKE: always_inline: the game has it inlined, and clang would keep a call.
 static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::string& dispos_id, bool force_invisible, bool force_pos,
-                                    const math::Vec3& pos, bool force_dir, f32 dir) {
+                                                                   const math::Vec3& pos, bool force_dir, f32 dir) {
     const DisposNpc* record = FindDispos(dispos_id);
     if (record == nullptr) {
         return NpcHandle();
@@ -1486,8 +1486,8 @@ static inline __attribute__((always_inline)) NpcHandle EntryRecord(const as::str
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) NpcHandle EntryDispos(const DisposNpc* record, bool force_invisible,
-                                                                 bool force_pos, const math::Vec3& pos, bool force_dir,
-                                                                 f32 dir) {
+                                                                   bool force_pos, const math::Vec3& pos, bool force_dir,
+                                                                   f32 dir) {
     if (record == nullptr) {
         return NpcHandle();
     }

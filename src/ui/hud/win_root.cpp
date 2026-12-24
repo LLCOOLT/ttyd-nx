@@ -240,10 +240,10 @@ void winRootDisp(s32 camera, WinWork* wp) {
     if (wp->state == WIN_STATE_OPEN) {
         return;
     }
-    // Back to front. A sheet is drawn unless it is not in use, the one in front of it is in its place
-    // and covers it, or the menu is closing (then only the front one is).
-    // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+// Back to front. A sheet is drawn unless it is not in use, the one in front of it is in its place
+// and covers it, or the menu is closing (then only the front one is).
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
     for (s32 sheet = 5; sheet >= 0; sheet--) {
         const WinSheet& at = wp->sheets[sheet];
         if (at.state == WIN_SHEET_STATE_NONE) {
@@ -283,11 +283,17 @@ void winRootDisp(s32 camera, WinWork* wp) {
 
 namespace {
 /** The state of a tab. */
-inline s32& TabState(WinTab& t) { return t.state; }
+inline s32& TabState(WinTab& t) {
+    return t.state;
+}
 /** The timer of a tab. */
-inline s32& TabTimer(WinTab& t) { return t.timer; }
+inline s32& TabTimer(WinTab& t) {
+    return t.timer;
+}
 /** The timer of a sheet. */
-inline s32& SheetTimer(WinSheet& s) { return s.timer; }
+inline s32& SheetTimer(WinSheet& s) {
+    return s.timer;
+}
 /** How many partners are in the party and not away. */
 // FAKE: the first two are counted apart, through empty asms: the original reads both flags of the first at
 // once.
@@ -397,7 +403,11 @@ static const AwayPlace s_Away = {1000.0f, 1000.0f};
  * sort window's table after it.
  */
 static const char* const s_TabMsgs[] = {
-    "msg_menu_mario", "msg_menu_nakama", "msg_menu_mochimono", "msg_menu_badge", "msg_menu_kiroku",
+    "msg_menu_mario",
+    "msg_menu_nakama",
+    "msg_menu_mochimono",
+    "msg_menu_badge",
+    "msg_menu_kiroku",
 };
 
 /** Runs the pause menu for a frame. */
@@ -416,10 +426,7 @@ s32 winRootMain(WinWork* wp) {
         {
             // FAKE: the hiding and the renderer sit in m_ParamCount's initializer, as in winSettingBrightOpen.
             gfx::Renderer* renderer;
-            gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {},
-                                      (gfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT,
-                                       gfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT,
-                                       renderer = gfx::g_Manager->m_Renderer, 0)};
+            gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, (gfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT, gfxObj->m_Scenes[1].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT, renderer = gfx::g_Manager->m_Renderer, 0)};
             ev.m_Width = 1.0f;
             ev.m_Height = 8.0f;
             ev.m_Param0 = 8.0f;
@@ -500,8 +507,8 @@ s32 winRootMain(WinWork* wp) {
         }
 
         wp->cursorPosZ = 160.0f;
-        // Kept (possibly original): the loop is unrolled as in the original.
-        #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
             wp->sheets[i].state = WIN_SHEET_STATE_NONE;
             wp->sheets[i].menu = -1;
@@ -542,8 +549,8 @@ s32 winRootMain(WinWork* wp) {
         wp->sortY = -1000.0f;
         wp->sortToX = -1000.0f;
         wp->sortToY = -1000.0f;
-        // Kept (possibly original): the loop is unrolled as in the original.
-        #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < 4; i++) {
             wp->sortUsed[i] = false;
             wp->sortUsed[i + 4] = true;
@@ -707,8 +714,8 @@ s32 winRootMain(WinWork* wp) {
         for (s32 i = 0; i < wp->tabCount; i++) {
             TabState(wp->tabs[i]) = WIN_TAB_STATE_CLOSE;
         }
-        // Kept (possibly original): the loop is unrolled as in the original.
-        #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
             wp->sheets[i].state = WIN_SHEET_STATE_CLOSE;
         }
@@ -908,15 +915,15 @@ s32 winRootMain(WinWork* wp) {
     }
 
     wp->partyAngle += (wp->partyAngleTo - wp->partyAngle) / 3.0f;
-    // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         wp->itemScrollTo[i] = wp->itemRowHeight * static_cast<f32>(wp->itemTop[i]);
         wp->itemScroll[i] += (wp->itemScrollTo[i] - wp->itemScroll[i]) * 0.5f;
     }
     winMailListScroll(wp, &wp->mailScroll, &wp->mailCursor, wp->mailTop, wp->mailSelect);
-    // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < 2; i++) {
         f32 target = static_cast<f32>(wp->badgeTop[i] * 72);
         wp->badgeScrollTo[i] = target;
@@ -1577,8 +1584,32 @@ namespace {
 
 /** The map codes of the tattle log's places, in the order the log sorts them. */
 const char* const s_MonosiriPlaceOrder[] = {
-    "nara", "gor", "tik", "shiga", "hei", "nok", "stn", "gon", "win", "hou", "mri", "tou", "usu",
-    "gra",  "jin", "muj", "dou",   "hom", "eki", "rsh", "pik", "sin", "bom1", "moo", "aji", "las",
+    "nara",
+    "gor",
+    "tik",
+    "shiga",
+    "hei",
+    "nok",
+    "stn",
+    "gon",
+    "win",
+    "hou",
+    "mri",
+    "tou",
+    "usu",
+    "gra",
+    "jin",
+    "muj",
+    "dou",
+    "hom",
+    "eki",
+    "rsh",
+    "pik",
+    "sin",
+    "bom1",
+    "moo",
+    "aji",
+    "las",
 };
 
 /**
@@ -1862,7 +1893,14 @@ const WinSortData s_SortMail[] = {
 }  // namespace
 
 const WinSortData* const g_WinSortData[WIN_SORT_KIND_COUNT] = {
-    s_SortItem, s_SortKey, s_SortBadge, s_SortBadgeList, s_SortLogBadge, s_SortLogFood, s_SortLogEnemy, s_SortMail,
+    s_SortItem,
+    s_SortKey,
+    s_SortBadge,
+    s_SortBadgeList,
+    s_SortLogBadge,
+    s_SortLogFood,
+    s_SortLogEnemy,
+    s_SortMail,
 };
 
 namespace {

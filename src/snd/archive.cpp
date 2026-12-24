@@ -117,9 +117,9 @@ void Archive::UpdateGroup(Group& group) {
         target::File* file = entry.m_File.Get<target::File>();
         if (file->IsLoaded()) {
             m_Manager->AddAddonArchive(group.GetMain().m_Name,
-                                            entry.m_File.Get<target::File>()->GetData(),
-                                            entry.m_File.Get<target::File>()->GetSize(),
-                                            entry.m_Name);
+                                       entry.m_File.Get<target::File>()->GetData(),
+                                       entry.m_File.Get<target::File>()->GetSize(),
+                                       entry.m_Name);
             entry.m_State = Entry::STATE_OPEN;
         }
     }

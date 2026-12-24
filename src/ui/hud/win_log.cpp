@@ -504,7 +504,7 @@ void winLogMain2(WinWork* wp) {
     case WIN_LOG_PAGE_MEMO:
         if (!wp->memoStarPieces.empty()) {
             winMemoStarPieceListScroll(wp, &wp->memoStarPieceScroll, &wp->memoStarPieceTop, wp->memoStarPieceRow,
-                                   wp->memoStarPieceIndex);
+                                       wp->memoStarPieceIndex);
         }
         if (!wp->memoShines.empty()) {
             winMemoShineListScroll(wp, &wp->memoShineScroll, &wp->memoShineTop, wp->memoShineRow, wp->memoShineIndex);

@@ -253,8 +253,8 @@ static void DekaStarStone(ACWork* ac) {
         ac->m_DekaStarStoneFrame = 0.0f;
         ac->m_DekaStarScaleStart = ac->m_DekaStarStoneScale.get_x();
         ac->m_DekaStarScaleEnd = ac->m_DekaStarScaleStart + 1.0f;
-            math::Vec3 pos = ac->m_DekaStarStonePos * ui::g_DispScale;
-            ac->m_DekaStarGrowSe = snd::se::PlayPos("", s_GrowSe[ac->m_DekaStarGrowCount],
+        math::Vec3 pos = ac->m_DekaStarStonePos * ui::g_DispScale;
+        ac->m_DekaStarGrowSe = snd::se::PlayPos("", s_GrowSe[ac->m_DekaStarGrowCount],
                                                 pos.get_x(), pos.get_y(), pos.get_z(),
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
         ac->m_DekaStarGrowCount++;
@@ -360,7 +360,7 @@ static void DekaStarStone(ACWork* ac) {
                 if (camera->m_PriLimit < 1) {
                     camera->m_ShakeH1 = 0.0f;
                     camera->m_ShakeTypeH = 0;
-                f32 amt = s_ShakeAmts[level];
+                    f32 amt = s_ShakeAmts[level];
                     f32 shake = amt * count;
                     u32 flags = camera->m_Flags;
                     camera->m_Flags = flags | CAMERA_FLAG_SHAKE_H;
@@ -517,159 +517,160 @@ static void DekaMoveEnemies() {
         f32 left = pouch::g_PouchData->fieldTimeStep;
         if (left > 0.0f) {
             do {
-            f32 step = fminf(left, 1.0f);
-            f32 fall = 1.25f * step;
-            work->m_DekaEnemyVel[hitIdx].set_y(work->m_DekaEnemyVel[hitIdx].get_y() - fall);
+                f32 step = fminf(left, 1.0f);
+                f32 fall = 1.25f * step;
+                work->m_DekaEnemyVel[hitIdx].set_y(work->m_DekaEnemyVel[hitIdx].get_y() - fall);
 
-            f32 maxWaveY = 0.0f;
-            for (s32 i = 0; i < SAC_DEKA_WAVE_POINT_MAX - 1; i++) {
-                if (uwave->m_Points[i].get_y() > maxWaveY) {
-                    maxWaveY = uwave->m_Points[i].get_y();
+                f32 maxWaveY = 0.0f;
+                for (s32 i = 0; i < SAC_DEKA_WAVE_POINT_MAX - 1; i++) {
+                    if (uwave->m_Points[i].get_y() > maxWaveY) {
+                        maxWaveY = uwave->m_Points[i].get_y();
+                    }
                 }
-            }
-            s32 maxWaveInt = static_cast<s32>(maxWaveY);
+                s32 maxWaveInt = static_cast<s32>(maxWaveY);
 
-            for (s32 i = 0; i < SAC_DEKA_WAVE_POINT_MAX - 1; i++) {
-                f32 segW = 1.1200008f / ui::g_DispScale;
-                f32 startX = -17.35f / ui::g_DispScale;
-                f32 x0 = segW * i + startX;
-                f32 x1 = segW + x0;
-                if (clampedX >= x0 && clampedX < x1) {
-                    f32 t = (clampedX - x0) / segW;
-                    f32 y0 = uwave->m_Points[i].get_y();
-                    f32 y1 = uwave->m_Points[i + 1].get_y();
-                    f32 waveY = (y1 - y0) * t + y0;
-                    f32 unitY = unit->m_Position.get_y();
-                    if (!(unitY < waveY)) {
-                        if (work->m_DekaEnemyIdleTime[hitIdx] > 30.0f) {
-                            work->m_DekaEnemyBounce[hitIdx] = false;
+                for (s32 i = 0; i < SAC_DEKA_WAVE_POINT_MAX - 1; i++) {
+                    f32 segW = 1.1200008f / ui::g_DispScale;
+                    f32 startX = -17.35f / ui::g_DispScale;
+                    f32 x0 = segW * i + startX;
+                    f32 x1 = segW + x0;
+                    if (clampedX >= x0 && clampedX < x1) {
+                        f32 t = (clampedX - x0) / segW;
+                        f32 y0 = uwave->m_Points[i].get_y();
+                        f32 y1 = uwave->m_Points[i + 1].get_y();
+                        f32 waveY = (y1 - y0) * t + y0;
+                        f32 unitY = unit->m_Position.get_y();
+                        if (!(unitY < waveY)) {
+                            if (work->m_DekaEnemyIdleTime[hitIdx] > 30.0f) {
+                                work->m_DekaEnemyBounce[hitIdx] = false;
+                            }
+                            continue;
                         }
-                        continue;
-                    }
-                    if ((unit->m_Attribute & unit::UNITATTR_Ceil) && waveY < 120.0f) {
-                        break;
-                    }
-                    f32 dy = (y0 - uwave->m_PrevPoints[i].get_y()) * 0.25f;
-                    dy = dy < 0.0f ? 0.0f : dy;
-                    if (!(dy > 0.0f)) {
-                        continue;
-                    }
-                    if (work->m_DekaEnemyVel[hitIdx].get_y() < 0.0f) {
-                        work->m_DekaEnemyVel[hitIdx].set_y(0.0f);
-                    }
-                    if (!(unit->m_Attribute & unit::UNITATTR_NoDekaSpin)) {
-                        unit->m_Rotate.set_z(0.0f);
-                    }
-                    work->m_DekaEnemyRotVel[hitIdx] = 0.0f;
+                        if ((unit->m_Attribute & unit::UNITATTR_Ceil) && waveY < 120.0f) {
+                            break;
+                        }
+                        f32 dy = (y0 - uwave->m_PrevPoints[i].get_y()) * 0.25f;
+                        dy = dy < 0.0f ? 0.0f : dy;
+                        if (!(dy > 0.0f)) {
+                            continue;
+                        }
+                        if (work->m_DekaEnemyVel[hitIdx].get_y() < 0.0f) {
+                            work->m_DekaEnemyVel[hitIdx].set_y(0.0f);
+                        }
+                        if (!(unit->m_Attribute & unit::UNITATTR_NoDekaSpin)) {
+                            unit->m_Rotate.set_z(0.0f);
+                        }
+                        work->m_DekaEnemyRotVel[hitIdx] = 0.0f;
 
-                    bool skipLift = false;
-                    s32 res = work->m_DekaResult;
-                    if (res <= 1) {
-                        if ((unit->m_Attribute & unit::UNITATTR_Ceil) ||
-                            ((unit->m_Attribute & unit::UNITATTR_Fly) &&
-                             (unit->getBodyParts()->m_Attribute & unit::PARTSATTR_HammerScopeOff))) {
-                            skipLift = true;
+                        bool skipLift = false;
+                        s32 res = work->m_DekaResult;
+                        if (res <= 1) {
+                            if ((unit->m_Attribute & unit::UNITATTR_Ceil) ||
+                                ((unit->m_Attribute & unit::UNITATTR_Fly) &&
+                                 (unit->getBodyParts()->m_Attribute & unit::PARTSATTR_HammerScopeOff))) {
+                                skipLift = true;
+                            }
+                        } else if (res <= 3) {
+                            if (unit->m_Attribute & unit::UNITATTR_Ceil) {
+                                skipLift = true;
+                            }
                         }
-                    } else if (res <= 3) {
-                        if (unit->m_Attribute & unit::UNITATTR_Ceil) {
-                            skipLift = true;
+                        if (skipLift) {
+                            work->m_DekaEnemyVel[hitIdx].set_y(0.0f);
+                        } else {
+                            unit->m_Position.set_y(waveY + 0.0f);
+                            f32 lift = (dy * 0.5f) * step;
+                            work->m_DekaEnemyVel[hitIdx].set_y(work->m_DekaEnemyVel[hitIdx].get_y() + lift);
                         }
-                    }
-                    if (skipLift) {
-                        work->m_DekaEnemyVel[hitIdx].set_y(0.0f);
-                    } else {
-                        unit->m_Position.set_y(waveY + 0.0f);
-                        f32 lift = (dy * 0.5f) * step;
-                        work->m_DekaEnemyVel[hitIdx].set_y(work->m_DekaEnemyVel[hitIdx].get_y() + lift);
-                    }
-                    const std::string& kindBase = unit->m_KindBase;
-                    if ((unit->m_Position.get_y() + work->m_DekaEnemyVel[hitIdx].get_y() * step) - unitY > 4.0f) {
-                        if (!work->m_DekaEnemyBounce[hitIdx]) {
-                            work->m_DekaEnemyHit[hitIdx] = true;
+                        const std::string& kindBase = unit->m_KindBase;
+                        if ((unit->m_Position.get_y() + work->m_DekaEnemyVel[hitIdx].get_y() * step) - unitY > 4.0f) {
+                            if (!work->m_DekaEnemyBounce[hitIdx]) {
+                                work->m_DekaEnemyHit[hitIdx] = true;
+                            }
+                            work->m_DekaEnemyBounce[hitIdx] = true;
                         }
-                        work->m_DekaEnemyBounce[hitIdx] = true;
-                    }
-                    if (work->m_DekaEnemyHit[hitIdx]) {
-                        {
-                            work->m_DekaEnemyHit[hitIdx] = false;
-                            f32 vol = IntplValue(0.2f, 1.0f, math::MOVE_TYPE_LINEAR, maxWaveInt, 200, false);
-                            unit->getBodyParts()->playSe("SE_BTL_CMN_Sp_Dekaku_Quake_Hit", 0.0f, vol, 0.0f);
-                            work->m_DekaEnemyIdleTime[hitIdx] = 0.0f;
-                            unit::UNITPARTS* body = unit->findBodyParts();
-                            if (isWanwan) {
-                                body->m_Position.set_y(waveY + 0.0f);
-                            }
-                            if (body->m_Attribute & (unit::PARTSATTR_MirageBody | unit::PARTSATTR_Invincible)) {
-                                continue;
-                            }
-                            // These take no hit at all.
-                            if ((kindBase == "UNITKIND_ENEMY_BLACK_PEACH" ||
-                                 kindBase == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
-                                 kindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
-                                 kindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" ||
-                                 kindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI") &&
-                                body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) {
-                                continue;
-                            }
-                            if (kindBase == "UNITKIND_ENEMY_IRON_SINEMON" ||
-                                kindBase == "UNITKIND_ENEMY_IRON_SINEMON2" ||
-                                kindBase == "UNITKIND_ENEMY_FAKER_MARIO_GRA" ||
-                                (kindBase == "UNITKIND_ENEMY_PRINCE_MASH" &&
-                                 body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) ||
-                                (kindBase == "UNITKIND_ENEMY_BATTEN_LEADER" &&
-                                 body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) ||
-                                kindBase == "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN") {
-                                continue;
-                            }
-                            if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
-                                if (!HasStatus(unit, STATUS_DEAD) && !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC)) {
-                                    if (!HasStatus(unit, STATUS_FREEZE)) {
-                                        if (!HasStatus(unit, STATUS_STAN)) {
-                                            if (!HasStatus(unit, STATUS_SLEEP)) {
-                                                DekaDamagePose(unit, body);
+                        if (work->m_DekaEnemyHit[hitIdx]) {
+                            {
+                                work->m_DekaEnemyHit[hitIdx] = false;
+                                f32 vol = IntplValue(0.2f, 1.0f, math::MOVE_TYPE_LINEAR, maxWaveInt, 200, false);
+                                unit->getBodyParts()->playSe("SE_BTL_CMN_Sp_Dekaku_Quake_Hit", 0.0f, vol, 0.0f);
+                                work->m_DekaEnemyIdleTime[hitIdx] = 0.0f;
+                                unit::UNITPARTS* body = unit->findBodyParts();
+                                if (isWanwan) {
+                                    body->m_Position.set_y(waveY + 0.0f);
+                                }
+                                if (body->m_Attribute & (unit::PARTSATTR_MirageBody | unit::PARTSATTR_Invincible)) {
+                                    continue;
+                                }
+                                // These take no hit at all.
+                                if ((kindBase == "UNITKIND_ENEMY_BLACK_PEACH" ||
+                                     kindBase == "UNITKIND_ENEMY_SHADOW_QUEEN_MUTEKI" ||
+                                     kindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI" ||
+                                     kindBase == "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI" ||
+                                     kindBase == "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI") &&
+                                    body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) {
+                                    continue;
+                                }
+                                if (kindBase == "UNITKIND_ENEMY_IRON_SINEMON" ||
+                                    kindBase == "UNITKIND_ENEMY_IRON_SINEMON2" ||
+                                    kindBase == "UNITKIND_ENEMY_FAKER_MARIO_GRA" ||
+                                    (kindBase == "UNITKIND_ENEMY_PRINCE_MASH" &&
+                                     body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) ||
+                                    (kindBase == "UNITKIND_ENEMY_BATTEN_LEADER" &&
+                                     body->m_DefenceAttr[unit::DEFENCE_NORMAL] == unit::DEFENCE_ATTR_IMMUNE) ||
+                                    kindBase == "UNITKIND_ENEMY_PRINCE_MASH_BUNSIN") {
+                                    continue;
+                                }
+                                if (!(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+                                    if (!HasStatus(unit, STATUS_DEAD) && !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC)) {
+                                        if (!HasStatus(unit, STATUS_FREEZE)) {
+                                            if (!HasStatus(unit, STATUS_STAN)) {
+                                                if (!HasStatus(unit, STATUS_SLEEP)) {
+                                                    DekaDamagePose(unit, body);
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            effect::Entry(
-                                g_BattleWork->m_EffectManager, "star", "Eff_CMN_FLD_Star_Norotate",
-                                math::Vec3(clampedX, unit->m_Position.get_y(), unit->m_Position.get_z()) *
-                                    ui::g_DispScale, 1.0f,
-                                math::Vec3(0.0f, 0.0f, 0.0f));
-                            if (!(unit->m_Attribute & unit::UNITATTR_NoSpin) &&
-                                !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC) &&
-                                !(unit->m_Attribute & unit::UNITATTR_Corpse)) {
-                                if (!HasStatus(unit, STATUS_DEAD)) {
-                                    work->m_DekaEnemyRotVel[hitIdx] = 20.0f;
-                                    if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
-                                        work->m_DekaEnemyRotVel[hitIdx] = -work->m_DekaEnemyRotVel[hitIdx];
+                                effect::Entry(
+                                    g_BattleWork->m_EffectManager, "star", "Eff_CMN_FLD_Star_Norotate",
+                                    math::Vec3(clampedX, unit->m_Position.get_y(), unit->m_Position.get_z()) *
+                                        ui::g_DispScale,
+                                    1.0f,
+                                    math::Vec3(0.0f, 0.0f, 0.0f));
+                                if (!(unit->m_Attribute & unit::UNITATTR_NoSpin) &&
+                                    !(unit->m_UnitFlags & unit::UNITFLAG_NoOutFieldBySAC) &&
+                                    !(unit->m_Attribute & unit::UNITATTR_Corpse)) {
+                                    if (!HasStatus(unit, STATUS_DEAD)) {
+                                        work->m_DekaEnemyRotVel[hitIdx] = 20.0f;
+                                        if (std::uniform_int_distribution<s32>(0, 1)(math::g_RandomEngine) == 0) {
+                                            work->m_DekaEnemyRotVel[hitIdx] = -work->m_DekaEnemyRotVel[hitIdx];
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-            math::Vec3 pos = unit->m_Position;
-            unit->m_Position.set_x(savedPos.get_x());
-            f32 moveX = work->m_DekaEnemyVel[hitIdx].get_x() * step;
-            unit->m_Position.set_x(savedPos.get_x() + moveX);
-            f32 moveY = work->m_DekaEnemyVel[hitIdx].get_y() * step;
-            unit->m_Position.set_y(pos.get_y() + moveY);
-            f32 moveZ = work->m_DekaEnemyVel[hitIdx].get_z() * step;
-            unit->m_Position.set_z(pos.get_z() + moveZ);
-            if (isWanwan) {
-                unit::UNITPARTS* body = unit->getBodyParts();
-                f32 velY = work->m_DekaEnemyVel[hitIdx].get_y();
-                body->m_Position.set_y(body->m_Position.get_y() + velY * step);
-            }
-            if (!(unit->m_Attribute & unit::UNITATTR_NoDekaSpin)) {
-                unit->m_RotateOffsetCenter.set_y(unit->m_Height * 0.5f * unit->m_StatusMg);
-                unit->m_Rotate.set_z(work->m_DekaEnemyRotVel[hitIdx] * step + unit->m_Rotate.get_z());
-            }
-            work->m_DekaEnemyIdleTime[hitIdx] += step;
-            left -= step;
+                math::Vec3 pos = unit->m_Position;
+                unit->m_Position.set_x(savedPos.get_x());
+                f32 moveX = work->m_DekaEnemyVel[hitIdx].get_x() * step;
+                unit->m_Position.set_x(savedPos.get_x() + moveX);
+                f32 moveY = work->m_DekaEnemyVel[hitIdx].get_y() * step;
+                unit->m_Position.set_y(pos.get_y() + moveY);
+                f32 moveZ = work->m_DekaEnemyVel[hitIdx].get_z() * step;
+                unit->m_Position.set_z(pos.get_z() + moveZ);
+                if (isWanwan) {
+                    unit::UNITPARTS* body = unit->getBodyParts();
+                    f32 velY = work->m_DekaEnemyVel[hitIdx].get_y();
+                    body->m_Position.set_y(body->m_Position.get_y() + velY * step);
+                }
+                if (!(unit->m_Attribute & unit::UNITATTR_NoDekaSpin)) {
+                    unit->m_RotateOffsetCenter.set_y(unit->m_Height * 0.5f * unit->m_StatusMg);
+                    unit->m_Rotate.set_z(work->m_DekaEnemyRotVel[hitIdx] * step + unit->m_Rotate.get_z());
+                }
+                work->m_DekaEnemyIdleTime[hitIdx] += step;
+                left -= step;
             } while (left > 0.0f);
         }
         if (unit->m_Position.get_y() <= unit->m_HomePosition.get_y()) {

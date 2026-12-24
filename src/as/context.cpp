@@ -902,19 +902,20 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
         context->m_Script.m_Serial = 0;
         context->m_Script.m_Index = HandlePtr::INVALID_INDEX;
         goto done;
-    found: {
-        u64 offset = slot * sizeof(HandleEntry);
-        // FAKE: both serial reads share one offset (see above).
-        FAKE_VALUE(offset);
-        const u64* serial =
-            reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
-        u64 value = *serial;
-        context->m_Script.m_Serial = value;
-        context->m_Script.m_Index = slot;
-        if (entry->ptr != nullptr) {
-            ptr = *serial == value ? static_cast<Script*>(entry->ptr) : nullptr;
+    found:
+        {
+            u64 offset = slot * sizeof(HandleEntry);
+            // FAKE: both serial reads share one offset (see above).
+            FAKE_VALUE(offset);
+            const u64* serial =
+                reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
+            u64 value = *serial;
+            context->m_Script.m_Serial = value;
+            context->m_Script.m_Index = slot;
+            if (entry->ptr != nullptr) {
+                ptr = *serial == value ? static_cast<Script*>(entry->ptr) : nullptr;
+            }
         }
-    }
     done:
         context->m_Script.m_Ptr = ptr;
     }
@@ -1144,19 +1145,16 @@ void Executer::run(void* arg) {
 }
 
 // The forms that read the return value: each passes a function that stores it.
-#define EXECUTE_CONTEXT(T, read)                                                              \
-    void Manager::executeContext(const ContextHandle& handle, T* result) {                   \
-        Context* context = handle.operator->();                                               \
-        if (context->m_State == Context::STATE_RUNNING) {                                     \
-            executeContext(context, false,                                                    \
-                           [result](Context* context) {                                       \
+#define EXECUTE_CONTEXT(T, read)                                                   \
+    void Manager::executeContext(const ContextHandle& handle, T* result) {         \
+        Context* context = handle.operator->();                                    \
+        if (context->m_State == Context::STATE_RUNNING) {                          \
+            executeContext(context, false, [result](Context* context) {                                       \
                                if (result != nullptr) {                                       \
                                    read;                                                      \
-                               }                                                              \
-                           },                                                                 \
-                           false);                                                            \
-        }                                                                                     \
-        executeInherited();                                                                   \
+                               } }, false); \
+        }                                                                          \
+        executeInherited();                                                        \
     }
 
 EXECUTE_CONTEXT(s32, *result = context->m_ScriptContext->GetReturnDWord())
@@ -1193,13 +1191,7 @@ static Script* s_BindingScript;
 static char s_ScriptName[0x80];
 
 Manager::Manager()
-    : m_Initialized(false), m_BuildSuspended(false), m_Scripts(nullptr), m_ContextLists(),
-      m_ScriptCount(0), m_ContextCount(0), m_ContextStacks(), m_CurrentContexts(),
-      m_ContextDepths(), reserved_12a0(false), m_FrameRunCtrl(0), m_BuildThread(nullptr), m_BuildStack(nullptr),
-      m_BuildExit(false), m_Building(false), m_ThreadBuild(false), m_ThreadBuildOn(false),
-      m_ThreadBuildOff(false), m_ExecuteBlocked(false), m_ScriptMutex(true), m_EngineMutex(true),
-      m_ProxyMutex(true), m_UnusedMutex(true), m_FullGarbageCollect(false), m_Executers(),
-      m_CompileTime(0), m_BindTime(0), m_DiscardTime(0) {
+    : m_Initialized(false), m_BuildSuspended(false), m_Scripts(nullptr), m_ContextLists(), m_ScriptCount(0), m_ContextCount(0), m_ContextStacks(), m_CurrentContexts(), m_ContextDepths(), reserved_12a0(false), m_FrameRunCtrl(0), m_BuildThread(nullptr), m_BuildStack(nullptr), m_BuildExit(false), m_Building(false), m_ThreadBuild(false), m_ThreadBuildOn(false), m_ThreadBuildOff(false), m_ExecuteBlocked(false), m_ScriptMutex(true), m_EngineMutex(true), m_ProxyMutex(true), m_UnusedMutex(true), m_FullGarbageCollect(false), m_Executers(), m_CompileTime(0), m_BindTime(0), m_DiscardTime(0) {
     g_ManagerExists = true;
     m_Initialized = false;
 }
@@ -1828,19 +1820,20 @@ static inline __attribute__((always_inline)) void SetScript(Context* context, Sc
     context->m_Script.m_Serial = 0;
     context->m_Script.m_Index = HandlePtr::INVALID_INDEX;
     goto done;
-found: {
-    u64 offset = slot * sizeof(HandleEntry);
-    // FAKE: both serial reads share one offset (see above).
-    FAKE_VALUE(offset);
-    const u64* serial =
-        reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
-    u64 value = *serial;
-    context->m_Script.m_Serial = value;
-    context->m_Script.m_Index = slot;
-    if (entry->ptr != nullptr) {
-        ptr = *serial == value ? static_cast<Script*>(entry->ptr) : nullptr;
+found:
+    {
+        u64 offset = slot * sizeof(HandleEntry);
+        // FAKE: both serial reads share one offset (see above).
+        FAKE_VALUE(offset);
+        const u64* serial =
+            reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
+        u64 value = *serial;
+        context->m_Script.m_Serial = value;
+        context->m_Script.m_Index = slot;
+        if (entry->ptr != nullptr) {
+            ptr = *serial == value ? static_cast<Script*>(entry->ptr) : nullptr;
+        }
     }
-}
 done:
     context->m_Script.m_Ptr = ptr;
 }
@@ -1851,8 +1844,8 @@ done:
  */
 // FAKE: always_inline: the original has a copy at every use.
 inline __attribute__((always_inline)) bool Manager::newContext(Context* context, const ContextHandle& handle,
-                                                              const char* name, Script* owner, s32 priority,
-                                                              bool serial) {
+                                                               const char* name, Script* owner, s32 priority,
+                                                               bool serial) {
     char text[0x80];
     const char* contextName = name;
     if (serial) {
@@ -1870,9 +1863,9 @@ inline __attribute__((always_inline)) bool Manager::newContext(Context* context,
 /** Prepares `context` to run `func` (on `object` for a method) and adds it to its list. */
 // FAKE: always_inline: the original has a copy at every use.
 inline __attribute__((always_inline)) ContextHandle Manager::startContext(Context* context,
-                                                                      const ContextHandle& handle,
-                                                                      asIScriptFunction* func, void* object,
-                                                                      bool method, s32 runCtrl, u64 flags) {
+                                                                          const ContextHandle& handle,
+                                                                          asIScriptFunction* func, void* object,
+                                                                          bool method, s32 runCtrl, u64 flags) {
     pushContext(handle.get());
     context->m_Function = func;
     context->m_ScriptContext->Prepare(func);
@@ -1950,7 +1943,7 @@ found_func:
  */
 // FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
-                                     asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags) {
+                                                               asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags) {
     if (func == nullptr) {
         return createContext(name, script, decl, priority, runCtrl, static_cast<u32>(flags));
     }
@@ -2109,7 +2102,7 @@ static inline Script* CreateScript(Manager* manager) {
  */
 // FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline void InitScript(Script* script, const char* name,
-                                                              const char* path, bool persistent) {
+                                                             const char* path, bool persistent) {
     if (name == nullptr) {
         script->m_Name[0] = '\0';
     } else {
@@ -2136,7 +2129,7 @@ __attribute__((always_inline)) static inline void InitScript(Script* script, con
 /** Adds a new, empty script named `name` to the manager's list and returns its handle. */
 // FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* manager, const char* name,
-                                                                  const char* path, bool persistent) {
+                                                                    const char* path, bool persistent) {
     Script* script = CreateScript(manager);
     ScriptHandle handle(script);
     InitScript(script, name, path, persistent);

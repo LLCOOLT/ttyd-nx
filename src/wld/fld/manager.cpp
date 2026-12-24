@@ -107,7 +107,8 @@ __attribute__((always_inline)) Manager::Manager()
       m_PrevSkip(false),
       m_RequestGameOver(false),
       m_BattleStarting(false),
-      m_NoMenu(), reserved_1ce(),
+      m_NoMenu(),
+      reserved_1ce(),
       m_GameOverFrame(0),
       reserved_1f8(),
       m_CinemaIn(false),
@@ -449,7 +450,9 @@ void Manager::updateLate() {
     }
 }
 
-void Manager::changeState(StateId id) { m_StateManager->change(id); }
+void Manager::changeState(StateId id) {
+    m_StateManager->change(id);
+}
 
 }  // namespace fld
 }  // namespace wld
@@ -529,7 +532,7 @@ inline const item::ItemData* GetItemTable() {
  * checked that the first entry is not the end.
  */
 template <class T>
-inline s64 CountEntries(const T* table, const char* const T::*key) {
+inline s64 CountEntries(const T* table, const char* const T::* key) {
     s64 count = 0;
     do {
         count++;
@@ -587,57 +590,102 @@ inline const char* GetChapterName(s32 chapter, bool special) {
 /** The map group of area index `area` (GetAreaIndex's order), or null. */
 inline const char* GetAreaName(s32 area) {
     switch (area) {
-    case 0: return "gor";
-    case 1: return "tik";
-    case 2: return "hei";
-    case 3: return "nok";
-    case 4: return "stn1";
-    case 5: return "stn2";
-    case 6: return "gon";
-    case 7: return "win";
-    case 8: return "mri";
-    case 9: return "hou";
-    case 10: return "uro";
-    case 11: return "tou";
-    case 12: return "usu";
-    case 13: return "gra";
-    case 14: return "jin";
-    case 15: return "muj";
-    case 16: return "dou";
-    case 17: return "rsh";
-    case 18: return "eki";
-    case 19: return "pik";
-    case 20: return "sin";
-    case 21: return "bom1";
-    case 22: return "bom";
-    case 23: return "moo";
-    case 24: return "aji";
-    case 25: return "las";
-    default: return nullptr;
+    case 0:
+        return "gor";
+    case 1:
+        return "tik";
+    case 2:
+        return "hei";
+    case 3:
+        return "nok";
+    case 4:
+        return "stn1";
+    case 5:
+        return "stn2";
+    case 6:
+        return "gon";
+    case 7:
+        return "win";
+    case 8:
+        return "mri";
+    case 9:
+        return "hou";
+    case 10:
+        return "uro";
+    case 11:
+        return "tou";
+    case 12:
+        return "usu";
+    case 13:
+        return "gra";
+    case 14:
+        return "jin";
+    case 15:
+        return "muj";
+    case 16:
+        return "dou";
+    case 17:
+        return "rsh";
+    case 18:
+        return "eki";
+    case 19:
+        return "pik";
+    case 20:
+        return "sin";
+    case 21:
+        return "bom1";
+    case 22:
+        return "bom";
+    case 23:
+        return "moo";
+    case 24:
+        return "aji";
+    case 25:
+        return "las";
+    default:
+        return nullptr;
     }
 }
 
 /** The column of UIIconData::files for the game's language. */
 inline s32 GetIconLanguage() {
     switch (sys::g_Language) {
-    case nn::settings::Language_Japanese: return 0;
-    case nn::settings::Language_AmericanEnglish: return 1;
-    case nn::settings::Language_French: return 4;
-    case nn::settings::Language_German: return 7;
-    case nn::settings::Language_Italian: return 8;
-    case nn::settings::Language_Spanish: return 6;
-    case nn::settings::Language_Chinese: return 11;
-    case nn::settings::Language_Korean: return 10;
-    case nn::settings::Language_Dutch: return 9;
-    case nn::settings::Language_Portuguese: return 1;
-    case nn::settings::Language_Russian: return 1;
-    case nn::settings::Language_Taiwanese: return 12;
-    case nn::settings::Language_BritishEnglish: return 2;
-    case nn::settings::Language_CanadianFrench: return 3;
-    case nn::settings::Language_LatinAmericanSpanish: return 5;
-    case nn::settings::Language_SimplifiedChinese: return 11;
-    case nn::settings::Language_TraditionalChinese: return 12;
-    default: return 1;
+    case nn::settings::Language_Japanese:
+        return 0;
+    case nn::settings::Language_AmericanEnglish:
+        return 1;
+    case nn::settings::Language_French:
+        return 4;
+    case nn::settings::Language_German:
+        return 7;
+    case nn::settings::Language_Italian:
+        return 8;
+    case nn::settings::Language_Spanish:
+        return 6;
+    case nn::settings::Language_Chinese:
+        return 11;
+    case nn::settings::Language_Korean:
+        return 10;
+    case nn::settings::Language_Dutch:
+        return 9;
+    case nn::settings::Language_Portuguese:
+        return 1;
+    case nn::settings::Language_Russian:
+        return 1;
+    case nn::settings::Language_Taiwanese:
+        return 12;
+    case nn::settings::Language_BritishEnglish:
+        return 2;
+    case nn::settings::Language_CanadianFrench:
+        return 3;
+    case nn::settings::Language_LatinAmericanSpanish:
+        return 5;
+    case nn::settings::Language_SimplifiedChinese:
+        return 11;
+    case nn::settings::Language_TraditionalChinese:
+        return 12;
+    default:
+        return 1;
     }
 }
 
@@ -645,33 +693,60 @@ inline s32 GetIconLanguage() {
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     switch (area) {
-    case 0: return "gor";
-    case 1: return "tik";
-    case 2: return "hei";
-    case 3: return "nok";
-    case 4: return "stn1";
-    case 5: return "stn2";
-    case 6: return "gon";
-    case 7: return "win";
-    case 8: return "mri";
-    case 9: return "hou";
-    case 10: return "uro";
-    case 11: return "tou";
-    case 12: return "usu";
-    case 13: return "gra";
-    case 14: return "jin";
-    case 15: return "muj";
-    case 16: return "dou";
-    case 17: return "rsh";
-    case 18: return "eki";
-    case 19: return "pik";
-    case 20: return "sin";
-    case 21: return "bom1";
-    case 22: return "bom";
-    case 23: return "moo";
-    case 24: return "aji";
-    case 25: return "las";
-    default: return "";
+    case 0:
+        return "gor";
+    case 1:
+        return "tik";
+    case 2:
+        return "hei";
+    case 3:
+        return "nok";
+    case 4:
+        return "stn1";
+    case 5:
+        return "stn2";
+    case 6:
+        return "gon";
+    case 7:
+        return "win";
+    case 8:
+        return "mri";
+    case 9:
+        return "hou";
+    case 10:
+        return "uro";
+    case 11:
+        return "tou";
+    case 12:
+        return "usu";
+    case 13:
+        return "gra";
+    case 14:
+        return "jin";
+    case 15:
+        return "muj";
+    case 16:
+        return "dou";
+    case 17:
+        return "rsh";
+    case 18:
+        return "eki";
+    case 19:
+        return "pik";
+    case 20:
+        return "sin";
+    case 21:
+        return "bom1";
+    case 22:
+        return "bom";
+    case 23:
+        return "moo";
+    case 24:
+        return "aji";
+    case 25:
+        return "las";
+    default:
+        return "";
     }
 }
 
@@ -679,17 +754,28 @@ __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapter, bool special) {
     switch (chapter) {
-    case 0: return "ゴロツキタウン";
-    case 1: return "ステージ1";
-    case 2: return "ステージ2";
-    case 3: return "ステージ3";
-    case 4: return "ステージ4";
-    case 5: return "ステージ5";
-    case 6: return "ステージ6";
-    case 7: return "ステージ7";
-    case 8: return "ステージ8";
-    case 9: return special ? "スペシャル" : "";
-    default: return "";
+    case 0:
+        return "ゴロツキタウン";
+    case 1:
+        return "ステージ1";
+    case 2:
+        return "ステージ2";
+    case 3:
+        return "ステージ3";
+    case 4:
+        return "ステージ4";
+    case 5:
+        return "ステージ5";
+    case 6:
+        return "ステージ6";
+    case 7:
+        return "ステージ7";
+    case 8:
+        return "ステージ8";
+    case 9:
+        return special ? "スペシャル" : "";
+    default:
+        return "";
     }
 }
 
@@ -824,32 +910,58 @@ const char* GetIconFile(const char* name) {
 }
 
 s32 GetAreaIndex(const std::string& area) {
-    if ("gor" == area) return 0;
-    if ("tik" == area) return 1;
-    if ("hei" == area) return 2;
-    if ("nok" == area) return 3;
-    if ("stn1" == area) return 4;
-    if ("stn2" == area) return 5;
-    if ("gon" == area) return 6;
-    if ("win" == area) return 7;
-    if ("mri" == area) return 8;
-    if ("hou" == area) return 9;
-    if ("uro" == area) return 10;
-    if ("tou" == area) return 11;
-    if ("usu" == area) return 12;
-    if ("gra" == area) return 13;
-    if ("jin" == area) return 14;
-    if ("muj" == area) return 15;
-    if ("dou" == area) return 16;
-    if ("rsh" == area) return 17;
-    if ("eki" == area) return 18;
-    if ("pik" == area) return 19;
-    if ("sin" == area) return 20;
-    if ("bom1" == area) return 21;
-    if ("bom" == area) return 22;
-    if ("moo" == area) return 23;
-    if ("aji" == area) return 24;
-    if ("las" == area) return 25;
+    if ("gor" == area)
+        return 0;
+    if ("tik" == area)
+        return 1;
+    if ("hei" == area)
+        return 2;
+    if ("nok" == area)
+        return 3;
+    if ("stn1" == area)
+        return 4;
+    if ("stn2" == area)
+        return 5;
+    if ("gon" == area)
+        return 6;
+    if ("win" == area)
+        return 7;
+    if ("mri" == area)
+        return 8;
+    if ("hou" == area)
+        return 9;
+    if ("uro" == area)
+        return 10;
+    if ("tou" == area)
+        return 11;
+    if ("usu" == area)
+        return 12;
+    if ("gra" == area)
+        return 13;
+    if ("jin" == area)
+        return 14;
+    if ("muj" == area)
+        return 15;
+    if ("dou" == area)
+        return 16;
+    if ("rsh" == area)
+        return 17;
+    if ("eki" == area)
+        return 18;
+    if ("pik" == area)
+        return 19;
+    if ("sin" == area)
+        return 20;
+    if ("bom1" == area)
+        return 21;
+    if ("bom" == area)
+        return 22;
+    if ("moo" == area)
+        return 23;
+    if ("aji" == area)
+        return 24;
+    if ("las" == area)
+        return 25;
     return AREA_NUM;
 }
 
@@ -970,21 +1082,37 @@ s32 GetGallerySoundCount(s32 chapter, bool nostalgic) {
     return count;
 }
 
-void ClearStarpieceFlags() { ClearCollectFlags("wld::fld::data::s_UIStarpieceData"); }
+void ClearStarpieceFlags() {
+    ClearCollectFlags("wld::fld::data::s_UIStarpieceData");
+}
 
-s32 GetStarpieceCount(s32 area) { return CountCollect("wld::fld::data::s_UIStarpieceData", area, false); }
+s32 GetStarpieceCount(s32 area) {
+    return CountCollect("wld::fld::data::s_UIStarpieceData", area, false);
+}
 
-s32 GetStarpieceGotCount(s32 area) { return CountCollect("wld::fld::data::s_UIStarpieceData", area, true); }
+s32 GetStarpieceGotCount(s32 area) {
+    return CountCollect("wld::fld::data::s_UIStarpieceData", area, true);
+}
 
-bool IsStarpieceAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UIStarpieceData", chapter); }
+bool IsStarpieceAllGot(s32 chapter) {
+    return IsCollectAllGot("wld::fld::data::s_UIStarpieceData", chapter);
+}
 
-void ClearShineFlags() { ClearCollectFlags("wld::fld::data::s_UIShineData"); }
+void ClearShineFlags() {
+    ClearCollectFlags("wld::fld::data::s_UIShineData");
+}
 
-s32 GetShineCount(s32 area) { return CountCollect("wld::fld::data::s_UIShineData", area, false); }
+s32 GetShineCount(s32 area) {
+    return CountCollect("wld::fld::data::s_UIShineData", area, false);
+}
 
-s32 GetShineGotCount(s32 area) { return CountCollect("wld::fld::data::s_UIShineData", area, true); }
+s32 GetShineGotCount(s32 area) {
+    return CountCollect("wld::fld::data::s_UIShineData", area, true);
+}
 
-bool IsShineAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UIShineData", chapter); }
+bool IsShineAllGot(s32 chapter) {
+    return IsCollectAllGot("wld::fld::data::s_UIShineData", chapter);
+}
 
 bool IsAcMasterOpen(s32 index) {
     const void* entry = GetUiEntry<UIAcMasterData>("wld::fld::data::s_UIAcMasterData", index);

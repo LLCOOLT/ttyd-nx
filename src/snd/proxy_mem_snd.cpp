@@ -230,7 +230,9 @@ void SetupThread(void* argument) {
 }
 
 /** Allocates from the game's sound heap. */
-void* ProxyMemSnd::Alloc(size_t size, s32 alignment) { return mem::g_Manager->Alloc(size, alignment, 2); }
+void* ProxyMemSnd::Alloc(size_t size, s32 alignment) {
+    return mem::g_Manager->Alloc(size, alignment, 2);
+}
 
 /** Gives memory back to the heap it came from. */
 void ProxyMemSnd::Free(void* ptr) {
@@ -244,157 +246,257 @@ ProxyMemSnd::~ProxyMemSnd() {}
 ProxySnd::~ProxySnd() {}
 
 /** How many sounds the play list can hold. */
-s32 ProxyMemSnd::GetPlayListCount() { return 0x400; }
+s32 ProxyMemSnd::GetPlayListCount() {
+    return 0x400;
+}
 
 /** How many mixer slots there can be at once. */
-s32 ProxyMemSnd::GetSlotCount() { return 0x40; }
+s32 ProxyMemSnd::GetSlotCount() {
+    return 0x40;
+}
 
 /** How many listeners there can be at once. */
-s32 ProxyMemSnd::GetListenerCount() { return 2; }
+s32 ProxyMemSnd::GetListenerCount() {
+    return 2;
+}
 
 /** How many actors there can be at once. */
-s32 ProxyMemSnd::GetActorCount() { return 0x800; }
+s32 ProxyMemSnd::GetActorCount() {
+    return 0x800;
+}
 
 /** How many plain voices there can be at once. */
-s32 ProxyMemSnd::GetVoiceCount() { return 0x100; }
+s32 ProxyMemSnd::GetVoiceCount() {
+    return 0x100;
+}
 
 /** How many sequences there can be at once. */
-s32 ProxyMemSnd::GetSeqVoiceCount() { return 0x100; }
+s32 ProxyMemSnd::GetSeqVoiceCount() {
+    return 0x100;
+}
 
 /** How many vibrations there can be at once. */
-s32 ProxyMemSnd::GetVibVoiceCount() { return 0x100; }
+s32 ProxyMemSnd::GetVibVoiceCount() {
+    return 0x100;
+}
 
 /** How many sound signals there can be at once. */
-s32 ProxyMemSnd::GetSoundSignalCount() { return 0x800; }
+s32 ProxyMemSnd::GetSoundSignalCount() {
+    return 0x800;
+}
 
 /** How many effect signals there can be at once. */
-s32 ProxyMemSnd::GetEffectSignalCount() { return 0x800; }
+s32 ProxyMemSnd::GetEffectSignalCount() {
+    return 0x800;
+}
 
 /** How many sound events there can be at once. */
-s32 ProxyMemSnd::GetEventCount() { return 0x40; }
+s32 ProxyMemSnd::GetEventCount() {
+    return 0x40;
+}
 
 /** How many event flags there can be at once. */
-s32 ProxyMemSnd::GetEventFlagCount() { return 0x20; }
+s32 ProxyMemSnd::GetEventFlagCount() {
+    return 0x20;
+}
 
 /** How many sound scripts there can be at once. */
-s32 ProxyMemSnd::GetScriptCount() { return 0x20; }
+s32 ProxyMemSnd::GetScriptCount() {
+    return 0x20;
+}
 
 /** How many sound triggers there can be at once. */
-s32 ProxyMemSnd::GetTriggerCount() { return 0x100; }
+s32 ProxyMemSnd::GetTriggerCount() {
+    return 0x100;
+}
 
 /** How many sets of sound triggers there can be at once. */
-s32 ProxyMemSnd::GetTriggerSetCount() { return 0x80; }
+s32 ProxyMemSnd::GetTriggerSetCount() {
+    return 0x80;
+}
 
 /** How many sound actions there can be at once. */
-s32 ProxyMemSnd::GetActionCount() { return 0x80; }
+s32 ProxyMemSnd::GetActionCount() {
+    return 0x80;
+}
 
 /** How many sets of sound actions there can be at once. */
-s32 ProxyMemSnd::GetActionSetCount() { return 0x40; }
+s32 ProxyMemSnd::GetActionSetCount() {
+    return 0x40;
+}
 
 /** The size of the heap the sound groups are loaded into. */
-size_t ProxySnd::GetSoundHeapSize() { return 0x400000; }
+size_t ProxySnd::GetSoundHeapSize() {
+    return 0x400000;
+}
 
 /** The size of the memory for the effects' buffers. */
-size_t ProxySnd::GetMemoryPoolSize() { return 0x800000; }
+size_t ProxySnd::GetMemoryPoolSize() {
+    return 0x800000;
+}
 
 /** The size of the memory for the wave data. */
-size_t ProxySnd::GetDataHeapSize() { return 0xb000000; }
+size_t ProxySnd::GetDataHeapSize() {
+    return 0xb000000;
+}
 
 /** The length of an audio frame in microseconds. */
-s32 ProxySnd::GetFrameMicroSeconds() { return 5000; }
+s32 ProxySnd::GetFrameMicroSeconds() {
+    return 5000;
+}
 
 /** The length of an audio frame in milliseconds. */
-f32 ProxySnd::GetFrameMilliSeconds() { return 5.0f; }
+f32 ProxySnd::GetFrameMilliSeconds() {
+    return 5.0f;
+}
 
 /**
  * Whether the sound library feeds the audio output itself. The game leaves that to the system's
  * sound renderer.
  */
-bool ProxySnd::IsAudioOutEnabled() { return false; }
+bool ProxySnd::IsAudioOutEnabled() {
+    return false;
+}
 
 /** The library never asks for this. */
-s32 ProxySnd::UnusedFlag1() { return 1; }
+s32 ProxySnd::UnusedFlag1() {
+    return 1;
+}
 
 /** The library never asks for this. */
-s32 ProxySnd::UnusedFlag2() { return 0; }
+s32 ProxySnd::UnusedFlag2() {
+    return 0;
+}
 
 /** The processor core of the toolkit's sound thread. */
-s32 ProxySnd::GetSoundThreadCoreNumber() { return 1; }
+s32 ProxySnd::GetSoundThreadCoreNumber() {
+    return 1;
+}
 
 /** The processor core of the toolkit's task thread, which reads files. */
-s32 ProxySnd::GetTaskThreadCoreNumber() { return 2; }
+s32 ProxySnd::GetTaskThreadCoreNumber() {
+    return 2;
+}
 
 /** The priority of the toolkit's sound thread. */
-s32 ProxySnd::GetSoundThreadPriority() { return 0; }
+s32 ProxySnd::GetSoundThreadPriority() {
+    return 0;
+}
 
 /** The priority of the toolkit's task thread. */
-s32 ProxySnd::GetTaskThreadPriority() { return 0; }
+s32 ProxySnd::GetTaskThreadPriority() {
+    return 0;
+}
 
 /** How many commands can wait for the toolkit's sound thread. */
-s32 ProxySnd::GetSoundThreadCommandQueueCount() { return 0x20; }
+s32 ProxySnd::GetSoundThreadCommandQueueCount() {
+    return 0x20;
+}
 
 /** How many commands can wait for the toolkit's task thread. */
-s32 ProxySnd::GetTaskThreadCommandQueueCount() { return 0x50; }
+s32 ProxySnd::GetTaskThreadCommandQueueCount() {
+    return 0x50;
+}
 
 /** The priority of the task thread's file accesses. */
-s32 ProxySnd::GetTaskThreadFsPriority() { return 0; }
+s32 ProxySnd::GetTaskThreadFsPriority() {
+    return 0;
+}
 
 /** The priority of the thread that loads the sound groups. */
-s32 ProxySnd::GetLoadThreadPriority() { return 30; }
+s32 ProxySnd::GetLoadThreadPriority() {
+    return 30;
+}
 
 /** The processor core of the thread that runs the library's frames. */
-s32 ProxySnd::GetUpdateThreadCoreNumber() { return 1; }
+s32 ProxySnd::GetUpdateThreadCoreNumber() {
+    return 1;
+}
 
 /** The priority of the thread that runs the library's frames. */
-s32 ProxySnd::GetUpdateThreadPriority() { return 10; }
+s32 ProxySnd::GetUpdateThreadPriority() {
+    return 10;
+}
 
 /** The library never asks for this. */
-s32 ProxySnd::GetUnusedThreadCoreNumber() { return 1; }
+s32 ProxySnd::GetUnusedThreadCoreNumber() {
+    return 1;
+}
 
 /** The library never asks for this. */
-s32 ProxySnd::GetUnusedThreadPriority() { return 10; }
+s32 ProxySnd::GetUnusedThreadPriority() {
+    return 10;
+}
 
 /** Whether a thread of its own loads the sound groups. */
-bool ProxySnd::IsLoadThreadEnabled() { return true; }
+bool ProxySnd::IsLoadThreadEnabled() {
+    return true;
+}
 
 /** Whether a thread of its own runs the library's frames. */
-bool ProxySnd::IsUpdateThreadEnabled() { return true; }
+bool ProxySnd::IsUpdateThreadEnabled() {
+    return true;
+}
 
 /** Whether that thread also updates the library's objects. */
-bool ProxySnd::IsObjectUpdateOnThread() { return true; }
+bool ProxySnd::IsObjectUpdateOnThread() {
+    return true;
+}
 
 /** Whether that thread also updates the mixer slots. */
-bool ProxySnd::IsSlotUpdateOnThread() { return true; }
+bool ProxySnd::IsSlotUpdateOnThread() {
+    return true;
+}
 
 /** Whether that thread also hands the values to the toolkit. */
-bool ProxySnd::IsApplyOnThread() { return true; }
+bool ProxySnd::IsApplyOnThread() {
+    return true;
+}
 
 /** The sample rate the sound is mixed at. */
-s32 ProxySnd::GetRendererSampleRate() { return 48000; }
+s32 ProxySnd::GetRendererSampleRate() {
+    return 48000;
+}
 
 /** Whether the sound goes through sub mixes with effect buses. */
-bool ProxySnd::IsAuxBusEnabled() { return true; }
+bool ProxySnd::IsAuxBusEnabled() {
+    return true;
+}
 
 /** The number of sub mixes. */
-s32 ProxySnd::GetSubMixCount() { return 1; }
+s32 ProxySnd::GetSubMixCount() {
+    return 1;
+}
 
 /** Whether the library remembers the sounds it played last. */
-bool ProxySnd::IsPlayHistoryEnabled() { return true; }
+bool ProxySnd::IsPlayHistoryEnabled() {
+    return true;
+}
 
 /** The processor core of the thread that loads the sound groups: the one the caller runs on. */
-s32 ProxySnd::GetLoadThreadCoreNumber() { return nn::os::GetCurrentCoreNumber(); }
+s32 ProxySnd::GetLoadThreadCoreNumber() {
+    return nn::os::GetCurrentCoreNumber();
+}
 
 /** The directory of the sound data. */
-const char* ProxySnd::GetSoundDirectory() { return "contents:/sound/"; }
+const char* ProxySnd::GetSoundDirectory() {
+    return "contents:/sound/";
+}
 
 /** The directory of the streams, inside that of the sound data. */
-const char* ProxySnd::GetStreamDirectory() { return ""; }
+const char* ProxySnd::GetStreamDirectory() {
+    return "";
+}
 
 /** The directory of the sound groups, inside that of the sound data. */
-const char* ProxySnd::GetGroupDirectory() { return "userManagementFiles/"; }
+const char* ProxySnd::GetGroupDirectory() {
+    return "userManagementFiles/";
+}
 
 /** The directory of the vibrations, inside that of the sound data. */
-const char* ProxySnd::GetVibrationDirectory() { return "vibration/"; }
+const char* ProxySnd::GetVibrationDirectory() {
+    return "vibration/";
+}
 
 /** Debug output, which this build leaves out. */
 void ProxySnd::Print(const char* format, ...) {}
@@ -513,10 +615,14 @@ const void* ProxySnd::GetSeqVoiceDataList(const void* archive, const void* addon
 }
 
 /** The game has no sets for the effect buses. */
-const void* ProxySnd::GetAuxBusDataList() { return nullptr; }
+const void* ProxySnd::GetAuxBusDataList() {
+    return nullptr;
+}
 
 /** The game has no list of vibration groups. */
-const void* ProxySnd::GetVibrationGroupDataList() { return nullptr; }
+const void* ProxySnd::GetVibrationGroupDataList() {
+    return nullptr;
+}
 
 /** Takes a slot of the file pool; aborts when the pool is full. */
 static void* TakeFileSlot() {
@@ -566,46 +672,74 @@ TargetVibration* ProxySnd::CreateVibration(Manager* owner, s32 npad) {
 }
 
 /** Gives a vibration back to the pool. */
-void ProxySnd::DestroyVibration(TargetVibration* vibration) { s_VibrationPool.FreeIndexFirst(vibration); }
+void ProxySnd::DestroyVibration(TargetVibration* vibration) {
+    s_VibrationPool.FreeIndexFirst(vibration);
+}
 
 /** How many effects there can be at once. */
-s32 ProxyMemSnd::GetFxCount() { return 0x40; }
+s32 ProxyMemSnd::GetFxCount() {
+    return 0x40;
+}
 
 /** How many effect lists there can be at once. */
-s32 ProxyMemSnd::GetFxListCount() { return 0x40; }
+s32 ProxyMemSnd::GetFxListCount() {
+    return 0x40;
+}
 
 /** The most voices the renderer mixes at once. */
-s32 ProxySnd::GetVoiceCountMax() { return 0x60; }
+s32 ProxySnd::GetVoiceCountMax() {
+    return 0x60;
+}
 
 /** The most sounds that play at once. */
-s32 ProxySnd::GetPlayLimit() { return 0x60; }
+s32 ProxySnd::GetPlayLimit() {
+    return 0x60;
+}
 
 /** Whether a sound above that limit takes the place of a weaker one. */
-bool ProxySnd::IsVoiceDropEnabled() { return true; }
+bool ProxySnd::IsVoiceDropEnabled() {
+    return true;
+}
 
 /** The number of buses of a sub mix. */
-s32 ProxySnd::GetSubMixBusCount() { return 9; }
+s32 ProxySnd::GetSubMixBusCount() {
+    return 9;
+}
 
 /** The number of channels of a sub mix. */
-s32 ProxySnd::GetSubMixChannelCount() { return 6; }
+s32 ProxySnd::GetSubMixChannelCount() {
+    return 6;
+}
 
 /** The most effects on the buses. */
-s32 ProxySnd::GetEffectCountMax() { return 0x18; }
+s32 ProxySnd::GetEffectCountMax() {
+    return 0x18;
+}
 
 /** How many archives can be added to each sound archive. */
-s32 ProxySnd::GetAddonArchiveCount() { return 0; }
+s32 ProxySnd::GetAddonArchiveCount() {
+    return 0;
+}
 
 /** Whether the renderer sends the mixed sound to the audio device. */
-bool ProxySnd::IsRendererOutputEnabled() { return true; }
+bool ProxySnd::IsRendererOutputEnabled() {
+    return true;
+}
 
 /** Whether the mixed sound also goes into a ring buffer, from which it can be recorded. */
-bool ProxySnd::IsCircularBufferEnabled() { return false; }
+bool ProxySnd::IsCircularBufferEnabled() {
+    return false;
+}
 
 /** The library never asks for this. */
-bool ProxySnd::UnusedFlag3() { return true; }
+bool ProxySnd::UnusedFlag3() {
+    return true;
+}
 
 /** Whether the toolkit's capture of the final output is on. */
-bool ProxySnd::IsCaptureEnabled() { return false; }
+bool ProxySnd::IsCaptureEnabled() {
+    return false;
+}
 
 /** Whether headphones are plugged in. */
 bool ProxySnd::IsHeadphoneOutput() {
@@ -627,45 +761,69 @@ s32 ProxySnd::GetTvOutputMode() {
  * 1 in the field and 2 for the length of a battle: which of the two sets of volumes and ranges in
  * the sound data counts, and which sounds of an animation play.
  */
-s32 ProxySnd::GetPlayMode() { return wld::fld::g_IsInBattle ? PLAY_MODE_BATTLE : PLAY_MODE_FIELD; }
+s32 ProxySnd::GetPlayMode() {
+    return wld::fld::g_IsInBattle ? PLAY_MODE_BATTLE : PLAY_MODE_FIELD;
+}
 
 /** The flags that every new voice and actor starts out with: VOICE_FLAG_BATTLE during a battle. */
-s32 ProxySnd::GetDefaultVoiceFlags() { return wld::fld::g_IsInBattle << 2; }
+s32 ProxySnd::GetDefaultVoiceFlags() {
+    return wld::fld::g_IsInBattle << 2;
+}
 
 /** Whether all sounds play in the field and in battles alike. */
-bool ProxySnd::IsPlayModeIgnored() { return false; }
+bool ProxySnd::IsPlayModeIgnored() {
+    return false;
+}
 
 /** The fewest streams that can play at once. */
-s32 ProxySnd::GetStreamCountMin() { return 2; }
+s32 ProxySnd::GetStreamCountMin() {
+    return 2;
+}
 
 /** The size of a stream's buffer in kilobytes. */
-s32 ProxySnd::GetStreamBufferKiloBytes() { return 0x40; }
+s32 ProxySnd::GetStreamBufferKiloBytes() {
+    return 0x40;
+}
 
 /** The number of channels for single wave sounds. */
-s32 ProxySnd::GetOpusDecoderCount() { return 9; }
+s32 ProxySnd::GetOpusDecoderCount() {
+    return 9;
+}
 
 /** The number of streams the hardware can decode at once. */
-s32 ProxySnd::GetHardwareOpusDecoderCount() { return 0; }
+s32 ProxySnd::GetHardwareOpusDecoderCount() {
+    return 0;
+}
 
 /**
  * Whether the volume for headphones comes on top of that for the television or the console's
  * speaker, instead of replacing it.
  */
-s32 ProxySnd::IsHeadphoneVolumeCombined() { return true; }
+s32 ProxySnd::IsHeadphoneVolumeCombined() {
+    return true;
+}
 
 /** The output mode the back end sets at the start: 2, surround. */
-s32 ProxySnd::GetInitialOutputMode() { return 2; }
+s32 ProxySnd::GetInitialOutputMode() {
+    return 2;
+}
 
 /** Whether voices get quieter when their place is off the screen. */
-bool ProxySnd::IsPositionVolumeEnabled() { return true; }
+bool ProxySnd::IsPositionVolumeEnabled() {
+    return true;
+}
 
 /** How far off the screen they reach their lowest volume, as a share of half the screen. */
-f32 ProxySnd::GetPositionVolumeRange() { return 0.3f; }
+f32 ProxySnd::GetPositionVolumeRange() {
+    return 0.3f;
+}
 
 /**
  * The speed of the game, for the pitch of the music, the fanfares and the sound effects. Always 1.
  */
-f32 ProxySnd::GetPlaySpeed() { return 1.0f; }
+f32 ProxySnd::GetPlaySpeed() {
+    return 1.0f;
+}
 
 /** Called when a voice starts to play. Does nothing in this game. */
 void ProxySnd::OnVoiceStart(Voice* voice) {}
@@ -674,7 +832,9 @@ void ProxySnd::OnVoiceStart(Voice* voice) {}
  * Whether the thread that runs the library's frames waits a whole frame after each one and lets
  * late frames go, instead of catching up.
  */
-bool ProxySnd::IsLateFrameSkipped() { return true; }
+bool ProxySnd::IsLateFrameSkipped() {
+    return true;
+}
 
 /**
  * How much a voice is muffled while Mario is behind something: the share of the data's low-pass
@@ -740,7 +900,7 @@ void ProxySnd::SetupSubMix() {
     target::BaseNX* target = static_cast<target::BaseNX*>(g_Target);
     nn::atk::OutputReceiver* finalMix = target::AudioSystem::GetInstance()->GetFinalMix();
     size_t size = nn::atk::SubMix::GetRequiredMemorySize(6, 4, finalMix->GetBusCount(),
-                                                          finalMix->GetChannelCount());
+                                                         finalMix->GetChannelCount());
     target->m_SubMixBuffers[0].reset(static_cast<u8*>(g_ProxyMem->Alloc(size, 4)));
     nn::atk::SubMix& subMix = target->m_Listeners[0];
     subMix.Initialize(6, 4, finalMix->GetBusCount(), finalMix->GetChannelCount(),

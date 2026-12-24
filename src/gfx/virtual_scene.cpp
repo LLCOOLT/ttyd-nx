@@ -29,12 +29,7 @@
 namespace gfx {
 
 VirtualScene::VirtualScene(Manager& manager)
-    : SceneObj(manager), m_MonitorDepth(), reserved_8d8(), m_SourceScene(nullptr), m_SourceOrthoScene(nullptr),
-      m_IsResolutionChanged(false), m_Bounds(), m_CameraType(1),
-      m_CaptureRangeScale({{1.0f, 1.0f, 1.0f, 0.0f}}), m_CaptureRangeOffset(),
-      m_FramedEye(), m_CameraPos(), m_IsBegun(false), m_EnablesPostEffect(false), m_UsesScreenAspect(true),
-      reserved_ac8(), m_MonitorCount(1), m_BlurSamplingCount(8), m_BlurIntensity(2.5f), m_BlurBias(4.0f),
-      m_ClearsAlphaZero(false) {
+    : SceneObj(manager), m_MonitorDepth(), reserved_8d8(), m_SourceScene(nullptr), m_SourceOrthoScene(nullptr), m_IsResolutionChanged(false), m_Bounds(), m_CameraType(1), m_CaptureRangeScale({{1.0f, 1.0f, 1.0f, 0.0f}}), m_CaptureRangeOffset(), m_FramedEye(), m_CameraPos(), m_IsBegun(false), m_EnablesPostEffect(false), m_UsesScreenAspect(true), reserved_ac8(), m_MonitorCount(1), m_BlurSamplingCount(8), m_BlurIntensity(2.5f), m_BlurBias(4.0f), m_ClearsAlphaZero(false) {
     m_UpdateMode = UPDATE_MODE_NONE;
     std::memcpy(&m_ViewProjMtx, &nn::util::MatrixRowMajor4x4f::ConstantIdentity, sizeof(m_ViewProjMtx));
 
@@ -268,9 +263,9 @@ void VirtualScene::calc() {
             float32x4_t boundsMin = bounds.min._v;
             float32x4_t boundsMax = bounds.max._v;
             m_Bounds.m_Min._v = nn::util::neon::VectorSet(vgetq_lane_f32(boundsMin, 0), vgetq_lane_f32(boundsMin, 1),
-                                                         vgetq_lane_f32(boundsMin, 2));
+                                                          vgetq_lane_f32(boundsMin, 2));
             m_Bounds.m_Max._v = nn::util::neon::VectorSet(vgetq_lane_f32(boundsMax, 0), vgetq_lane_f32(boundsMax, 1),
-                                                         vgetq_lane_f32(boundsMax, 2));
+                                                          vgetq_lane_f32(boundsMax, 2));
             m_Bounds.m_Dir = nn::util::Vector3f::ConstantZero;
             nn::util::Vector3fType center;
             center._v = vmulq_f32(vaddq_f32(m_Bounds.m_Max._v, m_Bounds.m_Min._v), vdupq_n_f32(0.5f));
@@ -286,9 +281,21 @@ void VirtualScene::calc() {
             float32x4_t extent = vsubq_f32(m_Bounds.m_Max._v, offset);
             f32 distance = length / sine;
             // FAKE: FAKE_BARRIER has no effect; it decides which value is kept on the stack.
-            FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
-            FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
-            FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER(); FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
+            FAKE_BARRIER();
             m_CaptureRangeOffset._v = offset;
             m_CameraParam.m_At = {vgetq_lane_f32(center._v, 0), vgetq_lane_f32(center._v, 1),
                                   vgetq_lane_f32(center._v, 2)};
@@ -329,7 +336,7 @@ void VirtualScene::calc() {
     nn::util::neon::MatrixLookAtRightHanded(&view._m, eye, at, up);
     math::Mtx44 proj;
     nn::util::neon::MatrixPerspectiveFieldOfViewRightHanded(&proj._m, m_CameraParam.m_Fovy, m_CameraParam.m_Aspect,
-                                                             m_CameraParam.m_Near, m_CameraParam.m_Far);
+                                                            m_CameraParam.m_Near, m_CameraParam.m_Far);
     nn::util::MatrixRowMajor4x4fType viewProj;
     viewProj._m = nn::util::neon::MatrixMultiply4x3(view._m, proj._m);
     nn::util::MatrixStore(&m_ViewProjMtx, viewProj);

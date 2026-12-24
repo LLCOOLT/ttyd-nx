@@ -8,8 +8,7 @@ namespace evt {
 
 /** A trigger set called `name` without data. */
 TriggerSet::TriggerSet(TriggerManager* manager, const char* name)
-    : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_Released(false), m_Id(0),
-      m_TriggerCount(0) {}
+    : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_Released(false), m_Id(0), m_TriggerCount(0) {}
 
 /** Destroys the triggers of the set. */
 TriggerSet::~TriggerSet() {
@@ -25,7 +24,9 @@ void TriggerSet::Collect() {}
 void TriggerSet::Update(f32 frames) {}
 
 /** Hands the set back to its manager. */
-void TriggerSet::Release() { m_Manager->ReleaseTriggerSet(this); }
+void TriggerSet::Release() {
+    m_Manager->ReleaseTriggerSet(this);
+}
 
 /** Makes the data's triggers and hands each a handle to the set. */
 void TriggerSet::SetData(const data::TriggerSetData* data) {
@@ -169,18 +170,97 @@ namespace {
 
 /** The ratio of atan(t) in degrees to 45 t, for t = i / 90. */
 const f32 ATAN_SCALE[91] = {
-    1.0f,        1.27318704f, 1.27303004f, 1.27276802f, 1.27240205f, 1.27193201f, 1.27135801f, 1.27068102f,
-    1.26990199f, 1.26902103f, 1.26803803f, 1.26695597f, 1.26577401f, 1.26449394f, 1.263116f,   1.26164305f,
-    1.26007497f, 1.25841296f, 1.25665903f, 1.25481498f, 1.25288105f, 1.25085902f, 1.248752f,   1.24655998f,
-    1.24428499f, 1.24192905f, 1.23949397f, 1.23698103f, 1.234393f,   1.23173106f, 1.22899699f, 1.226192f,
-    1.22332001f, 1.22038198f, 1.21737897f, 1.21431506f, 1.21118903f, 1.20800602f, 1.20476604f, 1.20147097f,
-    1.19812405f, 1.19472694f, 1.19128096f, 1.18778706f, 1.18425f,    1.18066895f, 1.17704701f, 1.17338598f,
-    1.16968703f, 1.16595197f, 1.162184f,   1.15838397f, 1.15455306f, 1.15069306f, 1.146806f,   1.14289296f,
-    1.13895702f, 1.13499796f, 1.13101804f, 1.12701905f, 1.12300205f, 1.11896896f, 1.11492002f, 1.11085796f,
-    1.10678303f, 1.10269701f, 1.09860098f, 1.09449601f, 1.09038401f, 1.08626604f, 1.082142f,   1.07801402f,
-    1.07388306f, 1.06974995f, 1.06561601f, 1.06148195f, 1.05734801f, 1.05321598f, 1.04908705f, 1.04496002f,
-    1.040838f,   1.03672099f, 1.03261006f, 1.02850401f, 1.02440596f, 1.020316f,   1.01623404f, 1.01215994f,
-    1.00809705f, 1.00404298f, 1.0f,
+    1.0f,
+    1.27318704f,
+    1.27303004f,
+    1.27276802f,
+    1.27240205f,
+    1.27193201f,
+    1.27135801f,
+    1.27068102f,
+    1.26990199f,
+    1.26902103f,
+    1.26803803f,
+    1.26695597f,
+    1.26577401f,
+    1.26449394f,
+    1.263116f,
+    1.26164305f,
+    1.26007497f,
+    1.25841296f,
+    1.25665903f,
+    1.25481498f,
+    1.25288105f,
+    1.25085902f,
+    1.248752f,
+    1.24655998f,
+    1.24428499f,
+    1.24192905f,
+    1.23949397f,
+    1.23698103f,
+    1.234393f,
+    1.23173106f,
+    1.22899699f,
+    1.226192f,
+    1.22332001f,
+    1.22038198f,
+    1.21737897f,
+    1.21431506f,
+    1.21118903f,
+    1.20800602f,
+    1.20476604f,
+    1.20147097f,
+    1.19812405f,
+    1.19472694f,
+    1.19128096f,
+    1.18778706f,
+    1.18425f,
+    1.18066895f,
+    1.17704701f,
+    1.17338598f,
+    1.16968703f,
+    1.16595197f,
+    1.162184f,
+    1.15838397f,
+    1.15455306f,
+    1.15069306f,
+    1.146806f,
+    1.14289296f,
+    1.13895702f,
+    1.13499796f,
+    1.13101804f,
+    1.12701905f,
+    1.12300205f,
+    1.11896896f,
+    1.11492002f,
+    1.11085796f,
+    1.10678303f,
+    1.10269701f,
+    1.09860098f,
+    1.09449601f,
+    1.09038401f,
+    1.08626604f,
+    1.082142f,
+    1.07801402f,
+    1.07388306f,
+    1.06974995f,
+    1.06561601f,
+    1.06148195f,
+    1.05734801f,
+    1.05321598f,
+    1.04908705f,
+    1.04496002f,
+    1.040838f,
+    1.03672099f,
+    1.03261006f,
+    1.02850401f,
+    1.02440596f,
+    1.020316f,
+    1.01623404f,
+    1.01215994f,
+    1.00809705f,
+    1.00404298f,
+    1.0f,
 };
 
 /** The nearest whole number. */
@@ -227,7 +307,9 @@ inline f32 AngleOf(f32 dx, f32 dz) {
 }
 
 /** An angle in degrees, in radians. */
-inline f32 ToRadians(f32 degrees) { return degrees * 3.1415927f / 180.0f; }
+inline f32 ToRadians(f32 degrees) {
+    return degrees * 3.1415927f / 180.0f;
+}
 
 }  // namespace
 
@@ -247,7 +329,9 @@ f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
 }
 
 /** The distance between two points (also declared in snd/fnd/math.h with Angle and AddPolar). */
-f32 Distance(const Vec3& a, const Vec3& b) { return Distance(a.x, a.y, a.z, b.x, b.y, b.z); }
+f32 Distance(const Vec3& a, const Vec3& b) {
+    return Distance(a.x, a.y, a.z, b.x, b.y, b.z);
+}
 
 /** `angle` brought into [0, 360). */
 f32 NormalizeAngle(f32 angle) {
@@ -264,10 +348,14 @@ f32 NormalizeAngle(f32 angle) {
 }
 
 /** The angle on the ground, in degrees, from the first point to the second. */
-f32 Angle(f32 x0, f32 z0, f32 x1, f32 z1) { return AngleOf(x1 - x0, z1 - z0); }
+f32 Angle(f32 x0, f32 z0, f32 x1, f32 z1) {
+    return AngleOf(x1 - x0, z1 - z0);
+}
 
 /** The angle on the ground, in degrees, from `a` to `b`. */
-f32 Angle(const Vec3& a, const Vec3& b) { return Angle(a.x, a.z, b.x, b.z); }
+f32 Angle(const Vec3& a, const Vec3& b) {
+    return Angle(a.x, a.z, b.x, b.z);
+}
 
 /** Moves (x, z) by `distance` in the direction `angle`, in degrees. */
 void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {

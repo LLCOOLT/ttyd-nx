@@ -513,7 +513,6 @@ void Chr::stopSE(const char* name) {
     }
 }
 
-
 void Chr::updateHitAfter() {
     updateHitShapeMtx();
 }
@@ -1175,8 +1174,6 @@ ChrHandle& ChrHandle::operator=(const Handle<T>& h) {
 template ChrHandle& ChrHandle::operator=(const Handle<fld::npc::Npc>& h);
 template ChrHandle& ChrHandle::operator=(const Handle<fld::party::Party>& h);
 
-
-
 /** The model id of the map object or item called `name`, or an empty string. */
 std::string FindModelName(const std::string& name) {
     if (name.empty()) {
@@ -1830,7 +1827,8 @@ void Chr::updatePlayerActionCount() {
     }
 
     if (usePad ? running &&
-        (hid::g_Manager->m_PadTrigger & hid::PAD_B) != 0 : (mario->m_Flags->action & fld::player::ACTION_HAMMER) != 0) {
+                     (hid::g_Manager->m_PadTrigger & hid::PAD_B) != 0
+               : (mario->m_Flags->action & fld::player::ACTION_HAMMER) != 0) {
         if (!m_PlayerActionHammerHeld) {
             ActionTimers(this)[PLAYER_ACTION_HAMMER] = 0.0f;
             m_PlayerActionCounts[PLAYER_ACTION_HAMMER]++;
@@ -1847,7 +1845,8 @@ void Chr::updatePlayerActionCount() {
     }
 
     if (usePad ? running &&
-        (hid::g_Manager->m_PadTrigger & hid::PAD_A) != 0 : (mario->m_Flags->action & fld::player::ACTION_JUMP) != 0) {
+                     (hid::g_Manager->m_PadTrigger & hid::PAD_A) != 0
+               : (mario->m_Flags->action & fld::player::ACTION_JUMP) != 0) {
         if (!m_PlayerActionJumpHeld) {
             ActionTimers(this)[PLAYER_ACTION_JUMP] = 0.0f;
             m_PlayerActionCounts[PLAYER_ACTION_JUMP]++;
@@ -1964,12 +1963,17 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
             hiTmp._v = partMin._v;
             first = false;
         } else {
-            if (partMin.get_x() < lo.get_x()) lo.set_x(partMin.get_x());
-            if (partMin.get_y() < lo.get_y()) lo.set_y(partMin.get_y());
-            if (partMin.get_z() < lo.get_z()) lo.SetZ(partMin.get_z());
+            if (partMin.get_x() < lo.get_x())
+                lo.set_x(partMin.get_x());
+            if (partMin.get_y() < lo.get_y())
+                lo.set_y(partMin.get_y());
+            if (partMin.get_z() < lo.get_z())
+                lo.SetZ(partMin.get_z());
             lo.set_z(lo.get_z());
-            if (partMin.get_x() > hi.get_x()) hi.set_x(partMin.get_x());
-            if (partMin.get_y() > hi.get_y()) hi.set_y(partMin.get_y());
+            if (partMin.get_x() > hi.get_x())
+                hi.set_x(partMin.get_x());
+            if (partMin.get_y() > hi.get_y())
+                hi.set_y(partMin.get_y());
             hiTmp._v = (partMin.get_z() > hi.get_z()) ? partMin._v : hi._v;
         }
         math::Vec3 hiOld = hi;
@@ -1981,12 +1985,17 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         hi.set_z(hiTmp.get_z());
         // FAKE: an empty asm, so that x and y are taken from this copy.
         FAKE_VALUE_FP(hi._v);
-        if (partMax.get_x() < lo.get_x()) lo.set_x(partMax.get_x());
-        if (partMax.get_y() < lo.get_y()) lo.set_y(partMax.get_y());
-        if (partMax.get_z() < lo.get_z()) lo.SetZ(partMax.get_z());
+        if (partMax.get_x() < lo.get_x())
+            lo.set_x(partMax.get_x());
+        if (partMax.get_y() < lo.get_y())
+            lo.set_y(partMax.get_y());
+        if (partMax.get_z() < lo.get_z())
+            lo.SetZ(partMax.get_z());
         lo.set_z(lo.get_z());
-        if (partMax.get_x() > hiOld.get_x()) hiOld.set_x(partMax.get_x());
-        if (partMax.get_y() > hiOld.get_y()) hiOld.set_y(partMax.get_y());
+        if (partMax.get_x() > hiOld.get_x())
+            hiOld.set_x(partMax.get_x());
+        if (partMax.get_y() > hiOld.get_y())
+            hiOld.set_y(partMax.get_y());
         hiTmp._v = (partMax.get_z() > hiTmp.get_z()) ? partMax._v : hiTmp._v;
         hi.set_x(hiOld.get_x());
         hi.set_y(hiOld.get_y());
@@ -2110,8 +2119,8 @@ __attribute__((always_inline)) static inline bool IsSrtIdentity(const eft::Emitt
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s32 kind,
-                                                                    EmotionBalloonViewType view,
-                                                                    f32 frame) {
+                                                                     EmotionBalloonViewType view,
+                                                                     f32 frame) {
     EmotionBalloon& balloon = chr->m_EmotionBalloon;
     balloon.start(frame, kind, view, false);
     math::Vec3 pos = chr->m_Position;
@@ -2380,15 +2389,13 @@ static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {
         __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
-        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")
-    };
+        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
     uint64x2_t r2u_ann = {
         // FAKE: hides the factor for the same reason.
         __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
-        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
-    };
+        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")};
     float32x4_t r2_yzxw_ann = vreinterpretq_f32_u64(r2u_ann);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw_ann);
     float32x4_t detTerm = vsubq_f32(p0, p1);
@@ -3721,8 +3728,7 @@ static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
 // member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
-        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
-          m_Group(o.m_Group), m_Name(o.m_Name) {}
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute), m_Group(o.m_Group), m_Name(o.m_Name) {}
     CBShapeData::Aabb* m_Aabb;
     CBShapeData::Obb* m_Obb;
     ConvexHull* m_Hull;
@@ -3829,7 +3835,7 @@ static inline void MoveWithGround(Chr* chr, GroundInfo* ground, bool prevResolve
                           vecNeq(ground->invMatrix._m.val[3], invMatrix.val[3]);
         bool moves = originChanged ? !prevResolved : false;
         bool turned = (hasMatrix | transformed) ? mtxChanged : false;
-    if (turned) {
+        if (turned) {
             float32x4x4_t relMtx = invMatrix;
             if (hasMatrix) {
                 nn::util::neon::MatrixTranspose4x3(&relMtx, ground->invMatrix._m.val[0], ground->invMatrix._m.val[1],

@@ -64,10 +64,10 @@ bool CombineAlbedoScene::_drawCore(CommandBuffer& buffer, int taskIndex, bool fi
         // The elements of this component.
         element::List list;
         s32 count = elements->pickup(&list, element::MakeFilter([component](const element::Element* e) {
-                                         const CombineAlbedoComponent* owner =
-                                             e->m_Owner.get<CombineAlbedoComponent>();
-                                         return owner != nullptr && owner == component;
-                                     }));
+            const CombineAlbedoComponent* owner =
+                e->m_Owner.get<CombineAlbedoComponent>();
+            return owner != nullptr && owner == component;
+        }));
         buffer.current().SetRasterizerState(&m_Rasterizer);
         bool mirror = component->m_Core->m_Mirror;
 

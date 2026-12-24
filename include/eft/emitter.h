@@ -54,11 +54,13 @@ struct EmitterLight {
     // FAKE: the copy is written out with the handles' copies in it.
     EmitterLight(const EmitterLight& other)
         : m_PointLight(other.m_PointLight, gfx::PointLight::InlineCopy()),
-          m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()), m_Id(other.m_Id),
+          m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()),
+          m_Id(other.m_Id),
           m_Name(other.m_Name) {}
     EmitterLight(EmitterLight&& other)
         : m_PointLight(other.m_PointLight, gfx::PointLight::InlineCopy()),
-          m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()), m_Id(other.m_Id),
+          m_SpotLight(other.m_SpotLight, gfx::SpotLight::InlineCopy()),
+          m_Id(other.m_Id),
           m_Name(std::move(other.m_Name)) {}
     EmitterLight& operator=(const EmitterLight&) = default;
     EmitterLight& operator=(EmitterLight&&) = default;
@@ -102,8 +104,7 @@ static_assert(offsetof(EmitterLightParam, m_TargetRotation) == 0x28, "EmitterLig
  */
 struct EmitterTimer {
     explicit EmitterTimer(sys::time::Timer* parent)
-        : m_StopFlags(0), m_PendingStopFlags(0), m_Frame(0), m_Scale(1.0f), m_Rate(1.0f),
-          m_Parent(parent) {}
+        : m_StopFlags(0), m_PendingStopFlags(0), m_Frame(0), m_Scale(1.0f), m_Rate(1.0f), m_Parent(parent) {}
 
     /** Once a frame: works out this frame's rate; the rate, or 0 when it was worked out already. */
     f32 update() {
@@ -144,15 +145,7 @@ public:
     // FAKE: always_inline, so that it is inlined into both derived constructors.
     __attribute__((always_inline))
     Emitter(u32 category, gfx::SceneObj* scene, const char* name, const EffectData* data)
-        : m_Effect(nullptr), m_Scene(scene), m_Category(category), m_IsSuspended(false),
-          m_IsShown(true), m_IsSkip(false), m_Index(-1), m_Name(name),
-          m_Color{vdupq_n_f32(1.0f)}, m_ScreenViewproj(nullptr),
-          m_Timer(wld::fld::g_Manager->isBattle()
-                      ? &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE]
-                      : &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD]),
-          m_Delay(data->m_Delay), m_ForceCalcFrames(data->m_ForceCalcFrames), m_Velocity(),
-          m_ScreenPosToggle(false), reserved_131(false), m_PauseFlags(0), m_LightCount(0),
-          m_CullsNear(data->m_CullDepth != 0.0f), m_CullDepth(data->m_CullDepth) {
+        : m_Effect(nullptr), m_Scene(scene), m_Category(category), m_IsSuspended(false), m_IsShown(true), m_IsSkip(false), m_Index(-1), m_Name(name), m_Color{vdupq_n_f32(1.0f)}, m_ScreenViewproj(nullptr), m_Timer(wld::fld::g_Manager->isBattle() ? &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE] : &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD]), m_Delay(data->m_Delay), m_ForceCalcFrames(data->m_ForceCalcFrames), m_Velocity(), m_ScreenPosToggle(false), reserved_131(false), m_PauseFlags(0), m_LightCount(0), m_CullsNear(data->m_CullDepth != 0.0f), m_CullDepth(data->m_CullDepth) {
         setBillboard(scene->m_Camera);
     }
     // FAKE: the global operator new written out as one of the class; after such a call the compiler reads the
@@ -262,8 +255,7 @@ class NormalEmitter : public EffectEmitter {
 public:
     NormalEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId, const char* name,
                   const EffectData* data)
-        : EffectEmitter(category, scene, resourceId, name, data), m_IsVisible(true),
-          m_IsStopCalc(false) {}
+        : EffectEmitter(category, scene, resourceId, name, data), m_IsVisible(true), m_IsStopCalc(false) {}
     bool calc() override;
     void pause() override;
     void resume() override;

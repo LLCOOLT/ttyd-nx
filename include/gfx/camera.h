@@ -150,8 +150,7 @@ public:
      */
     struct Blend {
         Blend(const f32* moveSpeed, const f32* turnSpeed, const f32* zoomSpeed)
-            : m_At(moveSpeed), m_Aim(moveSpeed), m_TargetRot(turnSpeed), m_Distance(zoomSpeed, 1.0f, true),
-              m_Rot(turnSpeed), m_Fovy(moveSpeed), m_Near(moveSpeed, 0.0f, false), m_Far(moveSpeed, 0.0f, false) {}
+            : m_At(moveSpeed), m_Aim(moveSpeed), m_TargetRot(turnSpeed), m_Distance(zoomSpeed, 1.0f, true), m_Rot(turnSpeed), m_Fovy(moveSpeed), m_Near(moveSpeed, 0.0f, false), m_Far(moveSpeed, 0.0f, false) {}
 
         VectorBlend m_At;         // 0x00: View::m_At, moved by the input unless FLAG_AIM
         VectorBlend m_Aim;        // 0x60: View::m_At again, moved by the input with FLAG_AIM
@@ -242,8 +241,7 @@ public:
     /** The camera's own clock under a sys::time timer (laid out like eft::EmitterTimer). */
     struct Clock {
         Clock(const sys::time::Timer* parent, u32 stopFlags)
-            : m_StopFlags(stopFlags), m_PendingStopFlags(0), m_LastCounter(0), m_Speed(1.0f), m_Step(1.0f),
-              m_ParentTimer(parent) {}
+            : m_StopFlags(stopFlags), m_PendingStopFlags(0), m_LastCounter(0), m_Speed(1.0f), m_Step(1.0f), m_ParentTimer(parent) {}
 
         // The sys::g_SystemFlags bits that stop the camera, and those that will once the camera is
         // not stopped.

@@ -100,7 +100,8 @@ private:
         ConstFindFn find = nullptr;
         if (!((type == typeid(Ts)
                    ? (find = reinterpret_cast<ConstFindFn>(
-                                 static_cast<ConstFindTypeFn>(&DynamicTupleCore::Find<Is>)), true)
+                          static_cast<ConstFindTypeFn>(&DynamicTupleCore::Find<Is>)),
+                      true)
                    : false) ||
               ...)) {
             return nullptr;

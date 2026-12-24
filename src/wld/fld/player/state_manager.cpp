@@ -239,9 +239,13 @@ static inline math::Vec3 CameraAxis(Player* player, bool front, f32 length) {
 }
 
 /** Whether the stick's x counts (and its y, below). */
-static bool StickXOn(const Player& p) { return !p.m_DisableMoveStickX && !p.m_DisableMoveStickXSys; }
+static bool StickXOn(const Player& p) {
+    return !p.m_DisableMoveStickX && !p.m_DisableMoveStickXSys;
+}
 
-static bool StickYOn(const Player& p) { return !p.m_DisableMoveStickY && !p.m_DisableMoveStickYSys; }
+static bool StickYOn(const Player& p) {
+    return !p.m_DisableMoveStickY && !p.m_DisableMoveStickYSys;
+}
 
 /** Whether the ground of a mesh with `attribute` is one of the three kinds of ice (its material is the low byte). */
 static inline bool IsIceAttribute(u32 attribute) {
@@ -312,7 +316,7 @@ void PlayerStateManager::updateMoveSpeed() {
     // On ice (or with the debug flag) the speed takes longer to change, by its own curve.
     collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
     bool ice = IsIceAttribute(collision::hit::GetRelayMeshAttribute(collision::hit::HIT_PLACE_ONGROUND)) ||
-        flags.m_SlideAlways;
+               flags.m_SlideAlways;
     bool slide = ice && !flags.m_NoSlide;
     Player* player = m_Player;
     PlayerKey& key = player->getKey();
@@ -360,7 +364,7 @@ void PlayerStateManager::updateMoveSpeed() {
             bool more;
             do {
                 next = ::intplGetValue(curve, 0.0f, target, static_cast<f32>(i),
-                                           static_cast<f32>(accelFrames));
+                                       static_cast<f32>(accelFrames));
                 speed = &m_Player->m_MoveSpeed;
                 more = i < accelFrames;
                 i++;
@@ -736,7 +740,10 @@ void PlayerStateManager::setSwimJumpData(bool swim) {
 /** The swim jump data for each of Bowser's levels. */
 // FAKE: `used` keeps it a table of pointers; the compiler would store distances instead.
 __attribute__((used)) static const char* const s_SwimJumpNames[] = {
-    "koopa_swim_lv0", "koopa_swim_lv1", "koopa_swim_lv2", "koopa_swim_lv3",
+    "koopa_swim_lv0",
+    "koopa_swim_lv1",
+    "koopa_swim_lv2",
+    "koopa_swim_lv3",
 };
 
 void PlayerStateManager::updateJumpData() {
@@ -1293,7 +1300,7 @@ bool PlayerStateManager::canEndSlitMode() {
     front.set_x(frontCos * 0.0f - frontSin * 1.2f);
     front.set_z(frontSin * 0.0f + frontCos * 1.2f);
     u64 mask = m_Player->getCollisionMask() & ~(ATTRIBUTE_SLIT_SOLID | ATTRIBUTE_SLIT_THROUGH |
-                                                  ATTRIBUTE_ROLL_SOLID | ATTRIBUTE_ROLL_THROUGH);
+                                                ATTRIBUTE_ROLL_SOLID | ATTRIBUTE_ROLL_THROUGH);
     CollisionResult resRight;
     CollisionResult resLeft;
     CollisionResult resAhead;
@@ -1689,8 +1696,7 @@ static inline f32 DownDokanDistance(const math::Vec3& pos, const math::Vec3& cen
 // FAKE: stands for the copy constructor of CBShapeData::Shape, which copies every member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
-        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
-          m_Group(o.m_Group), m_Name(o.m_Name) {}
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute), m_Group(o.m_Group), m_Name(o.m_Name) {}
     CBShapeData::Aabb* m_Aabb;
     CBShapeData::Obb* m_Obb;
     ConvexHull* m_Hull;
@@ -1799,7 +1805,7 @@ void PlayerStateManager::checkArea(Player* player) {
     if (ctrl->downDokanEntered && !(dist < leave) && player->m_MoveSpeed != 0.0f) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = false;
-    // FAKE: the first test is always true; it keeps the test of the distance apart from the one above.
+        // FAKE: the first test is always true; it keeps the test of the distance apart from the one above.
     } else if (!__builtin_constant_p(dist) && dist < leave) {
         ctrl->downDokanEntered = false;
         ctrl->onDownDokan = true;
@@ -1922,8 +1928,8 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     // Another script's stop: the player is put in the stop state at once.
     if (as::Context* own = context.get()) {
         if (!restarts.empty() && std::find_if(restarts.begin(), restarts.end(), [own](StopRestart& other) {
-                return other.context.get() != nullptr && other.context.get() != own;
-            }) != restarts.end()) {
+                                     return other.context.get() != nullptr && other.context.get() != own;
+                                 }) != restarts.end()) {
             player->m_StateManager->change(STATE_STOP);
         }
     }

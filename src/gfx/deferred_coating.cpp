@@ -84,12 +84,11 @@ void DeferredCoating::calc() {
  * aurora coatings, and the foremost coating last.
  */
 void DeferredCoating::draw(CommandBuffer& buffer) {
-
     // The rainbow coatings of the opaque and translucent collects.
     s32 count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
             return (e->m_CollectType & (element::COLLECT_DEFAULT | element::COLLECT_AFTER_REFLECTION)) != 0 &&
-                static_cast<u32>(e->m_RenderCategory - 0x11) < 2;
+                   static_cast<u32>(e->m_RenderCategory - 0x11) < 2;
         },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0 && m_RainbowLut.IsValid()) {
@@ -150,7 +149,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
     // The aurora coatings.
     count = m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) { return (e->m_CollectType & element::COLLECT_DEFAULT) != 0 &&
-        e->m_RenderCategory == RENDER_CATEGORY_AURORA_COATING; },
+                                               e->m_RenderCategory == RENDER_CATEGORY_AURORA_COATING; },
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
     if (count > 0) {
         {
@@ -204,7 +203,7 @@ void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
             bool drawn;
             if (!noOwner) {
                 drawn = (e->m_CollectType & (element::COLLECT_DEFAULT | element::COLLECT_AFTER_REFLECTION)) != 0 &&
-                    (owner->m_SpecialMask & Shape::SPECIAL_MASK_FOREMOST_COATING) != 0;
+                        (owner->m_SpecialMask & Shape::SPECIAL_MASK_FOREMOST_COATING) != 0;
             }
             return !noOwner && drawn;
         },
@@ -241,11 +240,11 @@ DeferredCoating::DeferredCoating(Manager& manager) : RenderObj(manager) {
     util::InitializeBlendState(&m_Multiply, util::BLEND_MODE_MULTIPLY, 1, 0xf, false);
     util::InitializeBlendState(&m_AddTwoTargets, util::BLEND_MODE_ADD, 2, 0xf, true,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
-        if (index == 1) {
-            info.SetDefault();
-            info.SetChannelMask(nn::gfx::ChannelMask_Red);
-        }
-    });
+                                   if (index == 1) {
+                                       info.SetDefault();
+                                       info.SetChannelMask(nn::gfx::ChannelMask_Red);
+                                   }
+                               });
     util::InitializeDepthStencilState(&m_DepthEqual, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(false);

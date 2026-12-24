@@ -77,7 +77,7 @@ class DepthBuffer;
 namespace models {
 class BatchObj;
 class DefaultObj;
-}
+}  // namespace models
 namespace grass {
 class GrassModel;
 }
@@ -256,7 +256,7 @@ public:
         LevelAllocator(const LevelAllocator<U>&) {}
         void construct(T* p, const T& v) { ::new (static_cast<void*>(p)) T(v); }
     };
-    std::vector<fs::File*, LevelAllocator<fs::File*> > m_LevelFiles[LEVEL_COUNT];  // 0x80
+    std::vector<fs::File*, LevelAllocator<fs::File*>> m_LevelFiles[LEVEL_COUNT];  // 0x80
     std::vector<std::string> m_LevelNames[LEVEL_COUNT];  // 0xb0
     std::string m_LevelIds[LEVEL_COUNT];                 // 0xe0
     bool m_UsesGiVolumeYOffset = true;                            // 0x110: header +0x50 < FLT_EPSILON; the use_gi_volumes_yoffset shader option (only tik_05)
@@ -790,8 +790,7 @@ public:
     void endOtherRenderParams();
     /** Blends towards the sub render parameters `id` over `sec` seconds. False without render parameters. */
     // FAKE: declared with another symbol name.
-    bool changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease)
-        __asm__("_ZN3gfx8Renderer21changeSubRenderParamsENSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEiif");
+    bool changeSubRenderParams(std::string id, f32 sec, s32 mode, s32 ease) __asm__("_ZN3gfx8Renderer21changeSubRenderParamsENSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEiif");
     /**
      * Blends over `sec` seconds towards the sub render parameters of `place` that its present state asks for.
      */
@@ -1073,7 +1072,7 @@ public:
     std::vector<std::string> m_SubProbeNames;  // 0x2610
     s32 m_ParamsFileIndex = 0;                    // 0x2628: which of m_ParamsFiles is in use
     // FAKE: LevelAllocator, so that the elements are moved one by one when the vector grows.
-    std::vector<fs::File*, GridLightProbe::LevelAllocator<fs::File*> > m_ParamsFiles[2];  // 0x2630
+    std::vector<fs::File*, GridLightProbe::LevelAllocator<fs::File*>> m_ParamsFiles[2];  // 0x2630
     std::set<std::string> m_LoadedNames;  // 0x2660
     // OPTIMIZATION_* of the room; loadOptimization keeps the upper half.
     u64 m_OptimizationFlags = 0;  // 0x2678

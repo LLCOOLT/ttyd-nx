@@ -230,14 +230,30 @@ public:
 };
 
 /** What scripts run to make and destroy the two dictionaries and their iterators. */
-static void ConstructDictionaryStrU64Iterator(DictionaryStrU64Iterator* self) { new (self) DictionaryStrU64Iterator(); }
-static void DestructDictionaryStrU64Iterator(DictionaryStrU64Iterator* self) { self->~DictionaryStrU64Iterator(); }
-static void ConstructDictionaryStrU64(DictionaryStrU64* self) { new (self) DictionaryStrU64(); }
-static void DestructDictionaryStrU64(DictionaryStrU64* self) { self->~DictionaryStrU64(); }
-static void ConstructDictionaryStrS32Iterator(DictionaryStrS32Iterator* self) { new (self) DictionaryStrS32Iterator(); }
-static void DestructDictionaryStrS32Iterator(DictionaryStrS32Iterator* self) { self->~DictionaryStrS32Iterator(); }
-static void ConstructDictionaryStrS32(DictionaryStrS32* self) { new (self) DictionaryStrS32(); }
-static void DestructDictionaryStrS32(DictionaryStrS32* self) { self->~DictionaryStrS32(); }
+static void ConstructDictionaryStrU64Iterator(DictionaryStrU64Iterator* self) {
+    new (self) DictionaryStrU64Iterator();
+}
+static void DestructDictionaryStrU64Iterator(DictionaryStrU64Iterator* self) {
+    self->~DictionaryStrU64Iterator();
+}
+static void ConstructDictionaryStrU64(DictionaryStrU64* self) {
+    new (self) DictionaryStrU64();
+}
+static void DestructDictionaryStrU64(DictionaryStrU64* self) {
+    self->~DictionaryStrU64();
+}
+static void ConstructDictionaryStrS32Iterator(DictionaryStrS32Iterator* self) {
+    new (self) DictionaryStrS32Iterator();
+}
+static void DestructDictionaryStrS32Iterator(DictionaryStrS32Iterator* self) {
+    self->~DictionaryStrS32Iterator();
+}
+static void ConstructDictionaryStrS32(DictionaryStrS32* self) {
+    new (self) DictionaryStrS32();
+}
+static void DestructDictionaryStrS32(DictionaryStrS32* self) {
+    self->~DictionaryStrS32();
+}
 
 // Constants that the scripts read.
 const s32 ExtNpcID_KRNG = 0;

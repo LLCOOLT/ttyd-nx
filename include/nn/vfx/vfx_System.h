@@ -125,10 +125,7 @@ bool CallbackReturnsTrue(void* arg);
 
 struct CallbackSet {
     /** All empty; System::SetCallback fills slot 0. */
-    CallbackSet() : m_Default(nullptr), m_Slot1(nullptr), m_Slot2(nullptr),
-                    m_Slot3(nullptr), m_EmitterPostCalc(nullptr), m_Slot5(nullptr), m_Slot6(nullptr),
-                    m_ParticleEmit(nullptr), m_ParticleRemove(nullptr), m_ParticleCalc(nullptr),
-                    m_RenderStateSetOrCustomField(nullptr) {}
+    CallbackSet() : m_Default(nullptr), m_Slot1(nullptr), m_Slot2(nullptr), m_Slot3(nullptr), m_EmitterPostCalc(nullptr), m_Slot5(nullptr), m_Slot6(nullptr), m_ParticleEmit(nullptr), m_ParticleRemove(nullptr), m_ParticleCalc(nullptr), m_RenderStateSetOrCustomField(nullptr) {}
 
     void* m_Default;                          // 0x00
     void* m_Slot1;                            // 0x08
@@ -417,7 +414,7 @@ public:
     }
 
     // The layout between is not mapped: only these members are named.
-        s32 m_ProcessingCount;               // 0x08
+    s32 m_ProcessingCount;               // 0x08
     ProcessingFlags* m_pProcessingFlags;  // 0x10: one per processing index
     u8 pad_18[0x35 - 0x18];
     bool m_HasStreamOutEmitter;  // 0x35

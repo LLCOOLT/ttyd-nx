@@ -44,9 +44,13 @@ public:
 };
 
 template <class T, class U>
-inline bool operator==(const allocator<T>&, const allocator<U>&) { return true; }
+inline bool operator==(const allocator<T>&, const allocator<U>&) {
+    return true;
+}
 template <class T, class U>
-inline bool operator!=(const allocator<T>&, const allocator<U>&) { return false; }
+inline bool operator!=(const allocator<T>&, const allocator<U>&) {
+    return false;
+}
 
 template <class T>
 using scoped_allocator = std::scoped_allocator_adaptor<allocator<T> >;

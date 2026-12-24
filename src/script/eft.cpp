@@ -21,7 +21,9 @@
 using eft::g_Manager;
 
 /** What scripts run to make, copy and destroy the handle of an effect. */
-static void HandleConstruct(eft::Handle* self) { new (self) eft::Handle(); }
+static void HandleConstruct(eft::Handle* self) {
+    new (self) eft::Handle();
+}
 
 static void HandleCopyConstruct(const eft::Handle& other, eft::Handle* self) {
     new (self) eft::Handle(other);

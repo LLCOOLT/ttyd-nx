@@ -74,10 +74,9 @@ inline f32 DistanceXZ(const math::Vec3& a, const math::Vec3& b) {
 // FAKE: noinline: the game calls it. The game passes four vectors, here their parts; the label keeps the
 // game's name of the function.
 static __attribute__((noinline)) s32 collisionTri_simple(f32 px, f32 py, f32 pz, f32 ax, f32 ay, f32 az,
-                                                       f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist)
-    __asm__("_ZN3wld3camL19collisionTri_simpleEN4math4Vec3ES2_S2_S2_Pf");
+                                                         f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist) __asm__("_ZN3wld3camL19collisionTri_simpleEN4math4Vec3ES2_S2_S2_Pf");
 static __attribute__((noinline)) s32 collisionTri_simple(f32 px, f32 py, f32 pz, f32 ax, f32 ay, f32 az,
-                                                       f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist) {
+                                                         f32 bx, f32 by, f32 bz, f32 cx, f32 cy, f32 cz, f32* dist) {
     struct Vec3f {
         f32 x, y, z;
         Vec3f operator-(const Vec3f& o) const { return {x - o.x, y - o.y, z - o.z}; }
@@ -165,7 +164,7 @@ inline bool CollisionStrips(const RoadData* data, s32 vertexBase, s32 stripStart
  */
 // FAKE: noinline: the game calls it, where the compiler would copy it into the caller.
 static __attribute__((noinline)) bool collisionPlayModels(RoadHitWork* work, const math::Vec3* pos, f32* dist,
-                                const RoadPlayModel** out) {
+                                                          const RoadPlayModel** out) {
     const RoadData* data = work->m_Data;
     if (data->m_PlayModelCount < 1) {
         return false;
@@ -1282,8 +1281,14 @@ static inline bool HasShift(const RoadCamState& state) {
 static inline const CRCurve* FindCurveAround(RoadHitWork* work, const RoadData* data, const RoadVertex& point,
                                              f32 height, f32* out) {
     const f32 around[8][2] = {
-        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f},
-        {0.71f, 0.71f}, {0.71f, -0.71f}, {-0.71f, 0.71f}, {-0.71f, -0.71f},
+        {1.0f, 0.0f},
+        {-1.0f, 0.0f},
+        {0.0f, 1.0f},
+        {0.0f, -1.0f},
+        {0.71f, 0.71f},
+        {0.71f, -0.71f},
+        {-0.71f, 0.71f},
+        {-0.71f, -0.71f},
     };
     f32 top = height;
     const CRCurve* found = nullptr;

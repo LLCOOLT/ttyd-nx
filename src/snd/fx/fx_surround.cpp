@@ -16,7 +16,9 @@ FxSurround::FxSurround(Manager* owner, const char* name, s32 type, s32 option)
     : FxBase(owner, name, type, nn::atk::FxSurround::CHANNEL_COUNT) {}
 
 /** Gives the effect back to its manager. */
-void FxSurround::Release() { FxBase::Release(); }
+void FxSurround::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -29,8 +31,7 @@ namespace atk {
  * 4000 Hz.
  */
 FxSurround::FxSurround()
-    : m_IsActive(false), m_FrontDelay(1), m_FrontGain(20), m_SideGain(GAIN_MAX), m_MidGain(20), m_RearDelay(1),
-      m_RearGain(10), m_CenterDelay(1), m_Delay(), m_Frequency{1000, 4000}, m_Q{0.1f, 0.1f}, m_Gain{10.0f, 10.0f} {
+    : m_IsActive(false), m_FrontDelay(1), m_FrontGain(20), m_SideGain(GAIN_MAX), m_MidGain(20), m_RearDelay(1), m_RearGain(10), m_CenterDelay(1), m_Delay(), m_Frequency{1000, 4000}, m_Q{0.1f, 0.1f}, m_Gain{10.0f, 10.0f} {
     m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Filters->m_Coefs[i]->SetType(snd::coef::FILTER_TYPE_PEAKING_EQ);
@@ -45,7 +46,9 @@ FxSurround::FxSurround()
 }
 
 /** Frees the filters. */
-FxSurround::~FxSurround() { m_Filters.reset(nullptr); }
+FxSurround::~FxSurround() {
+    m_Filters.reset(nullptr);
+}
 
 /** Runs one sample through a biquad section and its history. */
 static inline float RunBiQuad(snd::coef::BiQuadHistory& history, const snd::coef::Coefficients& coef,
@@ -178,13 +181,19 @@ FxSurround::BiQuad4::~BiQuad4() {
 }
 
 /** Switches the surround mix on or off. */
-void FxSurround::SetActive(bool active) { m_IsActive = active; }
+void FxSurround::SetActive(bool active) {
+    m_IsActive = active;
+}
 
 /** A delay kept within 1 and the longest one, in samples. */
-static inline int ClampDelay(uint32_t delay) { return std::max<int>(std::min<uint32_t>(delay, FxSurround::DELAY_MAX), 1); }
+static inline int ClampDelay(uint32_t delay) {
+    return std::max<int>(std::min<uint32_t>(delay, FxSurround::DELAY_MAX), 1);
+}
 
 /** A gain kept within 0 and the largest one. */
-static inline int ClampGain(int gain) { return std::max(std::min(gain, static_cast<int>(FxSurround::GAIN_MAX)), 0); }
+static inline int ClampGain(int gain) {
+    return std::max(std::min(gain, static_cast<int>(FxSurround::GAIN_MAX)), 0);
+}
 
 /** Sets the delay of the front channels, in samples. */
 void FxSurround::SetFrontDelay(uint32_t delay) {

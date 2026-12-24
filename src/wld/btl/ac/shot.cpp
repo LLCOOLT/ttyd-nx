@@ -41,7 +41,9 @@ const s32 SHOT_STEP_STOP = 1004;  // keeps the display up for a while
 const s32 SHOT_STEP_CLOSE_WAIT = 1005;  // then goes on
 const s32 SHOT_STEP_CLOSED = 1006;
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 }  // namespace
 
@@ -187,8 +189,8 @@ s32 ShotMain() {
                 f32 p = ac->m_ShotPowerMax * static_cast<f32>(static_cast<s32>(power)) / 100.0f;
                 ac->m_OutputParams[ACOUTPUTPARAM_SHOT_POWER] =
                     ac->m_ShotPowerMin > static_cast<f32>(static_cast<s32>(p))
-                                            ? static_cast<s32>(ac->m_ShotPowerMin)
-                                            : static_cast<s32>(p);
+                        ? static_cast<s32>(ac->m_ShotPowerMin)
+                        : static_cast<s32>(p);
                 u32 parity = (ac->m_ShotParity >> 1) | (ac->m_ShotParity << 31);
                 ac->m_ShotParity = parity;
                 // FAKE: makes the code below read g_PouchData again, as the original does.

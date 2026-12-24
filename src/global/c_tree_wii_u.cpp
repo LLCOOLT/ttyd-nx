@@ -101,7 +101,9 @@ static inline void ReadBytes(T* dst, const u8* src) {
 }
 
 /** Takes the memory for the nodes from the first heap. */
-void* CTreeWiiU::Node::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
+void* CTreeWiiU::Node::operator new[](size_t size) {
+    return mem::g_Manager->Alloc(size, 0x10, 0);
+}
 
 /** Builds the tree from the collision file's tree block. */
 void CTreeWiiU::Load(const FileHeader* data) {

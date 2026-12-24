@@ -15,7 +15,9 @@ namespace maplink {
 namespace ctrl {
 
 // FAKE: a second, kept user of the table of GetDefaultExitFunc (as in link_door.cpp).
-__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
+__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) {
+    return GetDefaultExitFunc(type);
+}
 
 /** Enters the case that sends the player down the stairs. */
 void LinkStairDown::entry(LinkNode* link) {

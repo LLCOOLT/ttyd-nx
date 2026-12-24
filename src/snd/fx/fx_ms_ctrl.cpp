@@ -15,7 +15,9 @@ FxMSCtrl::FxMSCtrl(Manager* owner, const char* name, Handle handle, s32 type, s3
 }
 
 /** Gives the effect back to its manager. */
-void FxMSCtrl::Release() { FxBase::Release(); }
+void FxMSCtrl::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

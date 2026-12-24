@@ -299,13 +299,13 @@ __attribute__((always_inline)) static inline T* AddRenderObj(const char* name, s
 }
 
 // AddRenderObj for an object whose constructor arguments are read from members of this one.
-#define ADD_RENDER_OBJ_WITH(T, name, priority, ...)                                                       \
-    ({                                                                                                    \
-        AddRenderObjName(name);                                                                           \
-        gfx::Renderer* renderer_ = gfx::g_Manager->m_Renderer;                                            \
-        T* obj_ = new (mem::g_Manager->Alloc(sizeof(T), 0x10, 0)) T(*renderer_->m_Manager, __VA_ARGS__);  \
-        renderer_->add(obj_, name, priority);                                                             \
-        obj_;                                                                                             \
+#define ADD_RENDER_OBJ_WITH(T, name, priority, ...)                                                      \
+    ({                                                                                                   \
+        AddRenderObjName(name);                                                                          \
+        gfx::Renderer* renderer_ = gfx::g_Manager->m_Renderer;                                           \
+        T* obj_ = new (mem::g_Manager->Alloc(sizeof(T), 0x10, 0)) T(*renderer_->m_Manager, __VA_ARGS__); \
+        renderer_->add(obj_, name, priority);                                                            \
+        obj_;                                                                                            \
     })
 
 /** Makes a camera from `arg` and hands it to the manager. */
@@ -399,7 +399,7 @@ __attribute__((always_inline)) static inline gfx::SceneObj* Create3dScene(const 
  */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline gfx::SceneObj* Create2dScene(const char* name, s32 priority, gfx::Camera* camera, u32 collectMask,
-                                    bool depthTest) {
+                                                                          bool depthTest) {
     gfx::SceneObj* scene = AddRenderObj<gfx::SceneObj>(name, priority, 0u);
     scene->m_Camera = camera;
     scene->m_CollectMask = collectMask;
@@ -439,7 +439,7 @@ __attribute__((always_inline)) static inline gfx::Camera::InitArg MakeCameraArg(
  */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline gfx::Camera::InitArg Make2dCameraArg(const char* name, f32 fovy, f32 left = -960.0f,
-                                                   f32 right = 960.0f, f32 bottom = -540.0f, f32 top = 540.0f) {
+                                                                                  f32 right = 960.0f, f32 bottom = -540.0f, f32 top = 540.0f) {
     gfx::Camera::InitArg arg = MakeCameraArg(fovy);
     arg.m_Name = name;
     arg.m_Left = left;
@@ -1027,7 +1027,8 @@ void GfxObj::initialize() {
     m_DynamicObjShadow = AddRenderObj<gfx::DepthShadowObj>("DynamicObjShadow", 0x30, 7);
     SetFunctionFrom([](nn::util::Vector3f& min, nn::util::Vector3f& max) {
         return GetMapCollisionBox(min, max);
-    }, m_DynamicObjShadow->m_GetCastBox);
+    },
+                    m_DynamicObjShadow->m_GetCastBox);
     m_OmniShadow = AddRenderObj<gfx::OmniShadow>("OmniShadow", 0x30);
     m_StencilShadow = AddRenderObj<gfx::StencilShadowObj>("StencilShadow", 0x68);
     gfx::PeraObjShadow* peraShadow = AddRenderObj<gfx::PeraObjShadow>("PeraObjShadow", 0x4f);
@@ -1059,7 +1060,8 @@ void GfxObj::initialize() {
         }
         eft::g_Manager->draw(&cmd.current(), 0x40, false, m_EftDeferred);
         m_EftDeferred->m_DrawsFromHook = false;
-    }, m_PlayerSilhouette->m_PreDraw);
+    },
+                    m_PlayerSilhouette->m_PreDraw);
     m_PlayerSilhouette->addMaskId(0xe);
     // The player's position on the screen, two units above the player, clamped to the screen.
     SetFunction(m_PlayerSilhouette->m_GetScreenPos, [this](s32& x, s32& y) {
@@ -1546,7 +1548,7 @@ static inline void SetCamera(T* obj, gfx::Camera* camera) {
 
 /** Sets `member` of `obj` to `value`. */
 template <class T, class M>
-static inline void SetMember(T* obj, M T::*member, M value) {
+static inline void SetMember(T* obj, M T::* member, M value) {
     obj->*member = value;
 }
 
@@ -1588,11 +1590,11 @@ void GfxObj::_refreshScene() {
     // 0xc0); SCENE_AT adds a zero that the compiler recognizes late, which keeps it from sharing the values
     // between objects.
 #define SCENE_AT(tok) (this + __builtin_constant_p(reinterpret_cast<uintptr_t>(this) + (tok)))
-#define CUR_SCENE_L(tok) \
+#define CUR_SCENE_L(tok)                                                                                          \
     (!*reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(this) + 0x480) ? SCENE_AT(tok)->m_Scenes[0].m_SceneObj \
-                                                                           : SCENE_AT(tok)->m_Scenes[1].m_SceneObj)
-#define CUR_SCENE_R \
-    (!*reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(this) + 0x480) \
+                                                                          : SCENE_AT(tok)->m_Scenes[1].m_SceneObj)
+#define CUR_SCENE_R                                                                     \
+    (!*reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(this) + 0x480)               \
          ? *reinterpret_cast<gfx::SceneObj**>(reinterpret_cast<uintptr_t>(this) + 0x20) \
          : *reinterpret_cast<gfx::SceneObj**>(reinterpret_cast<uintptr_t>(this) + 0xc0))
 #define CUR_SCENE (m_SceneIndex != 0 ? btl.m_SceneObj : fld.m_SceneObj)

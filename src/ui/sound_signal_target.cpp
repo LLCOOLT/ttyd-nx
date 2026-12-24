@@ -10,10 +10,14 @@ namespace ui {
 SoundSignalTarget::~SoundSignalTarget() {}
 
 /** A layout's model counts as present as long as this object exists. */
-bool SoundSignalTarget::isAlive() { return true; }
+bool SoundSignalTarget::isAlive() {
+    return true;
+}
 
 /** Whether the model is shown. */
-bool SoundSignalTarget::isDisp() { return m_Model->m_Visible; }
+bool SoundSignalTarget::isDisp() {
+    return m_Model->m_Visible;
+}
 
 /** The frame that the model's animation `index` has reached, 0 when none plays. */
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
@@ -34,10 +38,14 @@ f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
 }
 
 /** Always true for a layout's model. */
-bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
+bool SoundSignalTarget::isAnimeLooped(s32 index) {
+    return true;
+}
 
 /** The name of the model. */
-const char* SoundSignalTarget::getName() { return m_Model->m_Obj->m_Name; }
+const char* SoundSignalTarget::getName() {
+    return m_Model->m_Obj->m_Name;
+}
 
 /** The name of the model's resource, under which its sound signals are kept. */
 const char* SoundSignalTarget::getAnimeName() {
@@ -69,12 +77,16 @@ snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
 }
 
 /** Works out the model's pose, so that the positions of its bones are right. */
-void SoundSignalTarget::updateBones() { m_Model->m_Obj->calcAnimOnce(); }
+void SoundSignalTarget::updateBones() {
+    m_Model->m_Obj->calcAnimOnce();
+}
 
 /** Has nothing to update. */
 void SoundSignalTarget::update() {}
 
 /** This is a model, not an effect. */
-bool SoundSignalTarget::isEffect() { return false; }
+bool SoundSignalTarget::isEffect() {
+    return false;
+}
 
 }  // namespace ui

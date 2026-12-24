@@ -1807,8 +1807,7 @@ static void SetApplyRateToDecalWithTag_Light(const as::string& tag, f32 applyRat
             continue;
         }
         static_cast<gfx::DecalComponent*>(it->second)
-            ->setApplyRateWithTag(0, std::string(tag.c_str()),
-                                  [](const std::string& kind) { return kind == "light"; }, applyRate);
+            ->setApplyRateWithTag(0, std::string(tag.c_str()), [](const std::string& kind) { return kind == "light"; }, applyRate);
     }
     as::Context::current()->done();
 }
@@ -2061,7 +2060,7 @@ static void StartDarknessFilter() {
         filter->m_IsStarted = true;
         if (file->m_File == nullptr) {
             file->m_File = fs::g_Manager->open<fs::BntxFile>("contents:/graphics/textures/DarknessHand.bntx",
-                                                            &fs::g_Memory);
+                                                             &fs::g_Memory);
         }
         memcpy(&filter->m_EventState, &filter->m_ParamState, sizeof(filter->m_EventState));
         if (gfx::DarknessFilter::EventPlayer* player = filter->m_EventPlayer.get()) {

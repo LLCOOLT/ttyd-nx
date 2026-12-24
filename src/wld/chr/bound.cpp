@@ -76,7 +76,7 @@ static inline bool IsInHitShape(const char* keyword, const math::Vec3& pos) {
 /** Each STYLE_* mode bit and the mode it selects; the duct mode wins over them. */
 void StyleMode::update() {
     // The bits of PERA_BACKGROUND and the types after it, in order.
-    static const u32 MODE_BITS[] = {STYLE_BACKGROUND, STYLE_SLIT_MODE,   STYLE_ROLL_MODE, STYLE_SHIP_MODE,
+    static const u32 MODE_BITS[] = {STYLE_BACKGROUND, STYLE_SLIT_MODE, STYLE_ROLL_MODE, STYLE_SHIP_MODE,
                                     STYLE_YOSHI_RIDE, STYLE_BARREL_LIFT, STYLE_DOT};
     math::Vec3 pos = m_Chr->m_Position;
     bool inDuct = IsInHitShape("BB_Duct", pos);

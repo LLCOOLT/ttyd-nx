@@ -11,9 +11,13 @@
 namespace math {
 
 /** The sine of an angle in degrees. */
-f32 SinDeg(f32 degree) { return nn::util::SinEst(nn::util::DegreeToRadian(degree)); }
+f32 SinDeg(f32 degree) {
+    return nn::util::SinEst(nn::util::DegreeToRadian(degree));
+}
 /** The cosine of an angle in degrees. */
-f32 CosDeg(f32 degree) { return nn::util::CosEst(nn::util::DegreeToRadian(degree)); }
+f32 CosDeg(f32 degree) {
+    return nn::util::CosEst(nn::util::DegreeToRadian(degree));
+}
 /**
  * The sine (also returned) and cosine of an angle within one turn, for the tilt of the crowd in bom_01::updateCrowd.
  * `lower` is the angle, reflected if it is below -pi / 2; the last two are the first coefficients.
@@ -55,14 +59,22 @@ __attribute__((always_inline)) f32 SinCosReduced(f32* pOutSin, f32* pOutCos, f32
 /** Sets the x of a vector, for rsh_06::updateCrowd. */
 // FAKE: this and the next two are in another file than their caller, so that their code is joined only at the last step
 // of the build. The original has no such functions.
-void SetXAtLink(math::Vec3& vec, f32 x) { vec.set_x(x); }
+void SetXAtLink(math::Vec3& vec, f32 x) {
+    vec.set_x(x);
+}
 /** Clears bits of `flags`, for rsh_06::updateCrowd. */
-void ClearBitsAtLink(u16& flags, u32 bits) { flags &= ~bits; }
+void ClearBitsAtLink(u16& flags, u32 bits) {
+    flags &= ~bits;
+}
 /** Sets bits of `flags`, for rsh_06::updateCrowd. */
-void SetBitsAtLink(u16& flags, u32 bits) { flags |= bits; }
+void SetBitsAtLink(u16& flags, u32 bits) {
+    flags |= bits;
+}
 
 /** The tangent of an angle in degrees. */
-f32 TanDeg(f32 degree) { return nn::util::TanEst(nn::util::DegreeToRadian(degree)); }
+f32 TanDeg(f32 degree) {
+    return nn::util::TanEst(nn::util::DegreeToRadian(degree));
+}
 
 /** The sine and the cosine of an angle in degrees. */
 void TanDeg(f32& pOutSin, f32& pOutCos, f32 degree) {
@@ -70,7 +82,9 @@ void TanDeg(f32& pOutSin, f32& pOutCos, f32 degree) {
 }
 
 /** The angle in degrees whose tangent is `x`. */
-f32 AtanDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AtanEst(x)); }
+f32 AtanDeg(f32 x) {
+    return nn::util::RadianToDegree(nn::util::AtanEst(x));
+}
 
 /** The sine of `radian`. */
 // FAKE: nn::util::SinEst written out with two variables left out of the debug information. The result is the same.
@@ -102,162 +116,310 @@ f32 CosRad(f32 radian) {
 }
 /** The tangent of `radian`. */
 // FAKE: `used`, so that the optimiser keeps it as it is; `inline`, so that callers in other files take its code in.
-__attribute__((used)) inline f32 TanRad(f32 radian) { return nn::util::TanEst(radian); }
+__attribute__((used)) inline f32 TanRad(f32 radian) {
+    return nn::util::TanEst(radian);
+}
 
 /** The sine and the cosine of an angle in radians. */
-void TanRad(f32& pOutSin, f32& pOutCos, f32 radian) { nn::util::SinCosEst(&pOutSin, &pOutCos, radian); }
+void TanRad(f32& pOutSin, f32& pOutCos, f32 radian) {
+    nn::util::SinCosEst(&pOutSin, &pOutCos, radian);
+}
 
 /** The angle in radians whose tangent is `x`. */
-f32 AtanRad(f32 x) { return nn::util::AtanEst(x); }
+f32 AtanRad(f32 x) {
+    return nn::util::AtanEst(x);
+}
 
 /** The angle in degrees of the point (`x`, `y`) seen from the origin. */
-f32 Atan2Deg(f32 y, f32 x) { return nn::util::RadianToDegree(nn::util::Atan2Est(y, x)); }
+f32 Atan2Deg(f32 y, f32 x) {
+    return nn::util::RadianToDegree(nn::util::Atan2Est(y, x));
+}
 /** The angle in radians of the point (`x`, `y`) seen from the origin. */
-f32 Atan2Rad(f32 y, f32 x) { return nn::util::Atan2Est(y, x); }
+f32 Atan2Rad(f32 y, f32 x) {
+    return nn::util::Atan2Est(y, x);
+}
 
 /** The angle in degrees whose sine is `x`. */
-f32 AsinDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AsinEst(x)); }
+f32 AsinDeg(f32 x) {
+    return nn::util::RadianToDegree(nn::util::AsinEst(x));
+}
 /** The angle in degrees whose cosine is `x`. */
-f32 AcosDeg(f32 x) { return nn::util::RadianToDegree(nn::util::AcosEst(x)); }
+f32 AcosDeg(f32 x) {
+    return nn::util::RadianToDegree(nn::util::AcosEst(x));
+}
 /** The angle in radians whose sine is `x`. */
-f32 AsinRad(f32 x) { return nn::util::AsinEst(x); }
+f32 AsinRad(f32 x) {
+    return nn::util::AsinEst(x);
+}
 /** The angle in radians whose cosine is `x`. */
-f32 AcosRad(f32 x) { return nn::util::AcosEst(x); }
+f32 AcosRad(f32 x) {
+    return nn::util::AcosEst(x);
+}
 
 /** The hyperbolic sine. */
-f32 Sinh(f32 x) { return std::sinh(x); }
+f32 Sinh(f32 x) {
+    return std::sinh(x);
+}
 /** The hyperbolic cosine. */
-f32 Cosh(f32 x) { return std::cosh(x); }
+f32 Cosh(f32 x) {
+    return std::cosh(x);
+}
 /** The hyperbolic tangent. */
-f32 Tanh(f32 x) { return std::tanh(x); }
+f32 Tanh(f32 x) {
+    return std::tanh(x);
+}
 /** The inverse hyperbolic sine. */
-f32 Asinh(f32 x) { return std::asinh(x); }
+f32 Asinh(f32 x) {
+    return std::asinh(x);
+}
 /** The inverse hyperbolic cosine. */
-f32 Acosh(f32 x) { return std::acosh(x); }
+f32 Acosh(f32 x) {
+    return std::acosh(x);
+}
 /** The inverse hyperbolic tangent. */
-f32 Atanh(f32 x) { return std::atanh(x); }
+f32 Atanh(f32 x) {
+    return std::atanh(x);
+}
 /** e to the power of `x`. */
-f32 Exp(f32 x) { return std::exp(x); }
+f32 Exp(f32 x) {
+    return std::exp(x);
+}
 /** 2 to the power of `x`. */
-f32 Exp2(f32 x) { return std::exp2(x); }
+f32 Exp2(f32 x) {
+    return std::exp2(x);
+}
 /** e to the power of `x`, minus 1. */
-f32 Expm1(f32 x) { return std::expm1(x); }
+f32 Expm1(f32 x) {
+    return std::expm1(x);
+}
 /** The natural logarithm. */
-f32 Log(f32 x) { return std::log(x); }
+f32 Log(f32 x) {
+    return std::log(x);
+}
 /** The logarithm to the base 10. */
-f32 Log10(f32 x) { return std::log10(x); }
+f32 Log10(f32 x) {
+    return std::log10(x);
+}
 /** The natural logarithm of 1 + `x`. */
-f32 Log1p(f32 x) { return std::log1p(x); }
+f32 Log1p(f32 x) {
+    return std::log1p(x);
+}
 /** The logarithm to the base 2. */
-f32 Log2(f32 x) { return std::log2(x); }
+f32 Log2(f32 x) {
+    return std::log2(x);
+}
 /** `x` times 2 to the power of `y`. */
-f32 Ldexp(f32 x, s32 y) { return std::ldexp(x, y); }
+f32 Ldexp(f32 x, s32 y) {
+    return std::ldexp(x, y);
+}
 /** Splits `x` into a fraction, which is returned, and a power of 2, `y`. */
-f32 Frexp(f32 x, s32& y) { return std::frexp(x, &y); }
+f32 Frexp(f32 x, s32& y) {
+    return std::frexp(x, &y);
+}
 /** The power of 2 in `x` as a whole number. */
-s32 Ilogb(f32 x) { return std::ilogb(x); }
+s32 Ilogb(f32 x) {
+    return std::ilogb(x);
+}
 /** The power of 2 in `x`. */
-f32 Logb(f32 x) { return std::logb(x); }
+f32 Logb(f32 x) {
+    return std::logb(x);
+}
 /** Splits `x` into its whole part, `y`, and the rest, which is returned. */
-f32 Modf(f32 x, f32& y) { return std::modf(x, &y); }
+f32 Modf(f32 x, f32& y) {
+    return std::modf(x, &y);
+}
 /** `x` times 2 to the power of `y`. */
-f32 Scalbn(f32 x, s32 y) { return std::scalbn(x, y); }
+f32 Scalbn(f32 x, s32 y) {
+    return std::scalbn(x, y);
+}
 /** `x` to the power of `y`. */
-f32 Pow(f32 x, f32 y) { return std::pow(x, y); }
+f32 Pow(f32 x, f32 y) {
+    return std::pow(x, y);
+}
 /** The square root. */
-f32 Sqrt(f32 x) { return std::sqrt(x); }
+f32 Sqrt(f32 x) {
+    return std::sqrt(x);
+}
 /** The cube root. */
-f32 Cbrt(f32 x) { return std::cbrt(x); }
+f32 Cbrt(f32 x) {
+    return std::cbrt(x);
+}
 /** The length of the vector (`x`, `y`). */
-f32 Hypot(f32 x, f32 y) { return std::hypot(x, y); }
+f32 Hypot(f32 x, f32 y) {
+    return std::hypot(x, y);
+}
 /** `x` without its sign. */
-f32 FAbs(f32 x) { return std::fabs(x); }
+f32 FAbs(f32 x) {
+    return std::fabs(x);
+}
 /** The error function. */
-f32 Erf(f32 x) { return std::erf(x); }
+f32 Erf(f32 x) {
+    return std::erf(x);
+}
 /** 1 minus the error function. */
-f32 Erfc(f32 x) { return std::erfc(x); }
+f32 Erfc(f32 x) {
+    return std::erfc(x);
+}
 /** The gamma function. */
-f32 Tgamma(f32 x) { return std::tgamma(x); }
+f32 Tgamma(f32 x) {
+    return std::tgamma(x);
+}
 /** The natural logarithm of the gamma function. */
-f32 Lgamma(f32 x) { return std::lgamma(x); }
+f32 Lgamma(f32 x) {
+    return std::lgamma(x);
+}
 /** The next whole number up. */
-f32 Ceil(f32 x) { return std::ceil(x); }
+f32 Ceil(f32 x) {
+    return std::ceil(x);
+}
 /** The next whole number down. */
-f32 Floor(f32 x) { return std::floor(x); }
+f32 Floor(f32 x) {
+    return std::floor(x);
+}
 /** The next whole number towards 0. */
-f32 Trunc(f32 x) { return std::trunc(x); }
+f32 Trunc(f32 x) {
+    return std::trunc(x);
+}
 /** The nearest whole number, away from 0 for a half. */
-f32 Round(f32 x) { return std::round(x); }
+f32 Round(f32 x) {
+    return std::round(x);
+}
 /** The nearest whole number, the even one for a half. */
-f32 Nearbyint(f32 x) { return std::nearbyint(x); }
+f32 Nearbyint(f32 x) {
+    return std::nearbyint(x);
+}
 /** The nearest whole number, the even one for a half. */
-f32 Rint(f32 x) { return std::rint(x); }
+f32 Rint(f32 x) {
+    return std::rint(x);
+}
 /** What is left of `x` after the whole multiples of `y`, with the sign of `x`. */
-f32 Fmod(f32 x, f32 y) { return std::fmod(x, y); }
+f32 Fmod(f32 x, f32 y) {
+    return std::fmod(x, y);
+}
 /** How far `x` is from the nearest multiple of `y`. */
-f32 Remainder(f32 x, f32 y) { return std::remainder(x, y); }
+f32 Remainder(f32 x, f32 y) {
+    return std::remainder(x, y);
+}
 /** How far `x` is from the nearest multiple of `y`; `i` gets the last digits of that multiple. */
-f32 Remquo(f32 x, f32 y, s32& i) { return std::remquo(x, y, &i); }
+f32 Remquo(f32 x, f32 y, s32& i) {
+    return std::remquo(x, y, &i);
+}
 /** `x` with the sign of `y`. */
-f32 Copysign(f32 x, f32 y) { return std::copysign(x, y); }
+f32 Copysign(f32 x, f32 y) {
+    return std::copysign(x, y);
+}
 /** The quiet NaN of `std::nanf` for the tag `x`. */
-f32 Nan(as::string x) { return std::nanf(x.c_str()); }
+f32 Nan(as::string x) {
+    return std::nanf(x.c_str());
+}
 
 /** The next number after `x` towards `y`. */
-f32 Nextafter(f32 x, f32 y) { return std::nextafter(x, y); }
+f32 Nextafter(f32 x, f32 y) {
+    return std::nextafter(x, y);
+}
 /** The smaller of two numbers. */
-f32 Min(f32 v1, f32 v2) { return std::fmin(v1, v2); }
+f32 Min(f32 v1, f32 v2) {
+    return std::fmin(v1, v2);
+}
 /** The larger of two numbers. */
-f32 Max(f32 v1, f32 v2) { return std::fmax(v1, v2); }
+f32 Max(f32 v1, f32 v2) {
+    return std::fmax(v1, v2);
+}
 /** `v1` - `v2`, or 0 if that is negative. */
-f32 Dim(f32 v1, f32 v2) { return std::fdim(v1, v2); }
+f32 Dim(f32 v1, f32 v2) {
+    return std::fdim(v1, v2);
+}
 /** `x` * `y` + `z`, rounded once. */
-f32 Fma(f32 x, f32 y, f32 z) { return std::fma(x, y, z); }
+f32 Fma(f32 x, f32 y, f32 z) {
+    return std::fma(x, y, z);
+}
 /** The Bessel function of the first kind of order 0. */
-f32 J0(f32 x) { return ::j0f(x); }
+f32 J0(f32 x) {
+    return ::j0f(x);
+}
 /** The Bessel function of the first kind of order 1. */
-f32 J1(f32 x) { return ::j1f(x); }
+f32 J1(f32 x) {
+    return ::j1f(x);
+}
 /** The Bessel function of the first kind of order `i`. */
-f32 Jn(s32 i, f32 x) { return ::jnf(i, x); }
+f32 Jn(s32 i, f32 x) {
+    return ::jnf(i, x);
+}
 /** The Bessel function of the second kind of order 0. */
-f32 Y0(f32 x) { return ::y0f(x); }
+f32 Y0(f32 x) {
+    return ::y0f(x);
+}
 /** The Bessel function of the second kind of order 1. */
-f32 Y1(f32 x) { return ::y1f(x); }
+f32 Y1(f32 x) {
+    return ::y1f(x);
+}
 /** The Bessel function of the second kind of order `i`. */
-f32 Yn(s32 i, f32 x) { return ::ynf(i, x); }
+f32 Yn(s32 i, f32 x) {
+    return ::ynf(i, x);
+}
 
 /** What kind of number `x` is: one of the C library's FP_ constants. */
-s32 Fpclassify(f32 x) { return std::fpclassify(x); }
+s32 Fpclassify(f32 x) {
+    return std::fpclassify(x);
+}
 /** Whether `x` is a number and not infinite. */
-bool IsFinite(f32 x) { return std::isfinite(x); }
+bool IsFinite(f32 x) {
+    return std::isfinite(x);
+}
 /** Whether `x` is infinite. */
-bool IsInf(f32 x) { return std::isinf(x); }
+bool IsInf(f32 x) {
+    return std::isinf(x);
+}
 /** Whether `x` is not a number. */
-bool IsNan(f32 x) { return std::isnan(x); }
+bool IsNan(f32 x) {
+    return std::isnan(x);
+}
 /** Whether `x` is a number with full precision, not 0 and not infinite. */
-bool IsNormal(f32 x) { return std::isnormal(x); }
+bool IsNormal(f32 x) {
+    return std::isnormal(x);
+}
 /** Whether the sign of `x` is minus. */
-bool Signbit(f32 x) { return std::signbit(x); }
+bool Signbit(f32 x) {
+    return std::signbit(x);
+}
 /** Whether `x` is greater than `y`. */
-bool IsGreater(f32 x, f32 y) { return __builtin_isgreater(x, y); }
+bool IsGreater(f32 x, f32 y) {
+    return __builtin_isgreater(x, y);
+}
 /** Whether `x` is at least `y`. */
-bool IsGreaterequal(f32 x, f32 y) { return __builtin_isgreaterequal(x, y); }
+bool IsGreaterequal(f32 x, f32 y) {
+    return __builtin_isgreaterequal(x, y);
+}
 /** Whether `x` is less than `y`. */
-bool IsLess(f32 x, f32 y) { return __builtin_isless(x, y); }
+bool IsLess(f32 x, f32 y) {
+    return __builtin_isless(x, y);
+}
 /** Whether `x` is at most `y`. */
-bool IsLessequal(f32 x, f32 y) { return __builtin_islessequal(x, y); }
+bool IsLessequal(f32 x, f32 y) {
+    return __builtin_islessequal(x, y);
+}
 /** Whether `x` is less or greater than `y`. */
-bool IsLessgreater(f32 x, f32 y) { return __builtin_islessgreater(x, y); }
+bool IsLessgreater(f32 x, f32 y) {
+    return __builtin_islessgreater(x, y);
+}
 /** Whether one of the two is not a number. */
-bool IsUnordered(f32 x, f32 y) { return std::isunordered(x, y); }
+bool IsUnordered(f32 x, f32 y) {
+    return std::isunordered(x, y);
+}
 
 /** 1 divided by `x`. */
-f32 Rcp(f32 x) { return 1.0f / x; }
+f32 Rcp(f32 x) {
+    return 1.0f / x;
+}
 /** 1 divided by the square root of `x`. */
-f32 Rsqrt(f32 x) { return 1.0f / std::sqrt(x); }
+f32 Rsqrt(f32 x) {
+    return 1.0f / std::sqrt(x);
+}
 
 /** Whether two numbers differ by no more than `absError`. */
-bool AreEqualAbs(f32 x, f32 y, f32 absError) { return std::fabs(x - y) <= absError; }
+bool AreEqualAbs(f32 x, f32 y, f32 absError) {
+    return std::fabs(x - y) <= absError;
+}
 
 /** Whether two numbers differ by no more than `relativeError` of the larger one. */
 bool AreEqualRelative(f32 x, f32 y, f32 relativeError) {
@@ -268,10 +430,14 @@ bool AreEqualRelative(f32 x, f32 y, f32 relativeError) {
  * Whether two numbers differ by no more than `error`, or by no more than that share of the larger
  * one.
  */
-bool AreEqual(f32 x, f32 y, f32 error) { return AreEqualAbs(x, y, error) || AreEqualRelative(x, y, error); }
+bool AreEqual(f32 x, f32 y, f32 error) {
+    return AreEqualAbs(x, y, error) || AreEqualRelative(x, y, error);
+}
 
 /** `v`, but at least `min` and at most `max`. */
-f32 Clamp(f32 v, f32 min, f32 max) { return std::fmin(std::fmax(v, min), max); }
+f32 Clamp(f32 v, f32 min, f32 max) {
+    return std::fmin(std::fmax(v, min), max);
+}
 
 }  // namespace math
 

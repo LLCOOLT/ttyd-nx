@@ -26,7 +26,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
         math::Vec3 p(pos.get_x(), pos.get_y(), pos.get_z());
         const math::Vec3* center = box->m_Center;
         math::Vec3 diff;
-        const f32 (*rows)[4];
+        const f32(*rows)[4];
         if constexpr (DiffFirst) {
             diff = p - *center;
             rows = box->m_Rows;
@@ -64,7 +64,7 @@ static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const m
 bool Check_HitObjAreaIn::check(Obj* obj, chr::Chr* chr) {
     Param* param = obj->m_Param.get<Param>();
     math::Vec3 pos = obj->m_CaseType == collision::hit::HIT_PLACE_NONE ? GetAreaCheckPos(collision::hit::HIT_PLACE_FOOT, chr)
-                                           : GetAreaCheckPos(obj->m_CaseType, chr);
+                                                                       : GetAreaCheckPos(obj->m_CaseType, chr);
     bool inside = IsInAreaLocal<false>(param, pos);
     if (!inside && obj->m_CaseType == collision::hit::HIT_PLACE_NONE) {
         inside = IsInAreaLocal<true>(param, GetAreaCheckPos(collision::hit::HIT_PLACE_HEAD, chr));

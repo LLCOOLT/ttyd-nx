@@ -103,7 +103,9 @@ public:
     bool m_HashedKeys;
 };
 
-inline ArchiveProperties::~ArchiveProperties() { m_Properties.clear(); }
+inline ArchiveProperties::~ArchiveProperties() {
+    m_Properties.clear();
+}
 
 class ArchivePropertyFile : public File, public ArchiveProperties {
 public:

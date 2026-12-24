@@ -45,7 +45,9 @@ const s32 REPEAT_STEP_CLOSED = 1004;
  */
 s32 s_RepeatDlyRates[7] = {55, 50, 45, 40, 35, 30, 25};
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 /** A random whole number from 0 to `count` - 1. */
 inline s32 RandomInt(s32 count) {

@@ -54,10 +54,14 @@ void FxLFENX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxLFENX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxLFENX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Switches filter `index` off. */
-void FxLFENX::ResetFilter(s32 index) { GetEffect()->ResetFilter(index); }
+void FxLFENX::ResetFilter(s32 index) {
+    GetEffect()->ResetFilter(index);
+}
 
 /** Sets the frequency, Q and bandwidth of filter `index`. */
 void FxLFENX::SetFilterParam(s32 index, u16 frequency, f32 q, f32 bandwidth, bool use_bandwidth) {
@@ -70,7 +74,9 @@ static inline void SetMuteOthersFlag(nn::atk::FxLFE* effect, bool mute) {
 }
 
 /** Sets whether the effect silences the channels it does not make itself. */
-void FxLFENX::SetMuteOthers(bool mute) { SetMuteOthersFlag(GetEffect(), mute); }
+void FxLFENX::SetMuteOthers(bool mute) {
+    SetMuteOthersFlag(GetEffect(), mute);
+}
 
 }  // namespace target
 }  // namespace snd

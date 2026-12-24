@@ -47,7 +47,7 @@ public:
     void update(const std::vector<collision::object::ObjRoot*>& objects);
     /** The faces that touch the box around `center`, half size `half` (CheckCTree::collectFaces). */
     std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& center, const math::Vec3& half,
-                                                                   u64 exclude, u32 max);
+                                                                  u64 exclude, u32 max);
 
     CollisionMap* m_Scene;       // 0x00
     collision::object::ObjRoot* m_MapHitShape;  // 0x08

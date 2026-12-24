@@ -32,27 +32,55 @@ inline void VectorSet(Vector4fType* pOutValue, float x, float y, float z, float 
     pOutValue->_v = neon::VectorSet(x, y, z, w);
 }
 
-inline void VectorZero(Vector3fType* pOutValue) { pOutValue->_v = neon::VectorZero(); }
-inline void VectorZero(Vector4fType* pOutValue) { pOutValue->_v = neon::VectorZero(); }
+inline void VectorZero(Vector3fType* pOutValue) {
+    pOutValue->_v = neon::VectorZero();
+}
+inline void VectorZero(Vector4fType* pOutValue) {
+    pOutValue->_v = neon::VectorZero();
+}
 
-inline float VectorGetX(const Vector2fType& vector) { return vget_lane_f32(vector._v, 0); }
-inline float VectorGetY(const Vector2fType& vector) { return vget_lane_f32(vector._v, 1); }
-inline void VectorSetX(Vector2fType* pOutValue, float value) { pOutValue->_v = vset_lane_f32(value, pOutValue->_v, 0); }
-inline float VectorGetX(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 0); }
-inline float VectorGetY(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 1); }
-inline float VectorGetZ(const Vector3fType& vector) { return vgetq_lane_f32(vector._v, 2); }
-inline float VectorGetX(const Vector4fType& vector) { return vgetq_lane_f32(vector._v, 0); }
-inline float VectorGetY(const Vector4fType& vector) { return vgetq_lane_f32(vector._v, 1); }
-inline float VectorGetZ(const Vector4fType& vector) { return vgetq_lane_f32(vector._v, 2); }
-inline float VectorGetW(const Vector4fType& vector) { return vgetq_lane_f32(vector._v, 3); }
+inline float VectorGetX(const Vector2fType& vector) {
+    return vget_lane_f32(vector._v, 0);
+}
+inline float VectorGetY(const Vector2fType& vector) {
+    return vget_lane_f32(vector._v, 1);
+}
+inline void VectorSetX(Vector2fType* pOutValue, float value) {
+    pOutValue->_v = vset_lane_f32(value, pOutValue->_v, 0);
+}
+inline float VectorGetX(const Vector3fType& vector) {
+    return vgetq_lane_f32(vector._v, 0);
+}
+inline float VectorGetY(const Vector3fType& vector) {
+    return vgetq_lane_f32(vector._v, 1);
+}
+inline float VectorGetZ(const Vector3fType& vector) {
+    return vgetq_lane_f32(vector._v, 2);
+}
+inline float VectorGetX(const Vector4fType& vector) {
+    return vgetq_lane_f32(vector._v, 0);
+}
+inline float VectorGetY(const Vector4fType& vector) {
+    return vgetq_lane_f32(vector._v, 1);
+}
+inline float VectorGetZ(const Vector4fType& vector) {
+    return vgetq_lane_f32(vector._v, 2);
+}
+inline float VectorGetW(const Vector4fType& vector) {
+    return vgetq_lane_f32(vector._v, 3);
+}
 
 /** `vector` times `factor`. */
 inline void VectorMultiply(Vector3fType* pOutValue, const Vector3fType& vector, float factor) {
     pOutValue->_v = vmulq_n_f32(vector._v, factor);
 }
 
-inline float VectorLengthSquared(const Vector3fType& vector) { return neon::VectorLengthSquared(vector._v); }
-inline float VectorLength(const Vector3fType& vector) { return neon::VectorLength(vector._v); }
+inline float VectorLengthSquared(const Vector3fType& vector) {
+    return neon::VectorLengthSquared(vector._v);
+}
+inline float VectorLength(const Vector3fType& vector) {
+    return neon::VectorLength(vector._v);
+}
 
 /** `vector` scaled to length 1 (a zero vector stays zero); returns its squared length. */
 inline float VectorNormalize(Vector3fType* pOutValue, const Vector3fType& vector) {

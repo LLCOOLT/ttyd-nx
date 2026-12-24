@@ -574,44 +574,44 @@ public:
     u8 pad_648[0x650 - 0x648];
     // Where an elliptic move started (btl::unit::EllipseMovePosition).
     union {
-    UnitMove m_Move;  // 0x650
-    struct {
-    math::Vec3 m_MoveStartPosition;  // 0x650
+        UnitMove m_Move;  // 0x650
+        struct {
+            math::Vec3 m_MoveStartPosition;  // 0x650
     // A move in progress (MovePosition, JumpPosition and the like): the position it has
     // reached, where it ends, the frames left and the speeds.
-    math::Vec3 m_MovePosition;
-    math::Vec3 m_MoveTargetPosition;
-    f32 m_MoveFrame;
-    f32 m_MoveSpeed;
-    f32 m_FallAccel;
-    f32 m_JumpSpeed;
-    // The move's direction on the XZ plane (degrees) and its length there.
-    f32 m_MoveAngle;
-    f32 m_MoveDistance;
-    // The height of an arched jump (btl::unit::mario::JumpPosition), or the frames an elliptical move has run
-    // (btl::unit::EllipseMovePosition).
-    union {
-        f32 m_JumpHeight;  // 0x698
-        f32 m_MoveElapsed;
-        // The frames of the whole move (party::YoshiYoroyoroJumpCalcParam).
-        f32 m_MoveTotalFrame;
-    };
-    s32 m_MoveDirection;
-    s32 m_FaceDirection;
-    // The direction the body is turned, in degrees.
-    f32 m_RotDir;
-    u8 pad_6a8[0x6b0 - 0x6a8];
-    // An arched jump (btl::unit::mario::JumpPosition): the step along the line each frame, the
-    // angle of the arch's second wave (degrees) and its step, and the height reached.
-    math::Vec3 m_JumpStep;   // 0x6b0
-    f32 m_JumpAngle;         // 0x6c0
-    f32 m_JumpAngleSpeed;    // 0x6c4
-    f32 m_JumpY;             // 0x6c8
-    u8 pad_6cc[0x6d0 - 0x6cc];
-    // MOVEMODE_*: what the move in progress is.
-    s32 m_MoveMode;
-    u8 pad_6d4[0x6e0 - 0x6d4];
-    };
+            math::Vec3 m_MovePosition;
+            math::Vec3 m_MoveTargetPosition;
+            f32 m_MoveFrame;
+            f32 m_MoveSpeed;
+            f32 m_FallAccel;
+            f32 m_JumpSpeed;
+            // The move's direction on the XZ plane (degrees) and its length there.
+            f32 m_MoveAngle;
+            f32 m_MoveDistance;
+            // The height of an arched jump (btl::unit::mario::JumpPosition), or the frames an elliptical move has run
+            // (btl::unit::EllipseMovePosition).
+            union {
+                f32 m_JumpHeight;  // 0x698
+                f32 m_MoveElapsed;
+                // The frames of the whole move (party::YoshiYoroyoroJumpCalcParam).
+                f32 m_MoveTotalFrame;
+            };
+            s32 m_MoveDirection;
+            s32 m_FaceDirection;
+            // The direction the body is turned, in degrees.
+            f32 m_RotDir;
+            u8 pad_6a8[0x6b0 - 0x6a8];
+            // An arched jump (btl::unit::mario::JumpPosition): the step along the line each frame, the
+            // angle of the arch's second wave (degrees) and its step, and the height reached.
+            math::Vec3 m_JumpStep;   // 0x6b0
+            f32 m_JumpAngle;         // 0x6c0
+            f32 m_JumpAngleSpeed;    // 0x6c4
+            f32 m_JumpY;             // 0x6c8
+            u8 pad_6cc[0x6d0 - 0x6cc];
+            // MOVEMODE_*: what the move in progress is.
+            s32 m_MoveMode;
+            u8 pad_6d4[0x6e0 - 0x6d4];
+        };
     };
     // The sounds of a jump and a landing: null, or the copies in the name buffers.
     const char* m_JumpSound;
@@ -872,7 +872,9 @@ inline void ChangePose(UNITPARTS* p, const char* pose, f32 blend, u32 flags, boo
 }
 
 /** True for the types of the damage poses. */
-inline bool IsDamagePose(s32 type) { return type >= POSETYPE_DMG_START && type <= POSETYPE_DMG_DEFAULT; }
+inline bool IsDamagePose(s32 type) {
+    return type >= POSETYPE_DMG_START && type <= POSETYPE_DMG_DEFAULT;
+}
 
 /** Puts the talking part of the unit with index `id` in the unit's stay pose, if it has one. */
 void ChangeStayPose(u32 id);

@@ -90,13 +90,20 @@ static const char* GetPartyIcon(const std::string& kind) {
         if (party.m_Kind == "UNITKIND_PARTY_YOSHI") {
             // The Yoshi's icon by its colour.
             switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
-            case 1: return "ICON_ID_BATTLE_YOSHI_RED";
-            case 2: return "ICON_ID_BATTLE_YOSHI_BLUE";
-            case 3: return "ICON_ID_BATTLE_YOSHI_ORANGE";
-            case 4: return "ICON_ID_BATTLE_YOSHI_PINK";
-            case 5: return "ICON_ID_BATTLE_YOSHI_BLACK";
-            case 6: return "ICON_ID_BATTLE_YOSHI_WHITE";
-            default: return "ICON_ID_BATTLE_YOSHI";
+            case 1:
+                return "ICON_ID_BATTLE_YOSHI_RED";
+            case 2:
+                return "ICON_ID_BATTLE_YOSHI_BLUE";
+            case 3:
+                return "ICON_ID_BATTLE_YOSHI_ORANGE";
+            case 4:
+                return "ICON_ID_BATTLE_YOSHI_PINK";
+            case 5:
+                return "ICON_ID_BATTLE_YOSHI_BLACK";
+            case 6:
+                return "ICON_ID_BATTLE_YOSHI_WHITE";
+            default:
+                return "ICON_ID_BATTLE_YOSHI";
             }
         }
         return party.m_Icon;
@@ -138,14 +145,15 @@ static const char* const g_JumpBadges[8] = {
     "ITEM_BADGE_DOKAN_JUMP",
 };
 
-
 /** The icon of the hammer of level `lv`, as equipment. */
 static inline const char* GetEquipHammerIcon(s32 lv) {
-    return lv == 3 ? "ICON_ID_EQUIP_ULTRA_HAMMER" : lv == 2 ? "ICON_ID_EQUIP_SUPER_HAMMER" : "ICON_ID_EQUIP_HAMMER";
+    return lv == 3 ? "ICON_ID_EQUIP_ULTRA_HAMMER" : lv == 2 ? "ICON_ID_EQUIP_SUPER_HAMMER"
+                                                            : "ICON_ID_EQUIP_HAMMER";
 }
 /** The icon of the boots of level `lv`, as equipment. */
 static inline const char* GetEquipBootsIcon(s32 lv) {
-    return lv == 3 ? "ICON_ID_EQUIP_ULTRA_BOOTS" : lv == 2 ? "ICON_ID_EQUIP_SUPER_BOOTS" : "ICON_ID_EQUIP_BOOTS";
+    return lv == 3 ? "ICON_ID_EQUIP_ULTRA_BOOTS" : lv == 2 ? "ICON_ID_EQUIP_SUPER_BOOTS"
+                                                           : "ICON_ID_EQUIP_BOOTS";
 }
 
 s32 CommandWork::makeSelectWeaponTable(s32 kind) {
@@ -702,17 +710,19 @@ __attribute__((always_inline)) static inline s32 CountWeaponTargets(BTLUNIT* uni
         u32 side = work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
         if (side == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
             work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                 data::WEAPON_TARGET_FLAG_SIDE_OTHER;
         } else if (side == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
             work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                 data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     SamplingEnemy(&work);
     return work.m_TargetCount;
 }
 
-s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) { return CountWeaponTargets(unit, weapon); }
+s32 CommandWork::checkWeaponTargetNum(BTLUNIT* unit, data::WEAPON* weapon) {
+    return CountWeaponTargets(unit, weapon);
+}
 
 /**
  * Starts ring entry `item` for class `kind` (ACTCLASS_*), enabled; the caller copies its button layout and
@@ -726,11 +736,13 @@ static inline void SetRingItem(CommandRingItem* item, s32 kind) {
 
 /** The command's icon of the jump with boots of level `lv`. */
 static inline const char* GetJumpIcon(s32 lv) {
-    return lv == 1 ? "ICON_ID_BATTLE_JUMP" : lv == 2 ? "ICON_ID_BATTLE_JUMP_LV2" : "ICON_ID_BATTLE_JUMP_LV3";
+    return lv == 1 ? "ICON_ID_BATTLE_JUMP" : lv == 2 ? "ICON_ID_BATTLE_JUMP_LV2"
+                                                     : "ICON_ID_BATTLE_JUMP_LV3";
 }
 /** The command's icon of the hammer of level `lv`. */
 static inline const char* GetHammerIcon(s32 lv) {
-    return lv == 1 ? "ICON_ID_BATTLE_HAMMER" : lv == 2 ? "ICON_ID_BATTLE_HAMMER_LV2" : "ICON_ID_BATTLE_HAMMER_LV3";
+    return lv == 1 ? "ICON_ID_BATTLE_HAMMER" : lv == 2 ? "ICON_ID_BATTLE_HAMMER_LV2"
+                                                       : "ICON_ID_BATTLE_HAMMER_LV3";
 }
 
 // BattleWork::m_ACMasterSelectAction: the classes the action command master mode offers.
@@ -1089,8 +1101,8 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
     // Why an entry is off: the FP or the star power is short, or it has no event or no target.
     s32 shortReason = kind == seq::ACTCLASS_SUPER_ACTION ? COMMAND_DISABLE_NO_SP : COMMAND_DISABLE_NO_FP;
     s32 noTargetReason = kind == seq::ACTCLASS_JUMP     ? COMMAND_DISABLE_NO_JUMP_TARGET
-                             : kind == seq::ACTCLASS_HAMMER ? COMMAND_DISABLE_NO_HAMMER_TARGET
-                                                            : COMMAND_DISABLE_NOW;
+                         : kind == seq::ACTCLASS_HAMMER ? COMMAND_DISABLE_NO_HAMMER_TARGET
+                                                        : COMMAND_DISABLE_NOW;
     for (s32 i = 0; i < count; i++) {
         CommandWeapon* entry = &m_Weapons[i];
         entry->m_Enable = false;
@@ -1147,10 +1159,10 @@ s32 CommandWork::selectWeaponDecide(s32 kind, s32 index) {
         u32 side = targetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
         if (side == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
             work.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                 data::WEAPON_TARGET_FLAG_SIDE_OTHER;
         } else if (side == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
             work.m_TargetFlags = (targetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                 data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     SamplingEnemy(&work);
@@ -1490,7 +1502,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         unit->m_AttackEvent.m_Func = event;
         unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS | ATTACK_EVENT_MODE_CERTAIN;
         AddActRecord(unit->m_KindId == UNITKIND_MARIO ? g_BattleWork->m_MarioAudienceAttacks
-                                                           : g_BattleWork->m_PartyAudienceAttacks);
+                                                      : g_BattleWork->m_PartyAudienceAttacks);
         if (g_BattleWork->m_LectureFlags & BTLLECTUREFLAG_ATTACK_AUD_CONTINUE_MSG) {
             ::ui::hud::ContinueMessage(g_BattleWork->m_LectureMessage);
         }

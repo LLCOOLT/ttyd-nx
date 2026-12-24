@@ -267,13 +267,19 @@ f32 GetPlayTime(Handle& handle) {
 }  // namespace se
 
 /** Lets the listener hear again after HoldListener. */
-void ResumeListener() { Manager::s_Instance->EnableListener(-1); }
+void ResumeListener() {
+    Manager::s_Instance->EnableListener(-1);
+}
 
 /** Switches the listener off: nothing with a position is heard. */
-void HoldListener() { Manager::s_Instance->DisableListener(-1); }
+void HoldListener() {
+    Manager::s_Instance->DisableListener(-1);
+}
 
 /** Puts the listener at a place. */
-void SetListenerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerPos(x, y, z, -1); }
+void SetListenerPos(f32 x, f32 y, f32 z) {
+    Manager::s_Instance->SetListenerPos(x, y, z, -1);
+}
 
 /** Turns the listener to face `angle` degrees. */
 void SetListenerAngle(f32 angle) {
@@ -304,10 +310,14 @@ void SetListener(f32 x, f32 y, f32 z, f32 angle) {
 }
 
 /** Tells the sound library where the player is. */
-void SetPlayerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerOffset(x, y, z); }
+void SetPlayerPos(f32 x, f32 y, f32 z) {
+    Manager::s_Instance->SetListenerOffset(x, y, z);
+}
 
 /** Switches to the other of the two listeners. */
-void SwitchListener() { Manager::s_Instance->m_ListenerIndex = Manager::s_Instance->m_ListenerIndex == 0; }
+void SwitchListener() {
+    Manager::s_Instance->m_ListenerIndex = Manager::s_Instance->m_ListenerIndex == 0;
+}
 
 /** A handle to the voice called `name`. */
 VoiceHandle GetVoiceHandle(const char* name) {
@@ -324,7 +334,9 @@ namespace slot {
 namespace {
 
 /** Sets the slot's volume over `fade` milliseconds. */
-inline void ApplyVolume(Slot* slot, f32 vol, f32 fade) { slot->SetVolume(vol, Fade(fade)); }
+inline void ApplyVolume(Slot* slot, f32 vol, f32 fade) {
+    slot->SetVolume(vol, Fade(fade));
+}
 
 }  // namespace
 
@@ -461,19 +473,29 @@ void SetSendAuxA(const char* name, f32 send, f32 fade) {
 }
 
 /** Sets the volume of every slot but the master. */
-void SetVolumeAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolume(vol, fade); }
+void SetVolumeAll(f32 vol, f32 fade) {
+    Manager::s_Instance->SetSlotVolume(vol, fade);
+}
 
 /** Sets the second volume of every slot but the master. */
-void SetVolumeExAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolumeEx(vol, fade); }
+void SetVolumeExAll(f32 vol, f32 fade) {
+    Manager::s_Instance->SetSlotVolumeEx(vol, fade);
+}
 
 /** Sets the third volume of every slot but the master. */
-void SetVolumeExExAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolumeExEx(vol, fade); }
+void SetVolumeExExAll(f32 vol, f32 fade) {
+    Manager::s_Instance->SetSlotVolumeExEx(vol, fade);
+}
 
 /** Sets the low-pass filter of every slot but the master. */
-void SetLPFAll(f32 lpf, f32 fade) { Manager::s_Instance->SetSlotLpf(lpf, fade); }
+void SetLPFAll(f32 lpf, f32 fade) {
+    Manager::s_Instance->SetSlotLpf(lpf, fade);
+}
 
 /** Sets what every slot but the master sends to the first effect bus. */
-void SetSendAuxAAll(f32 send, f32 fade) { Manager::s_Instance->SetSlotSendAuxA(send, fade); }
+void SetSendAuxAAll(f32 send, f32 fade) {
+    Manager::s_Instance->SetSlotSendAuxA(send, fade);
+}
 
 }  // namespace slot
 
@@ -502,7 +524,9 @@ void SetParam(s32 bus, s32 param, f32 value, f32 fade) {
 }
 
 /** Sets how much of every voice also goes to effect A (Effect::m_MasterSendAuxA). */
-void SetEnvLevel(f32 level) { Manager::s_Instance->m_Effect->m_MasterSendAuxA = level; }
+void SetEnvLevel(f32 level) {
+    Manager::s_Instance->m_Effect->m_MasterSendAuxA = level;
+}
 
 }  // namespace effect
 
@@ -540,7 +564,9 @@ void SetSurroundCenter(f32 x, f32 y, f32 z, f32 angle) {
 }
 
 /** Sets how the vibrations fade with the distance. */
-void SetSurround(const data::SurroundData* data) { Manager::s_Instance->SetDummySurround(*data); }
+void SetSurround(const data::SurroundData* data) {
+    Manager::s_Instance->SetDummySurround(*data);
+}
 
 /** Makes the set of sound triggers called `name` in the sound data. */
 Handle CreateSoundTrigger(const char* name) {
@@ -548,7 +574,9 @@ Handle CreateSoundTrigger(const char* name) {
 }
 
 /** Destroys a set of sound triggers. */
-void DestroySoundTrigger(Handle& handle) { Manager::s_Instance->m_TriggerManager->DestroyTriggerSet(handle); }
+void DestroySoundTrigger(Handle& handle) {
+    Manager::s_Instance->m_TriggerManager->DestroyTriggerSet(handle);
+}
 
 /** Passes the string `str` to the sound trigger `trigger`. */
 void SoundTriggerSetString(Handle& handle, const char* str) {
@@ -559,13 +587,19 @@ void SoundTriggerSetString(Handle& handle, const char* str) {
 }
 
 /** Makes the set of sound actions called `name` in the sound data. */
-Handle CreateSoundAction(const char* name) { return Manager::s_Instance->m_ActionManager->CreateActionSet(name, nullptr); }
+Handle CreateSoundAction(const char* name) {
+    return Manager::s_Instance->m_ActionManager->CreateActionSet(name, nullptr);
+}
 
 /** Destroys a set of sound actions. */
-void DestroySoundAction(Handle& handle) { Manager::s_Instance->m_ActionManager->DestroyActionSet(handle); }
+void DestroySoundAction(Handle& handle) {
+    Manager::s_Instance->m_ActionManager->DestroyActionSet(handle);
+}
 
 /** Moves what every sound action has changed back over `fade` milliseconds. */
-void StopAllSoundAction(f32 fade) { Manager::s_Instance->m_ActionManager->ResetParams(fade); }
+void StopAllSoundAction(f32 fade) {
+    Manager::s_Instance->m_ActionManager->ResetParams(fade);
+}
 
 namespace evt {
 
@@ -587,7 +621,9 @@ EventHandle Run(const char* event) {
 }  // namespace evt
 
 /** Whether the sound data has the label `label`. */
-bool IsExistLabel(const char* label) { return Manager::s_Instance->FindData(label) != -1; }
+bool IsExistLabel(const char* label) {
+    return Manager::s_Instance->FindData(label) != -1;
+}
 
 /** Restarts the sequence voice `label`. */
 void ResetSeqVoice(const char* label) {

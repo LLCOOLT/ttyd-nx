@@ -46,7 +46,9 @@ inline void VectorLoad(Vector4fType* pOutValue, const Float4& value) {
     pOutValue->_v = v;
 }
 
-inline void VectorStore(Float4* pOutValue, const Vector4fType& vector) { vst1q_f32(&pOutValue->x, vector._v); }
+inline void VectorStore(Float4* pOutValue, const Vector4fType& vector) {
+    vst1q_f32(&pOutValue->x, vector._v);
+}
 
 /** Stores the x, y and z of a vector: an 8-byte store of x and y, then z. */
 inline void VectorStore(Float3* pOutValue, const Vector3fType& vector) {

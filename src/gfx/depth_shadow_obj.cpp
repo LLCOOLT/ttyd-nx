@@ -49,9 +49,18 @@ namespace {
 
 /** The side of each cascade's depth map for each preset. */
 const s32 s_PresetMapSizes[13][3] = {
-    {2048, 2048, 1024}, {2048, 1536, 1024}, {2048, 1024, 1024}, {1536, 1024, 1024},
-    {1536, 1024, 768},  {1536, 768, 768},   {1024, 1024, 1024}, {1024, 768, 768},
-    {1024, 512, 512},   {512, 512, 512},    {512, 256, 256},    {256, 256, 256},
+    {2048, 2048, 1024},
+    {2048, 1536, 1024},
+    {2048, 1024, 1024},
+    {1536, 1024, 1024},
+    {1536, 1024, 768},
+    {1536, 768, 768},
+    {1024, 1024, 1024},
+    {1024, 768, 768},
+    {1024, 512, 512},
+    {512, 512, 512},
+    {512, 256, 256},
+    {256, 256, 256},
     {256, 128, 128},
 };
 
@@ -611,7 +620,9 @@ void DepthShadowObj::recordThread(void* arg) {
 }
 
 /** `value` itself, for the searches below. */
-static inline bool IsBoolTrue(bool value) { return value; }
+static inline bool IsBoolTrue(bool value) {
+    return value;
+}
 
 /** Something was drawn into a base map. */
 static inline bool HasBaseDrawn(const DepthShadowObj& obj) {
@@ -774,8 +785,7 @@ static inline void SetCasterFrameInfo(FrameBuffer::Info& info, s32 size) {
 }
 
 DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
-    : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_CasterFrames{nullptr, nullptr},
-      m_Elements{nullptr, nullptr}, m_MapFlags(mapFlags) {
+    : RenderObj(manager), m_Renderer(m_Manager->m_Renderer), m_CasterFrames{nullptr, nullptr}, m_Elements{nullptr, nullptr}, m_MapFlags(mapFlags) {
     {
         CommandBuffer::InitArg arg;
         arg.m_Type = nn::gfx::CommandBufferType_Nested;
@@ -884,7 +894,7 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
     m_PassMaps[0].initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr, nullptr);
     EnableImageSlots(m_PassMaps[0].m_Texture.get());
     m_BlurMap.initialize(m_BlurMapSize, m_BlurMapSize, nn::gfx::ImageFormat_R32_G32_Float, nullptr,
-                             nullptr);
+                         nullptr);
 
     auto initRowSampler = [](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
@@ -1064,9 +1074,7 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
     if (simple) {
         nvnCommandBufferBarrier(buffer.currentNvn(),
                                 NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
-        DrawBlurPass(drawPass, buffer, depthBuffer->getSlot(), map, std::shared_ptr<Shader>(), 2,
-                     [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); },
-                     m_BlurOption);
+        DrawBlurPass(drawPass, buffer, depthBuffer->getSlot(), map, std::shared_ptr<Shader>(), 2, [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); }, m_BlurOption);
         return;
     }
     if (m_PreFilters) {
@@ -1083,13 +1091,9 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
     }
     if (samplingCount >= 2) {
         nn::gfx::DescriptorSlot source = m_PreFilters ? m_BlurMap.m_TextureSlot : depthSlot;
-        DrawBlurPass(drawPass, buffer, source, m_PassMaps[0].m_Texture.get(), std::shared_ptr<Shader>(), 0,
-                     [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); },
-                     m_BlurOption);
+        DrawBlurPass(drawPass, buffer, source, m_PassMaps[0].m_Texture.get(), std::shared_ptr<Shader>(), 0, [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_ParamBuffer); }, m_BlurOption);
         ColorBuffer* target = upScales ? m_BlurMap.m_Texture.get() : map;
-        DrawBlurPass(drawPass, buffer, m_PassMaps[0].m_TextureSlot, target, std::shared_ptr<Shader>(), 1,
-                     [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_LateParamBuffer); },
-                     m_BlurOption);
+        DrawBlurPass(drawPass, buffer, m_PassMaps[0].m_TextureSlot, target, std::shared_ptr<Shader>(), 1, [this](CommandBuffer& buffer) { SetBlurParams(buffer, m_GaussianFilter->m_LateParamBuffer); }, m_BlurOption);
     }
     if (upScales) {
         DrawBlurPass(drawPass, buffer, m_BlurMap.m_TextureSlot, map, std::shared_ptr<Shader>(m_BlurShader), 2,

@@ -80,8 +80,7 @@ public:
 
     /** A manager with nothing loaded. */
     explicit ResourceManager(Manager* manager)
-        : m_Manager(manager), m_RegisteredResources{}, m_StartupRequested(false),
-          m_ReloadState(RELOAD_NONE), m_ReloadCount(0), m_ReloadIndices(nullptr) {
+        : m_Manager(manager), m_RegisteredResources{}, m_StartupRequested(false), m_ReloadState(RELOAD_NONE), m_ReloadCount(0), m_ReloadIndices(nullptr) {
         for (s32 i = 0; i < RESIDENT_MAX; i++) {
             m_ResidentIndices[i] = -1;
         }

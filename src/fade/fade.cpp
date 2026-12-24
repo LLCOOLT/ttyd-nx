@@ -120,7 +120,9 @@ void Manager::runOrNext(s32 ch, const char* name, s32 msec, math::Vec3 center) {
 }
 
 /** The step of the system that runs once per frame; the fades run as processes, so it does nothing. */
-bool Manager::main() { return true; }
+bool Manager::main() {
+    return true;
+}
 
 /** Starts the "now loading" process, shown after `delay`, unless the next wait was marked to show none. */
 void Manager::startNowLoading(f32 delay) {
@@ -286,7 +288,9 @@ bool FadeStandard::isLoop() {
 }
 
 /** Sets the point the fade runs around; no fade reads it. */
-void FadeStandard::setCenter(const f32* center) { m_Sub->setCenter(center); }
+void FadeStandard::setCenter(const f32* center) {
+    m_Sub->setCenter(center);
+}
 
 /** Removes the model and releases its file. */
 NowLoading::~NowLoading() {
@@ -303,7 +307,9 @@ Fade::~Fade() {}
 FadeStandard::~FadeStandard() {}
 
 /** Removes the colour's object. */
-FadeSubColor::~FadeSubColor() { m_Obj->destroy(); }
+FadeSubColor::~FadeSubColor() {
+    m_Obj->destroy();
+}
 
 /** Blends the colour for the fade's time, and ends one frame after the last blend. */
 bool FadeSubColor::exec() {
@@ -333,19 +339,29 @@ bool FadeSubColor::exec() {
 }
 
 /** Whether the fade has ended. */
-bool FadeSubColor::isEnd() { return m_IsEnd; }
+bool FadeSubColor::isEnd() {
+    return m_IsEnd;
+}
 
 /** The name of the fade. */
-const char* FadeSubColor::getFadeName() { return m_Name; }
+const char* FadeSubColor::getFadeName() {
+    return m_Name;
+}
 
 /** A colour fade has no model file. */
-const char* FadeSubColor::getFileName() { return nullptr; }
+const char* FadeSubColor::getFileName() {
+    return nullptr;
+}
 
 /** The name of the scene the fade is drawn in. */
-const char* FadeSubColor::getSceneName() { return m_Scene->m_Name; }
+const char* FadeSubColor::getSceneName() {
+    return m_Scene->m_Name;
+}
 
 /** The fade's length in frames of 1/60 second. */
-f32 FadeSubColor::getTime() { return m_TimeMs / (1000.0f / 60.0f); }
+f32 FadeSubColor::getTime() {
+    return m_TimeMs / (1000.0f / 60.0f);
+}
 
 /** Starts the colour fade `data` over `msec` milliseconds. */
 void FadeSubColor::start(const FadeData* data, s32 msec, math::Vec3 center) {
@@ -360,10 +376,14 @@ void FadeSubColor::start(const FadeData* data, s32 msec, math::Vec3 center) {
 }
 
 /** Marks the fade as ended. */
-void FadeSubColor::finish() { m_IsEnd = true; }
+void FadeSubColor::finish() {
+    m_IsEnd = true;
+}
 
 /** Never: a colour fade has no animation. */
-bool FadeSubColor::isLoop() { return false; }
+bool FadeSubColor::isLoop() {
+    return false;
+}
 
 /** A colour fade has no middle. */
 void FadeSubColor::setCenter(const f32* center) {}
@@ -378,16 +398,24 @@ void FadeSubColor::kill() {
 }
 
 /** Whether the fade has ended. */
-bool FadeSubModel::isEnd() { return m_IsEnd; }
+bool FadeSubModel::isEnd() {
+    return m_IsEnd;
+}
 
 /** The name of the fade. */
-const char* FadeSubModel::getFadeName() { return m_Name; }
+const char* FadeSubModel::getFadeName() {
+    return m_Name;
+}
 
 /** The name of the fade's model file. */
-const char* FadeSubModel::getFileName() { return m_FileName; }
+const char* FadeSubModel::getFileName() {
+    return m_FileName;
+}
 
 /** The name of the scene the fade is drawn in. */
-const char* FadeSubModel::getSceneName() { return m_Scene->m_Name; }
+const char* FadeSubModel::getSceneName() {
+    return m_Scene->m_Name;
+}
 
 /** The length of the model's animation in frames, 0 without one or once the fade has ended. */
 f32 FadeSubModel::getTime() {
@@ -405,7 +433,9 @@ f32 FadeSubModel::getTime() {
 }
 
 /** Marks the fade as ended. */
-void FadeSubModel::finish() { m_IsEnd = true; }
+void FadeSubModel::finish() {
+    m_IsEnd = true;
+}
 
 /**
  * Whether the fade still runs its first animation: a loop always, a fade out until that has ended, a fade in
@@ -531,8 +561,7 @@ inline void SetModelScene(gfx::SceneObjOrthoClipZ* scene, gfx::SceneObj* modelSc
 
 /** Opens the fade data and creates the fade camera and scenes, then starts the field channel's first fade. */
 Manager::Manager()
-    : m_Fades(), m_Scene(nullptr), m_SceneNear(nullptr), m_ShadowReceiver(nullptr), m_Camera(nullptr),
-      m_NextRunName(), m_DataFile(nullptr), m_NowLoading(nullptr), m_NoNowLoading(false) {
+    : m_Fades(), m_Scene(nullptr), m_SceneNear(nullptr), m_ShadowReceiver(nullptr), m_Camera(nullptr), m_NextRunName(), m_DataFile(nullptr), m_NowLoading(nullptr), m_NoNowLoading(false) {
     m_DataFile = fs::g_Manager->openNow<fs::ElfFile>("contents:/data/param/data_param_fade.elf", &fs::g_Memory);
     for (u32 i = 0; i < CHANNEL_COUNT; i++) {
         m_Fades[i] = nullptr;

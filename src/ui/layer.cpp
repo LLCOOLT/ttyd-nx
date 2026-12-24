@@ -217,10 +217,14 @@ void Layer::playPartAnim(const char* part, const char* name, s32 channel, bool f
 
 /** Hides the layout: hide(), as a call. */
 // FAKE: hide as a function; see layer.h.
-void Layer::hideOutOfLine() { hide(); }
+void Layer::hideOutOfLine() {
+    hide();
+}
 
 /** Whether the layout is built and shown, as isShown. */
-bool Layer::isVisible() const { return isShown(); }
+bool Layer::isVisible() const {
+    return isShown();
+}
 
 /** Shows the layout again after hide. */
 void Layer::show() {
@@ -405,7 +409,9 @@ inline UI* GetTextUI(BindModel* model, SceneNode* root, const char* node) {
 }
 
 /** The text writer of a text locator. */
-inline msg::TextWriter* GetWriter(UI* ui) { return ui->m_TextPane.operator->()->m_Writer.get(); }
+inline msg::TextWriter* GetWriter(UI* ui) {
+    return ui->m_TextPane.operator->()->m_Writer.get();
+}
 
 /** The size of the buffer a message is expanded into. */
 const s32 TEXT_SIZE = 0x100;
@@ -421,7 +427,7 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void
 SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
-                            const msg::pm2::InsertValues& values, char16_t* text) {
+                const msg::pm2::InsertValues& values, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
     msg::TextWriter* writer = GetWriter(GetTextUI(model, root, node));
     writer->resetCursor();
@@ -434,7 +440,7 @@ SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char*
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void
 SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
-                            const msg::pm2::InsertValues& values) {
+                const msg::pm2::InsertValues& values) {
     char16_t text[TEXT_SIZE];
     SetExpandedText(model, root, node, msgLabel, values, text);
 }
@@ -443,7 +449,7 @@ SetExpandedText(BindModel* model, SceneNode* root, const char* node, const char*
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void
 SetExpandedText(Layer* layer, const char* node, const char* msgLabel,
-                            const msg::pm2::InsertValues& values, char16_t* text) {
+                const msg::pm2::InsertValues& values, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
     msg::TextWriter* writer = GetWriter(GetTextUI(layer->m_Model, layer->m_Root, node));
     writer->resetCursor();
@@ -461,7 +467,7 @@ inline BindModel* GetPartOrModel(Layer* layer, const char* part) {
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void
 SetExpandedTextPart(Layer* layer, const char* part, const char* node, const char* msgLabel,
-                            const msg::pm2::InsertValues& values, char16_t* text) {
+                    const msg::pm2::InsertValues& values, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
     BindModel** slot = &layer->m_Model;
     if (part != nullptr) {
@@ -483,7 +489,7 @@ SetExpandedTextPart(Layer* layer, const char* part, const char* node, const char
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void
 SetExpandedTextAt(Layer* layer, const char* node, const char* msgLabel,
-                              const msg::pm2::InsertValues& values, f32 x, f32 y, char16_t* text) {
+                  const msg::pm2::InsertValues& values, f32 x, f32 y, char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
     msg::TextWriter* writer = GetWriter(GetTextUI(layer->m_Model, layer->m_Root, node));
     writer->StartPrint();
@@ -496,8 +502,8 @@ SetExpandedTextAt(Layer* layer, const char* node, const char* msgLabel,
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void
 SetExpandedTextPartAt(Layer* layer, const char* part, const char* node,
-                                  const char* msgLabel, const msg::pm2::InsertValues& values, f32 x, f32 y,
-                                  char16_t* text) {
+                      const char* msgLabel, const msg::pm2::InsertValues& values, f32 x, f32 y,
+                      char16_t* text) {
     s32 length = msg::pm2::ExpandText(values, text, TEXT_SIZE * sizeof(char16_t), msgLabel);
     BindModel** slot = &layer->m_Model;
     if (part != nullptr) {
@@ -519,7 +525,7 @@ SetExpandedTextPartAt(Layer* layer, const char* part, const char* node,
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void
 SetExpandedTextAt(BindModel* model, SceneNode* root, const char* node, const char* msgLabel,
-                              const msg::pm2::InsertValues& values, f32 x, f32 y) {
+                  const msg::pm2::InsertValues& values, f32 x, f32 y) {
     char16_t text[TEXT_SIZE];
     s32 length = msg::pm2::ExpandText(values, text, sizeof(text), msgLabel);
     msg::TextWriter* writer = GetWriter(GetTextUI(model, root, node));
@@ -931,7 +937,7 @@ void Layer::finalize() {
                     }
                 }
             }
-            std::list<std::unique_ptr<Attachment> >().swap(m_Attachments);
+            std::list<std::unique_ptr<Attachment>>().swap(m_Attachments);
         }
         for (auto& entry : m_PartModels) {
             gfx::lct::Locator* locator = entry.first;
@@ -1002,7 +1008,7 @@ void Layer::finalize() {
                     }
                 }
             }
-            std::list<std::unique_ptr<Attachment> >().swap(m_Attachments);
+            std::list<std::unique_ptr<Attachment>>().swap(m_Attachments);
         }
         for (auto it = m_Files.begin(); it != m_Files.end(); ++it) {
             (*it)->m_Manager->release(*it);
@@ -1790,7 +1796,7 @@ BindModel::~BindModel() {
 namespace {
 
 // FAKE: a used member pointer, so that push_back exists as a function: the original's queueAnim calls it.
-__attribute__((used)) void (std::vector<ui::Layer::AnimRequest>::*const s_KeepAnimQueuePushBack)(
+__attribute__((used)) void (std::vector<ui::Layer::AnimRequest>::* const s_KeepAnimQueuePushBack)(
     ui::Layer::AnimRequest&&) = &std::vector<ui::Layer::AnimRequest>::push_back;
 
 }  // namespace

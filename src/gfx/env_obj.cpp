@@ -134,7 +134,6 @@ const char* const sDefaultIblNames[EnvObj::IBL_COUNT] = {
 /** The extra material slots apply gives "sceneParams" to (clamped: xyz to 0-100, w to 0-1). */
 const s32 SCENE_PARAMS_MATERIALS[2] = {9, 10};
 
-
 /** `value` kept within `min` and `max`. */
 inline f32 Clamp(f32 value, f32 min, f32 max) {
     return std::min(std::max(value, min), max);
@@ -296,7 +295,6 @@ EnvObj::~EnvObj() {
     m_Uniform.finalize();
 }
 
-
 /** Replaces the first `from` in `text` with `to`. */
 static inline void ReplaceFirst(std::string& text, const char* fromName, const char* toName) {
     std::string from = fromName;
@@ -417,7 +415,7 @@ void EnvObj::apply() {
         nn::util::Vector3fType origin = GetProbeOrigin(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
         bool hasTextures = AreProbesLoaded(*std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes));
         gridOffset._v = nn::util::neon::VectorSetLanes(-nn::util::VectorGetX(origin), -nn::util::VectorGetZ(origin),
-                            -nn::util::VectorGetY(origin));
+                                                       -nn::util::VectorGetY(origin));
         s32 countX;
         s32 countY;
         s32 countZ;
@@ -443,7 +441,7 @@ void EnvObj::apply() {
         } else {
             // From world position to texture coordinates over the whole grid.
             gridScale._v = nn::util::neon::VectorSetLanes(1.0f / (spacingX * countX), 1.0f / (spacingZ * countZ),
-                                                           1.0f / (spacingY * countY));
+                                                          1.0f / (spacingY * countY));
             gridHalfTexel._v = nn::util::neon::VectorSetLanes(0.5f / countX, 0.5f / countZ, 0.5f / countY);
         }
         // The probes carry a baked shadow of the sun ("shadowLight").

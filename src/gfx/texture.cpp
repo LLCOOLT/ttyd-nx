@@ -10,8 +10,7 @@ namespace gfx {
 
 /** Makes the texture `arg` describes in the manager's texture memory. */
 // FAKE: noinline, so that it stays a call.
-__attribute__((noinline))
-void Texture::initialize(const TextureInitArg& arg) {
+__attribute__((noinline)) void Texture::initialize(const TextureInitArg& arg) {
     std::memset(m_DebugLabel, 0, sizeof(m_DebugLabel));
     m_MemoryIndex = arg.m_MemoryIndex;
     m_Memory = nullptr;
@@ -33,8 +32,7 @@ void Texture::initialize(const TextureInitArg& arg) {
 
 /** Makes the texture `arg` describes in `memory`. */
 // FAKE: noinline, so that it stays a call.
-__attribute__((noinline))
-void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {
+__attribute__((noinline)) void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {
     std::memset(m_DebugLabel, 0, sizeof(m_DebugLabel));
     m_MemoryIndex = arg.m_MemoryIndex;
     m_Memory = nullptr;

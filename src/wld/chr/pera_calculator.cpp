@@ -82,52 +82,80 @@ namespace {
 /** The turn still to make on reaching a side. */
 inline f32 SideTurnAngle(s32 side) {
     switch (side) {
-    case 0: return 90.0f;
-    case 1: return -90.0f;
-    case 2: return 90.0f;
-    case 3: return -90.0f;
-    case 4: return -90.0f;
-    case 5: return 90.0f;
-    default: return -90.0f;
+    case 0:
+        return 90.0f;
+    case 1:
+        return -90.0f;
+    case 2:
+        return 90.0f;
+    case 3:
+        return -90.0f;
+    case 4:
+        return -90.0f;
+    case 5:
+        return 90.0f;
+    default:
+        return -90.0f;
     }
 }
 
 /** The model's angle on a side. */
 inline f32 SideAngle(s32 side) {
     switch (side) {
-    case 0: return 90.0f;
-    case 1: return 270.0f;
-    case 2: return 450.0f;
-    case 3: return 630.0f;
-    case 4: return 180.0f;
-    case 5: return 540.0f;
-    default: return 270.0f;
+    case 0:
+        return 90.0f;
+    case 1:
+        return 270.0f;
+    case 2:
+        return 450.0f;
+    case 3:
+        return 630.0f;
+    case 4:
+        return 180.0f;
+    case 5:
+        return 540.0f;
+    default:
+        return 270.0f;
     }
 }
 
 /** The side a paper-mode model shows when it is turned away from the camera. */
 inline s32 TurnedAwaySide(s32 side) {
     switch (side) {
-    case 0: return 1;
-    case 1: return 0;
-    case 2: return 0;
-    case 3: return 1;
-    case 4: return 0;
-    case 5: return 1;
-    default: return 0;
+    case 0:
+        return 1;
+    case 1:
+        return 0;
+    case 2:
+        return 0;
+    case 3:
+        return 1;
+    case 4:
+        return 0;
+    case 5:
+        return 1;
+    default:
+        return 0;
     }
 }
 
 /** The side a hammer model shows when it is turned away from the camera. */
 inline s32 HammerTurnedAwaySide(s32 side) {
     switch (side) {
-    case 0: return 2;
-    case 1: return 3;
-    case 2: return 0;
-    case 3: return 1;
-    case 4: return 5;
-    case 5: return 4;
-    default: return 3;
+    case 0:
+        return 2;
+    case 1:
+        return 3;
+    case 2:
+        return 0;
+    case 3:
+        return 1;
+    case 4:
+        return 5;
+    case 5:
+        return 4;
+    default:
+        return 3;
     }
 }
 
@@ -428,13 +456,20 @@ inline f32 WrappedDiff(f32 from, f32 to) {
 /** The side a model with a back face shows when it is turned away from the camera. */
 inline s32 BackTurnedAwaySide(s32 side) {
     switch (side) {
-    case 0: return 2;
-    case 1: return 3;
-    case 2: return 0;
-    case 3: return 1;
-    case 4: return 3;
-    case 5: return 1;
-    default: return 3;
+    case 0:
+        return 2;
+    case 1:
+        return 3;
+    case 2:
+        return 0;
+    case 3:
+        return 1;
+    case 4:
+        return 3;
+    case 5:
+        return 1;
+    default:
+        return 3;
     }
 }
 
@@ -476,7 +511,7 @@ void PeraCalculator_HaveBackModel::calc(f32 camDir, f32 dir, f32, f32 correctAng
         m_CurrentSide = target;
         m_Rest = 90.0f;
     } else if ((current == 4 && target == 0) || (current == 5 && target == 2) ||
-        (current == 5 && target == 1) || (current == 4 && target == 3)) {
+               (current == 5 && target == 1) || (current == 4 && target == 3)) {
         m_CurrentSide = target;
         m_Rest = -90.0f;
     }
@@ -547,7 +582,7 @@ void PeraCalculator_Normal::calc(f32 camDir, f32 dir, f32, f32 correctAngle, f32
         m_CurrentSide = target;
         m_Rest = -90.0f;
     } else if ((current == 3 && target == 1) || (current == 2 && target == 1) ||
-        (current == 4 && target == 0) || (current == 5 && target == 1)) {
+               (current == 4 && target == 0) || (current == 5 && target == 1)) {
         m_CurrentSide = target;
         m_Rest = 90.0f;
     }
@@ -609,8 +644,12 @@ const f32 s_BackSideAngle[6] = {90.0f, 270.0f, 450.0f, 630.0f, 90.0f, 630.0f};
 
 /** Which way the angle goes round from one side to another: 1 downward, -1 upward. */
 const s32 s_TurnDir[6][6] = {
-    {0, 1, -1, -1, 1, -1}, {-1, 0, 1, 1, -1, 1}, {-1, -1, 0, 1, -1, 1},
-    {1, 1, -1, 0, 1, -1},  {-1, 1, 1, -1, 0, -1}, {1, -1, -1, 1, 1, 0},
+    {0, 1, -1, -1, 1, -1},
+    {-1, 0, 1, 1, -1, 1},
+    {-1, -1, 0, 1, -1, 1},
+    {1, 1, -1, 0, 1, -1},
+    {-1, 1, 1, -1, 0, -1},
+    {1, -1, -1, 1, 1, 0},
 };
 
 /**
@@ -1195,8 +1234,6 @@ bool Direction::isTargetLeft() const {
 // What a character has besides: the access state, the talk animation, the emotion balloon, the partner's timed
 // effect, the NPC's view and area, the ride, the jump and the models.
 
-
-
 namespace wld {
 namespace chr {
 
@@ -1225,7 +1262,8 @@ inline gfx::ModelAnimSet* GetAnimSet(Chr* chr) {
 inline void SetAnimeAlpha(Chr* chr, s32 index, f32 alpha) {
     // The object is indexed through data() in one expression (the table index loads first).
     gfx::ModelAnimSet* set = chr->m_ModelLoads.m_Model->m_Objs
-                                 .data()[chr->m_ModelLoads.m_Model->m_CurrentObj]->obj->m_AnimSet;
+                                 .data()[chr->m_ModelLoads.m_Model->m_CurrentObj]
+                                 ->obj->m_AnimSet;
     if (set->m_Anims[index] != nullptr) {
         set->m_Alphas[index] = alpha;
     }
@@ -1243,7 +1281,8 @@ inline void ClearAnime(Chr* chr, s32 index) {
 /** Whether the animation of channel `index` still plays. */
 inline bool IsAnimePlaying(Chr* chr, s32 index) {
     gfx::ModelAnimSet* set = chr->m_ModelLoads.m_Model->m_Objs
-                                 .data()[chr->m_ModelLoads.m_Model->m_CurrentObj]->obj->m_AnimSet;
+                                 .data()[chr->m_ModelLoads.m_Model->m_CurrentObj]
+                                 ->obj->m_AnimSet;
     gfx::ModelAnim* anim = set->m_Anims[index].get();
     return anim != nullptr && !anim->isEnd();
 }
@@ -1669,10 +1708,7 @@ namespace wld {
 namespace chr {
 
 Ride::Ride()
-    : model(nullptr), unit(nullptr), boneIndex(-1), ignoreVisible(false), keepHitMap(false),
-      keepFollowFlag(true), keepRelative(false), posRelative(false), moveOnly(false),
-      boneLocal(false), hasLocalMtx(false), keepLocalMtx(false), localMtx(math::Mtx43::Identity()),
-      mtx(math::Mtx43::Identity()), flipMtx(math::Mtx43::Identity()) {
+    : model(nullptr), unit(nullptr), boneIndex(-1), ignoreVisible(false), keepHitMap(false), keepFollowFlag(true), keepRelative(false), posRelative(false), moveOnly(false), boneLocal(false), hasLocalMtx(false), keepLocalMtx(false), localMtx(math::Mtx43::Identity()), mtx(math::Mtx43::Identity()), flipMtx(math::Mtx43::Identity()) {
     locator[0] = '\0';
     locatorMtx = nullptr;
     flipDir = 1.0f;
@@ -1944,8 +1980,8 @@ void Ride::update() {
         base::Model* rideModel = ridden->m_ModelLoads.m_Model.get();
         gfx::HandlePtr* rideObject = rideModel;
         base::ModelUnit* rideUnit = rideModel == nullptr || rideModel->m_Objs.empty()
-                                  ? nullptr
-                                  : rideModel->m_Objs[rideModel->m_CurrentObj];
+                                        ? nullptr
+                                        : rideModel->m_Objs[rideModel->m_CurrentObj];
         if (model != rideObject || rideUnit != unit) {
             // The model changed: look the locator's bone up again.
             model = rideModel;
@@ -2174,9 +2210,7 @@ inline bool SameName(const char* name, std::string_view other) {
 }  // namespace
 
 ModelCtrl::ModelCtrl(gfx::SceneObj* scene)
-    : m_Variants(), m_Variant(0), m_Model(), m_ModelKind(0), m_Scene(nullptr), m_ModelStyle(0), m_Flat(false),
-      m_AnimeNames(16), m_LightAnimeNames(2), m_SavedAnime(), m_MotionSource(nullptr), m_ObjIndices(),
-      m_MotionName(), m_Motions() {
+    : m_Variants(), m_Variant(0), m_Model(), m_ModelKind(0), m_Scene(nullptr), m_ModelStyle(0), m_Flat(false), m_AnimeNames(16), m_LightAnimeNames(2), m_SavedAnime(), m_MotionSource(nullptr), m_ObjIndices(), m_MotionName(), m_Motions() {
     m_Set.reset(new ModelSet());
     if (scene != nullptr) {
         m_Scene = scene;
@@ -2242,7 +2276,7 @@ void BuildMotions(ModelCtrl* loads) {
  * animation lists.
  */
 void ModelCtrl::setup(const fld::data::ModelSet* data, bool now, const char* textureSuffix, bool noLight,
-                       const ModelFilter& filter) {
+                      const ModelFilter& filter) {
     m_MotionSource = data;
     if (data == nullptr) {
         return;
@@ -2412,7 +2446,6 @@ bool ResSlot<res::ResLight>::isReady() {
     return false;
 }
 
-
 /** Takes the handle and the name of `other`, whose handle is empty then. */
 template <class T>
 ResSlot<T>::ResSlot(ResSlot&& other) {
@@ -2479,7 +2512,7 @@ void ModelSet::load(const char* model, const char* texture, const char* light, c
 
 /** Loads one model `name` of `dir` with the texture and model variants given. */
 void ModelCtrl::request(const char* dir, const char* name, bool now, bool noTexture,
-                      const char* textureSuffix, const char* extraSuffix) {
+                        const char* textureSuffix, const char* extraSuffix) {
     m_MotionSource = nullptr;
     char modelPath[0x80] = {};
     std::snprintf(modelPath, sizeof(modelPath), "contents:/%s/%s.bfres", dir, name);
@@ -2831,7 +2864,7 @@ s32 ModelCtrl::changeAnime(const char* name, s32 index, bool force, u64 flags) {
 }
 
 const ModelCtrl::AnimeEntry* ModelCtrl::findAnime(std::string_view motion, s32 style,
-                                                     std::string_view name, bool fallback) {
+                                                  std::string_view name, bool fallback) {
     auto it = m_Motions.begin();
     auto end = m_Motions.end();
     for (; it != end; ++it) {

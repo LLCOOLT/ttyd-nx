@@ -422,7 +422,7 @@ public:
 
     // Stops `target` following a locator (btl::ui::ClearFollowUI).
     void clearFollow(UIBase* target) {
-        for (std::list<std::unique_ptr<Follow> >::iterator it = m_Follows.begin(); it != m_Follows.end(); ++it) {
+        for (std::list<std::unique_ptr<Follow>>::iterator it = m_Follows.begin(); it != m_Follows.end(); ++it) {
             if ((*it)->m_Target == target) {
                 target->m_FixAngle = false;
                 it->reset();
@@ -457,9 +457,9 @@ public:
         UIBase* m_Target;
         gfx::lct::Locator* m_Locator;
     };
-    std::list<std::unique_ptr<LocatorModel> > m_LocatorModels;  // 0x6a0
-    std::list<std::unique_ptr<Follow> > m_Follows;              // 0x6b8
-    std::list<std::unique_ptr<LocatorText> > m_LocatorTexts;    // 0x6d0
+    std::list<std::unique_ptr<LocatorModel>> m_LocatorModels;  // 0x6a0
+    std::list<std::unique_ptr<Follow>> m_Follows;              // 0x6b8
+    std::list<std::unique_ptr<LocatorText>> m_LocatorTexts;    // 0x6d0
     // The scissor objects createScissor adds to the scene: one turns the test on for the whole
     // screen, the next turns it off again.
     gfx::models::ScissorObj* m_Scissor;     // 0x6e8
@@ -489,8 +489,7 @@ const s32 COMMAND_LIST_TEXT_MAX = 7;
 /** One button of a command list. */
 struct UICommandListButton {
     UICommandListButton()
-        : m_Layout(nullptr), m_Position(0.0f, 0.0f, 0.0f), m_Scale(1.0f, 1.0f, 1.0f), m_Name(""), m_Cost(0), m_Count(0),
-          m_Icon(nullptr), m_Enable(false) {
+        : m_Layout(nullptr), m_Position(0.0f, 0.0f, 0.0f), m_Scale(1.0f, 1.0f, 1.0f), m_Name(""), m_Cost(0), m_Count(0), m_Icon(nullptr), m_Enable(false) {
         std::memset(m_Texts, 0, sizeof(m_Texts) + 2);
     }
 
@@ -1247,7 +1246,6 @@ public:
         s32 m_Ap;               // 0xa0
         u8 pad_a4[0xb0 - 0xa4];
     };
-
 
     Star m_Stars[ELEMENT_AP_STAR_MAX];  // 0x1f0
     math::Vec3 m_Target;           // 0x46b0
@@ -2141,7 +2139,7 @@ public:
     T* getUI();
 
     // The objects, by UI_INDEX_*.
-    std::vector<std::unique_ptr<UIBase> > m_UIs;  // 0x08
+    std::vector<std::unique_ptr<UIBase>> m_UIs;  // 0x08
     // Set once the objects are created; deleteUIs only works then.
     bool m_Created;  // 0x20
     u8 pad_21[0x28 - 0x21];

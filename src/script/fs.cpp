@@ -121,7 +121,7 @@ struct ConfigRecord {
     /** The names and values that are written to the settings file and read from it. */
     template <class Archive>
     void serialize(Archive& archive) {
-        archive & NameValue<s32>("m_lastSaveSlot", saveSlot) & NameValue<s32>("m_rumbleLevel", configVibe) &
+        archive& NameValue<s32>("m_lastSaveSlot", saveSlot) & NameValue<s32>("m_rumbleLevel", configVibe) &
             NameValue<s32>("m_brightnessLevel", configBright) &
             NameValue<std::string>("m_gswEvent", configGswEvent) &
             NameValue<bool>("m_joinChuchurina", configJoinChuchurina) &
@@ -223,7 +223,9 @@ void Config::save() {
     delete[] buffer;
 }
 
-JsonWriter::~JsonWriter() { m_Generator->Close(); }
+JsonWriter::~JsonWriter() {
+    m_Generator->Close();
+}
 
 /** Deletes the settings file and sets the pouch's settings back to those of a new game. */
 void Config::remove() {
@@ -239,10 +241,14 @@ void Config::requestLoad(const char* path) {
 }
 
 /** Writes the settings file in the background. */
-void Config::requestSave() { g_Manager->m_Storage->post(std::bind(&Config::save, this), false); }
+void Config::requestSave() {
+    g_Manager->m_Storage->post(std::bind(&Config::save, this), false);
+}
 
 /** Deletes the settings file in the background. */
-void Config::requestRemove() { g_Manager->m_Storage->post(std::bind(&Config::remove, this), false); }
+void Config::requestRemove() {
+    g_Manager->m_Storage->post(std::bind(&Config::remove, this), false);
+}
 
 }  // namespace data
 }  // namespace save

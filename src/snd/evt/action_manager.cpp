@@ -104,7 +104,9 @@ void ActionManager::UpdateTime(f32 ms) {
 }
 
 /** Makes the action called `name` in the sound data. */
-Handle ActionManager::CreateAction(const char* name) { return CreateAction(data::GetActionData(name)); }
+Handle ActionManager::CreateAction(const char* name) {
+    return CreateAction(data::GetActionData(name));
+}
 
 /** Makes an action from `data`. An empty handle without data or when the pool is full. */
 Handle ActionManager::CreateAction(const data::ActionData* data) {
@@ -221,10 +223,14 @@ void ActionManager::ResetExecuted() {
 }
 
 /** Destroys an action that asked for it. */
-void ActionManager::ReleaseAction(Action* action) { DestroyAction(action); }
+void ActionManager::ReleaseAction(Action* action) {
+    DestroyAction(action);
+}
 
 /** Destroys a set that asked for it. */
-void ActionManager::ReleaseActionSet(ActionSet* set) { DestroyActionSet(set); }
+void ActionManager::ReleaseActionSet(ActionSet* set) {
+    DestroyActionSet(set);
+}
 
 /** An action called `name` without data. */
 // FAKE: noinline: the original has it as a function of its own, called from CreateAction.

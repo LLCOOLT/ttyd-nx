@@ -73,16 +73,24 @@ __attribute__((visibility("hidden"))) Senkaron* g_Senkaron = nullptr;
 __attribute__((used)) static math::Vec3 s_BasePos(35.0f, 0.0f, 0.0f);
 
 /** A random value from 0 to 1 in 32767ths. */
-static inline f32 Rand01() { return static_cast<f32>(math::Randi(0x7fff)) / 32767.0f; }
+static inline f32 Rand01() {
+    return static_cast<f32>(math::Randi(0x7fff)) / 32767.0f;
+}
 
 /** A random value from `min` to `max` in 32767ths of the range. */
-static inline f32 RandRange(f32 min, f32 max) { return min + (max - min) * Rand01(); }
+static inline f32 RandRange(f32 min, f32 max) {
+    return min + (max - min) * Rand01();
+}
 
 /** The length of `v` on the XZ plane. */
-static inline f32 XZLength(const math::Vec3& v) { return std::sqrt(v.get_x() * v.get_x() + v.get_z() * v.get_z()); }
+static inline f32 XZLength(const math::Vec3& v) {
+    return std::sqrt(v.get_x() * v.get_x() + v.get_z() * v.get_z());
+}
 
 /** Whether the collision object is switched on. */
-static inline bool IsRootOn(const collision::object::ObjRoot& root) { return root.m_Enabled && root.m_Active; }
+static inline bool IsRootOn(const collision::object::ObjRoot& root) {
+    return root.m_Enabled && root.m_Active;
+}
 
 /** Whether the shape is switched on, with its owner. */
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {

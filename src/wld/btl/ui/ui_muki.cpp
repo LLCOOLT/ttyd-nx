@@ -146,8 +146,15 @@ void UIMuki::draw() {
     if (static_cast<u32>(m_State - MUKI_STATE_SHOWN) < 2) {
         ACWork* ac = g_BattleWork->m_AC;
         static const char* const s_Points[MUKI_TARGET_POINT_MAX] = {
-            "Lct_TargetPoint_1", "Lct_TargetPoint_2", "Lct_TargetPoint_3", "Lct_TargetPoint_4", "Lct_TargetPoint_5",
-            "Lct_TargetPoint_6", "Lct_TargetPoint_7", "Lct_TargetPoint_8", "Lct_TargetPoint_9",
+            "Lct_TargetPoint_1",
+            "Lct_TargetPoint_2",
+            "Lct_TargetPoint_3",
+            "Lct_TargetPoint_4",
+            "Lct_TargetPoint_5",
+            "Lct_TargetPoint_6",
+            "Lct_TargetPoint_7",
+            "Lct_TargetPoint_8",
+            "Lct_TargetPoint_9",
         };
         for (s32 i = 0; i < MUKI_TARGET_POINT_MAX; i++) {
             m_TargetPoints[i] = m_Base->getLocatorWorldPos(s_Points[i]);

@@ -21,7 +21,9 @@ namespace ui {
 
 /** Moves the shown star points by `delta`, for UIStarPoint::update. */
 // FAKE: a function of its own in another file: the original has only its code, inside UIStarPoint::update.
-void AddShownExp(BattleWork* work, s32 delta) { work->m_ShownExp += delta; }
+void AddShownExp(BattleWork* work, s32 delta) {
+    work->m_ShownExp += delta;
+}
 
 UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_FlyStars{}, m_State(0) {}
 
@@ -216,7 +218,8 @@ void UIResultStarPoint::updateStars() {
         for (s32 i = 0; i < 10; i++, count++) {
             Star& star = m_Stars[i];
             if (count < tens) {
-                star.m_Alpha = star.m_Alpha <= 0 ? 0x40 : star.m_Alpha >= 0xc0 ? 0xff : star.m_Alpha + 0x40;
+                star.m_Alpha = star.m_Alpha <= 0 ? 0x40 : star.m_Alpha >= 0xc0 ? 0xff
+                                                                               : star.m_Alpha + 0x40;
                 if (star.m_Time < 16.0f) {
                     star.m_Time += pouch::g_PouchData->fieldTimeStep;
                 }
@@ -284,7 +287,8 @@ void UIResultStarPoint::updateStars() {
         for (s32 i = 0; i < 9; i++, small++) {
             Star& star = *small;
             if (i < ones) {
-                star.m_Alpha = star.m_Alpha <= 0 ? 0x40 : star.m_Alpha >= 0xc0 ? 0xff : star.m_Alpha + 0x40;
+                star.m_Alpha = star.m_Alpha <= 0 ? 0x40 : star.m_Alpha >= 0xc0 ? 0xff
+                                                                               : star.m_Alpha + 0x40;
                 star.m_Position.set_x(small1.get_x() - smallStep * i);
                 star.m_Position.set_y(small1.get_y());
                 star.m_Layer->changeAnime("Sp_StarRotate", 0, 0, 0.0f);

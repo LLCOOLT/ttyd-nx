@@ -68,7 +68,7 @@ public:
 };
 
 /** The traits of a list whose items hold their node in member `Member` (as in NintendoSDK). */
-template <class T, IntrusiveListNode T::*Member>
+template <class T, IntrusiveListNode T::* Member>
 class IntrusiveListMemberNodeTraits {
 public:
     static IntrusiveListNode& GetNode(T& item) { return item.*Member; }

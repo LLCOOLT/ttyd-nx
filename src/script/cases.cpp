@@ -156,7 +156,7 @@ static void ForceExecute(ObjHandle& handle) {
 
 /** Makes a test case. With `class_obj` the function is a method of that object, and `arg` is handed to it. */
 ObjHandle DbgEntryTestCore(const as::string& name, CScriptAny* class_obj, const as::string& func_name,
-                                  CScriptAny* arg) {
+                           CScriptAny* arg) {
     as::Context* context = as::Context::current();
     EntryData data;
     data.m_Check = Check_DbgTest::instance();
@@ -201,7 +201,7 @@ static ObjHandle DbgEntryTestArg(const as::string& name, const as::string& func_
  * function is a method of that object, and `arg` is handed to it.
  */
 ObjHandle EntryHitCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
-                              const as::string& func_name, CScriptAny* arg, s32 hit_place) {
+                       const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
     EntryData data;
     data.m_Check = Check_HitObjTrigger::instance();
@@ -260,7 +260,7 @@ static ObjHandle EntryHitArg(const as::string& name, const as::string& hit_name,
  * `class_obj` the function is a method of that object, and `arg` is handed to it.
  */
 ObjHandle EntryMapHitCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
-                                 const as::string& func_name, CScriptAny* arg, s32 hit_place) {
+                          const as::string& func_name, CScriptAny* arg, s32 hit_place) {
     as::Context* context = as::Context::current();
     as::string map_hit_name("map/" + hit_name);
     EntryData data;
@@ -324,7 +324,7 @@ static ObjHandle EntryMapHitArg(const as::string& name, const as::string& hit_na
  * body. With `class_obj` the function is a method of that object, and `arg` is handed to it.
  */
 ObjHandle EntryHitBodyCore(const as::string& name, const as::string& hit_name, CScriptAny* class_obj,
-                                  const as::string& func_name, CScriptAny* arg) {
+                           const as::string& func_name, CScriptAny* arg) {
     as::Context* context = as::Context::current();
     EntryData data;
     data.m_Check = Check_HitObjTrigger::instance();
@@ -1319,8 +1319,8 @@ inline void SetCaseCheck(EntryData& data, any_unique& param, any_unique local) {
  */
 template <class T>
 static void SetupCase(as::Context* context, EntryData& data, any_unique&& param, const as::string& name,
-               const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg,
-               s32 type) {
+                      const as::string& hit_name, CScriptAny* class_obj, const as::string& func_name, CScriptAny* arg,
+                      s32 type) {
     Gmap* gmap = util::GetRegistered(static_cast<Gmap*>(context->m_Gmap.get()));
     data.m_Name = name.c_str();
     data.m_Locate = hit_name.c_str();

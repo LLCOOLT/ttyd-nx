@@ -206,18 +206,18 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
         }
         // The character the tail points at: found by the handle, else by the speaker's name.
         wld::chr::Chr* target = nullptr;
-#define POINT(CHR)                                                         \
-    {                                                                      \
-        auto* chr_ = (CHR);                                                \
-        if ((*toge & TOGE_KIND_MASK) == TOGE_KIND_SPEAKER) {                                   \
-            math::Vec3 pos = chr_->m_Position;                             \
-            win.m_TogePos = pos;                                           \
+#define POINT(CHR)                                                          \
+    {                                                                       \
+        auto* chr_ = (CHR);                                                 \
+        if ((*toge & TOGE_KIND_MASK) == TOGE_KIND_SPEAKER) {                \
+            math::Vec3 pos = chr_->m_Position;                              \
+            win.m_TogePos = pos;                                            \
             win.m_TogePos.set_y(win.m_TogePos.get_y() + chr_->m_HitHeight); \
-        }                                                                  \
-        std::strcpy((*win.m_Owner)->m_SpeakerName, speaker);               \
-        win.m_Message.get()->setSpeaker(speaker);                          \
-        SetTargetChr(win.m_Message.get(), wld::chr::ChrHandle(chr_));      \
-        target = chr_;                                                     \
+        }                                                                   \
+        std::strcpy((*win.m_Owner)->m_SpeakerName, speaker);                \
+        win.m_Message.get()->setSpeaker(speaker);                           \
+        SetTargetChr(win.m_Message.get(), wld::chr::ChrHandle(chr_));       \
+        target = chr_;                                                      \
     }
 
         if (kind & PRINT_BATTLE) {
@@ -446,9 +446,19 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
             }
             if (index >= 1) {
                 static const f32 s_Positions[][2] = {
-                    {0.0f, 0.0f},     {-350.0f, -300.0f}, {0.0f, -300.0f}, {350.0f, -300.0f}, {-350.0f, 0.0f},
-                    {0.0f, 0.0f},     {350.0f, 0.0f},     {-350.0f, 350.0f}, {0.0f, 350.0f},   {350.0f, 350.0f},
-                    {0.0f, 250.0f},   {0.0f, 242.0f},     {-100.0f, 350.0f},
+                    {0.0f, 0.0f},
+                    {-350.0f, -300.0f},
+                    {0.0f, -300.0f},
+                    {350.0f, -300.0f},
+                    {-350.0f, 0.0f},
+                    {0.0f, 0.0f},
+                    {350.0f, 0.0f},
+                    {-350.0f, 350.0f},
+                    {0.0f, 350.0f},
+                    {350.0f, 350.0f},
+                    {0.0f, 250.0f},
+                    {0.0f, 242.0f},
+                    {-100.0f, 350.0f},
                 };
                 win.m_Message.get()->setPos(s_Positions[index][0], s_Positions[index][1]);
             }

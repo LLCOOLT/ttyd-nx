@@ -55,7 +55,9 @@ void FxMultiBridge::UpdateTime(f32 time) {
 }
 
 /** Gives the effect back to its manager. */
-void FxMultiBridge::Release() { FxBase::Release(); }
+void FxMultiBridge::Release() {
+    FxBase::Release();
+}
 
 /**
  * Puts the effect `handle` names on the bridge, in the first free place; it must be of the

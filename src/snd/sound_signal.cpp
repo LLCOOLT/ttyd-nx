@@ -708,54 +708,56 @@ void SoundSignal::UpdateLightAnime() {
                 if (m_CtrlNameCount > 0) {
                     goto checkCtrlNames;
                 }
-            play: {
-                if (!due) {
-                    continue;
-                }
-                if (entryData->isRecordOnly) {
-                    char buf[0x40];
-                    Sprintf(buf, sizeof(buf), "%s%s", entryData->voiceName, m_AddName);
-                    m_LastFrame = 1;
-                    std::strcpy(m_LastLabel, buf);
-                    std::strcpy(m_LastName, entryData->voiceName);
-                    continue;
-                }
-                bool playsOnce = entryData->playsOnce;
-                bool played = entry.played;
-                if (playsOnce) {
-                    if (played) {
+            play:
+                {
+                    if (!due) {
                         continue;
                     }
-                    entry.data = entryData;
-                } else {
-                    entry.data = entryData;
-                    if (played && !entryData->keepsPlaying) {
-                        if (Voice* voice = entry.voice.Get<Voice>()) {
-                            if (voice->IsActive()) {
-                                g_Proxy->Print(
-                                    "#SoundLibrary warning : SoundSignal Stop by light anime same playing : %s\n",
-                                    voice->m_Label);
-                                voice->Stop(Fade(0.0f), false);
-                                entry.voice.Invalidate();
+                    if (entryData->isRecordOnly) {
+                        char buf[0x40];
+                        Sprintf(buf, sizeof(buf), "%s%s", entryData->voiceName, m_AddName);
+                        m_LastFrame = 1;
+                        std::strcpy(m_LastLabel, buf);
+                        std::strcpy(m_LastName, entryData->voiceName);
+                        continue;
+                    }
+                    bool playsOnce = entryData->playsOnce;
+                    bool played = entry.played;
+                    if (playsOnce) {
+                        if (played) {
+                            continue;
+                        }
+                        entry.data = entryData;
+                    } else {
+                        entry.data = entryData;
+                        if (played && !entryData->keepsPlaying) {
+                            if (Voice* voice = entry.voice.Get<Voice>()) {
+                                if (voice->IsActive()) {
+                                    g_Proxy->Print(
+                                        "#SoundLibrary warning : SoundSignal Stop by light anime same playing : %s\n",
+                                        voice->m_Label);
+                                    voice->Stop(Fade(0.0f), false);
+                                    entry.voice.Invalidate();
+                                }
                             }
                         }
                     }
+                    PlayEntry(&channel, &entry, entryData);
+                    entry.played = true;
                 }
-                PlayEntry(&channel, &entry, entryData);
-                entry.played = true;
-            }
                 continue;
 
-            checkCtrlNames: {
-                u32 ctrlHash = entryData->ctrlHash;
-                for (s32 k = 0; k < m_CtrlNameCount; k++) {
-                    if (m_CtrlNames[k] == ctrlHash) {
-                        due = false;
-                        break;
+            checkCtrlNames:
+                {
+                    u32 ctrlHash = entryData->ctrlHash;
+                    for (s32 k = 0; k < m_CtrlNameCount; k++) {
+                        if (m_CtrlNames[k] == ctrlHash) {
+                            due = false;
+                            break;
+                        }
                     }
+                    goto play;
                 }
-                goto play;
-            }
             }
             channel.active = false;
         }
@@ -963,7 +965,7 @@ void SoundSignal::StartAnime(SoundSignal* signal, SoundSignalTarget* target, con
             signal->m_LastName[0] = '\0';
         } else {
             channel.voice = signal->m_Owner->PlayVoiceIndex(Handle(), signal->m_Target->getAnimeName(), id, nullptr,
-                                                       signal->m_Actor, PlayParam());
+                                                            signal->m_Actor, PlayParam());
             if (Voice* voice = channel.voice.Get<Voice>()) {
                 voice->SetHold(true);
             }
@@ -1111,7 +1113,7 @@ void SoundSignal::StartLightAnime(SoundSignal* signal, SoundSignalTarget* target
             signal->m_LastName[0] = '\0';
         } else {
             channel.voice = signal->m_Owner->PlayVoiceIndex(Handle(), signal->m_Target->getAnimeName(), id, nullptr,
-                                                       signal->m_Actor, PlayParam());
+                                                            signal->m_Actor, PlayParam());
             if (Voice* voice = channel.voice.Get<Voice>()) {
                 voice->SetHold(true);
             }
@@ -1554,13 +1556,19 @@ void SoundSignal::SetAnimeFrame(SoundSignal* signal, s32 index, f32 frame) {
 }
 
 /** Keeps new sounds from playing. */
-void SoundSignal::Pause(SoundSignal* signal) { signal->m_Paused = true; }
+void SoundSignal::Pause(SoundSignal* signal) {
+    signal->m_Paused = true;
+}
 
 /** Lets new sounds play again. */
-void SoundSignal::Resume(SoundSignal* signal) { signal->m_Paused = false; }
+void SoundSignal::Resume(SoundSignal* signal) {
+    signal->m_Paused = false;
+}
 
 /** Lets new sounds play again. */
-void SoundSignal::ClearPause() { m_Paused = false; }
+void SoundSignal::ClearPause() {
+    m_Paused = false;
+}
 
 /** Stops the sounds of the animations over `fade` and lets new ones play. */
 void SoundSignal::Stop(SoundSignal* signal, f32 fade) {
@@ -1578,7 +1586,6 @@ void SoundSignal::Stop(SoundSignal* signal, f32 fade) {
         }
         Channel& channel = signal->m_AnimeChannels.get()[i];
         for (s32 j = 0; j < channel.entryCount; j++) {
-
             Entry& entry = channel.entries[j];
             if (entry.data == nullptr) {
                 continue;
@@ -1594,7 +1601,9 @@ void SoundSignal::Stop(SoundSignal* signal, f32 fade) {
 }
 
 /** Keeps the signal alive when its target is gone. */
-void SoundSignal::KeepAlive(SoundSignal* signal) { signal->m_KeepAlive = true; }
+void SoundSignal::KeepAlive(SoundSignal* signal) {
+    signal->m_KeepAlive = true;
+}
 
 /** Keeps the entries with the control name `name` from playing, or lets them play again. */
 void SoundSignal::SetCtrlNameNoPlay(SoundSignal* signal, const char* name, bool on) {

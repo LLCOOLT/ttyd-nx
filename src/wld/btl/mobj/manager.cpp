@@ -20,10 +20,7 @@ inline MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}
 
 /** Sets the members of a new object of `manager`. */
 inline Mobj::Mobj(Manager* manager)
-    : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager),
-      m_StateManager(this), m_NextState(MOBJ_STATE_MAIN), m_ModelData(nullptr), m_RideRotate(math::Vec3()),
-      m_RideOffset(math::Vec3()), m_MoveStart(math::Vec3()), m_MovePos(math::Vec3()),
-      m_MoveTarget(math::Vec3()), m_JumpStep(math::Vec3()) {}
+    : MobjBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager), m_StateManager(this), m_NextState(MOBJ_STATE_MAIN), m_ModelData(nullptr), m_RideRotate(math::Vec3()), m_RideOffset(math::Vec3()), m_MoveStart(math::Vec3()), m_MovePos(math::Vec3()), m_MoveTarget(math::Vec3()), m_JumpStep(math::Vec3()) {}
 
 Manager::Manager(BattleWork* work) : m_BattleWork(work), m_EntryCount(0) {
     m_MobjAlloc.Initialize(0x200, 0x20);

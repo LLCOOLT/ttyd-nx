@@ -88,7 +88,7 @@ __attribute__((visibility("hidden"))) bool g_EventFlag = false;
 // have been called out (one flag per sound slot), the rate the centre follows at, whether Mario has
 // walked, and whether the hammer's sound has played (initTeresa clears the first four).
 __attribute__((visibility("hidden"))) f32 g_MoveTime = 0;
-__attribute__((visibility("hidden"))) bool g_UsedSlots[10] = { 0 };
+__attribute__((visibility("hidden"))) bool g_UsedSlots[10] = {0};
 __attribute__((visibility("hidden"))) f32 g_FollowRate = 0;
 __attribute__((visibility("hidden"))) bool g_Moving = false;
 __attribute__((visibility("hidden"))) bool g_HammerSePlayed = false;
@@ -301,7 +301,9 @@ static inline f32 TurnFromHeading(f32 heading) {
 }
 
 /** Whether the shape's owner is switched on. */
-static inline bool IsRootOn(const collision::object::ObjRoot& root) { return root.m_Enabled && root.m_Active; }
+static inline bool IsRootOn(const collision::object::ObjRoot& root) {
+    return root.m_Enabled && root.m_Active;
+}
 
 /** Whether the Boos advance their sequence (when the event flag is on or no system stop is set). */
 static inline bool IsRunning() {
@@ -342,7 +344,9 @@ inline bool UpdateAlpha(jin_00::Seq& seq, f32 turn, const wld::fld::player::Play
 }
 
 /** The length of `v` as the crowd measures it. */
-static inline f32 LengthOf(const math::Vec3& v) { return math::Vec3Static::Distance(math::Vec3Static::Zero(), v); }
+static inline f32 LengthOf(const math::Vec3& v) {
+    return math::Vec3Static::Distance(math::Vec3Static::Zero(), v);
+}
 
 /** `v` as the sound library's vector. */
 static inline snd::fnd::Vec3 ToSnd(const math::Vec3& v) {
@@ -367,10 +371,14 @@ static inline math::Vec3 TurnedOffset(const jin_00::Seq& seq) {
 }
 
 /** `x` in degrees as a sine, by the estimate. */
-static inline f32 SinDeg(f32 degree) { return nn::util::SinEst(nn::util::DegreeToRadian(degree)); }
+static inline f32 SinDeg(f32 degree) {
+    return nn::util::SinEst(nn::util::DegreeToRadian(degree));
+}
 
 /** The motion the Boo shows while it is held on Mario or flies: (vCount + i * i) % 5 | 0x10. */
-static inline s32 HeldTex(s32 i) { return static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 5 | 0x10; }
+static inline s32 HeldTex(s32 i) {
+    return static_cast<u32>(pouch::g_PouchData->vCount + i * i) % 5 | 0x10;
+}
 
 /** Whether the sprite of the partner in the command state is out (the Boos stop sticking then). */
 static inline bool IsPartnerCommand() {

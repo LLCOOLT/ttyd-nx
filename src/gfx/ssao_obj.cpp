@@ -61,7 +61,8 @@ SsaoObj::SsaoObj(Manager& manager)
     SsaoObj* self = this;
     m_LinearSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
-        &m_Finalizer), ({ FAKE_VALUE(self); });
+        &m_Finalizer),
+        ({ FAKE_VALUE(self); });
 
     for (s32 i = 0; i < 2; i++) {
         util::InitializeDepthStencilState(

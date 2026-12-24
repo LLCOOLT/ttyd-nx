@@ -15,7 +15,9 @@ namespace fx {
 FxFinalMix::FxFinalMix(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxFinalMix::Release() { FxBase::Release(); }
+void FxFinalMix::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -29,7 +31,9 @@ FxFinalMix::FxFinalMix() : m_IsActive(false) {
 }
 
 /** Frees the filters. */
-FxFinalMix::~FxFinalMix() { m_Filters.reset(nullptr); }
+FxFinalMix::~FxFinalMix() {
+    m_Filters.reset(nullptr);
+}
 
 /** Runs one block of the finished mix through the filters, while they are switched on. */
 void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
@@ -110,7 +114,9 @@ FxFinalMix::BiQuad4::~BiQuad4() {
 }
 
 /** Switches the filtering on or off. */
-void FxFinalMix::SetActive(bool active) { m_IsActive = active; }
+void FxFinalMix::SetActive(bool active) {
+    m_IsActive = active;
+}
 
 }  // namespace atk
 }  // namespace nn

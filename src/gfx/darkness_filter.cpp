@@ -348,7 +348,9 @@ void DarknessFilter::EventPlayer::finishFrame(Params* params, EventState* state)
 namespace {
 
 /** A switch as the shader reads it: 1 or 0. */
-f32 Flag(bool value) { return value ? 1.0f : 0.0f; }
+f32 Flag(bool value) {
+    return value ? 1.0f : 0.0f;
+}
 
 /**
  * The orthographic projection the decal shadows use: a square one unit wide, from 0.1 to 100 in front of the
@@ -362,7 +364,9 @@ math::Mtx44 DecalShadowProjection() {
 }
 
 /** Stores the matrix transposed, as the shaders read it (four columns of four). */
-void StoreTransposed(f32* out, const math::Mtx44& matrix) { vst4q_f32(out, matrix._m); }
+void StoreTransposed(f32* out, const math::Mtx44& matrix) {
+    vst4q_f32(out, matrix._m);
+}
 
 }  // namespace
 
@@ -1208,9 +1212,15 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
  */
 DarknessFilter::DarknessFilter(Manager& manager)
     : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_MULTIPLY)),
-      m_CustomFadeEnable(false), m_FadeWidth(0.0f), m_FadeExp(1.0f),
-      m_LightIntensity(1.0f), m_EnableSpecialLightIntensity(false), m_SpecialMaterialId(-1),
-      m_SpecialLightIntensity(1.0f), m_IsStarted(false), m_EventPlayer(new EventPlayer) {
+      m_CustomFadeEnable(false),
+      m_FadeWidth(0.0f),
+      m_FadeExp(1.0f),
+      m_LightIntensity(1.0f),
+      m_EnableSpecialLightIntensity(false),
+      m_SpecialMaterialId(-1),
+      m_SpecialLightIntensity(1.0f),
+      m_IsStarted(false),
+      m_EventPlayer(new EventPlayer) {
     // FAKE: a function object that does nothing; it keeps the numbering of the file's lambdas.
     [] {}();
     m_IsEventReady = true;

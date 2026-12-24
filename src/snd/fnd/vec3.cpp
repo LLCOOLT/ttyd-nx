@@ -7,7 +7,9 @@ namespace fnd {
 
 /** An empty vector. Nothing calls this. */
 // FAKE: an invented function, which has the compiler write the virtual functions here.
-Vec3 MakeVec3() { return Vec3(); }
+Vec3 MakeVec3() {
+    return Vec3();
+}
 
 }  // namespace fnd
 }  // namespace snd

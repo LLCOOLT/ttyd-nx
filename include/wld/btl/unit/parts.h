@@ -200,10 +200,10 @@ const u32 ANIME_FLAG_NO_SOUND_SIGNAL = 1 << 11;  // the new animation sends no s
 // Play the pose given by name (ChangePose), and what that clears.
 const u32 ANIME_FLAGS_SET_POSE = disp::BTL_ANMFLG_CHANGE_TRG | disp::BTL_ANMFLG_DIRECT;
 const u32 ANIME_FLAGS_POSE_MASK = ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_DAMAGE | disp::BTL_ANMFLG_BURNED |
-    disp::BTL_ANMFLG_COMMAND | disp::BTL_ANMFLG_FORCE_POSE_CHANGE | ANIME_FLAG_BLEND;
+                                  disp::BTL_ANMFLG_COMMAND | disp::BTL_ANMFLG_FORCE_POSE_CHANGE | ANIME_FLAG_BLEND;
 // What is cleared to let the unit's condition choose the pose again.
 const u32 ANIME_FLAGS_TABLE_MASK = ANIME_FLAGS_SET_POSE | disp::BTL_ANMFLG_PERA_DIRECT | disp::BTL_ANMFLG_BURNED |
-    disp::BTL_ANMFLG_COMMAND | ANIME_FLAG_BLEND;
+                                   disp::BTL_ANMFLG_COMMAND | ANIME_FLAG_BLEND;
 
 // UNITPARTS::m_DispMode: how the part's model is drawn (SetPartsDispMode; btl::unit::AnimeChangePoseDirect). Names
 // invented.
@@ -328,31 +328,31 @@ public:
     // A move in progress (btl::unit::JumpPartsPosition, FallPartsPosition, MovePartsPosition and
     // DivePartsPosition): where it started, the position it has reached and its target.
     union {
-    UnitMove m_Move;  // 0xd0
-    struct {
-    math::Vec3 m_MoveStartPosition;   // 0xd0
-    math::Vec3 m_MovePosition;        // 0xe0
-    math::Vec3 m_MoveTargetPosition;  // 0xf0
-    f32 m_JumpFrame;
-    f32 m_MoveSpeed;
-    f32 m_FallAccel;
-    f32 m_JumpSpeed;
-    // The move's direction on the XZ plane (degrees), what is left of its length, and the
-    // frames DivePartsPosition has run.
-    f32 m_MoveAngle;     // 0x110
-    f32 m_MoveDistance;  // 0x114
-    f32 m_MoveElapsed;   // 0x118
-    s32 m_MoveDirection;
-    s32 m_FaceDirection;
-    // The direction the part's model is turned, in degrees.
-    f32 m_RotDir;
-    u8 pad_128[0x130 - 0x128];
-    math::Vec3 reserved_130;
-    u8 reserved_140[0x150 - 0x140];
-    // 1 once a move script function has started (MOVEMODE_*).
-    s32 m_MoveMode;  // 0x150
-    u8 pad_154[0x160 - 0x154];
-    };
+        UnitMove m_Move;  // 0xd0
+        struct {
+            math::Vec3 m_MoveStartPosition;   // 0xd0
+            math::Vec3 m_MovePosition;        // 0xe0
+            math::Vec3 m_MoveTargetPosition;  // 0xf0
+            f32 m_JumpFrame;
+            f32 m_MoveSpeed;
+            f32 m_FallAccel;
+            f32 m_JumpSpeed;
+            // The move's direction on the XZ plane (degrees), what is left of its length, and the
+            // frames DivePartsPosition has run.
+            f32 m_MoveAngle;     // 0x110
+            f32 m_MoveDistance;  // 0x114
+            f32 m_MoveElapsed;   // 0x118
+            s32 m_MoveDirection;
+            s32 m_FaceDirection;
+            // The direction the part's model is turned, in degrees.
+            f32 m_RotDir;
+            u8 pad_128[0x130 - 0x128];
+            math::Vec3 reserved_130;
+            u8 reserved_140[0x150 - 0x140];
+            // 1 once a move script function has started (MOVEMODE_*).
+            s32 m_MoveMode;  // 0x150
+            u8 pad_154[0x160 - 0x154];
+        };
     };
     // The sounds of the part's jumps and landings: null, or the copies in the name buffers.
     const char* m_JumpSound;

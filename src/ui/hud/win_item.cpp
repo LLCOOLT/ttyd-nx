@@ -62,12 +62,11 @@
 namespace ui {
 namespace hud {
 
-
 /** The item menu's cursor sound in list `list`. */
 void winItemCursorSe(s32 list) {
-    PlayMenuSe(list == WIN_ITEM_LIST_KEY ? "SE_SYS_Menu_Item_Cursor_KeyItem"
+    PlayMenuSe(list == WIN_ITEM_LIST_KEY    ? "SE_SYS_Menu_Item_Cursor_KeyItem"
                : list == WIN_ITEM_LIST_MAIL ? "SE_SYS_Menu_Item_Cursor_Mail"
-                                             : "SE_SYS_Menu_Item_Cursor_Item");
+                                            : "SE_SYS_Menu_Item_Cursor_Item");
 }
 
 /** The sound of the item menu's cursor leaving a list. */
@@ -88,8 +87,6 @@ void winItemSlideStopSe(s32 to, s32 from, const char* se) {
         PlayMenuSe(se);
     }
 }
-
-
 
 namespace {
 
@@ -194,11 +191,25 @@ s32 winItemListCount(WinWork* wp, s32 list) {
 
 /** The important things the item menu does not list. */
 extern const char* g_HiddenKeyItems[19] = {
-    "ITEM_KEY_HAMMER_LV1",   "ITEM_KEY_KAITEN_HAMMER", "ITEM_KEY_HAMMER_LV3",   "ITEM_KEY_BOOTS_LV1",
-    "ITEM_KEY_BOOTS_LV2",    "ITEM_KEY_BELLOWS",       "ITEM_KEY_SHIP",         "ITEM_KEY_ROLL",
-    "ITEM_KEY_SLIT",         "ITEM_KEY_PLANE",         "ITEM_KEY_TREASURE_MAP", "ITEM_KEY_DIAMOND_STAR",
-    "ITEM_KEY_EMERALDSTAR",  "ITEM_KEY_GOLD_STAR",     "ITEM_KEY_RUBYSTAR",     "ITEM_KEY_SAPPHIRESTAR",
-    "ITEM_KEY_GARNETSTAR",   "ITEM_KEY_CRYSTAL_STAR",  "ITEM_KEY_MAIL_RECIEVER",
+    "ITEM_KEY_HAMMER_LV1",
+    "ITEM_KEY_KAITEN_HAMMER",
+    "ITEM_KEY_HAMMER_LV3",
+    "ITEM_KEY_BOOTS_LV1",
+    "ITEM_KEY_BOOTS_LV2",
+    "ITEM_KEY_BELLOWS",
+    "ITEM_KEY_SHIP",
+    "ITEM_KEY_ROLL",
+    "ITEM_KEY_SLIT",
+    "ITEM_KEY_PLANE",
+    "ITEM_KEY_TREASURE_MAP",
+    "ITEM_KEY_DIAMOND_STAR",
+    "ITEM_KEY_EMERALDSTAR",
+    "ITEM_KEY_GOLD_STAR",
+    "ITEM_KEY_RUBYSTAR",
+    "ITEM_KEY_SAPPHIRESTAR",
+    "ITEM_KEY_GARNETSTAR",
+    "ITEM_KEY_CRYSTAL_STAR",
+    "ITEM_KEY_MAIL_RECIEVER",
 };
 
 namespace {
@@ -628,42 +639,91 @@ namespace {
 
 /** The pages of Luigi's five books, two to an opening, each list ended by null. */
 const char* const s_LugBook1Messages[] = {
-    "msg_luigi_book1_txt1", "msg_luigi_book1_txt2", "msg_luigi_book1_txt3",  "msg_luigi_book1_txt4",
-    "msg_luigi_book1_txt5", "msg_luigi_book1_txt6", "msg_luigi_book1_txt7",  "msg_luigi_book1_txt8",
-    "msg_luigi_book1_txt9", "msg_luigi_book1_txt10", "msg_luigi_book1_txt11", "msg_luigi_book1_txt12",
+    "msg_luigi_book1_txt1",
+    "msg_luigi_book1_txt2",
+    "msg_luigi_book1_txt3",
+    "msg_luigi_book1_txt4",
+    "msg_luigi_book1_txt5",
+    "msg_luigi_book1_txt6",
+    "msg_luigi_book1_txt7",
+    "msg_luigi_book1_txt8",
+    "msg_luigi_book1_txt9",
+    "msg_luigi_book1_txt10",
+    "msg_luigi_book1_txt11",
+    "msg_luigi_book1_txt12",
     nullptr,
 };
 
 const char* const s_LugBook2Messages[] = {
-    "msg_luigi_book2_txt1", "msg_luigi_book2_txt2", "msg_luigi_book2_txt3",  "msg_luigi_book2_txt4",
-    "msg_luigi_book2_txt5", "msg_luigi_book2_txt6", "msg_luigi_book2_txt7",  "msg_luigi_book2_txt8",
-    "msg_luigi_book2_txt9", "msg_luigi_book2_txt10", "msg_luigi_book2_txt11", "msg_luigi_book2_txt12",
+    "msg_luigi_book2_txt1",
+    "msg_luigi_book2_txt2",
+    "msg_luigi_book2_txt3",
+    "msg_luigi_book2_txt4",
+    "msg_luigi_book2_txt5",
+    "msg_luigi_book2_txt6",
+    "msg_luigi_book2_txt7",
+    "msg_luigi_book2_txt8",
+    "msg_luigi_book2_txt9",
+    "msg_luigi_book2_txt10",
+    "msg_luigi_book2_txt11",
+    "msg_luigi_book2_txt12",
     nullptr,
 };
 
 const char* const s_LugBook3Messages[] = {
-    "msg_luigi_book3_txt1", "msg_luigi_book3_txt2", "msg_luigi_book3_txt3",  "msg_luigi_book3_txt4",
-    "msg_luigi_book3_txt5", "msg_luigi_book3_txt6", "msg_luigi_book3_txt7",  "msg_luigi_book3_txt8",
-    "msg_luigi_book3_txt9", "msg_luigi_book3_txt10", "msg_luigi_book3_txt11", "msg_luigi_book3_txt12",
+    "msg_luigi_book3_txt1",
+    "msg_luigi_book3_txt2",
+    "msg_luigi_book3_txt3",
+    "msg_luigi_book3_txt4",
+    "msg_luigi_book3_txt5",
+    "msg_luigi_book3_txt6",
+    "msg_luigi_book3_txt7",
+    "msg_luigi_book3_txt8",
+    "msg_luigi_book3_txt9",
+    "msg_luigi_book3_txt10",
+    "msg_luigi_book3_txt11",
+    "msg_luigi_book3_txt12",
     nullptr,
 };
 
 const char* const s_LugBook4Messages[] = {
-    "msg_luigi_book4_txt1", "msg_luigi_book4_txt2", "msg_luigi_book4_txt3",  "msg_luigi_book4_txt4",
-    "msg_luigi_book4_txt5", "msg_luigi_book4_txt6", "msg_luigi_book4_txt7",  "msg_luigi_book4_txt8",
-    "msg_luigi_book4_txt9", "msg_luigi_book4_txt10", "msg_luigi_book4_txt11", "msg_luigi_book4_txt12",
+    "msg_luigi_book4_txt1",
+    "msg_luigi_book4_txt2",
+    "msg_luigi_book4_txt3",
+    "msg_luigi_book4_txt4",
+    "msg_luigi_book4_txt5",
+    "msg_luigi_book4_txt6",
+    "msg_luigi_book4_txt7",
+    "msg_luigi_book4_txt8",
+    "msg_luigi_book4_txt9",
+    "msg_luigi_book4_txt10",
+    "msg_luigi_book4_txt11",
+    "msg_luigi_book4_txt12",
     nullptr,
 };
 
 const char* const s_LugBook5Messages[] = {
-    "msg_luigi_book5_txt1", "msg_luigi_book5_txt2", "msg_luigi_book5_txt3",  "msg_luigi_book5_txt4",
-    "msg_luigi_book5_txt5", "msg_luigi_book5_txt6", "msg_luigi_book5_txt7",  "msg_luigi_book5_txt8",
-    "msg_luigi_book5_txt9", "msg_luigi_book5_txt10", "msg_luigi_book5_txt11", "msg_luigi_book5_txt12",
+    "msg_luigi_book5_txt1",
+    "msg_luigi_book5_txt2",
+    "msg_luigi_book5_txt3",
+    "msg_luigi_book5_txt4",
+    "msg_luigi_book5_txt5",
+    "msg_luigi_book5_txt6",
+    "msg_luigi_book5_txt7",
+    "msg_luigi_book5_txt8",
+    "msg_luigi_book5_txt9",
+    "msg_luigi_book5_txt10",
+    "msg_luigi_book5_txt11",
+    "msg_luigi_book5_txt12",
     nullptr,
 };
 
 const char* const* const s_LugBookMessages[5] = {
-    s_LugBook1Messages, s_LugBook2Messages, s_LugBook3Messages, s_LugBook4Messages, s_LugBook5Messages,
+    s_LugBook1Messages,
+    s_LugBook2Messages,
+    s_LugBook3Messages,
+    s_LugBook4Messages,
+    s_LugBook5Messages,
 };
 
 /** Marks the letter `id` as opened, counts the unread ones and updates the mail tab's mark. */
@@ -1377,7 +1437,6 @@ s32 winItemMain(WinWork* wp) {
 static void itemUseDisp(WinMgrEntry* entry) {}
 /** Does nothing: the second item-use window draws itself. */
 static void itemUseDisp2(WinMgrEntry* entry) {}
-
 
 }  // namespace hud
 }  // namespace ui

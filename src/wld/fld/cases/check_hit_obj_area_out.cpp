@@ -24,7 +24,7 @@ static inline bool IsInAreaOut(const Check_HitObjAreaOut::Param* param, const ma
     if (const AreaBox* box = param->m_Box; box != nullptr) {
         math::Vec3 p(pos.get_x(), pos.get_y(), pos.get_z());
         math::Vec3 diff = p - *box->m_Center;
-        const f32 (*rows)[4] = box->m_Rows;
+        const f32(*rows)[4] = box->m_Rows;
         math::Mtx43 mtx;
         nn::util::neon::MatrixTranspose4x3(&mtx._m, vld1q_f32(rows[0]), vld1q_f32(rows[1]),
                                            vld1q_f32(rows[2]));

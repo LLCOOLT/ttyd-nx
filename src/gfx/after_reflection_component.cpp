@@ -121,7 +121,7 @@ bool AfterReflectionComponent::isEnabled() const {
     }
     const AfterReflectionSetting* setting = m_Setting.get();
     bool categoryOn = setting->m_IgnoreCategoryFlag ||
-                     g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
+                      g_Manager->m_Renderer->m_AfterReflectionCategories[GetAfterReflectionCategory(setting->m_Kind)];
     return setting->m_Enable && categoryOn;
 }
 

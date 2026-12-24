@@ -918,15 +918,15 @@ void UIBreakSlot::entry() {
     m_Slot = new UILayer(m_Manager);
     addChild(m_Slot);
     m_Slot->load("base_slot", "ui/battle", "Slot_Layout");
-    // Kept (possibly original): the loop is unrolled as in the game.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the game.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < MINISLOT_NUM; i++) {
         m_MiniSlots[i].m_Layer = new UILayer(m_Manager);
         addChild(m_MiniSlots[i].m_Layer);
         m_MiniSlots[i].m_Layer->load("minislot", "ui/battle", "MiniSlot");
     }
-    // Kept (possibly original): the loop is unrolled as in the game.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the game.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < UIBreakSlot::ICON_NUM; i++) {
         m_Icons[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Icons[i].m_Layer);
@@ -1337,9 +1337,9 @@ static void DrawReels(UIBreakSlot* ui) {
         ui->m_Icons[part].m_Layer->show();
 
         s32 next = part + 1;
-        if (reel->m_State < BREAKSLOT_REEL_STATE_BINGO &&
-            static_cast<u32>(reel->m_State - BREAKSLOT_REEL_STATE_DROP) >
-                BREAKSLOT_REEL_STATE_MOVE - BREAKSLOT_REEL_STATE_DROP) {
+        if (reel->m_State<BREAKSLOT_REEL_STATE_BINGO&& static_cast<u32>(reel->m_State - BREAKSLOT_REEL_STATE_DROP)>
+                BREAKSLOT_REEL_STATE_MOVE -
+            BREAKSLOT_REEL_STATE_DROP) {
             s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
             s32 nextItem = reel->m_Cards[nextIdx];
             math::Vec3 nextPos = pos + reel->m_Scroll;
@@ -1387,9 +1387,9 @@ void UIBreakSlot::draw() {
                             s32 next = part++;
                             SetPart(m_MiniSlots[cur], "MiniSlot_Pattern", reel->m_Pos.get_x(), reel->m_Pos.get_y(), -20.0f,
                                     s_BreakSlotIconFrames[reel->m_Item]);
-                            if (reel->m_State < BREAKSLOT_REEL_STATE_BINGO &&
-                                static_cast<u32>(reel->m_State - BREAKSLOT_REEL_STATE_DROP) >
-                                    BREAKSLOT_REEL_STATE_MOVE - BREAKSLOT_REEL_STATE_DROP) {
+                            if (reel->m_State<BREAKSLOT_REEL_STATE_BINGO&& static_cast<u32>(reel->m_State - BREAKSLOT_REEL_STATE_DROP)>
+                                    BREAKSLOT_REEL_STATE_MOVE -
+                                BREAKSLOT_REEL_STATE_DROP) {
                                 math::Vec3 nextPos = reel->m_Pos;
                                 s32 nextIdx = (reel->m_Index + 1 < reel->m_CardNum) ? (reel->m_Index + 1) : 0;
                                 s32 nextItem = reel->m_Cards[nextIdx];

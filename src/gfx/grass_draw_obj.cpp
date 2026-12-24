@@ -98,11 +98,11 @@ GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager), m_CurrentMap(
     // The two influence maps: 256x256 half floats, read with a transparent border around them.
     for (s32 i = 0; i < 2; i++) {
         m_InfluenceMaps[i].initialize(256, 256, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
-                       [](nn::gfx::SamplerInfo& info) {
-                           info.SetBorderColorType(nn::gfx::TextureBorderColorType_TransparentBlack);
-                           info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
-                           info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
-                       });
+                                      [](nn::gfx::SamplerInfo& info) {
+                                          info.SetBorderColorType(nn::gfx::TextureBorderColorType_TransparentBlack);
+                                          info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
+                                          info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
+                                      });
     }
     m_CurrentMap = 0;
 
@@ -169,7 +169,6 @@ GrassDrawObj::~GrassDrawObj() {
     util::FinalizeBlendState(&m_InfluenceFillBlendState);
     util::FinalizeBlendState(&m_InfluenceStampBlendState);
 }
-
 
 /** Nothing to wait for: the caller may delete the object at once. */
 bool GrassDrawObj::destroy() {
@@ -287,10 +286,17 @@ void GrassDrawObj::calc() {
             f32 tintZ = nn::util::VectorGetZ(tint);
             s32 detail = group->m_DetailLayers.size() != 0 ? group->m_DetailLayers[variantIndex] : 0;
             const f32 material[12] = {
-                rotationY, bank, rotationX, bend,
+                rotationY,
+                bank,
+                rotationX,
+                bend,
                 variant,  // the albedo array layer
-                pattern, height, alpha,
-                tintX, tintY, tintZ,
+                pattern,
+                height,
+                alpha,
+                tintX,
+                tintY,
+                tintZ,
                 static_cast<f32>(detail),
             };
             entry.getBatch()->setInstanceMaterial(i, material);
@@ -554,8 +560,7 @@ bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
  * Lets something at `position` bend the grass within `radius` for `frames` frames, if there is room for it.
  */
 // FAKE: noinline, so that it stays a call.
-__attribute__((noinline))
-void GrassDrawObj::addInfluencer(const nn::util::Float3& position, f32 radius, s32 frames) {
+__attribute__((noinline)) void GrassDrawObj::addInfluencer(const nn::util::Float3& position, f32 radius, s32 frames) {
     if (m_Influencers.size() >= INFLUENCER_COUNT) {
         return;
     }
@@ -572,7 +577,6 @@ bool GrassDrawObj::onEvent(s32 event, const void* arg) {
     }
     return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
-
 
 GrassDrawObjOnForward::~GrassDrawObjOnForward() = default;
 

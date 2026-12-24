@@ -264,14 +264,12 @@ static_assert(sizeof(Srt) == 0x80, "Srt layout");
 static_assert(offsetof(Srt, m_BillboardType) == 0x70, "Srt layout");
 
 inline SrtOrder::SrtOrder(Srt* owner)
-    : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty),
-      m_PlacementSize(0) {
+    : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty), m_PlacementSize(0) {
     *m_OwnerDirty = true;
 }
 
 inline SrtOrder::SrtOrder(Srt* owner, const char* name)
-    : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty), m_Name(name),
-      m_PlacementSize(0) {
+    : m_Owner(owner), m_Matrix(&owner->m_WorldMatrix), m_OwnerDirty(&owner->m_IsDirty), m_Name(name), m_PlacementSize(0) {
     *m_OwnerDirty = true;
 }
 

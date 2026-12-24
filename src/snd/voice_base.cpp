@@ -12,10 +12,7 @@ namespace fnd {
 
 /** Takes a module of `size` bytes and loads it. */
 ElfLoader::ElfLoader(const void* image, size_t size)
-    : m_Image(nullptr), m_Sections(nullptr), m_RelaRodata(nullptr), m_Rodata(nullptr),
-      m_RelaData(nullptr), m_Data(nullptr), m_Symtab(nullptr), m_Strtab(nullptr),
-      m_SectionNames(nullptr), m_Symbols(nullptr), m_SymbolCount(0), m_FirstGlobal(0),
-      m_GlobalEnd(0) {
+    : m_Image(nullptr), m_Sections(nullptr), m_RelaRodata(nullptr), m_Rodata(nullptr), m_RelaData(nullptr), m_Data(nullptr), m_Symtab(nullptr), m_Strtab(nullptr), m_SectionNames(nullptr), m_Symbols(nullptr), m_SymbolCount(0), m_FirstGlobal(0), m_GlobalEnd(0) {
     Load(image);
 }
 

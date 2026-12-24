@@ -644,15 +644,13 @@ inline void InvertVolumePlane(ReflectionShapeList::Volume& volume) {
     uint64x2_t m0u = vreinterpretq_u64_f32(m0);
     uint64x2_t m0u_ann = {
         __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
-        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")
-    };
+        __builtin_annotation(vgetq_lane_u64(m0u, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
     uint64x2_t r2u_ann = {
         // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
         __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
-        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
-    };
+        __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")};
     float32x4_t r2_yzxw_ann = vreinterpretq_f32_u64(r2u_ann);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m0, r1_yzxw), r2_zxyw);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw_ann);
@@ -698,7 +696,7 @@ inline void InvertVolumePlane(ReflectionShapeList::Volume& volume) {
  */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void AddPlaneShape(ReflectionShapeList* list, const ReflectionMapComponent* component,
-                   const ReflectionMapComponent::Shape* shape) {
+                                             const ReflectionMapComponent::Shape* shape) {
     if (list->m_VolumeCount >= list->m_VolumeCapacity) {
         return;
     }
@@ -848,7 +846,6 @@ bool ReflectionObj::destroy() {
     }
     return ScreenSpaceObj::destroy();
 }
-
 
 /**
  * Resizes the traced buffers when the screen size changes (EVENT_RESIZE, `arg` the new width and height).
@@ -1003,7 +1000,6 @@ void SetClearColor(FrameBuffer* frame, f32 r, f32 g, f32 b, f32 a) {
     frame->m_ClearColor[2] = b;
     frame->m_ClearColor[3] = a;
 }
-
 
 /** The textures of the resolve pass. */
 // FAKE: kept together in a struct so that they lie side by side on the stack.
@@ -1263,13 +1259,13 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         bool withForce = false;
         if (!m_SkipsFaceMarks) {
             withForce = m_Scene->m_ElementManager->pickup(
-                [](const element::Element* e) {
-                    if (!IsReflectedCategory(e->m_RenderCategory) || e->m_CollectType != element::COLLECT_DEFAULT) {
-                        return false;
-                    }
-                    return HasSpecialMask(e, Shape::SPECIAL_MASK_SSR_FORCE);
-                },
-                0) > 0;
+                            [](const element::Element* e) {
+                                if (!IsReflectedCategory(e->m_RenderCategory) || e->m_CollectType != element::COLLECT_DEFAULT) {
+                                    return false;
+                                }
+                                return HasSpecialMask(e, Shape::SPECIAL_MASK_SSR_FORCE);
+                            },
+                            0) > 0;
             if (withForce) {
                 buffer.current().SetDepthStencilState(&m_StencilState5);
                 SetForwardView(m_Manager, m_Camera);
@@ -1645,20 +1641,20 @@ bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* c
         // targets, before the filter is built; the second one draws.
         const nn::gfx::ColorTargetView** list = nullptr;
         while (list == nullptr || m_Scene->m_ElementManager->pickup(
-                [mask](const element::Element* e) {
-                    // FAKE: the tests are combined at the end instead of with `&&`.
-                    Shape* shape = e->m_Owner.get<Shape>();
-                    bool isOther = shape == nullptr;
-                    bool isSet;
-                    if (!isOther) {
-                        isSet = (e->m_CollectType & element::COLLECT_DEFAULT) != 0 &&
-                            (shape->m_SpecialMask & mask) != 0;
-                    }
-                    return !isOther && isSet;
-                },
-                [](const element::Element* a, const element::Element* b) {
-                    return a->m_Depth < b->m_Depth;
-                }) > 0) {
+                                      [mask](const element::Element* e) {
+                                          // FAKE: the tests are combined at the end instead of with `&&`.
+                                          Shape* shape = e->m_Owner.get<Shape>();
+                                          bool isOther = shape == nullptr;
+                                          bool isSet;
+                                          if (!isOther) {
+                                              isSet = (e->m_CollectType & element::COLLECT_DEFAULT) != 0 &&
+                                                      (shape->m_SpecialMask & mask) != 0;
+                                          }
+                                          return !isOther && isSet;
+                                      },
+                                      [](const element::Element* a, const element::Element* b) {
+                                          return a->m_Depth < b->m_Depth;
+                                      }) > 0) {
             const nn::gfx::BlendState* blend = &m_EqualBlend;
             const nn::gfx::DepthStencilState* depthStencil = &m_EqualDepth;
             {
@@ -1698,36 +1694,36 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
     bool isDrawn = false;
     if (isFaceTargetEnabled() && m_FaceTargetRenderSize._v[0] > 0.0f && m_FaceTargetRenderSize._v[1] > 0.0f &&
         m_FaceTargetRenderSize._v[2] > 0.0f) {
-    if (m_RealFrame != nullptr) {
-    s32 count = m_Scene->m_ElementManager->pickup(
-        [](const element::Element* e) {
-            if (e->m_CollectType == element::COLLECT_DEFAULT && IsReflectedCategory(e->m_RenderCategory) &&
-                (e->m_Flags & Shape::SPECIAL_MASK_REFLECTION_FACE_TARGET) != 0) {
-                return true;
+        if (m_RealFrame != nullptr) {
+            s32 count = m_Scene->m_ElementManager->pickup(
+                [](const element::Element* e) {
+                    if (e->m_CollectType == element::COLLECT_DEFAULT && IsReflectedCategory(e->m_RenderCategory) &&
+                        (e->m_Flags & Shape::SPECIAL_MASK_REFLECTION_FACE_TARGET) != 0) {
+                        return true;
+                    }
+                    return false;
+                },
+                0);
+            m_RealFrame->clearColors(buffer);
+            if (count > 0) {
+                m_RealFrame->clearDepthStencil(buffer);
+                m_RealFrame->setRenderTargets(buffer);
+                m_RealFrame->setViewport(buffer);
+                SetCameraConstants(buffer, m_RealCamera);
+                ClearDrawCache(m_Manager->m_Renderer);
+                m_Scene->m_ElementManager->drawPicked(buffer, 0, MODEL_SHADER_AUTO);
+                // The compute shader fills mip levels 1 to 3 from the first.
+                LoadShader(buffer, m_RealMipShader);
+                nn::gfx::DescriptorSlot source = m_RealFrame->m_Colors[0]->getImageSlot(0);
+                SetComputeTexture(buffer, 0, source, m_LinearSampler);
+                SetComputeImage(buffer, 0, m_RealFrame->m_Colors[0]->getImageSlot(1));
+                SetComputeImage(buffer, 1, m_RealFrame->m_Colors[0]->getImageSlot(2));
+                SetComputeImage(buffer, 2, m_RealFrame->m_Colors[0]->getImageSlot(3));
+                DispatchHalf(buffer, m_RealFrame->m_Colors[0]->m_Info->GetWidth() / 2,
+                             m_RealFrame->m_Colors[0]->m_Info->GetHeight() / 2);
+                isDrawn = true;
             }
-            return false;
-        },
-        0);
-    m_RealFrame->clearColors(buffer);
-    if (count > 0) {
-    m_RealFrame->clearDepthStencil(buffer);
-    m_RealFrame->setRenderTargets(buffer);
-    m_RealFrame->setViewport(buffer);
-    SetCameraConstants(buffer, m_RealCamera);
-    ClearDrawCache(m_Manager->m_Renderer);
-    m_Scene->m_ElementManager->drawPicked(buffer, 0, MODEL_SHADER_AUTO);
-    // The compute shader fills mip levels 1 to 3 from the first.
-    LoadShader(buffer, m_RealMipShader);
-    nn::gfx::DescriptorSlot source = m_RealFrame->m_Colors[0]->getImageSlot(0);
-    SetComputeTexture(buffer, 0, source, m_LinearSampler);
-    SetComputeImage(buffer, 0, m_RealFrame->m_Colors[0]->getImageSlot(1));
-    SetComputeImage(buffer, 1, m_RealFrame->m_Colors[0]->getImageSlot(2));
-    SetComputeImage(buffer, 2, m_RealFrame->m_Colors[0]->getImageSlot(3));
-    DispatchHalf(buffer, m_RealFrame->m_Colors[0]->m_Info->GetWidth() / 2,
-                 m_RealFrame->m_Colors[0]->m_Info->GetHeight() / 2);
-    isDrawn = true;
-    }
-    }
+        }
     }
     if (!isRealTargetEnabled()) {
         return isDrawn;
@@ -1825,7 +1821,7 @@ bool ReflectionObj::_isExistForwardReflectionFace() const {
     return m_Scene->m_ElementManager->pickup(
                [](const element::Element* e) {
                    return e->m_CollectType == element::COLLECT_LAYER && IsReflectedCategory(e->m_RenderCategory) &&
-                       (e->m_Flags & Shape::SPECIAL_MASK_REFLECTION_FACE) != 0;
+                          (e->m_Flags & Shape::SPECIAL_MASK_REFLECTION_FACE) != 0;
                },
                0) > 0;
 }
@@ -3280,11 +3276,11 @@ void ReflectionObj::calc() {
         constants->m_MipScale = m_ModelMipScale;
         // FAKE: FAKE_VALUE has no effect; it decides how the members' addresses are formed.
         bool usesCharaMipOffset = m_ModelUsesCharaMip;
-        f32 ReflectionObj::*charaMipOffset = &ReflectionObj::m_ModelCharaMipOffset;
+        f32 ReflectionObj::* charaMipOffset = &ReflectionObj::m_ModelCharaMipOffset;
         FAKE_VALUE(charaMipOffset);
         constants->m_CharaMipOffset = this->*(usesCharaMipOffset ? charaMipOffset : &ReflectionObj::m_ModelMipOffset);
         bool usesCharaMipScale = m_ModelUsesCharaMip;
-        f32 ReflectionObj::*charaMipScale = &ReflectionObj::m_ModelCharaMipScale;
+        f32 ReflectionObj::* charaMipScale = &ReflectionObj::m_ModelCharaMipScale;
         // FAKE: no effect on the value.
         FAKE_VALUE(charaMipScale);
         constants->m_CharaMipScale = this->*(usesCharaMipScale ? charaMipScale : &ReflectionObj::m_ModelMipScale);

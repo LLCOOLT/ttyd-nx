@@ -46,9 +46,12 @@ namespace {
 
 // The debug menu: label, scene to go to.
 const char* s_Menu[] = {
-    "起動メニューに戻る", "A_Boot",
-    "*タイトル", "B_Title",
-    "*マップチェンジ", "D_GamePlay",
+    "起動メニューに戻る",
+    "A_Boot",
+    "*タイトル",
+    "B_Title",
+    "*マップチェンジ",
+    "D_GamePlay",
 };
 
 SceneEntry s_Entry = {"C_Load", C_Load::Create, s_Menu, 3, 4};
@@ -149,7 +152,7 @@ inline bool IsText(const std::string& str, const char* text) {
 // FAKE: always_inline, here and on PutCursor, OpenSelector and CancelDelete: the original has a copy at every use.
 __attribute__((always_inline)) inline void RunThread(ScriptThread& thread, const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext("load", as::ScriptHandle(), decl,
-        0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+                                                                  0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
     thread.serial = context.m_Serial;
     thread.index = context.m_Index;
     thread.object = context.get();
@@ -327,9 +330,7 @@ Scene* C_Load::Create(Manager* manager, const char* name) {
 
 /** Starts with nothing shown and an empty save slot. */
 C_Load::C_Load(Manager* manager)
-    : Scene(manager, NoStep()), m_LoadStep(LOAD_STEP_CREATE), m_NextStep(0), m_Thread(), m_SlotOutPos(),
-      m_SlotInPos(), m_Mode(MODE_NONE),
-      m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
+    : Scene(manager, NoStep()), m_LoadStep(LOAD_STEP_CREATE), m_NextStep(0), m_Thread(), m_SlotOutPos(), m_SlotInPos(), m_Mode(MODE_NONE), m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
     save::g_Manager->m_Pouch->initSlot();
 }
 
@@ -1279,22 +1280,22 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     layer.playAnim("SaveSlot_StarStone_Open", STAR_CHANNEL, false, false, false);
     layer.setAnimSpeed(STAR_CHANNEL, 0.0f);
     {
-    std::vector<std::string> stars;
-    stars.push_back(std::string("ITEM_KEY_DIAMOND_STAR"));
-    stars.push_back(std::string("ITEM_KEY_EMERALDSTAR"));
-    stars.push_back(std::string("ITEM_KEY_GOLD_STAR"));
-    stars.push_back(std::string("ITEM_KEY_RUBYSTAR"));
-    stars.push_back(std::string("ITEM_KEY_SAPPHIRESTAR"));
-    stars.push_back(std::string("ITEM_KEY_GARNETSTAR"));
-    stars.push_back(std::string("ITEM_KEY_CRYSTAL_STAR"));
-    f32 starCount = 0.0f;
-    for (size_t i = 0; i < stars.size(); i++) {
-        if (data.checkItem(stars[i].c_str()) != 0) {
-            starCount += 1.0f;
+        std::vector<std::string> stars;
+        stars.push_back(std::string("ITEM_KEY_DIAMOND_STAR"));
+        stars.push_back(std::string("ITEM_KEY_EMERALDSTAR"));
+        stars.push_back(std::string("ITEM_KEY_GOLD_STAR"));
+        stars.push_back(std::string("ITEM_KEY_RUBYSTAR"));
+        stars.push_back(std::string("ITEM_KEY_SAPPHIRESTAR"));
+        stars.push_back(std::string("ITEM_KEY_GARNETSTAR"));
+        stars.push_back(std::string("ITEM_KEY_CRYSTAL_STAR"));
+        f32 starCount = 0.0f;
+        for (size_t i = 0; i < stars.size(); i++) {
+            if (data.checkItem(stars[i].c_str()) != 0) {
+                starCount += 1.0f;
+            }
         }
-    }
-    stars.clear();
-    layer.setAnimFrame(STAR_CHANNEL, starCount);
+        stars.clear();
+        layer.setAnimFrame(STAR_CHANNEL, starCount);
     }
 
     layer.setText("Txt_Level_Num", "SaveSlot_Level_Num", data.level, 0, 0, 0, 0);

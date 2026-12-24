@@ -478,13 +478,9 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
      * table at run time.
      */
     static ui::hud::CounterDesc s_WindowDescs[3] = {
-        {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr,
-         NameWinDisp},
-        {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0,
-         ListWinMain,
-         ListWinDisp},
-        {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr,
-         PointWinDisp},
+        {2, 0, 8, {-150, 120, 300, 50}, 0xffffa42b, nullptr, NameWinDisp},
+        {2, 0, 8, {-240, -130, 500, 80}, 0xfff0f0f0, ListWinMain, ListWinDisp},
+        {2, 0, 8, {-250, -130, 150, 45}, 0xfff0f0f0, nullptr, PointWinDisp},
     };
     for (s32 w = 0; w < 3; w++) {
         work.m_Windows[w] = OpenWindow(&s_WindowDescs[w]);

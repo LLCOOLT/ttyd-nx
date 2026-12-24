@@ -26,25 +26,39 @@ void Action::Update() {}
 void Action::UpdateTime(f32 ms) {}
 
 /** Hands the action back to the manager. */
-void Action::Release() { m_Manager->ReleaseAction(this); }
+void Action::Release() {
+    m_Manager->ReleaseAction(this);
+}
 
 /** Sets what the action does. */
-void Action::SetData(const data::ActionData* data) { m_Data = data; }
+void Action::SetData(const data::ActionData* data) {
+    m_Data = data;
+}
 
 /** Sets the voice that the action works on. */
-void Action::SetVoice(const Handle& voice) { m_Voice = voice; }
+void Action::SetVoice(const Handle& voice) {
+    m_Voice = voice;
+}
 
 /** Sets the mixer slot that the action works on. */
-void Action::SetSlot(const Handle& slot) { m_Slot = slot; }
+void Action::SetSlot(const Handle& slot) {
+    m_Slot = slot;
+}
 
 /** Sets the actor that the action works on. */
-void Action::SetActor(const Handle& actor) { m_Actor = actor; }
+void Action::SetActor(const Handle& actor) {
+    m_Actor = actor;
+}
 
 /** Sets the set whose values the action moves. */
-void Action::SetActionSet(const Handle& set) { m_ActionSet = set; }
+void Action::SetActionSet(const Handle& set) {
+    m_ActionSet = set;
+}
 
 /** Sets the number that a trigger must have to run the action. */
-void Action::SetTag(s32 tag) { m_Tag = tag; }
+void Action::SetTag(s32 tag) {
+    m_Tag = tag;
+}
 
 /** The data's id, 0 without data. */
 s32 Action::GetId() const {
@@ -55,7 +69,9 @@ s32 Action::GetId() const {
 }
 
 /** Sets the action's position. */
-void Action::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
+void Action::SetPos(const fnd::Vec3& pos) {
+    m_Pos = pos;
+}
 
 /** Whether the action moves the parameter `ramp` of `set`. */
 static inline bool IsRampEnabled(const data::ActionRampData& ramp, const ActionSet* set) {
@@ -136,8 +152,7 @@ void Action::Execute(f32 volume) {
 
 /** A set called `name` whose parameter groups are free and at their defaults. */
 ActionSet::ActionSet(ActionManager* manager, const char* name)
-    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), reserved_44(0),
-      m_ActionCount(0), m_Pos(), m_VoiceAtPos(false) {
+    : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), reserved_44(0), m_ActionCount(0), m_Pos(), m_VoiceAtPos(false) {
     for (s32 i = 0; i < GROUP_COUNT; i++) {
         Group& group = m_Groups[i];
         group.volume.value = 1.0f;

@@ -115,12 +115,7 @@ __attribute__((noinline)) void StartProcess() {
 }
 
 Manager::Manager()
-    : m_Loaded(false), m_Phase(CREDIT_PHASE_LOAD), m_PlayTime(0.0f), m_CurrentId(0), m_LoadTime(0.0f), m_PairCount(0),
-      m_LastPairCount(0), m_Region(REGION_JAPAN), m_Credits(), m_ScrollSpeed(0.0f),
-      m_OnePersonHeight(0.0f), m_CompanyHeight(0.0f), m_PartHeight(0.0f), m_CenterSpace(0.0f), m_Time(0.0f),
-      m_OnePersonInterval(0.0f), m_CompanyInterval(0.0f), m_PartInterval(0.0f), m_ScreenTime(0.0f),
-      m_TwoPersonsBaseX(), m_OnePersonBaseX(0.0f), m_CompanyBaseX(0.0f), m_PartBaseX(0.0f), m_Owned(),
-      m_DebugRegion(REGION_JAPAN), m_UseDebugRegion(false), m_CreditVisible(true) {
+    : m_Loaded(false), m_Phase(CREDIT_PHASE_LOAD), m_PlayTime(0.0f), m_CurrentId(0), m_LoadTime(0.0f), m_PairCount(0), m_LastPairCount(0), m_Region(REGION_JAPAN), m_Credits(), m_ScrollSpeed(0.0f), m_OnePersonHeight(0.0f), m_CompanyHeight(0.0f), m_PartHeight(0.0f), m_CenterSpace(0.0f), m_Time(0.0f), m_OnePersonInterval(0.0f), m_CompanyInterval(0.0f), m_PartInterval(0.0f), m_ScreenTime(0.0f), m_TwoPersonsBaseX(), m_OnePersonBaseX(0.0f), m_CompanyBaseX(0.0f), m_PartBaseX(0.0f), m_Owned(), m_DebugRegion(REGION_JAPAN), m_UseDebugRegion(false), m_CreditVisible(true) {
     m_Credits.reserve(0x800);
     if (m_UseDebugRegion) {
         m_Region = m_DebugRegion;

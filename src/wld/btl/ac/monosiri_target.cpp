@@ -119,7 +119,7 @@ s32 MonosiriTargetMain() {
         }
         f32 x = (ac->m_MonosiriHitPos.get_x() - MONOSIRI_SWEEP_WIDTH * 0.5f) +
                 IntplValue(0.0f, MONOSIRI_SWEEP_WIDTH, 0, static_cast<s32>(ac->m_MonosiriFrame),
-                          ac->m_MonosiriMaxFrames, false);
+                           ac->m_MonosiriMaxFrames, false);
         f32 dist = fabsf(x - ac->m_MonosiriTargetPos.get_x());
         f32 range = static_cast<f32>(ac->m_Params[3]);
         ac->m_MonosiriCursorPos.set_x(x);

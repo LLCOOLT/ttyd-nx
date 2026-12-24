@@ -15,7 +15,9 @@ const f32 M_FRAME_TO_MSEC = 16.666666f;
 const f32 M_MSEC_TO_FRAME = 0.06f;
 
 /** Direction of `v` on the XZ plane, in [0, 360). */
-f32 CalcDir(const Vec3& v) { return CalcDir(v.get_x(), v.get_z()); }
+f32 CalcDir(const Vec3& v) {
+    return CalcDir(v.get_x(), v.get_z());
+}
 
 /** Direction from `va` to `vb` on the XZ plane, and a step of `spd` in direction `dir`. */
 // FAKE: spare temporary `a` loads `va` before `vb` so `fsub` uses `v1 - v0` instead of `v0 - v1`.

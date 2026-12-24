@@ -15,8 +15,7 @@ namespace fx {
  * buffers of a transform over 2048 samples.
  */
 FxSpectrum::FxSpectrum(Manager* owner, const char* name, s32 type, s32 option)
-    : FxBase(owner, name, type, option), m_BaseFrequency(32.703197f), m_Edges(), m_Levels(), m_FFTSize(0),
-      m_SampleRate(0.0f), m_Unused(0), m_Window(0), m_ReadPos(0), m_WritePos(0), m_UnusedFlags(), m_Floor(0) {
+    : FxBase(owner, name, type, option), m_BaseFrequency(32.703197f), m_Edges(), m_Levels(), m_FFTSize(0), m_SampleRate(0.0f), m_Unused(0), m_Window(0), m_ReadPos(0), m_WritePos(0), m_UnusedFlags(), m_Floor(0) {
     f32 nyquist = g_Proxy->GetRendererSampleRate() * 0.5f;
     for (s32 i = 0; i < EDGE_COUNT; i++) {
         f32 frequency = m_BaseFrequency * std::exp2(i / 12.0f);
@@ -56,7 +55,9 @@ FxSpectrum::~FxSpectrum() {
 }
 
 /** Gives the effect back to its manager. */
-void FxSpectrum::Release() { FxBase::Release(); }
+void FxSpectrum::Release() {
+    FxBase::Release();
+}
 
 /** Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit. */
 void FxSpectrum::AddSamples(const s32* samples, size_t count) {

@@ -75,15 +75,18 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
 
 /** The sub-pixel offsets of the jittered projection: the Halton sequence of bases 2 and 3. */
 static const nn::util::Float2 s_JitterSamples[8] = {
-    {0.5f, 1.0f / 3.0f},   {0.25f, 2.0f / 3.0f},  {0.75f, 1.0f / 9.0f},  {0.125f, 4.0f / 9.0f},
-    {0.625f, 7.0f / 9.0f}, {0.375f, 2.0f / 9.0f}, {0.875f, 5.0f / 9.0f}, {0.0625f, 8.0f / 9.0f},
+    {0.5f, 1.0f / 3.0f},
+    {0.25f, 2.0f / 3.0f},
+    {0.75f, 1.0f / 9.0f},
+    {0.125f, 4.0f / 9.0f},
+    {0.625f, 7.0f / 9.0f},
+    {0.375f, 2.0f / 9.0f},
+    {0.875f, 5.0f / 9.0f},
+    {0.0625f, 8.0f / 9.0f},
 };
 
 Camera::Camera(Manager* manager, const InitArg& arg)
-    : cam::Viewproj(), DelayDelete(), m_Manager(manager), m_Uniform(), m_IsOrtho(arg.m_IsOrtho), reserved_2ec(arg.reserved_2c),
-      m_Scale(arg.m_Scale), m_Clock(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE],
-                                    sys::SYSTEM_FLAG_PAUSE | sys::SYSTEM_FLAG_DEBUG_PAUSE),
-      m_Jitters(false), m_JitterIndex(0), m_JitterScale(1.0f), m_IsCalcedByOwner(false) {
+    : cam::Viewproj(), DelayDelete(), m_Manager(manager), m_Uniform(), m_IsOrtho(arg.m_IsOrtho), reserved_2ec(arg.reserved_2c), m_Scale(arg.m_Scale), m_Clock(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE], sys::SYSTEM_FLAG_PAUSE | sys::SYSTEM_FLAG_DEBUG_PAUSE), m_Jitters(false), m_JitterIndex(0), m_JitterScale(1.0f), m_IsCalcedByOwner(false) {
     const char* name = arg.m_Name ? arg.m_Name : "<noname>";
     nn::util::Strlcpy(m_Name, name, static_cast<int>(sizeof(m_Name)));
 

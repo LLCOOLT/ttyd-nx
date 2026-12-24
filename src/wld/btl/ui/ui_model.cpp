@@ -359,9 +359,19 @@ void Manager::clearWork() {
 
 /** The objects update enters one after another at the start of the battle. */
 static const u32 s_EntryOrder[13] = {
-    UI_INDEX_TIMING_A, UI_INDEX_KEEP_LEFT, UI_INDEX_ELEMENT_AP, UI_INDEX_HELP_AC, UI_INDEX_MESSAGE,
-    UI_INDEX_ENEMY_HP, UI_INDEX_ENEMY_NAME, UI_INDEX_KEY_ASSIGN, UI_INDEX_RING_COMMAND, UI_INDEX_COMMAND_LIST,
-    UI_INDEX_AUDIENCE_ATTACK, UI_INDEX_STATUS_ICON, UI_INDEX_UP_DOWN,
+    UI_INDEX_TIMING_A,
+    UI_INDEX_KEEP_LEFT,
+    UI_INDEX_ELEMENT_AP,
+    UI_INDEX_HELP_AC,
+    UI_INDEX_MESSAGE,
+    UI_INDEX_ENEMY_HP,
+    UI_INDEX_ENEMY_NAME,
+    UI_INDEX_KEY_ASSIGN,
+    UI_INDEX_RING_COMMAND,
+    UI_INDEX_COMMAND_LIST,
+    UI_INDEX_AUDIENCE_ATTACK,
+    UI_INDEX_STATUS_ICON,
+    UI_INDEX_UP_DOWN,
 };
 
 /** One frame of the battle's displays: updates each one, and enters them one by one as the battle starts. */
@@ -1078,8 +1088,7 @@ bool UIModel::isLocatorVisible(const char* name) {
 void UIModel::showBone(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr && m_ModelCreated) {
-        static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex,
-                                                                                            true);
+        static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex, true);
     }
 }
 
@@ -1087,8 +1096,7 @@ void UIModel::showBone(const char* name) {
 void UIModel::hideBone(const char* name) {
     gfx::lct::Locator* locator = findLocator(name);
     if (locator != nullptr && m_ModelCreated) {
-        static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex,
-                                                                                            false);
+        static_cast<nn::g3d::ModelObj*>(m_Model->getObj()->getG3dModel())->SetBoneVisibility(locator->m_BoneIndex, false);
     }
 }
 

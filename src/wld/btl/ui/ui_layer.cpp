@@ -70,7 +70,6 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-
 namespace ui {
 namespace hud {
 /** The index of the icon called `name` in the HUD's icon archive. */
@@ -96,7 +95,6 @@ void UILayer::update() {
 const UIType* UILayer::getType() {
     return GetStaticType();
 }
-
 
 /**
  * The icon archive the battle UI shows item icons from (the command list and the enemy names read it too).

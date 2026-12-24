@@ -19,10 +19,14 @@ namespace collision {
 namespace hit {
 
 /** The octree of the map's collision; null without a map (the name is invented). */
-std::shared_ptr<CheckCTree> GetMapTree() { return g_CollisionScene->m_Scene->m_Tree; }
+std::shared_ptr<CheckCTree> GetMapTree() {
+    return g_CollisionScene->m_Scene->m_Tree;
+}
 
 /** Whether the object is switched on and in use. */
-static inline bool IsOwnerActive(const object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+static inline bool IsOwnerActive(const object::ObjRoot& obj) {
+    return obj.m_Enabled && obj.m_Active;
+}
 
 /** Gives `info` its own copy of `result`. */
 static inline void CopyResult(HitContact& info, const std::unique_ptr<util::DynamicTuple::DynamicTupleBase>& result) {

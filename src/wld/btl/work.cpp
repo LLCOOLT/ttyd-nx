@@ -312,7 +312,7 @@ bool CommandWork::mainRing() {
     }
     CommandCursor* cursor =
         g_BattleWork->getUnit(g_BattleWork->m_AttackUnitId)->m_KindId != UNITKIND_MARIO ? &m_PartyActClass
-                                                                                              : &m_MarioActClass;
+                                                                                        : &m_MarioActClass;
     if ((PadTrigger() & BTLPAD_Y) && checkChangePositionEnable() &&
         !(g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_WALL_FALL_A1)) {
         // Mario and the partner change places.
@@ -1122,8 +1122,6 @@ bool CommandWork::mainWeaponList(s32 kind) {
     }
     return false;
 }
-
-
 
 void DisableEnemyUnitDisp() {
     // Every unit but Mario, the partners and the system NPC leaves the screen: by its own
@@ -2595,22 +2593,22 @@ s32 AudienceWork::addNum(s32 num) {
             if ((member->m_Flags & (AUDIENCE_FLAG_FREE_MASK | BATTLE_AUDIENCE_FLAG_NO_ESCAPE)) ==
                 BATTLE_AUDIENCE_FLAG_ENABLE) {
                 switch (member->m_Status) {
-                    case AUDIENCE_STATUS_ESCAPE:
-                    case AUDIENCE_STATUS_ESCAPE_SIDE:
-                    case AUDIENCE_STATUS_DAMAGE_ESCAPE:
-                    case AUDIENCE_STATUS_SLEEP:
-                    case AUDIENCE_STATUS_TRANS_EVT:
-                    case AUDIENCE_STATUS_INTRUDE:
-                    case AUDIENCE_STATUS_SHELL:
-                    case AUDIENCE_STATUS_IGNITE:
-                    case AUDIENCE_STATUS_OUT_STAGE:
-                    case AUDIENCE_STATUS_NO_GRAVITY:
-                    case AUDIENCE_STATUS_AUDBALL:
-                        break;
-                    default:
-                        seats[seatNum] = no;
-                        seatNum++;
-                        break;
+                case AUDIENCE_STATUS_ESCAPE:
+                case AUDIENCE_STATUS_ESCAPE_SIDE:
+                case AUDIENCE_STATUS_DAMAGE_ESCAPE:
+                case AUDIENCE_STATUS_SLEEP:
+                case AUDIENCE_STATUS_TRANS_EVT:
+                case AUDIENCE_STATUS_INTRUDE:
+                case AUDIENCE_STATUS_SHELL:
+                case AUDIENCE_STATUS_IGNITE:
+                case AUDIENCE_STATUS_OUT_STAGE:
+                case AUDIENCE_STATUS_NO_GRAVITY:
+                case AUDIENCE_STATUS_AUDBALL:
+                    break;
+                default:
+                    seats[seatNum] = no;
+                    seatNum++;
+                    break;
                 }
             }
             no++;
@@ -3380,7 +3378,7 @@ struct StageVoiceName {
 
 /** PlayMemberVoice through StageVoiceName (see there). */
 static inline snd::VoiceHandle PlayMemberVoiceKept(const AudienceMember* member, const char* voice, f32 wait,
-                                                    f32 vol) {
+                                                   f32 vol) {
     s64 stageSet = pouch::g_PouchData->batStageSet;
     StageVoiceName name(voice);
     name.m_Name += s_StageVoiceSuffix[stageSet];
@@ -4980,7 +4978,6 @@ void AudienceWork::mainSound() {
                 }
             }
         } else {
-
             for (s32 i = 1; i < AUDIENCE_VOICE_GROUP_NUM; i++) {
                 std::vector<AudienceMember*>& group = sound->m_CrisisGroups[i];
                 s32 memberNum = group.size();
@@ -5065,9 +5062,30 @@ void AudienceWork::mainSound() {
  * steps: a diamond that reaches three seats each way.
  */
 static const s32 s_FallObjectDiamond[24][2] = {
-    {0, 3},   {-1, 2},  {0, 2},  {1, 2},  {-2, 1},  {-1, 1}, {0, 1},  {1, 1},
-    {2, 1},   {-3, 0},  {-2, 0}, {-1, 0}, {1, 0},   {2, 0},  {3, 0},  {-2, -1},
-    {-1, -1}, {0, -1},  {1, -1}, {2, -1}, {-1, -2}, {0, -2}, {1, -2}, {0, -3},
+    {0, 3},
+    {-1, 2},
+    {0, 2},
+    {1, 2},
+    {-2, 1},
+    {-1, 1},
+    {0, 1},
+    {1, 1},
+    {2, 1},
+    {-3, 0},
+    {-2, 0},
+    {-1, 0},
+    {1, 0},
+    {2, 0},
+    {3, 0},
+    {-2, -1},
+    {-1, -1},
+    {0, -1},
+    {1, -1},
+    {2, -1},
+    {-1, -2},
+    {0, -2},
+    {1, -2},
+    {0, -3},
 };
 
 /**
@@ -5125,7 +5143,14 @@ void AudienceWork::fallObject(s32 no, s32 type) {
         HitByFall(this, no);
         s32 column = no % AUDIENCE_COLUMNS;
         static const s32 AROUND[8][2] = {
-            {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1},
+            {-1, -1},
+            {0, -1},
+            {1, -1},
+            {-1, 0},
+            {1, 0},
+            {-1, 1},
+            {0, 1},
+            {1, 1},
         };
         for (s32 i = 0; i < 8; i++) {
             s32 step = AROUND[i][0];
@@ -5195,11 +5220,71 @@ void AudienceWork::fallObject(s32 no, s32 type) {
  * The base audience count for each of Mario's levels (after GameCube TTYD's BattleAudienceSettingAudience).
  */
 static const f32 s_LevelBaseNum[65] = {
-    8.0f,   11.0f,  14.0f,  17.0f,  20.0f,  23.0f,  26.0f,  29.0f,  32.0f,  35.0f,  38.0f,  41.0f,  44.0f,
-    47.0f,  50.0f,  53.0f,  56.0f,  59.0f,  62.0f,  65.0f,  68.0f,  71.0f,  74.0f,  77.0f,  80.0f,  83.0f,
-    86.0f,  89.0f,  92.0f,  95.0f,  98.0f,  101.0f, 104.0f, 107.0f, 110.0f, 113.0f, 116.0f, 119.0f, 122.0f,
-    125.0f, 128.0f, 131.0f, 134.0f, 137.0f, 140.0f, 143.0f, 146.0f, 149.0f, 152.0f, 155.0f, 158.0f, 161.0f,
-    164.0f, 167.0f, 170.0f, 173.0f, 176.0f, 179.0f, 182.0f, 185.0f, 188.0f, 191.0f, 194.0f, 197.0f, 200.0f,
+    8.0f,
+    11.0f,
+    14.0f,
+    17.0f,
+    20.0f,
+    23.0f,
+    26.0f,
+    29.0f,
+    32.0f,
+    35.0f,
+    38.0f,
+    41.0f,
+    44.0f,
+    47.0f,
+    50.0f,
+    53.0f,
+    56.0f,
+    59.0f,
+    62.0f,
+    65.0f,
+    68.0f,
+    71.0f,
+    74.0f,
+    77.0f,
+    80.0f,
+    83.0f,
+    86.0f,
+    89.0f,
+    92.0f,
+    95.0f,
+    98.0f,
+    101.0f,
+    104.0f,
+    107.0f,
+    110.0f,
+    113.0f,
+    116.0f,
+    119.0f,
+    122.0f,
+    125.0f,
+    128.0f,
+    131.0f,
+    134.0f,
+    137.0f,
+    140.0f,
+    143.0f,
+    146.0f,
+    149.0f,
+    152.0f,
+    155.0f,
+    158.0f,
+    161.0f,
+    164.0f,
+    167.0f,
+    170.0f,
+    173.0f,
+    176.0f,
+    179.0f,
+    182.0f,
+    185.0f,
+    188.0f,
+    191.0f,
+    194.0f,
+    197.0f,
+    200.0f,
 };
 
 /** Looks up the first ParamData entry named `name` directly from g_ParamDataRes. */
@@ -5376,8 +5461,8 @@ void AudienceWork::settingAudience() {
             }
 
             s32 selected = 0;
-            // Kept (possibly original): the loop stays rolled, as in the original.
-            #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
             for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
                 s32 k = order[i];
                 if (selected < kindNum && setData->m_AudienceKindNum[k] != 0) {
@@ -5427,8 +5512,8 @@ void AudienceWork::settingAudience() {
 
     s32 currentTotal = 0;
     const AudienceKindParam* param = g_AudienceKindParams;
-    // Kept (possibly original): the loop stays rolled, as in the original.
-    #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
     for (s32 k = 0; k < AUDIENCE_ENTRY_KIND_NUM; param++, k++) {
         s32 cnt = (kindRates[k] * targetCount) / totalRate;
         kindCounts[k] = cnt;
@@ -5444,10 +5529,10 @@ void AudienceWork::settingAudience() {
     for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
         order[i] = i;
     }
-    // Kept (possibly original): the loop stays rolled, as in the original.
-    #pragma clang loop unroll(disable)
+// Kept (possibly original): the loop stays rolled, as in the original.
+#pragma clang loop unroll(disable)
     for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM - 1; i++) {
-        #pragma clang loop unroll(disable)
+#pragma clang loop unroll(disable)
         for (s32 j = i + 1; j < AUDIENCE_ENTRY_KIND_NUM; j++) {
             if (kindRates[i] == kindRates[j]) {
                 if (math::Randi(1) == 0) {
@@ -5490,8 +5575,8 @@ void AudienceWork::settingAudience() {
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
             order[i] = i;
         }
-        // Kept (possibly original): the loop is unrolled, as in the original.
-        #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled, as in the original.
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < 24; i++) {
             s32 a = Irand(AUDIENCE_ENTRY_KIND_NUM);
             s32 b = Irand(AUDIENCE_ENTRY_KIND_NUM);
@@ -5554,8 +5639,8 @@ void AudienceWork::settingAudience() {
         while (std::strcmp(setup->name, "BTLNO_JON_100_KOBURON_ADD") != 0) {
             setup++;
         }
-        // Kept (possibly original): the loop is unrolled, as in the original.
-        #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled, as in the original.
+#pragma clang loop unroll(full)
         for (s32 i = 0; i < AUDIENCE_ENTRY_KIND_NUM; i++) {
             s32 minVal = setup->ranges[i][0];
             s32 maxVal = setup->ranges[i][1];
@@ -7607,7 +7692,7 @@ void StageWork::init() {
 
     // The speakers' cones move to the music.
     m_SpeakerEvent = unit::RunEvent(g_StageScript.getAs<res::ResScript>(), "speaker_ctrl", 0,
-                                        "btl_stage_speaker_cone_anime", 0);
+                                    "btl_stage_speaker_cone_anime", 0);
 }
 
 /** The part of a battle map object (wld::btl::mobj::Mobj) the stage uses. */
@@ -7995,8 +8080,7 @@ bool StageWork::nozzleWorkCheck(bool aftereffect, u32 kind) {
     // An aftereffect that hits Mario's side may be cancelled while he is low on HP: under ADJUST_PLAYER_HP2
     // percent by the ADJUST_HP2_NOZZLE_CANCEL percent chance, under ADJUST_PLAYER_HP1 percent by
     // ADJUST_HP1_NOZZLE_CANCEL.
-    if (aftereffect && (m_NozzleType == stage::NOZZLE_TYPE_NORMAL || m_NozzleType == stage::NOZZLE_TYPE_EXPLOSION ||
-         m_NozzleType == stage::NOZZLE_TYPE_FIRE) &&
+    if (aftereffect && (m_NozzleType == stage::NOZZLE_TYPE_NORMAL || m_NozzleType == stage::NOZZLE_TYPE_EXPLOSION || m_NozzleType == stage::NOZZLE_TYPE_FIRE) &&
         (kind == stage::NOZZLE_TARGET_P || kind == stage::NOZZLE_TARGET_PE)) {
         unit::BTLUNIT* mario = g_BattleWork->getMario();
         f32 hp1 = data::GetParamData("ADJUST_PLAYER_HP1", 0)->m_Value;
@@ -8446,15 +8530,15 @@ void StageWork::aftereffect(data::WEAPON* weapon) {
     }
     if (fallA2P) {
         RunA2FallEvent(m_Events[4], g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_A2FallEvent,
-                         "_object_turn_event_A2P");
+                       "_object_turn_event_A2P");
     }
     if (fallA2E) {
         RunA2FallEvent(m_Events[5], g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_A2FallEvent,
-                         "_object_turn_event_A2E");
+                       "_object_turn_event_A2E");
     }
     if (fallA2PE) {
         RunA2FallEvent(m_Events[6], g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_A2FallEvent,
-                         "_object_turn_event_A2PE");
+                       "_object_turn_event_A2PE");
     }
     if (fallBP) {
         RunWallFallEvent(this, m_Events[7], g_BattleWork->m_FieldBattleInfo->m_SetData->m_BgSetAttack->m_BFallEvent,
@@ -8632,7 +8716,9 @@ void BattleSetSeq(BattleWork* work, s32 type, s32 seq) {
 }
 
 // FAKE: in this file and not beside its callers in seq.cpp, so that the compiler does not see its code there.
-unit::BTLUNIT* BattleGetMarioPtr(BattleWork* work) { return work->getMario(); }
+unit::BTLUNIT* BattleGetMarioPtr(BattleWork* work) {
+    return work->getMario();
+}
 
 // FAKE: the two functions below are in this file and not in seq.cpp, so that the compiler does not see their
 // code there.
@@ -8662,7 +8748,9 @@ bool IsUnitDead(unit::BTLUNIT* unit) {
 
 // FAKE: a test of CommandWork::makeACMasterActClassTable; in this file so that the compiler does not see its
 // code there (wld/btl/seq_command.h).
-bool IsACMasterSelectAction(BattleWork* wp, u32 mask) { return (wp->m_ACMasterSelectAction & mask) != 0; }
+bool IsACMasterSelectAction(BattleWork* wp, u32 mask) {
+    return (wp->m_ACMasterSelectAction & mask) != 0;
+}
 
 }  // namespace btl
 }  // namespace wld

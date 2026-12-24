@@ -152,6 +152,8 @@ inline Quat Quat::FromEulerianAngle(f32 yaw, f32 pitch, f32 roll) {
 #endif
 }
 
-inline Quat Quat::FromEulerianAngle(const Vec3& rot) { return FromEulerianAngle(rot.get_z(), rot.get_y(), rot.get_x()); }
+inline Quat Quat::FromEulerianAngle(const Vec3& rot) {
+    return FromEulerianAngle(rot.get_z(), rot.get_y(), rot.get_x());
+}
 
 }  // namespace math

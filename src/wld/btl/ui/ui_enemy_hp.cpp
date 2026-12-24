@@ -193,7 +193,7 @@ void UIEnemyHP::draw() {
         }
         f32 rate = (unit->m_HpGaugeMode != unit::HPGAUGE_MODE_FROM || !(unit->m_HpGaugeTimer > 0.0f))
                        ? unit->m_HpGaugeRateTo
-                                                                               : unit->m_HpGaugeRateFrom;
+                       : unit->m_HpGaugeRateFrom;
         f32 frame = 1.0f - rate;
         screenPos.set_y(screenPos.get_y() - 20.0f);
         screenPos.set_z(-60.0f);
@@ -219,9 +219,9 @@ void UIEnemyHP::draw() {
         if (last != gauge.m_WrittenHp || !gauge.m_Written) {
             gauge.m_Written = true;
             model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
-                                   "Txt_Num_HP", TEXT_FLAG_WHITE | TEXT_FLAG_TOP, 1.0f);
+                           "Txt_Num_HP", TEXT_FLAG_WHITE | TEXT_FLAG_TOP, 1.0f);
             model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
-                                   "Txt_Num_HP_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_TOP, 1.0f);
+                           "Txt_Num_HP_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_TOP, 1.0f);
         }
     }
 }

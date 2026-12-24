@@ -36,9 +36,13 @@ using collision::hit::ShapeObj;
 using collision::object::ObjRoot;
 
 /** An object takes part in the tests while it is enabled and active (no object: always). */
-inline bool IsOwnerActive(const ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+inline bool IsOwnerActive(const ObjRoot& obj) {
+    return obj.m_Enabled && obj.m_Active;
+}
 /** Whether `obj` takes part in the step: its owner is active, or there is no object at all. */
-inline bool IsActive(const ObjRoot* obj) { return obj == nullptr || IsOwnerActive(*obj); }
+inline bool IsActive(const ObjRoot* obj) {
+    return obj == nullptr || IsOwnerActive(*obj);
+}
 
 /** A shape takes part while it and its object are enabled and active. */
 inline bool IsActive(const ShapeObj* shape) {
@@ -75,7 +79,9 @@ inline bool IsMovable(const wld::chr::Chr* chr) {
 }
 
 /** The index of the first cell of `level` in the grid's cell list (1 + 4 + 16 + ... before it). */
-inline s32 LevelStart(s32 level) { return ~(-1 << (level * 2)) / 3; }
+inline s32 LevelStart(s32 level) {
+    return ~(-1 << (level * 2)) / 3;
+}
 
 /**
  * The cells of the box from `min` to `max` in `grid`, packed as GetCell takes them (the high and the
@@ -164,7 +170,9 @@ std::list<T*> ActiveCharacters(wld::chr::Manager* manager) {
 }
 
 /** Whether the character is tested against the map: it checks it, or is in or on water. */
-inline bool TestsMap(wld::chr::Chr* chr) { return chr->isCheckToHitMap() || chr->m_SurfaceFound || chr->m_OnSurface; }
+inline bool TestsMap(wld::chr::Chr* chr) {
+    return chr->isCheckToHitMap() || chr->m_SurfaceFound || chr->m_OnSurface;
+}
 
 }  // namespace
 
@@ -526,7 +534,9 @@ struct AllGroupLists {
 };
 
 /** Whether the object is enabled and active. */
-static inline bool IsObjOn(const object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+static inline bool IsObjOn(const object::ObjRoot& obj) {
+    return obj.m_Enabled && obj.m_Active;
+}
 
 /**
  * Whether the objects of `a` and `b` can meet: two different enabled objects with shapes whose
@@ -592,7 +602,7 @@ static inline s32 CountLeadingZeros(u32 v) {
 void CollisionStep::checkShapes(u32 flags) {
     const u32 GROUPS = 32;
     AllGroupLists all;
-    GroupLists (&lists)[GROUPS] = all.m_Groups;
+    GroupLists(&lists)[GROUPS] = all.m_Groups;
     for (u32 g = 0; g < GROUPS; g++) {
         lists[g].m_Masked.push_back(nullptr);
         lists[g].m_Grouped.push_back(nullptr);

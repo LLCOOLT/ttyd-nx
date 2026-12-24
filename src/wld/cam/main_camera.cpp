@@ -103,7 +103,9 @@ const u16 CAMERA_ANIM_ROTATE = 1 << 8;
 
 }  // namespace
 
-nn::util::Vector3f StaticTarget::getPos() { return m_Pos; }
+nn::util::Vector3f StaticTarget::getPos() {
+    return m_Pos;
+}
 
 nn::util::Vector3f StaticTarget::getRaisedPos() {
     nn::util::Vector3f pos;
@@ -111,11 +113,17 @@ nn::util::Vector3f StaticTarget::getRaisedPos() {
     return pos;
 }
 
-f32 StaticTarget::getOffsetY() { return 0.0f; }
+f32 StaticTarget::getOffsetY() {
+    return 0.0f;
+}
 
-f32 StaticTarget::getOffsetZ() { return 0.0f; }
+f32 StaticTarget::getOffsetZ() {
+    return 0.0f;
+}
 
-chr::Chr* StaticTarget::getChr() { return nullptr; }
+chr::Chr* StaticTarget::getChr() {
+    return nullptr;
+}
 
 TargetHandle::~TargetHandle() {}
 
@@ -531,15 +539,15 @@ void UpdateRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
     // On a road: the X shift may move the view as far as the current curve allows.
     RoadPlay* play = camera->m_Road->m_Play;
     camera->m_ShiftTranslateX.update(play->m_Target.m_On ? play->m_Target.m_ShiftXRate : 0.0f, 1.0f,
-        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+                                     step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
     camera->m_ShiftTranslateY.update(camera->m_ShiftYRate, 1.0f,
-        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+                                     step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
     camera->m_ShiftX.update(camera->m_ShiftXViewRate, 1.0f,
-        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+                            step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
     camera->m_ShiftY.update(camera->m_ShiftYViewRate, 1.0f,
-        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+                            step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
     camera->m_PartyShift.update(camera->m_Road->m_Play->m_Target.m_On ? camera->m_Road->m_Play->m_Target.m_ShiftXRate : 0.0f, 1.0f,
-        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+                                step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
 
     // The road camera from the target's position, its floor probe a little above it.
     RoadCamera* road = camera->m_Road;
@@ -652,15 +660,15 @@ void UpdateNoRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
     // No road in this room: the shifts follow the target, and the view is placed from the
     // target by its own target rotation and distance.
     camera->m_ShiftTranslateX.update(camera->m_ShiftXRate, 1.0f,
-        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+                                     step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
     camera->m_ShiftTranslateY.update(camera->m_ShiftYRate, 1.0f,
-        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+                                     step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
     camera->m_ShiftX.update(camera->m_ShiftXViewRate, 1.0f,
-        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+                            step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
     camera->m_ShiftY.update(camera->m_ShiftYViewRate, 1.0f,
-        step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
+                            step, target, camera->m_DisableShiftY, camera->m_View->m_ViewMtx);
     camera->m_PartyShift.update(camera->m_ShiftXRate, 1.0f,
-        step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
+                                step, target, camera->m_DisableShiftX, camera->m_View->m_ViewMtx);
     math::Vec3 pos = target->getPos();
     float32x4_t at = vsetq_lane_f32(pos.get_y() + 4.0f, pos._v, 1);
     // The X shift (less the party's) moves the look-at across the view, the Y shift along

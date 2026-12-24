@@ -6,7 +6,9 @@ namespace sys {
 namespace proc {
 
 /** Marks the memory as that of a deleted process. */
-Proc::~Proc() { m_Name = "<<destructed>>"; }
+Proc::~Proc() {
+    m_Name = "<<destructed>>";
+}
 
 /** Deletes the process and its function. */
 TProc::~TProc() {}

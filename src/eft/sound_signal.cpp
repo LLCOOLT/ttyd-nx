@@ -64,7 +64,9 @@ SoundSignalTarget::~SoundSignalTarget() {
 }
 
 /** Whether the effect is still in use. */
-bool SoundSignalTarget::isAlive() { return m_Effect->m_Id != 0; }
+bool SoundSignalTarget::isAlive() {
+    return m_Effect->m_Id != 0;
+}
 
 /** True while the effect or its group is visible and all its emitters are shown. */
 bool SoundSignalTarget::isDisp() {
@@ -121,7 +123,9 @@ snd::fnd::Vec3 SoundSignalTarget::getPosition() {
 }
 
 /** An effect has no bones: its own place. */
-snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) { return getPosition(); }
+snd::fnd::Vec3 SoundSignalTarget::getBonePosition(const char* bone) {
+    return getPosition();
+}
 
 /** A sound emitter for the vfx emitter called `name` of the first emitter set, or null. */
 snd::SoundSignalEffectEmitter* SoundSignalTarget::createEffectEmitter(const char* name) {
@@ -152,22 +156,34 @@ void SoundSignalTarget::destroyEffectEmitter(snd::SoundSignalEffectEmitter* emit
 }
 
 /** Always true: the sound follows an effect, not a model. */
-bool SoundSignalTarget::isEffect() { return true; }
+bool SoundSignalTarget::isEffect() {
+    return true;
+}
 
 /** An effect has no animation frame. */
-f32 SoundSignalTarget::getAnimeFrame(s32 index) { return 0.0f; }
+f32 SoundSignalTarget::getAnimeFrame(s32 index) {
+    return 0.0f;
+}
 
 /** An effect has no animation. */
-f32 SoundSignalTarget::getAnimeEndFrame(s32 index) { return 0.0f; }
+f32 SoundSignalTarget::getAnimeEndFrame(s32 index) {
+    return 0.0f;
+}
 
 /** An effect has no animation to loop. */
-bool SoundSignalTarget::isAnimeLooped(s32 index) { return false; }
+bool SoundSignalTarget::isAnimeLooped(s32 index) {
+    return false;
+}
 
 /** An effect has no name. */
-const char* SoundSignalTarget::getName() { return ""; }
+const char* SoundSignalTarget::getName() {
+    return "";
+}
 
 /** An effect has no animation name. */
-const char* SoundSignalTarget::getAnimeName() { return ""; }
+const char* SoundSignalTarget::getAnimeName() {
+    return "";
+}
 
 /** An effect has no bones. */
 void SoundSignalTarget::updateBones() {}
@@ -179,7 +195,9 @@ void SoundSignalTarget::update() {}
 EffectTarget::~EffectTarget() {}
 
 /** Whether the effect still runs. */
-bool EffectTarget::isAlive() { return m_Handle.isValid(); }
+bool EffectTarget::isAlive() {
+    return m_Handle.isValid();
+}
 
 /** Lets the effect fade out. */
 void EffectTarget::fade() {
@@ -209,7 +227,9 @@ void EffectTarget::setPosition(const snd::fnd::Vec3& pos) {
 }
 
 /** Moves every emitter of the effect to (x, y, z). */
-void EffectTarget::setPosition(f32 x, f32 y, f32 z) { setPosition(snd::fnd::Vec3(x, y, z)); }
+void EffectTarget::setPosition(f32 x, f32 y, f32 z) {
+    setPosition(snd::fnd::Vec3(x, y, z));
+}
 
 /** Nothing to give back. */
 EffectSignal::~EffectSignal() {}

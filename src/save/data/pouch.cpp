@@ -25,7 +25,7 @@ namespace pouch {
 /** The standard maps under Switch's local word and flag maps. */
 template <class V>
 using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::string>, std::equal_to<detail::string>,
-                                        detail::scoped_allocator<std::pair<const detail::string, V> > >;
+                                        detail::scoped_allocator<std::pair<const detail::string, V>>>;
 
 }  // namespace pouch
 
@@ -221,9 +221,9 @@ void JsonReader::load<std::string>(NameValue<std::string>& field) {
 template void pouch::PouchStatus::serialize<save::data::JsonReader>(save::data::JsonReader&);
 template void pouch::PouchStatus::serialize<save::data::JsonWriter>(save::data::JsonWriter&);
 template void save::data::JsonWriter::save<pouch::detail::string, s32>(
-    save::data::NameValue<pouch::detail::unordered_map<pouch::detail::string, s32> >&);
+    save::data::NameValue<pouch::detail::unordered_map<pouch::detail::string, s32>>&);
 template void save::data::JsonWriter::save<pouch::detail::string, bool>(
-    save::data::NameValue<pouch::detail::unordered_map<pouch::detail::string, bool> >&);
+    save::data::NameValue<pouch::detail::unordered_map<pouch::detail::string, bool>>&);
 template void save::data::JsonWriter::save<pouch::PouchParty>(save::data::NameValue<pouch::PouchParty>&);
 template void save::data::JsonWriter::save<pouch::YuuRanking<0>>(save::data::NameValue<pouch::YuuRanking<0>>&);
 template void save::data::JsonWriter::save<pouch::YuuRanking<1>>(save::data::NameValue<pouch::YuuRanking<1>>&);
@@ -233,11 +233,13 @@ template void save::data::JsonWriter::save<u8, 128>(save::data::NameValue<u8[128
 template void save::data::JsonWriter::save<u8, 13>(save::data::NameValue<u8[13]>&);
 namespace save {
 namespace data {
-#define X(T) template void JsonReader::load<T>(NameValue<T>&); template void JsonWriter::save<T>(NameValue<T>&);
-X(bool) X(char) X(s8) X(u8) X(s16) X(u16) X(s32) X(u32) X(s64) X(u64) X(f32)
-template void JsonWriter::save<std::string>(NameValue<std::string>&);
-}
-}
+#define X(T)                                          \
+    template void JsonReader::load<T>(NameValue<T>&); \
+    template void JsonWriter::save<T>(NameValue<T>&);
+X(bool)
+X(char) X(s8) X(u8) X(s16) X(u16) X(s32) X(u32) X(s64) X(u64) X(f32) template void JsonWriter::save<std::string>(NameValue<std::string>&);
+}  // namespace data
+}  // namespace save
 template void pouch::PouchData::serialize<save::data::JsonWriter>(save::data::JsonWriter&);
 template void save::data::JsonWriter::writeRoot<pouch::PouchData>(pouch::PouchData&);
 
@@ -248,7 +250,7 @@ namespace {
 
 /** Reads `data` as the document's root. */
 static inline void ReadRoot(JsonReader& reader, pouch::PouchData& data) {
-    reader & NameValue<pouch::PouchData>("", data);
+    reader& NameValue<pouch::PouchData>("", data);
 }
 
 }  // namespace
@@ -380,7 +382,7 @@ void Pouch::copyTask() {
             s32 titleSeq = pouch::g_PouchData->titleSeq;
             pouch::g_PouchData->initGame("DEMO", false);
             pouch::g_PouchData->titleSeq = titleSeq;
-            reader & NameValue<pouch::PouchData>("", *pouch::g_PouchData);
+            reader& NameValue<pouch::PouchData>("", *pouch::g_PouchData);
             if (reader.error() == 0) {
                 nn::nlib::MemoryOutputStream outStream(buffer, BUFFER_SIZE);
                 JsonWriter writer;

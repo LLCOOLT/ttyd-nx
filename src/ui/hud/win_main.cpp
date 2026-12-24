@@ -68,19 +68,19 @@ WinModel g_WinModel;
 
 // The HUD's 2D scene and the node the menu's layouts hang under. winModelInit and winOpen both look them up; a
 // macro, because each has a lambda of its own in the original.
-#define WIN_FIND_SCENE(scene, root)                                                               \
-    std::vector<gfx::Renderer::Entry>& scenes_ = gfx::g_Manager->m_Renderer->m_Entries;           \
-    const char* sceneName_ = "fldScene2d";                                                        \
-    std::vector<gfx::Renderer::Entry>::iterator it_ = std::find_if(                               \
-        scenes_.begin(), scenes_.end(),                                                           \
+#define WIN_FIND_SCENE(scene, root)                                                                 \
+    std::vector<gfx::Renderer::Entry>& scenes_ = gfx::g_Manager->m_Renderer->m_Entries;             \
+    const char* sceneName_ = "fldScene2d";                                                          \
+    std::vector<gfx::Renderer::Entry>::iterator it_ = std::find_if(                                 \
+        scenes_.begin(), scenes_.end(),                                                             \
         [sceneName_](const gfx::Renderer::Entry& s) { return strcmp(s.m_Name, sceneName_) == 0; }); \
-    gfx::SceneObj* scene = nullptr;                                                              \
-    if (it_ != scenes_.end() && it_->m_Obj != nullptr) {                                         \
-        scene = dynamic_cast<gfx::SceneObj*>(it_->m_Obj.get());                                  \
-    }                                                                                            \
-    SceneNode* root = g_SceneNodes->m_First;                                                     \
-    while (root != nullptr && strcmp(root->m_Name, "root") != 0) {                               \
-        root = root->m_Next;                                                                     \
+    gfx::SceneObj* scene = nullptr;                                                                 \
+    if (it_ != scenes_.end() && it_->m_Obj != nullptr) {                                            \
+        scene = dynamic_cast<gfx::SceneObj*>(it_->m_Obj.get());                                     \
+    }                                                                                               \
+    SceneNode* root = g_SceneNodes->m_First;                                                        \
+    while (root != nullptr && strcmp(root->m_Name, "root") != 0) {                                  \
+        root = root->m_Next;                                                                        \
     }
 
 namespace {
@@ -123,8 +123,12 @@ void winModelInit() {
     model.m_Common.setup("MainMenu_Common", root, scene);
 
     static const char* const s_MenuNames[WIN_MENU_COUNT] = {
-        "MainMenu_Mario", "MainMenu_Party", "MainMenu_Item",
-        "MainMenu_Badge", "MainMenu_Log",   "MainMenu_Setting",
+        "MainMenu_Mario",
+        "MainMenu_Party",
+        "MainMenu_Item",
+        "MainMenu_Badge",
+        "MainMenu_Log",
+        "MainMenu_Setting",
     };
     for (s32 i = 0; i < WIN_MENU_COUNT; i++) {
         model.m_Menus[i].setup(s_MenuNames[i], root, scene);
@@ -735,33 +739,56 @@ void winLogWindowOut(WinWork* wp) {
  * too.
  */
 const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT] = {
-    "None", "Lct_Kuris", "Lct_Noko", "Lct_Burrel", "Lct_Yossi", "Lct_Clouda", "Lct_Vivi", "Lct_Chuchu",
+    "None",
+    "Lct_Kuris",
+    "Lct_Noko",
+    "Lct_Burrel",
+    "Lct_Yossi",
+    "Lct_Clouda",
+    "Lct_Vivi",
+    "Lct_Chuchu",
 };
 
 namespace {
 
 /** The partners' models in the party menu, by party id less one. */
 const char* const s_PartyChrNames[WIN_PARTY_CHR_COUNT] = {
-    "Menu_Chr_Party_Christine", "Menu_Chr_Party_Nokotaro", "Menu_Chr_Party_Barrel",
-    "Menu_Chr_Party_Yoshi",     "Menu_Chr_Party_Cloud",    "Menu_Chr_Party_Vivian",
+    "Menu_Chr_Party_Christine",
+    "Menu_Chr_Party_Nokotaro",
+    "Menu_Chr_Party_Barrel",
+    "Menu_Chr_Party_Yoshi",
+    "Menu_Chr_Party_Cloud",
+    "Menu_Chr_Party_Vivian",
     "Menu_Chr_Party_Chuchulina",
 };
 /** The partners' models in the party menu while Mario is the 8-bit one, by party id (0 is none). */
 const char* const s_PartyChrDotNames[1 + WIN_PARTY_CHR_COUNT] = {
     "None",
-    "Menu_Chr_Party_Christine_Dot", "Menu_Chr_Party_Nokotaro_Dot", "Menu_Chr_Party_Barrel_Dot",
-    "Menu_Chr_Party_Yoshi_Dot",     "Menu_Chr_Party_Cloud_Dot",    "Menu_Chr_Party_Vivian_Dot",
+    "Menu_Chr_Party_Christine_Dot",
+    "Menu_Chr_Party_Nokotaro_Dot",
+    "Menu_Chr_Party_Barrel_Dot",
+    "Menu_Chr_Party_Yoshi_Dot",
+    "Menu_Chr_Party_Cloud_Dot",
+    "Menu_Chr_Party_Vivian_Dot",
     "Menu_Chr_Party_Chuchulina_Dot",
 };
 /** Yoshi's models by his colour, while Mario is the 8-bit one and otherwise. */
 const char* const s_YoshiChrDotNames[7] = {
-    "Menu_Chr_Party_Yoshi_Dot",  "Menu_Chr_Party_YoshiR_Dot", "Menu_Chr_Party_YoshiB_Dot",
-    "Menu_Chr_Party_YoshiO_Dot", "Menu_Chr_Party_YoshiP_Dot", "Menu_Chr_Party_YoshiBL_Dot",
+    "Menu_Chr_Party_Yoshi_Dot",
+    "Menu_Chr_Party_YoshiR_Dot",
+    "Menu_Chr_Party_YoshiB_Dot",
+    "Menu_Chr_Party_YoshiO_Dot",
+    "Menu_Chr_Party_YoshiP_Dot",
+    "Menu_Chr_Party_YoshiBL_Dot",
     "Menu_Chr_Party_YoshiW_Dot",
 };
 const char* const s_YoshiChrNames[7] = {
-    "Menu_Chr_Party_Yoshi",  "Menu_Chr_Party_YoshiR", "Menu_Chr_Party_YoshiB",
-    "Menu_Chr_Party_YoshiO", "Menu_Chr_Party_YoshiP", "Menu_Chr_Party_YoshiBL",
+    "Menu_Chr_Party_Yoshi",
+    "Menu_Chr_Party_YoshiR",
+    "Menu_Chr_Party_YoshiB",
+    "Menu_Chr_Party_YoshiO",
+    "Menu_Chr_Party_YoshiP",
+    "Menu_Chr_Party_YoshiBL",
     "Menu_Chr_Party_YoshiW",
 };
 
@@ -1117,15 +1144,23 @@ namespace {
 
 /** The crystal stars' sparkles, in the order in which the stars are found. */
 const char* const s_StoneEffects[WIN_STONE_COUNT] = {
-    "Eff_CMN_FLD_Starstone_Kirakira_01_2D", "Eff_CMN_FLD_Starstone_Kirakira_02_2D",
-    "Eff_CMN_FLD_Starstone_Kirakira_03_2D", "Eff_CMN_FLD_Starstone_Kirakira_04_2D",
-    "Eff_CMN_FLD_Starstone_Kirakira_05_2D", "Eff_CMN_FLD_Starstone_Kirakira_06_2D",
+    "Eff_CMN_FLD_Starstone_Kirakira_01_2D",
+    "Eff_CMN_FLD_Starstone_Kirakira_02_2D",
+    "Eff_CMN_FLD_Starstone_Kirakira_03_2D",
+    "Eff_CMN_FLD_Starstone_Kirakira_04_2D",
+    "Eff_CMN_FLD_Starstone_Kirakira_05_2D",
+    "Eff_CMN_FLD_Starstone_Kirakira_06_2D",
     "Eff_CMN_FLD_Starstone_Kirakira_07_2D",
 };
 /** The animations that give the crystal stars' model each star's look. */
 const char* const s_StoneAnims[WIN_STONE_COUNT] = {
-    "StarStone_Diamond", "StarStone_Emerald",  "StarStone_Gold",    "StarStone_Ruby",
-    "StarStone_Sapphire", "StarStone_Garnet", "StarStone_Crystal",
+    "StarStone_Diamond",
+    "StarStone_Emerald",
+    "StarStone_Gold",
+    "StarStone_Ruby",
+    "StarStone_Sapphire",
+    "StarStone_Garnet",
+    "StarStone_Crystal",
 };
 
 }  // namespace
@@ -1192,9 +1227,12 @@ namespace {
 /** The sounds of the crystal stars turning, in the order they are found. */
 // FAKE: `used` keeps it a table of pointers.
 __attribute__((used)) const char* const s_StoneVoices[WIN_STONE_COUNT] = {
-    "SE_SYS_Menu_StarStone_Turn_DiamondStar",  "SE_SYS_Menu_StarStone_Turn_EmeraldStar",
-    "SE_SYS_Menu_StarStone_Turn_GoldStar",     "SE_SYS_Menu_StarStone_Turn_RubyStar",
-    "SE_SYS_Menu_StarStone_Turn_SapphireStar", "SE_SYS_Menu_StarStone_Turn_GarnetStar",
+    "SE_SYS_Menu_StarStone_Turn_DiamondStar",
+    "SE_SYS_Menu_StarStone_Turn_EmeraldStar",
+    "SE_SYS_Menu_StarStone_Turn_GoldStar",
+    "SE_SYS_Menu_StarStone_Turn_RubyStar",
+    "SE_SYS_Menu_StarStone_Turn_SapphireStar",
+    "SE_SYS_Menu_StarStone_Turn_GarnetStar",
     "SE_SYS_Menu_StarStone_Turn_CrystalStar",
 };
 
@@ -1311,7 +1349,7 @@ __attribute__((noinline)) void winLogStarStoneCursorUpdate(WinWork* wp) {
     }
     gfx::lct::Locator* locator = page.findLocator("Lct_C_");
     winCursorPosSet(&g_WinWork, locator == nullptr ? nn::util::Vector3f::ConstantZero
-                                                        : static_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
+                                                   : static_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
 }
 
 /** Shows the units that have a letter when the mail list starts at letter `top`, and hides the others. */
@@ -1812,8 +1850,8 @@ void winModelUpdate() {
     }
     model.m_Common.update();
 
-    // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_MENU_COUNT; i++) {
         const char* sheet = g_WinWork.shownMenus[1] == i ? "Lct_Sheet_Out" : "Lct_Sheet";
         if (const nn::util::MatrixRowMajor4x3fType* worldMtx = GetLocatorWorldMtx(model.m_Common, sheet)) {
@@ -1823,8 +1861,8 @@ void winModelUpdate() {
     }
     model.m_SystemKey.update();
 
-    // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_SOUND_BUTTON_COUNT; i++) {
         Layer& btn = model.m_SoundButtons[i];
         if (btn.m_Parts.empty() && btn.isLoaded()) {
@@ -1867,7 +1905,7 @@ bool winCanOpen() {
     if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
         wld::fld::g_Manager->m_PlayerManager->find("mario") != nullptr) {
         if (wld::fld::g_Manager->m_PlayerManager->find("mario")->m_SystemCtrl->type !=
-        wld::fld::player::SYSTEM_CTRL_NONE) {
+            wld::fld::player::SYSTEM_CTRL_NONE) {
             return false;
         }
         if (!wld::fld::g_Manager->m_PlayerManager->find("mario")->canAct()) {
@@ -2279,8 +2317,8 @@ const wld::btl::data::WEAPON* winGetWeapon(const char* name) {
 }
 
 const char* const g_WinStoneNames[WIN_STONE_COUNT] = {
-    "in_diamond_star",  "in_emerald_star", "in_gold_star", "in_ruby_star",
-    "in_sapphire_star", "in_garnet_star",  "in_crystal_star"};
+    "in_diamond_star", "in_emerald_star", "in_gold_star", "in_ruby_star",
+    "in_sapphire_star", "in_garnet_star", "in_crystal_star"};
 
 /** Shows the name of crystal star `stone` on the star page, in the first or the second of its two messages. */
 void winLogStarStoneNameSet(WinWork* wp, s32 stone, bool first) {
@@ -2735,7 +2773,9 @@ inline bool IsItemCollected(const wld::fld::item::ItemData* item) {
 }
 
 /** Whether the global save flag `name` is set (the switch is read before the name's text). */
-inline bool SwitchGswf(const std::string& name) { return pouch::g_Switch->getGswf(name.c_str()); }
+inline bool SwitchGswf(const std::string& name) {
+    return pouch::g_Switch->getGswf(name.c_str());
+}
 
 /** The text writer of the text locator `node` of `layer`'s own model, or null. */
 inline msg::TextWriter* FindWriter(Layer& layer, const char* node) {
@@ -2897,7 +2937,9 @@ void winLogListPreviewShow(WinWork* wp, s32 id) {
 namespace {
 
 /** `v` with a z of 0. */
-inline math::Vec3 Vec2ToVec3(const math::Vec2& v) { return math::Vec3(v.x, v.y, 0.0f); }
+inline math::Vec3 Vec2ToVec3(const math::Vec2& v) {
+    return math::Vec3(v.x, v.y, 0.0f);
+}
 
 }  // namespace
 
@@ -3340,8 +3382,8 @@ void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos,
 /** Shows or hides the badge units of the badge menu and the badge window. */
 void winBadgeUnitsShow(WinWork* wp, bool show) {
     WinModel& model = g_WinModel;
-    // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < WIN_BADGE_UNIT_COUNT; i++) {
         if (show) {
             model.m_BadgeUnits[i].show();

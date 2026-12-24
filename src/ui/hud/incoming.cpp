@@ -68,7 +68,6 @@ inline void PrintSenderTitle(Layer& layer, const wld::fld::data::UIMailData* mai
     }
 }
 
-
 }  // namespace
 
 // The steps of Incoming::update.
@@ -213,7 +212,9 @@ __attribute__((noinline)) Incoming::~Incoming() {
 }
 
 /** Asks the HUD manager to delete the notice. */
-void Incoming::close() { m_Destroy = true; }
+void Incoming::close() {
+    m_Destroy = true;
+}
 
 /** Builds the notice's layout once it has loaded; true when that is done. */
 bool Incoming::prepare() {

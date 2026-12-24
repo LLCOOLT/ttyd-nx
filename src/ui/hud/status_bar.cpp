@@ -422,8 +422,8 @@ static void StatusStepValues() {
             }
         }
 
-        // Kept (possibly original): the loop is unrolled as in the original.
-        #pragma unroll
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma unroll
         for (s32 i = 0; i < 2; i++) {
             if (inAnim) {
                 StepStatusVal(g_StatusWork.shown.hp, now.hp);
@@ -477,49 +477,49 @@ static void StatusDrawValues() {
 
     // The partner's icon on its HP; Yoshi's in his color.
     switch (g_StatusWork.shown.partyId) {
-        case pouch::PARTY_CHRISTINE:
-            StatusPartyHpIconSet(1);
+    case pouch::PARTY_CHRISTINE:
+        StatusPartyHpIconSet(1);
+        break;
+    case pouch::PARTY_NOKOTARO:
+        StatusPartyHpIconSet(2);
+        break;
+    case pouch::PARTY_BARREL:
+        StatusPartyHpIconSet(3);
+        break;
+    case pouch::PARTY_YOSHI:
+        switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
+        case pouch::PARTY_COLOR_GREEN:
+            StatusPartyHpIconSet(4);
             break;
-        case pouch::PARTY_NOKOTARO:
-            StatusPartyHpIconSet(2);
+        case pouch::PARTY_COLOR_RED:
+            StatusPartyHpIconSet(8);
             break;
-        case pouch::PARTY_BARREL:
-            StatusPartyHpIconSet(3);
+        case pouch::PARTY_COLOR_BLUE:
+            StatusPartyHpIconSet(9);
             break;
-        case pouch::PARTY_YOSHI:
-            switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
-                case pouch::PARTY_COLOR_GREEN:
-                    StatusPartyHpIconSet(4);
-                    break;
-                case pouch::PARTY_COLOR_RED:
-                    StatusPartyHpIconSet(8);
-                    break;
-                case pouch::PARTY_COLOR_BLUE:
-                    StatusPartyHpIconSet(9);
-                    break;
-                case pouch::PARTY_COLOR_ORANGE:
-                    StatusPartyHpIconSet(10);
-                    break;
-                case pouch::PARTY_COLOR_PINK:
-                    StatusPartyHpIconSet(11);
-                    break;
-                case pouch::PARTY_COLOR_BLACK:
-                    StatusPartyHpIconSet(12);
-                    break;
-                case pouch::PARTY_COLOR_WHITE:
-                    StatusPartyHpIconSet(13);
-                    break;
-            }
+        case pouch::PARTY_COLOR_ORANGE:
+            StatusPartyHpIconSet(10);
             break;
-        case pouch::PARTY_CLOUD:
-            StatusPartyHpIconSet(5);
+        case pouch::PARTY_COLOR_PINK:
+            StatusPartyHpIconSet(11);
             break;
-        case pouch::PARTY_VIVIAN:
-            StatusPartyHpIconSet(6);
+        case pouch::PARTY_COLOR_BLACK:
+            StatusPartyHpIconSet(12);
             break;
-        case pouch::PARTY_CHUCHULINA:
-            StatusPartyHpIconSet(7);
+        case pouch::PARTY_COLOR_WHITE:
+            StatusPartyHpIconSet(13);
             break;
+        }
+        break;
+    case pouch::PARTY_CLOUD:
+        StatusPartyHpIconSet(5);
+        break;
+    case pouch::PARTY_VIVIAN:
+        StatusPartyHpIconSet(6);
+        break;
+    case pouch::PARTY_CHUCHULINA:
+        StatusPartyHpIconSet(7);
+        break;
     }
 
     s16 maxAp = pouch::g_PouchData->maxAp;
@@ -809,18 +809,18 @@ after_io_coin:
             }
             const char* open;
             switch ((g_StatusWork.shown.partyId != 0 ? 2 : 0) | (pouch::g_PouchData->maxAp > 0 ? 1 : 0)) {
-                case 1:
-                    open = "Info_Status_Open3";
-                    break;
-                case 2:
-                    open = "Info_Status_Open2";
-                    break;
-                case 3:
-                    open = "Info_Status_OpenAll";
-                    break;
-                default:
-                    open = "Info_Status_Open1";
-                    break;
+            case 1:
+                open = "Info_Status_Open3";
+                break;
+            case 2:
+                open = "Info_Status_Open2";
+                break;
+            case 3:
+                open = "Info_Status_OpenAll";
+                break;
+            default:
+                open = "Info_Status_Open1";
+                break;
             }
             status->playAnim(open, 8, false, false, false);
             // FAKE: not set: CompareNo works on the global pouch and never reads its object.
@@ -1181,7 +1181,9 @@ void Initialize() {
 
 /** Keeps the flags in `keep` and sets `set`, for BattleWork::updateStatusWindow. */
 // FAKE: an invented function: the original has its code inlined there.
-void StatusChangeFlags(u16 keep, u16 set) { g_StatusWork.flags = (g_StatusWork.flags & keep) | set; }
+void StatusChangeFlags(u16 keep, u16 set) {
+    g_StatusWork.flags = (g_StatusWork.flags & keep) | set;
+}
 
 /** Clears the status bar's state; on Mario's side the bar starts on its way in. */
 void StatusReset() {

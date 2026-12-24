@@ -144,7 +144,9 @@ void las_05::PlayFlyOffSe(math::Vec3 pos) {
 }
 
 /** A random number from 0 to 1 in steps of 1/32767. */
-static inline f32 RandUnit() { return static_cast<f32>(math::Randi(0x7fff)) / 32767.0f; }
+static inline f32 RandUnit() {
+    return static_cast<f32>(math::Randi(0x7fff)) / 32767.0f;
+}
 
 /** Sets up the crowd of Dry Bones and the work of their fight. */
 void las_05::initSenkaron() {
@@ -180,7 +182,9 @@ void las_05::initSenkaron() {
 }
 
 /** Whether the collision object is switched on. */
-static inline bool IsRootOn(const collision::object::ObjRoot& root) { return root.m_Enabled && root.m_Active; }
+static inline bool IsRootOn(const collision::object::ObjRoot& root) {
+    return root.m_Enabled && root.m_Active;
+}
 
 /** Whether the shape is switched on, with its owner. */
 static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
@@ -196,17 +200,21 @@ static inline bool IsChrShape(wld::chr::Chr* chr, std::string_view name) {
  * The ends of the groups whose squares are worked out one a frame, indexed by the frame modulo 20. A group
  * starts one after the end before it, so the Dry Bones at each end but the last is in none.
  */
-static const s32 s_GroupEnds[20] = {25,  52,  79,  107, 136, 166, 197, 229, 263, 298,
+static const s32 s_GroupEnds[20] = {25, 52, 79, 107, 136, 166, 197, 229, 263, 298,
                                     335, 374, 416, 461, 510, 565, 628, 703, 806, 1000};
 
 // Whether the first hammer hit of the frame has sounded.
 static bool s_HitSounded;
 
 /** The length of `v` on the XZ plane. */
-static inline f32 XZLength(const math::Vec3& v) { return std::sqrt(v.get_x() * v.get_x() + v.get_z() * v.get_z()); }
+static inline f32 XZLength(const math::Vec3& v) {
+    return std::sqrt(v.get_x() * v.get_x() + v.get_z() * v.get_z());
+}
 
 /** A random number from `min` to `max` in steps of 1/32767 of the range. */
-static inline f32 RandRange(f32 min, f32 max) { return min + (max - min) * RandUnit(); }
+static inline f32 RandRange(f32 min, f32 max) {
+    return min + (max - min) * RandUnit();
+}
 
 /**
  * The Dry Bones `first` to `end`: each one's square, then of two chasing Dry Bones of one square the one

@@ -46,7 +46,13 @@ struct PendulumThreshold {
 
 /** The strength over a whole swing: greatest in the middle. */
 const PendulumThreshold s_PendulumThresholds[7] = {
-    {2018, 2}, {3509, 4}, {4509, 6}, {5491, 8}, {6491, 6}, {7982, 4}, {10000, 2},
+    {2018, 2},
+    {3509, 4},
+    {4509, 6},
+    {5491, 8},
+    {6491, 6},
+    {7982, 4},
+    {10000, 2},
 };
 
 /** `angle` in 0 to 360. */
@@ -65,7 +71,9 @@ inline f32 WrapDeg(f32 angle) {
 }
 
 /** The half of the swing in which the pendulum goes back. */
-inline bool IsSwingingBack(f32 phase) { return phase >= 90.0f && phase < 270.0f; }
+inline bool IsSwingingBack(f32 phase) {
+    return phase >= 90.0f && phase < 270.0f;
+}
 
 /** The components of the unit's rotation centre offset other than POSITION_KEEP. */
 inline void SetRotateOffset(unit::BTLUNIT* unit, f32 x, f32 y, f32 z) {

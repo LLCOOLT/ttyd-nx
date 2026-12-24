@@ -30,17 +30,42 @@ class RoadData;
 namespace fld {
 
 // The field's sub-managers.
-namespace player { class Manager; }
-namespace data { struct GobjItemParam; }
-namespace npc { class Manager; }
-namespace party { class Manager; }
-namespace mobj { class Manager; }
-namespace item { class Manager; }
-namespace gmap { class Manager; struct MapData; }
-namespace maplink { class Manager; }
-namespace cases { class Manager; }
-namespace col { class Manager; }
-namespace sentai { namespace puni { class Manager; } }
+namespace player {
+class Manager;
+}
+namespace data {
+struct GobjItemParam;
+}
+namespace npc {
+class Manager;
+}
+namespace party {
+class Manager;
+}
+namespace mobj {
+class Manager;
+}
+namespace item {
+class Manager;
+}
+namespace gmap {
+class Manager;
+struct MapData;
+}  // namespace gmap
+namespace maplink {
+class Manager;
+}
+namespace cases {
+class Manager;
+}
+namespace col {
+class Manager;
+}
+namespace sentai {
+namespace puni {
+class Manager;
+}
+}  // namespace sentai
 class SystemEvent;
 class StateManager;
 

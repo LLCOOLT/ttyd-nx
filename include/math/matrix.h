@@ -254,7 +254,7 @@ inline Mtx44 Mtx43::ToMatrix4x4f(const Mtx43& value) {
 /** The inverse of `m`; `pOutDeterminant` gets its determinant. */
 // FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline float32x4x4_t Mtx44::InverseNeon(float* pOutDeterminant,
-                                                                      const float32x4x4_t& m) {
+                                                                       const float32x4x4_t& m) {
     using namespace nn::util::neon;
     const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
     const uint8x8_t SwizzleXX = {0, 1, 2, 3, 0, 1, 2, 3};

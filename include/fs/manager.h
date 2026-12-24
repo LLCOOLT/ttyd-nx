@@ -65,8 +65,7 @@ struct CacheEntry {
     // FAKE: always_inline: the original has a copy where fs::File::_loadingTask and fs::CacheFile::_loadingTask add an
     // entry.
     __attribute__((always_inline)) CacheEntry(const Info& info)
-        : cachePath(info.cachePath), path(info.path), size(info.size), tick(info.tick), keep(info.keep),
-          decompressed(info.decompressed) {}
+        : cachePath(info.cachePath), path(info.path), size(info.size), tick(info.tick), keep(info.keep), decompressed(info.decompressed) {}
 
     std::string cachePath;
     std::string path;

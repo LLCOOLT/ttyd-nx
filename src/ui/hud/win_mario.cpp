@@ -705,7 +705,7 @@ inline void UpdateControllerDemos(WinWork* wp) {
             HideLocatorNode(controller, "Lct_MAR_1");
             ShowLocatorNode(controller, "Lct_MAR_1_1");
             controller->playPartAnim("Lct_MAR_1_1", hammerLv == 3 ? "N_HammerJ_UIall" : "N_HammerH_UIall", 0, false,
-                                         false, false);
+                                     false, false);
             hammerState++;
         }
         break;
@@ -894,7 +894,7 @@ s32 winMarioMain(WinWork* wp) {
                             controller->setAnimFrame(1, count);
                         }
                         controller->playAnim(hid::g_Manager->m_IsFullKey ? "MainMenu_MAR_Controller_ProCon"
-                                                                          : "MainMenu_MAR_Controller_JoyCon",
+                                                                         : "MainMenu_MAR_Controller_JoyCon",
                                              0, false, false, false);
                         if (count >= 6.0f) {
                             switch (pouch::g_PouchData->getPartyCount()) {
@@ -1068,16 +1068,14 @@ s32 winMarioMain(WinWork* wp) {
                 if (!g_WinModel.m_Fade.m_Parts.empty()) {
                     g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
                 }
-                g_Manager->findBind("MainMenu_MAR_Controller_Parent")->playAnim("Wdw_Common_L_Out", 0, false, false,
-                                                                               false);
+                g_Manager->findBind("MainMenu_MAR_Controller_Parent")->playAnim("Wdw_Common_L_Out", 0, false, false, false);
                 g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false,
                                                                 false);
                 wp->marioCursor = WIN_MARIO_CURSOR_CONTROLS;
                 snd::se::Play("", "SE_SYS_Menu_Operation_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
             } else if (trigger & WIN_KEY_CLOSE) {
                 winFadeThinOut();
-                g_Manager->findBind("MainMenu_MAR_Controller_Parent")->playAnim("Wdw_Common_L_Out", 0, false, false,
-                                                                               false);
+                g_Manager->findBind("MainMenu_MAR_Controller_Parent")->playAnim("Wdw_Common_L_Out", 0, false, false, false);
                 snd::se::Play("", "SE_SYS_Menu_Operation_Window_Out", snd::Fade(0.0f), 0.0f, 1.0f);
                 return -2;
             }

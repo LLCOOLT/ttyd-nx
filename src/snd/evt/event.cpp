@@ -44,7 +44,9 @@ void Event::Update() {
 }
 
 /** Hands the event back to the manager. */
-void Event::Release() { m_Manager->DestroyEvent(this); }
+void Event::Release() {
+    m_Manager->DestroyEvent(this);
+}
 
 /** Makes the condition the data asks for; the flag conditions watch the flag the data names. */
 static IEvent* CreateCondition(const Event* event, const data::EventData* data) {

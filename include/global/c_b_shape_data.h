@@ -22,8 +22,7 @@ class alignas(16) ConvexHull {
 public:
     /** Clears everything but the matrix. */
     ConvexHull()
-        : m_Flags(0), m_PlaneCount(0), m_Kind(0), m_Option(0), m_Center(), m_Extent(),
-          m_Planes(nullptr), m_Points(nullptr) {}
+        : m_Flags(0), m_PlaneCount(0), m_Kind(0), m_Option(0), m_Center(), m_Extent(), m_Planes(nullptr), m_Points(nullptr) {}
     virtual ~ConvexHull();
 
     // The low byte of the file's word for the hull.
@@ -128,8 +127,7 @@ public:
      */
     struct Shape {
         Shape()
-            : m_Aabb(nullptr), m_Obb(nullptr), m_Hull(nullptr), m_Index(0), m_Mark(nullptr),
-              m_Attribute(nullptr), m_Group(nullptr), m_Name() {}
+            : m_Aabb(nullptr), m_Obb(nullptr), m_Hull(nullptr), m_Index(0), m_Mark(nullptr), m_Attribute(nullptr), m_Group(nullptr), m_Name() {}
 
         // One of the three is set.
         Aabb* m_Aabb;
@@ -144,8 +142,7 @@ public:
     };
 
     CBShapeData()
-        : m_Obbs(), m_Aabbs(), m_Hulls(), m_NameOffsets(nullptr), m_Attributes(nullptr),
-          m_Groups(nullptr), m_NamePoolSize(0), m_NamePool(nullptr), m_Children(), m_Name() {}
+        : m_Obbs(), m_Aabbs(), m_Hulls(), m_NameOffsets(nullptr), m_Attributes(nullptr), m_Groups(nullptr), m_NamePoolSize(0), m_NamePool(nullptr), m_Children(), m_Name() {}
     virtual ~CBShapeData();
     /** The empty data that a scene without shapes uses. */
     virtual CBShapeData* GetDefault() { return nullptr; }

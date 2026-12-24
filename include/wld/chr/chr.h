@@ -900,7 +900,6 @@ static_assert(offsetof(HitObj::ContactRay, dir) == 0x10, "HitObj::ContactRay lay
 const u32 HIT_OBJ_MOVE_HEAD_BUMP = 4;  // the head hit a ceiling while rising
 const u32 HIT_OBJ_MOVE_ON_GROUND = 8;  // put on the ground
 
-
 /**
  * What builds the parts of a character's hit shape in one form, a box or a cylinder for example (Chr::m_HitObject). It
  * is the same class as collision::hit::ShapeObjCtrl.
@@ -1016,8 +1015,7 @@ static_assert(offsetof(Footprints::Data, m_StepMinMsec) == 0x24, "Footprints::Da
 struct Access {
     /** Made by Chr::createAccess (0x50 bytes). */
     explicit Access(Chr* owner)
-        : chr(owner), offerState(0), offered(false), offeredSeen(false), balloonType(0), balloonDir(0), accessType(0),
-          disabledTypes(0), balloonOffsRate(0.5f) {
+        : chr(owner), offerState(0), offered(false), offeredSeen(false), balloonType(0), balloonDir(0), accessType(0), disabledTypes(0), balloonOffsRate(0.5f) {
         // The zero vector is read before the limits are cleared; `offset`, which has no constructor of its own in the
         // unnamed union, is copied last.
         const math::Vec3& zero = math::Vec3Static::Zero();

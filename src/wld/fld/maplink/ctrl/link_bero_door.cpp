@@ -46,7 +46,9 @@ namespace ctrl {
 static const s32 BERO_DOOR_HIT_PLACE = collision::hit::HIT_PLACE_BUTTON;
 
 // FAKE: a second, kept user of the table of GetDefaultExitFunc (as in link_door.cpp).
-__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
+__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) {
+    return GetDefaultExitFunc(type);
+}
 
 /**
  * The door is a case the player accesses (Check_Access), like a door, that runs the link's exit
@@ -1134,7 +1136,7 @@ void winMemoSetup(WinWork* wp) {
         s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
         std::string tip = level < 1 ? "" : gor_Irai::g_HintTips[tipRequest][level - 1];
         anim = request >= 1 && tip.size() != 0 && wp->memoPage == MEMO_PAGE_QUEST ? "MainMenu_Log_Memo_Quest_Tips_In"
-                                                                      : "MainMenu_Log_Memo_Quest_Tips_Out";
+                                                                                  : "MainMenu_Log_Memo_Quest_Tips_Out";
         layer->playAnim(anim.c_str(), 3, false, false, false);
         if (tip.size() != 0) {
             s32 tipPages = msg::GetPageNum(tip.c_str());
@@ -1149,7 +1151,7 @@ void winMemoSetup(WinWork* wp) {
             s32 current = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
             layer->playPartAnim("Lct_Tips",
                                 current == gor_Irai::GetProgressHintLevel() ? "Unit_Memo_Tips_Check_Off"
-                                                                           : "Unit_Memo_Tips_Check_On",
+                                                                            : "Unit_Memo_Tips_Check_On",
                                 2, false, false, false);
         }
     }
@@ -1172,7 +1174,7 @@ void winMemoSetup(WinWork* wp) {
             // German needs two lines more.
             winMemoPrintText(wp, node, wp->logMessage1, math::Vec3(0.0f, -70.0f, 0.0f),
                              sys::g_Language == nn::settings::Language_German ? 2 : 1, 9, "MainMenuLog_Memo_Next_Body",
-                                 true);
+                             true);
             f32 offset = static_cast<f32>(sys::g_Language == nn::settings::Language_German ? 2 : 1) * -70.0f;
             wp->memoScrollMax[1] = std::fmax(winMemoTextHeight(wp, node, next) - 630.0f + offset, 0.0f);
             hasNext = true;
@@ -1537,7 +1539,7 @@ s32 winArtChapterMain(WinWork* wp) {
     // The cursor finger on the chosen chapter.
     gfx::lct::Locator* lct = button->findLocator("Lct_C_");
     winCursorPosSet(wp, lct == nullptr ? nn::util::Vector3f::ConstantZero
-                                            : lct->m_WorldPos);
+                                       : lct->m_WorldPos);
     wp->artChapter = chapter;
     return 0;
 }

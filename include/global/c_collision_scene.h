@@ -515,8 +515,7 @@ public:
     struct Face {
         Face() = default;
         Face(const Face& other)
-            : m_Info(other.m_Info), m_Normal(other.m_Normal),
-              m_Vertices{other.m_Vertices[0], other.m_Vertices[1], other.m_Vertices[2]} {}
+            : m_Info(other.m_Info), m_Normal(other.m_Normal), m_Vertices{other.m_Vertices[0], other.m_Vertices[1], other.m_Vertices[2]} {}
         Face& operator=(const Face&) = default;
 
         FaceInfo m_Info;                       // 0x00

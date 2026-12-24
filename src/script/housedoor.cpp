@@ -98,13 +98,13 @@ static inline gfx::models::DefaultObj* GetCurrentObj(wld::chr::Chr* chr) {
     return chr->m_ModelLoads.m_Model->getCurrentObj();
 }
 
-#define SKIP_UNLESS_FOLLOWER(mobj, rootName, group)                                                         \
-    wld::fld::data::DisposMobj* dispos = (mobj)->m_Dispos;                                                        \
-    if (dispos == nullptr || dispos->followName == nullptr || (rootName) != dispos->followName) {           \
-        continue;                                                                                           \
-    }                                                                                                       \
-    if (!(group).empty() && as::string(dispos->disposId).find(group) == as::string::npos) {                 \
-        continue;                                                                                           \
+#define SKIP_UNLESS_FOLLOWER(mobj, rootName, group)                                               \
+    wld::fld::data::DisposMobj* dispos = (mobj)->m_Dispos;                                        \
+    if (dispos == nullptr || dispos->followName == nullptr || (rootName) != dispos->followName) { \
+        continue;                                                                                 \
+    }                                                                                             \
+    if (!(group).empty() && as::string(dispos->disposId).find(group) == as::string::npos) {       \
+        continue;                                                                                 \
     }
 
 /** One more hide of `chr` by a house door. */

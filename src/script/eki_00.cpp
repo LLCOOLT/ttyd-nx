@@ -263,7 +263,7 @@ void PlayFlyOffSe(math::Vec3 pos) {
 
 /** Lets one little Smorg jump to a point, where the part goes on with state `nextState`. */
 void StartJump(f32 x, f32 y, f32 z, wld::fld::nannpc::MassNpc* npc, MoamoaPart* part, f32 speed, f32 gravity,
-                      s32 nextState, s32 toGround) {
+               s32 nextState, s32 toGround) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     if (toGround) {
         math::Vec3 up = math::Vec3::Zero() - math::Vec3(0.0f, -1.0f, 0.0f);
@@ -465,35 +465,35 @@ void eki_00::initMoamoa() {
 
     // The motion table: one motion for each run of entries with the same character and motion.
     {
-    char chr[0x10];
-    chr[0] = '\0';
-    char anime[0x10];
-    anime[0] = '\0';
-    moamoa2->m_AnimeNum = -1;
-    s32 first;
-    s32 i = 0;
-    const wld::fld::nannpc::Entry* entry = s_Entries;
-    do {
-        if (std::strcmp(entry->chr, chr) != 0) {
-            std::strcpy(chr, entry->chr);
-            anime[0] = '\0';
-        }
-        if (std::strcmp(entry->anime, anime) != 0) {
-            first = i;
-            std::strcpy(anime, entry->anime);
-            moamoa2->m_AnimeNum++;
-        }
-        std::strcpy(moamoa2->m_Animes[moamoa2->m_AnimeNum].chr, chr);
-        std::strcpy(moamoa2->m_Animes[moamoa2->m_AnimeNum].anime, anime);
-        moamoa2->m_Animes[moamoa2->m_AnimeNum].first = first;
-        moamoa2->m_Animes[moamoa2->m_AnimeNum].count = i + 1 - first;
-        moamoa2->m_Animes[moamoa2->m_AnimeNum].frame = entry->frame;
-        moamoa2->m_Animes[moamoa2->m_AnimeNum].loop = true;
-        moamoa2->m_Animes[moamoa2->m_AnimeNum].loop = anime[0] != 'J';
-        entry++;
-        i++;
-    } while (entry->chr != nullptr);
-    moamoa2->m_AnimeNum++;
+        char chr[0x10];
+        chr[0] = '\0';
+        char anime[0x10];
+        anime[0] = '\0';
+        moamoa2->m_AnimeNum = -1;
+        s32 first;
+        s32 i = 0;
+        const wld::fld::nannpc::Entry* entry = s_Entries;
+        do {
+            if (std::strcmp(entry->chr, chr) != 0) {
+                std::strcpy(chr, entry->chr);
+                anime[0] = '\0';
+            }
+            if (std::strcmp(entry->anime, anime) != 0) {
+                first = i;
+                std::strcpy(anime, entry->anime);
+                moamoa2->m_AnimeNum++;
+            }
+            std::strcpy(moamoa2->m_Animes[moamoa2->m_AnimeNum].chr, chr);
+            std::strcpy(moamoa2->m_Animes[moamoa2->m_AnimeNum].anime, anime);
+            moamoa2->m_Animes[moamoa2->m_AnimeNum].first = first;
+            moamoa2->m_Animes[moamoa2->m_AnimeNum].count = i + 1 - first;
+            moamoa2->m_Animes[moamoa2->m_AnimeNum].frame = entry->frame;
+            moamoa2->m_Animes[moamoa2->m_AnimeNum].loop = true;
+            moamoa2->m_Animes[moamoa2->m_AnimeNum].loop = anime[0] != 'J';
+            entry++;
+            i++;
+        } while (entry->chr != nullptr);
+        moamoa2->m_AnimeNum++;
     }
 
     // Each part waits at a random place within 10 of the centre, on the floor below it.
@@ -539,7 +539,9 @@ static inline f32 RandRange(f32 min, f32 max) {
 }
 
 /** `deg` in radians. */
-static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
+static inline f32 DegToRad(f32 deg) {
+    return deg * 6.2831855f / 360.0f;
+}
 
 /** Whether the context of `handle` is running. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
@@ -762,7 +764,8 @@ void eki_00::updateMoamoa() {
             }
             bool busy =
                 (wld::fld::player::g_Manager->find("mario")->m_Flags->action &
-                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running;
+                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 ||
+                running;
             s32 flag = busy ? MOAMOAWORK_FLAG_PartyBusy : 0;
             moamoa = g_Moamoa;
             // FAKE: the annotation keeps the flags that stay in front of the one that is added.

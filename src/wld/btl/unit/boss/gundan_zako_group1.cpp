@@ -58,8 +58,8 @@ void ZakogunExtInit() {
     body->m_Position = math::Vec3(0.0f, 250.0f, 0.0f);
     stage->m_Flags |= STAGE_FLAG_IRON_FRAME_OFF | STAGE_FLAG_FRAME_FALLEN;
 
-    // Kept (possibly original): the loop is unrolled.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < 6; i++) {
         zakogun_work->models[i] = g_BattleWork->m_UnitModelManager->entry(s_ZakoModelNames[i], "c_zako_n");
         Model* model = zakogun_work->models[i].operator->();
@@ -355,38 +355,36 @@ void ZakogunExtMain() {
                 case 2:
                     zako.pos = zako.home = math::Vec3(x + 10.0f, y, z + 10.0f);
                     break;
-                case 3:
-                    {
-                        f32 by = y + 10.0f;
-                        zako.home = math::Vec3(x - 5.0f, by, z - 5.0f);
-                        zako.pos = zako.home;
-                        if (t < 10.0f) {
-                            by += t * -0.1f;
-                        } else if (t < 20.0f) {
-                            by += -1.0f;
-                        } else {
-                            by += -1.0f;
-                            by += (t - 20.0f) * 0.1f;
-                        }
-                        zako.home = math::Vec3(x - 5.0f, by, z - 5.0f);
+                case 3: {
+                    f32 by = y + 10.0f;
+                    zako.home = math::Vec3(x - 5.0f, by, z - 5.0f);
+                    zako.pos = zako.home;
+                    if (t < 10.0f) {
+                        by += t * -0.1f;
+                    } else if (t < 20.0f) {
+                        by += -1.0f;
+                    } else {
+                        by += -1.0f;
+                        by += (t - 20.0f) * 0.1f;
                     }
+                    zako.home = math::Vec3(x - 5.0f, by, z - 5.0f);
+                }
                     zako.pos = zako.home;
                     break;
-                case 4:
-                    {
-                        f32 by = y + 10.0f;
-                        zako.home = math::Vec3(x + 5.0f, by, z + 5.0f);
-                        zako.pos = zako.home;
-                        if (t < 10.0f) {
-                            by += t * -0.1f;
-                        } else if (t < 20.0f) {
-                            by += -1.0f;
-                        } else {
-                            by += -1.0f;
-                            by += (t - 20.0f) * 0.1f;
-                        }
-                        zako.home = math::Vec3(x + 5.0f, by, z + 5.0f);
+                case 4: {
+                    f32 by = y + 10.0f;
+                    zako.home = math::Vec3(x + 5.0f, by, z + 5.0f);
+                    zako.pos = zako.home;
+                    if (t < 10.0f) {
+                        by += t * -0.1f;
+                    } else if (t < 20.0f) {
+                        by += -1.0f;
+                    } else {
+                        by += -1.0f;
+                        by += (t - 20.0f) * 0.1f;
                     }
+                    zako.home = math::Vec3(x + 5.0f, by, z + 5.0f);
+                }
                     zako.pos = zako.home;
                     break;
                 case 5: {

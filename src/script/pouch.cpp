@@ -219,7 +219,6 @@ static void AddCoin(s32 coin) {
 
 /** Mario's shine sprites. */
 static s32 GetSuperCoin() {
-
     as::Context::current()->done();
     return g_PouchData->superCoin;
 }

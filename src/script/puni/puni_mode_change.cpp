@@ -34,7 +34,8 @@ static inline Puni* SearchBattle(Puni* puni, Puni* first, s32 count) {
             continue;
         }
         f32 distance = (math::Vec3(puni->m_Pos.get_x(), 0.0f, puni->m_Pos.get_z()) -
-                        math::Vec3(other->m_Pos.get_x(), 0.0f, other->m_Pos.get_z())).Length();
+                        math::Vec3(other->m_Pos.get_x(), 0.0f, other->m_Pos.get_z()))
+                           .Length();
         if (isnan(distance)) {
             distance = 0.0f;
         }

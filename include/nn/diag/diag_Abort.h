@@ -15,12 +15,12 @@ namespace detail {
 }  // namespace diag
 }  // namespace nn
 
-#define NN_ABORT_UNLESS_RESULT_SUCCESS(expr)                 \
-    do {                                                     \
-        const ::nn::Result nnAbortResult = (expr);           \
-        if (!nnAbortResult.IsSuccess()) {                    \
-            ::nn::diag::detail::AbortImpl(&nnAbortResult);   \
-        }                                                    \
+#define NN_ABORT_UNLESS_RESULT_SUCCESS(expr)               \
+    do {                                                   \
+        const ::nn::Result nnAbortResult = (expr);         \
+        if (!nnAbortResult.IsSuccess()) {                  \
+            ::nn::diag::detail::AbortImpl(&nnAbortResult); \
+        }                                                  \
     } while (0)
 
 // The plain abort of a failed NN_ABORT_UNLESS, and the null test of NN_ABORT_UNLESS_NOT_NULL
@@ -36,18 +36,18 @@ bool NotNullImpl(unsigned long pointer);
 }  // namespace diag
 }  // namespace nn
 
-#define NN_ABORT_UNLESS(condition)               \
-    do {                                         \
-        if (!(condition)) {                      \
-            ::nn::diag::detail::AbortImpl();     \
-        }                                        \
+#define NN_ABORT_UNLESS(condition)           \
+    do {                                     \
+        if (!(condition)) {                  \
+            ::nn::diag::detail::AbortImpl(); \
+        }                                    \
     } while (0)
 
-#define NN_ABORT_UNLESS_NOT_NULL(pointer)                                                    \
-    do {                                                                                     \
-        if (!::nn::diag::detail::NotNullImpl(reinterpret_cast<unsigned long>(pointer))) {    \
-            ::nn::diag::detail::AbortImpl();                                                 \
-        }                                                                                    \
+#define NN_ABORT_UNLESS_NOT_NULL(pointer)                                                 \
+    do {                                                                                  \
+        if (!::nn::diag::detail::NotNullImpl(reinterpret_cast<unsigned long>(pointer))) { \
+            ::nn::diag::detail::AbortImpl();                                              \
+        }                                                                                 \
     } while (0)
 
 namespace nn {

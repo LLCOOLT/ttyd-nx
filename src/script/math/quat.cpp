@@ -14,15 +14,25 @@ using math::Quat;
 using math::Vec3;
 
 /** Natives of the script constructors and destructor (asCALL_CDECL_OBJLAST: the object comes last). */
-static void ConstructQuat(Quat* self) { new (self) Quat(); }
-static void ConstructQuatFromArray(const f32& pv, Quat* self) { new (self) Quat(&pv); }
-static void ConstructQuatFromXYZW(f32 x, f32 y, f32 z, f32 w, Quat* self) { new (self) Quat(x, y, z, w); }
-static void DestructQuat(Quat* self) { self->~Quat(); }
+static void ConstructQuat(Quat* self) {
+    new (self) Quat();
+}
+static void ConstructQuatFromArray(const f32& pv, Quat* self) {
+    new (self) Quat(&pv);
+}
+static void ConstructQuatFromXYZW(f32 x, f32 y, f32 z, f32 w, Quat* self) {
+    new (self) Quat(x, y, z, w);
+}
+static void DestructQuat(Quat* self) {
+    self->~Quat();
+}
 
 namespace math {
 
 /** The rotation that a matrix holds. */
-Quat Quat::FromRotationMatrix(const Mtx43& value) { return Quat(nn::util::neon::QuaternionFromMatrix(value._m)); }
+Quat Quat::FromRotationMatrix(const Mtx43& value) {
+    return Quat(nn::util::neon::QuaternionFromMatrix(value._m));
+}
 
 /** The rotation by an angle about an axis. */
 Quat Quat::FromAxisAngle(const Vec3& axis, f32 radian) {
@@ -48,14 +58,18 @@ const Quat& Quat::Zero() {
 }  // namespace math
 
 /** Natives of the functions of namespace math::Quat that call the class's out-of-line members. */
-static Quat Slerp(const Quat& a, const Quat& b, f32 t) { return Quat::Slerp(a, b, t); }
+static Quat Slerp(const Quat& a, const Quat& b, f32 t) {
+    return Quat::Slerp(a, b, t);
+}
 /** A smooth step between rotations, through four control rotations. */
 static Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
     return Quat::Squad(a, b, c, d, t);
 }
 
 /** The rotation made of the three angles yaw, pitch and roll. */
-static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) { return Quat::FromYawPitchRoll(yaw, pitch, roll); }
+static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll) {
+    return Quat::FromYawPitchRoll(yaw, pitch, roll);
+}
 
 /** The script API of the value type math::Quat. */
 static as::RegisterObjectType s_TypeQuat("math", "Quat", sizeof(Quat), asOBJ_VALUE | asOBJ_APP_CLASS_CDAK);

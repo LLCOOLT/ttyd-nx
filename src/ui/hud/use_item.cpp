@@ -57,7 +57,9 @@ __attribute__((noinline)) UseItem::~UseItem() {
 }
 
 /** Has the window close in the next frame. */
-void UseItem::close() { m_Busy = USE_ITEM_CLOSE; }
+void UseItem::close() {
+    m_Busy = USE_ITEM_CLOSE;
+}
 
 /** Whether the three layouts have been built. */
 bool UseItem::prepare() {
@@ -72,7 +74,9 @@ bool UseItem::prepare() {
 }
 
 /** Whether the partner has joined Mario and is not away at the moment. */
-static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
+static bool InParty(const pouch::PouchParty& member) {
+    return member.joined && !member.away;
+}
 
 /** Opens the window for the item to use. The pause menu passes true. */
 void UseItem::open(bool fromMenu) {

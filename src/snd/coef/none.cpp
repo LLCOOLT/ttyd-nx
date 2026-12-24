@@ -4,7 +4,9 @@ namespace snd {
 namespace coef {
 
 /** Passes the signal through unchanged. */
-void None::Calc() { SetCoef(1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f); }
+void None::Calc() {
+    SetCoef(1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+}
 
 }  // namespace coef
 }  // namespace snd

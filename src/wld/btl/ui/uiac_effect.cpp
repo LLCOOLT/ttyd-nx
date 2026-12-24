@@ -65,7 +65,9 @@ void UIACEffect::update() {
 }
 
 /** Draws the effects. */
-void UIACEffect::draw() { UIBase::draw(); }
+void UIACEffect::draw() {
+    UIBase::draw();
+}
 
 /** Plays the effect of an input judged `type` (BTL_PRIZELV_*), for the btl::ac native InputSuccessEffect. */
 void UIACEffect::playInput(s32 type) {

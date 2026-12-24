@@ -46,16 +46,39 @@ namespace {
 // The partners' names (index = party id), the message labels of their display names, and the
 // extra partners' names (party ids from PARTY_COUNT on).
 const char* const s_PartyNames[PARTY_COUNT] = {
-    "なし", "クリスチーヌ", "ノコタロウ", "バレル", "チビヨッシー", "クラウダ", "ビビアン", "チュチュリーナ",
+    "なし",
+    "クリスチーヌ",
+    "ノコタロウ",
+    "バレル",
+    "チビヨッシー",
+    "クラウダ",
+    "ビビアン",
+    "チュチュリーナ",
 };
 const char* const s_PartyLabels[PARTY_COUNT] = {
-    "name_party0", "name_party0", "name_party1", "name_party2",
-    "name_party3", "name_party4", "name_party5", "name_party6",
+    "name_party0",
+    "name_party0",
+    "name_party1",
+    "name_party2",
+    "name_party3",
+    "name_party4",
+    "name_party5",
+    "name_party6",
 };
 const s32 EX_PARTY_COUNT = 13;
 const char* const s_ExPartyNames[EX_PARTY_COUNT] = {
-    "なし", "タマゴ", "EXPARTY_MARCO", "EXPARTY_GUIDE", "フランクリ", "盗賊段子分", "EXPARTY_CHRISTINE",
-    "EXPARTY_NOKOTARO", "EXPARTY_BARREL", "EXPARTY_YOSHI", "EXPARTY_CLOUD", "EXPARTY_VIVIAN",
+    "なし",
+    "タマゴ",
+    "EXPARTY_MARCO",
+    "EXPARTY_GUIDE",
+    "フランクリ",
+    "盗賊段子分",
+    "EXPARTY_CHRISTINE",
+    "EXPARTY_NOKOTARO",
+    "EXPARTY_BARREL",
+    "EXPARTY_YOSHI",
+    "EXPARTY_CLOUD",
+    "EXPARTY_VIVIAN",
     "EXPARTY_CHUCHULINA",
 };
 
@@ -77,7 +100,7 @@ char s_YoshiNameText[0xa00];
  */
 inline bool IsYoshiNameShown() {
     s32 language = g_Switch->hasGsw("GSW_YOSHI_NAME_LANGUAGE") ? g_Switch->getGsw("GSW_YOSHI_NAME_LANGUAGE")
-                                                              : sys::g_Language;
+                                                               : sys::g_Language;
     return font::GetLanguageFonts(sys::g_Language).files == font::g_LanguageFonts[language].files;
 }
 
@@ -109,8 +132,14 @@ inline const char* GetYoshiNameText(PouchData& pouch, u16* text) {
 
 // The base maximum HP of each partner by level (PouchParty::lv).
 const u16 s_PartyMaxHp[PARTY_COUNT][4] = {
-    {0, 0, 0, 0},       {10, 20, 30, 200}, {10, 15, 25, 200}, {20, 30, 40, 200},
-    {10, 20, 30, 200}, {15, 25, 35, 200}, {15, 20, 30, 200}, {15, 20, 25, 200},
+    {0, 0, 0, 0},
+    {10, 20, 30, 200},
+    {10, 15, 25, 200},
+    {20, 30, 40, 200},
+    {10, 20, 30, 200},
+    {15, 25, 35, 200},
+    {15, 20, 30, 200},
+    {15, 20, 25, 200},
 };
 
 /**
@@ -957,7 +986,7 @@ bool PouchData::unequipBadge(const char* id) {
 }
 
 // FAKE: the original also has getHammerLv as a function of its own; this use of its address makes the compiler write it.
-__attribute__((used)) static s32 (PouchData::*const sKeepGetHammerLv)() = &PouchData::getHammerLv;
+__attribute__((used)) static s32 (PouchData::* const sKeepGetHammerLv)() = &PouchData::getHammerLv;
 
 /**
  * Works out what follows from the badges Mario wears: his largest HP and FP (5 more for each HP Plus and FP Plus), to

@@ -103,7 +103,6 @@ private:
     void _initializeAfterReflection();
 
 public:
-
     const Camera* m_Camera = nullptr;  // 0x5b0
     ShaderSelector m_Shader;                         // 0x5b8: "tile_based"
     ShaderSelector m_AfterReflectionShader;          // 0x5f0: "tile_based_after_reflection"

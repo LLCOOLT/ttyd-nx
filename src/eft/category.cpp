@@ -24,10 +24,14 @@ __attribute__((always_inline)) static inline void ClearCategory(Category& catego
 }  // namespace
 
 /** Destroys every effect and emitter of the category. */
-void Category::clear() { ClearCategory(*this); }
+void Category::clear() {
+    ClearCategory(*this);
+}
 
 /** Destroys what is left in the category. */
-Category::~Category() { ClearCategory(*this); }
+Category::~Category() {
+    ClearCategory(*this);
+}
 
 /**
  * Resumes a suspended category, destroying the emitters created since, or destroys everything in an active

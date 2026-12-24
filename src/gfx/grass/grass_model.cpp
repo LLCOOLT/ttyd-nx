@@ -61,9 +61,7 @@ inline void InitializeRasterizerState(nn::gfx::RasterizerState* state, Setup set
 }  // namespace
 
 GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultObj::CreateArg& arg)
-    : models::DefaultObj(manager, scene, arg), m_AnimSets{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}, m_NextSlot(0), m_HitSlot(-1), m_ReturnSlot(-1),
-      m_TextureFile((std::memset(&m_BoundingMin, 0, 33), nullptr)),
-      m_RotationFlags(), m_BendStrength(1.0f), m_Memory(nullptr), m_Behavior(0), m_FitShader(0) {
+    : models::DefaultObj(manager, scene, arg), m_AnimSets{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}, m_NextSlot(0), m_HitSlot(-1), m_ReturnSlot(-1), m_TextureFile((std::memset(&m_BoundingMin, 0, 33), nullptr)), m_RotationFlags(), m_BendStrength(1.0f), m_Memory(nullptr), m_Behavior(0), m_FitShader(0) {
     m_AnimSet->m_Timer = static_cast<const sys::time::Timer*>(manager.m_GobjManager->m_AnimClock);
     for (std::unique_ptr<ModelAnimSet>& set : m_AnimSets) {
         ModelAnimSet::CreateArg animArg = {this, m_G3dFile};
@@ -165,9 +163,9 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
             if (box != nullptr) {
                 m_HasBoundingBox = true;
                 m_BoundingMin._v = nn::util::neon::VectorSet(box->GetFloat()[0], box->GetFloat()[1],
-                                                                      box->GetFloat()[2]);
+                                                             box->GetFloat()[2]);
                 m_BoundingMax._v = nn::util::neon::VectorSet(box->GetFloat()[3], box->GetFloat()[4],
-                                                                      box->GetFloat()[5]);
+                                                             box->GetFloat()[5]);
             }
         }
         const nn::g3d::ResUserData* rotation = bone->FindUserData("GobjRotationFlag");

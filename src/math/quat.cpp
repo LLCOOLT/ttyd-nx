@@ -7,10 +7,14 @@
 namespace math {
 
 /** Makes the rotation its inverse. */
-void Quat::Inverse() { _v = nn::util::neon::QuaternionInverse(_v); }
+void Quat::Inverse() {
+    _v = nn::util::neon::QuaternionInverse(_v);
+}
 
 /** `v` rotated: q * v * q^-1 for a unit quaternion. */
-Vec3 Quat::Rotate(const Vec3& v) const { return Vec3(nn::util::neon::VectorRotate(v._v, _v)); }
+Vec3 Quat::Rotate(const Vec3& v) const {
+    return Vec3(nn::util::neon::VectorRotate(v._v, _v));
+}
 
 /** Scales to length 1; false (and zero) when the length is below the SDK's epsilon. */
 bool Quat::Normalize() {
@@ -20,7 +24,9 @@ bool Quat::Normalize() {
 }
 
 /** The dot product with `q`. */
-f32 Quat::Dot(const Quat& q) const { return vget_lane_f32(nn::util::neon::VectorDot(_v, q._v), 0); }
+f32 Quat::Dot(const Quat& q) const {
+    return vget_lane_f32(nn::util::neon::VectorDot(_v, q._v), 0);
+}
 
 namespace {
 

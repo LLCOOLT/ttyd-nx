@@ -22,7 +22,7 @@ Finalizer::~Finalizer() {
 /** Runs the functions, last first, and forgets them. */
 void Finalizer::finalize() {
     for (std::vector<std::function<void()> >::reverse_iterator it = m_Functions.rbegin(),
-                                                                end = m_Functions.rend();
+                                                               end = m_Functions.rend();
          it != end; ++it) {
         (*it)();
     }

@@ -159,7 +159,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
                     const std::unique_ptr<ModelMaterial>& material = m_Materials.begin()[materialIndex];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
-                                                                                       ModelShaderType shaderType) {
+                                                                                        ModelShaderType shaderType) {
                         // FAKE: the set is read before the shape index.
                         const InstanceSet* set = instances;
                         drawInstance(buffer, shapeIndex, set, index);
@@ -208,7 +208,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
                     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
                     const std::unique_ptr<ModelMaterial>& material = m_Materials.begin()[materialIndex];
                     element::DrawFunc draw = [this, type, shapeIndex, instances, index](CommandBuffer& buffer,
-                                                                                       ModelShaderType shaderType) {
+                                                                                        ModelShaderType shaderType) {
                         drawInstance(buffer, shapeIndex, instances, instances->m_First + index);
                     };
                     element::ElementArg& arg = *new (argBuffer) element::ElementArg();
@@ -320,7 +320,9 @@ void ExtObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIndex)
 void ExtObj::bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeIndex) {}
 
 /** `size` rounded up to a multiple of `alignment`. */
-static inline size_t AlignUp(size_t size, size_t alignment) { return (size + alignment - 1) & -alignment; }
+static inline size_t AlignUp(size_t size, size_t alignment) {
+    return (size + alignment - 1) & -alignment;
+}
 
 /** Names a model as RenderObj's constructor does ("<noname>" for none). */
 static inline void SetName(ExtObj* model, const char* name) {
@@ -882,13 +884,13 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
             if (prevMatIndex != matIndex) {
                 // FAKE: the two members are chosen by their offsets, through values that FAKE_VALUE hides; no
                 // effect on the result.
-                std::vector<std::shared_ptr<Shader>> ExtObj::*altShaders = &ExtObj::m_AltShaders;
+                std::vector<std::shared_ptr<Shader>> ExtObj::* altShaders = &ExtObj::m_AltShaders;
                 u32 type = shaderType;
                 FAKE_VALUE2_VOLATILE(type, altShaders);
                 bool alt = (type & 1) != 0;
                 // FAKE: __builtin_assume makes no code; it decides how the condition is tested.
                 __builtin_assume(alt || (shaderType & 1) == 0);
-                std::vector<std::shared_ptr<Shader>> ExtObj::*shaders =
+                std::vector<std::shared_ptr<Shader>> ExtObj::* shaders =
                     alt ? altShaders : &ExtObj::m_BaseShaders;
                 const std::shared_ptr<Shader>* shader = &(this->*shaders)[matIndex];
                 if (prevProgram != (*shader)->m_Program) {

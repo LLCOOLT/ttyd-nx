@@ -70,7 +70,9 @@ void FxDelayNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxDelayNX::IsRemovable() { return m_Target->m_Effect.get()->IsRemovable(); }
+bool FxDelayNX::IsRemovable() {
+    return m_Target->m_Effect.get()->IsRemovable();
+}
 
 }  // namespace target
 }  // namespace snd

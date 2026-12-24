@@ -4,7 +4,9 @@ namespace snd {
 namespace evt {
 
 /** Holds always. */
-bool IEventAlways::Check() { return true; }
+bool IEventAlways::Check() {
+    return true;
+}
 
 /** Starts the script, or reports whether it is still running. */
 bool IEvent::Execute(bool start) {
@@ -53,7 +55,9 @@ bool IEventFlagChange::Check() {
 }
 
 /** Frees the name. */
-EventFlag::~EventFlag() { m_Name.reset(); }
+EventFlag::~EventFlag() {
+    m_Name.reset();
+}
 
 }  // namespace evt
 }  // namespace snd

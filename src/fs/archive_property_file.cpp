@@ -200,7 +200,8 @@ void ArchivePropertyFile::_setupTask() {
 }
 
 /** The file is ready only after _setupTask. */
-bool ArchivePropertyFile::_needsSetup() { return true; }
+bool ArchivePropertyFile::_needsSetup() {
+    return true;
+}
 
 }  // namespace fs
-

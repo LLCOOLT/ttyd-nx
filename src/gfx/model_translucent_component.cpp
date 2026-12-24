@@ -252,7 +252,7 @@ void ModelTranslucentComponent::calc() {
         if (util::CalcModelBounds(&bounds, model, false)) {
             math::Mtx43 inverse(MatrixInverse4x3Local(model->m_Srt->m_WorldMatrix._m));
             renderer->m_Camera->m_View->getEyeAndDir(static_cast<math::Vec3*>(&cameraEye[0]),
-                                                       static_cast<math::Vec3*>(&cameraEye[1]));
+                                                     static_cast<math::Vec3*>(&cameraEye[1]));
             math::Vec3 eye = inverse.Transform(static_cast<math::Vec3&>(cameraEye[0]));
             if (std::fabs(eye.get_z()) < 0.5f) {
                 scaleX = 1.0f;

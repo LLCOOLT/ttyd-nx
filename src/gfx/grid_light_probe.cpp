@@ -256,7 +256,9 @@ void GridLightProbe::addSearchPath(const char* path) {
 /** Forgets the directories the probes are looked for in. */
 // FAKE: an invented function, for GfxObj::finalize: it is in this file so that it is only inlined at the
 // link.
-void ClearProbeSearchPaths(GridLightProbe* probes) { probes->m_SearchPaths.clear(); }
+void ClearProbeSearchPaths(GridLightProbe* probes) {
+    probes->m_SearchPaths.clear();
+}
 
 /** Drops the probes of every map on the stack. */
 // FAKE: an invented function in this file for the same reason as ClearProbeSearchPaths.
@@ -269,7 +271,9 @@ void UnloadProbes(GridLightProbe* probes) {
 
 // Sets the id of the current level.
 // FAKE: as ClearProbeSearchPaths, for wld::fld::StateBattle::update.
-void SetProbeLevelId(GridLightProbe* probes, const char* id) { probes->m_LevelIds[probes->m_Depth] = id; }
+void SetProbeLevelId(GridLightProbe* probes, const char* id) {
+    probes->m_LevelIds[probes->m_Depth] = id;
+}
 
 // Whether one of the search paths has the header of the probes `name`.
 // FAKE: as ClearProbeSearchPaths, for Renderer::calc.
@@ -301,7 +305,9 @@ nn::gfx::DescriptorSlot GridLightProbe::findLevelTexture(const char* name) const
 
 // Whether the header of the probes is loaded.
 // FAKE: this function and the reads below are in this file so that they are only inlined at the link.
-bool IsProbeHeaderLoaded(const GridLightProbe& probes) { return probes.m_Header != nullptr; }
+bool IsProbeHeaderLoaded(const GridLightProbe& probes) {
+    return probes.m_Header != nullptr;
+}
 
 /** Whether the probes have their header and textures loaded. */
 bool AreProbesLoaded(const GridLightProbe& probes) {

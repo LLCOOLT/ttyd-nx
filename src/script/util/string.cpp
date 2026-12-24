@@ -9,7 +9,9 @@
 namespace {
 
 /** The first byte of a UTF-8 sequence (not a continuation byte 10xxxxxx). */
-inline bool IsLeadByte(char c) { return static_cast<s8>(c) >= 0 || static_cast<u8>(c) >= 0xc0; }
+inline bool IsLeadByte(char c) {
+    return static_cast<s8>(c) >= 0 || static_cast<u8>(c) >= 0xc0;
+}
 
 }  // namespace
 

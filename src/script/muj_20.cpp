@@ -117,13 +117,27 @@ const s32 MODE_LEAVE_END = 203;
 
 /** The frames of the Embers' wait, the only motion of the crowd. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
-    {"エルモス", "N_WaitB1", 0.0f},  {"エルモス", "N_WaitB1", 1.0f},  {"エルモス", "N_WaitB1", 2.0f},
-    {"エルモス", "N_WaitB1", 3.0f},  {"エルモス", "N_WaitB1", 4.0f},  {"エルモス", "N_WaitB1", 5.0f},
-    {"エルモス", "N_WaitB1", 6.0f},  {"エルモス", "N_WaitB1", 7.0f},  {"エルモス", "N_WaitB1", 8.0f},
-    {"エルモス", "N_WaitB1", 9.0f},  {"エルモス", "N_WaitB1", 10.0f}, {"エルモス", "N_WaitB1", 11.0f},
-    {"エルモス", "N_WaitB1", 12.0f}, {"エルモス", "N_WaitB1", 13.0f}, {"エルモス", "N_WaitB1", 14.0f},
-    {"エルモス", "N_WaitB1", 15.0f}, {"エルモス", "N_WaitB1", 16.0f}, {"エルモス", "N_WaitB1", 17.0f},
-    {"エルモス", "N_WaitB1", 18.0f}, {"エルモス", "N_WaitB1", 19.0f}, {nullptr, nullptr, 0.0f},
+    {"エルモス", "N_WaitB1", 0.0f},
+    {"エルモス", "N_WaitB1", 1.0f},
+    {"エルモス", "N_WaitB1", 2.0f},
+    {"エルモス", "N_WaitB1", 3.0f},
+    {"エルモス", "N_WaitB1", 4.0f},
+    {"エルモス", "N_WaitB1", 5.0f},
+    {"エルモス", "N_WaitB1", 6.0f},
+    {"エルモス", "N_WaitB1", 7.0f},
+    {"エルモス", "N_WaitB1", 8.0f},
+    {"エルモス", "N_WaitB1", 9.0f},
+    {"エルモス", "N_WaitB1", 10.0f},
+    {"エルモス", "N_WaitB1", 11.0f},
+    {"エルモス", "N_WaitB1", 12.0f},
+    {"エルモス", "N_WaitB1", 13.0f},
+    {"エルモス", "N_WaitB1", 14.0f},
+    {"エルモス", "N_WaitB1", 15.0f},
+    {"エルモス", "N_WaitB1", 16.0f},
+    {"エルモス", "N_WaitB1", 17.0f},
+    {"エルモス", "N_WaitB1", 18.0f},
+    {"エルモス", "N_WaitB1", 19.0f},
+    {nullptr, nullptr, 0.0f},
 };
 /** The motion of the wait: the entries in turn. */
 static const s16 s_WaitAnime[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, -1};
@@ -340,7 +354,8 @@ void muj_20::updateNpc(wld::fld::nannpc::NanNpc* npc) {
             y = top * (1.0f - e) + e * npc->moveEnd.get_y();
         }
         npc->pos._v = MakePos((1.0f - t) * npc->moveStart.get_x() + t * npc->moveEnd.get_x(), y,
-                              (1.0f - t) * npc->moveStart.get_z() + t * npc->moveEnd.get_z())._v;
+                              (1.0f - t) * npc->moveStart.get_z() + t * npc->moveEnd.get_z())
+                          ._v;
         break;
     }
     case MODE_LEAVE: {

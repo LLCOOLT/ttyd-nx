@@ -8,7 +8,7 @@ namespace unit {
 namespace enemy {
 
 data::ENTRYUNIT entry_barriern_satellite_custom = {"プチバリアンカスタム", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                                   math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA barriern_custom_data_table[] = {

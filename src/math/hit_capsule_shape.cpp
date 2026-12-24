@@ -13,10 +13,14 @@ void HitCapsuleShape::SetParam(Vec3 pos1, Vec3 pos2, f32 r) {
 }
 
 /** A sphere at `pos` (a capsule of length 0), or the capsule from `pos1` to `pos2`. */
-void HitCapsuleShape::SetParam(Vec3 pos, f32 r) { SetParam(pos, pos, r); }
+void HitCapsuleShape::SetParam(Vec3 pos, f32 r) {
+    SetParam(pos, pos, r);
+}
 
 /** Whether the two capsules meet. */
-bool HitCapsuleShape::Hit(HitCapsuleShape& b) { return Length(b) <= m_R + b.m_R; }
+bool HitCapsuleShape::Hit(HitCapsuleShape& b) {
+    return Length(b) <= m_R + b.m_R;
+}
 
 /**
  * The distance between the axes of the two capsules. Each capsule's m_AnsPos gets its point closest to the
@@ -124,15 +128,25 @@ Vec3 HitCapsuleShape::Line_Pos_Length(Vec3 b_pos) {
 }
 
 /** One end of the axis. */
-Vec3 HitCapsuleShape::GetPos() const { return m_Pos; }
+Vec3 HitCapsuleShape::GetPos() const {
+    return m_Pos;
+}
 /** The other end of the axis. */
-Vec3 HitCapsuleShape::GetEndPos() const { return m_EndPos; }
+Vec3 HitCapsuleShape::GetEndPos() const {
+    return m_EndPos;
+}
 /** The way from one end of the axis to the other. */
-Vec3 HitCapsuleShape::GetVec() const { return m_Vec; }
+Vec3 HitCapsuleShape::GetVec() const {
+    return m_Vec;
+}
 /** The square of the length of the axis. */
-f32 HitCapsuleShape::GetLenSquared() const { return m_LenSquared; }
+f32 HitCapsuleShape::GetLenSquared() const {
+    return m_LenSquared;
+}
 /** The radius. */
-f32 HitCapsuleShape::GetR() const { return m_R; }
+f32 HitCapsuleShape::GetR() const {
+    return m_R;
+}
 
 /** The length and direction of the axis, computed on first use. */
 f32 HitCapsuleShape::GetLen() {
@@ -151,10 +165,16 @@ Vec3 HitCapsuleShape::GetUnitVec() {
 }
 
 /** The point of the axis closest to the other capsule in the last test. */
-Vec3 HitCapsuleShape::GetAnsPos() const { return m_AnsPos; }
+Vec3 HitCapsuleShape::GetAnsPos() const {
+    return m_AnsPos;
+}
 /** The way between the closest points of the last test. */
-Vec3 HitCapsuleShape::GetAnsVec() const { return m_AnsVec; }
+Vec3 HitCapsuleShape::GetAnsVec() const {
+    return m_AnsVec;
+}
 /** The distance between the axes in the last test. */
-f32 HitCapsuleShape::GetAnsLen() const { return m_AnsLen; }
+f32 HitCapsuleShape::GetAnsLen() const {
+    return m_AnsLen;
+}
 
 }  // namespace math

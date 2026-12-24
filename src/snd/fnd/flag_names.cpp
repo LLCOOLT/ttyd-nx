@@ -7,7 +7,9 @@ namespace snd {
 
 namespace {
 /** The null back end that the pointer starts out with. */
-target::Base* NoTarget() { return nullptr; }
+target::Base* NoTarget() {
+    return nullptr;
+}
 }  // namespace
 
 // FAKE: the pointer is cleared through a call, so that it happens in the static initializer. Guess:

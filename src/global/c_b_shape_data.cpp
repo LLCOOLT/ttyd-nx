@@ -815,14 +815,16 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                     localMax.set_y((localEnd.get_y() > localStart.get_y() ? localEnd : localMax).get_y());
                     localMin.set_y((localStart.get_y() > localEnd.get_y() ? localEnd : localMin).get_y());
                     if (__builtin_expect_with_probability(localMax.get_y() < mesh->m_Min.get_y() ||
-                                                              localMin.get_y() > mesh->m_Max.get_y(), 1, 0.75)) {
+                                                              localMin.get_y() > mesh->m_Max.get_y(),
+                                                          1, 0.75)) {
                         continue;
                     }
                     localMin.set_z((localStart.get_z() > localEnd.get_z() ? localEnd : localMin).get_z());
                     localMax.set_z((localEnd.get_z() > localStart.get_z() ? localEnd : localMax).get_z());
                     // FAKE: a branch weight that only decides the order of the code.
                     if (__builtin_expect_with_probability(localMax.get_z() < mesh->m_Min.get_z() ||
-                                                              localMin.get_z() > mesh->m_Max.get_z(), 1, 0.75)) {
+                                                              localMin.get_z() > mesh->m_Max.get_z(),
+                                                          1, 0.75)) {
                         continue;
                     }
                     math::Vec3 localDelta = localStart - localEnd;
@@ -1017,9 +1019,9 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                             result->m_Time = t;
                             static_cast<math::Vec3&>(result->m_Normal) = *faceNormal;
                             result->m_Pos._v = vsetq_lane_f32(0.0f, (start + (end - start) * t)._v, 3);
-                            u64 partAttribute = 
+                            u64 partAttribute =
                                 sceneW->m_Parts.m_Attributes[sceneW->m_Parts.m_Count > part ? part : sceneW->m_Parts.m_Count - 1];
-                            u32 partWord = 
+                            u32 partWord =
                                 sceneW->m_Parts.m_Flags[sceneW->m_Parts.m_Count > part ? part : sceneW->m_Parts.m_Count - 1];
                             result->m_Info.m_Mesh = -1;
                             result->m_Info.m_Behind = false;
@@ -1208,7 +1210,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
 /** The nearest face that the segment hits among those of `faces` listed in `indices` (ended by -1). */
 // FAKE: noinline: the original calls it.
 __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
-                     CFaceList faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
+                                               CFaceList faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
     f32 nearest = 1e11f;
     const CFaceHitQuery::Face* hit = nullptr;
     math::Vec3 hitStart;

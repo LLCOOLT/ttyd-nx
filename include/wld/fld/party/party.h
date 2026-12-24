@@ -224,7 +224,8 @@ public:
     /** In the slit mode these play on the slit model. */
     void startTalk(const char* name) override;
     void startTalkLoop(const char* name) override;
-    bool hasTalkAnime(const char* name) override;    f32 getMainAnimeEndFrame() override;
+    bool hasTalkAnime(const char* name) override;
+    f32 getMainAnimeEndFrame() override;
     f32 getMainAnimeLooped() override;
     /** Null. Unknown: what a partner would return here. */
     virtual std::shared_ptr<void> getExtension();

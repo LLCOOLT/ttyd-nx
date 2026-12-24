@@ -777,14 +777,15 @@ bool CommandWork::commandInput() {
             goto openMultiItem;
         case COMMAND_STATE_MULTI_ITEM_REOPEN:
             back = 0;
-        openMultiItem: {
-            makeMultiItemTable();
-            g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openMultiItem(back);
-            m_Flags |= COMMAND_FLAG_MULTI_ITEM_LIST;
-            m_State = COMMAND_STATE_MULTI_ITEM;
-            UpdateRestoreCursor();
-            break;
-        }
+        openMultiItem:
+            {
+                makeMultiItemTable();
+                g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->openMultiItem(back);
+                m_Flags |= COMMAND_FLAG_MULTI_ITEM_LIST;
+                m_State = COMMAND_STATE_MULTI_ITEM;
+                UpdateRestoreCursor();
+                break;
+            }
 
         case COMMAND_STATE_MULTI_ITEM_RETURN:
             m_State = COMMAND_STATE_MULTI_ITEM;
@@ -2505,7 +2506,7 @@ void CommandWork::seqFirstAct() {
 /** Runs an event of `u`'s script and marks its context as the unit's; false when it does not start. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline bool StartOwnedUnitEvent(unit::BTLUNIT* u, const char* eventName,
-                                                                 const char* funcName, as::ContextHandle& out) {
+                                                                      const char* funcName, as::ContextHandle& out) {
     as::ContextHandle handle =
         unit::RunUnitEvent(u->m_ScriptRes, u->m_UnitData->m_ScriptName, u->m_Id, eventName, funcName, 0);
     if (handle.get() != nullptr) {
@@ -2537,8 +2538,8 @@ static inline s64 EventFuncByTag(const unit::UnitWork& func) {
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline void StartOwnedUnitDataEvent(unit::BTLUNIT* u, const char* eventName,
-                                                                     const unit::UnitWork& func,
-                                                                     as::ContextHandle& out) {
+                                                                          const unit::UnitWork& func,
+                                                                          as::ContextHandle& out) {
     as::ContextHandle handle =
         unit::RunUnitEvent(u->m_ScriptRes, u->m_UnitData->m_ScriptName, u->m_Id, eventName,
                            reinterpret_cast<const char*>(EventFuncByTag(func)), 0);
@@ -2551,7 +2552,7 @@ __attribute__((always_inline)) static inline void StartOwnedUnitDataEvent(unit::
 /** Runs the event `u`'s data table holds at `index`; false without one. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline bool RunDataEventForIndex(unit::BTLUNIT* u, s32 index,
-                                                                  const char* eventName, as::ContextHandle& out) {
+                                                                       const char* eventName, as::ContextHandle& out) {
     if (u->m_DataTable == nullptr) {
         return false;
     }
@@ -2872,9 +2873,9 @@ void CommandWork::seqEnd() {
         u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
         // The step before STG9_00.
         s32 stg9Prev = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                             pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                                                            pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
                             ->m_Data -
-                        1;
+                       1;
         if (GetEventNoInline() != stg9Prev) {
             snd::slot::SetVolume("SE_Group", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
             snd::slot::SetVolume("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
@@ -3757,9 +3758,9 @@ void CommandWork::seqEnd() {
         u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
         // The step before STG9_00.
         s32 stg9Prev = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                             pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                                                            pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
                             ->m_Data -
-                        1;
+                       1;
         if (GetEventNoInline() != stg9Prev) {
             snd::slot::SetVolume("SE_Group", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);
             snd::slot::SetVolume("AMB_Master", 0.0f, snd::data::GetDefineData("SND_FADE_VERY_FAST")->value.f);

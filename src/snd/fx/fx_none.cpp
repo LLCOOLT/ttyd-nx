@@ -13,7 +13,9 @@ namespace fx {
 FxNone::FxNone(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxNone::Release() { FxBase::Release(); }
+void FxNone::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

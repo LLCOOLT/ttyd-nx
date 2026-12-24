@@ -186,19 +186,38 @@ void UIKeepLeft::show() {}
 
 /** The locators of the lights and the star for each length of the row. */
 static const char* const s_PointLocators3[] = {
-    "Lct_Smalllight_3_1", "Lct_Smalllight_3_2", "Lct_Smalllight_3_3", "Lct_Redstar_3",
+    "Lct_Smalllight_3_1",
+    "Lct_Smalllight_3_2",
+    "Lct_Smalllight_3_3",
+    "Lct_Redstar_3",
 };
 static const char* const s_PointLocators4[] = {
-    "Lct_Smalllight_4_1", "Lct_Smalllight_4_2", "Lct_Smalllight_4_3", "Lct_Smalllight_4_4", "Lct_Redstar_4",
+    "Lct_Smalllight_4_1",
+    "Lct_Smalllight_4_2",
+    "Lct_Smalllight_4_3",
+    "Lct_Smalllight_4_4",
+    "Lct_Redstar_4",
 };
 static const char* const s_PointLocators6[] = {
-    "Lct_Smalllight_6_1", "Lct_Smalllight_6_2", "Lct_Smalllight_6_3", "Lct_Smalllight_6_4",
-    "Lct_Smalllight_6_5", "Lct_Smalllight_6_6", "Lct_Redstar_6",
+    "Lct_Smalllight_6_1",
+    "Lct_Smalllight_6_2",
+    "Lct_Smalllight_6_3",
+    "Lct_Smalllight_6_4",
+    "Lct_Smalllight_6_5",
+    "Lct_Smalllight_6_6",
+    "Lct_Redstar_6",
 };
 static const char* const s_PointLocators9[] = {
-    "Lct_Smalllight_9_1", "Lct_Smalllight_9_2", "Lct_Smalllight_9_3", "Lct_Smalllight_9_4",
-    "Lct_Smalllight_9_5", "Lct_Smalllight_9_6", "Lct_Smalllight_9_7", "Lct_Smalllight_9_8",
-    "Lct_Smalllight_9_9", "Lct_Redstar_9",
+    "Lct_Smalllight_9_1",
+    "Lct_Smalllight_9_2",
+    "Lct_Smalllight_9_3",
+    "Lct_Smalllight_9_4",
+    "Lct_Smalllight_9_5",
+    "Lct_Smalllight_9_6",
+    "Lct_Smalllight_9_7",
+    "Lct_Smalllight_9_8",
+    "Lct_Smalllight_9_9",
+    "Lct_Redstar_9",
 };
 
 /** Shows the display for a new command. */

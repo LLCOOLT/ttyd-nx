@@ -594,7 +594,8 @@ void SceneObj::_update(bool serial) {
                         }
                         index++;
                     }
-                }, worldCounter);
+                },
+                               worldCounter);
             }
         } else {
             for (auto it = m_Models.begin(), end = m_Models.end(); it != end; ++it) {
@@ -804,7 +805,7 @@ void SceneObj::exchangeParams(ParamArchive& archive) {
     if (m_UsesAnisoSetting) {
         // The texture kinds the filtering level is set for, at each of the three settings.
         static const char* const KIND_NAMES[ANISO_EXCHANGED_KINDS] = {"albedo", "detail", "normal",
-                                                                      "multi",  "multi2", "pattern"};
+                                                                      "multi", "multi2", "pattern"};
         for (s32 kind = 0; kind < ANISO_EXCHANGED_KINDS; kind++) {
             std::string kindName = KIND_NAMES[kind];
             archive.exchange((std::string("anisotropic_low_") + kindName).c_str(), &m_AnisoLevels[0][kind],
@@ -2059,7 +2060,7 @@ void SceneObjAfterPP::calc() {
             // The radius a point light's falloff is measured by. A spot light's comes from the width of the
             // falloff, but only the point light uses it.
             f32 range = light->m_Type == LightInfo::TYPE_POINT ? GetLightInnerRadius(*light)
-                                                              : GetLightOuterRadius(*light) - GetLightInnerRadius(*light);
+                                                               : GetLightOuterRadius(*light) - GetLightInnerRadius(*light);
             f32 inverseRange = GetInverseRadius(range);
             math::Vec3 direction = offset / distance;
             f32 intensity = light->m_Intensity * light->m_AnimIntensity * light->m_IntensitySubMul;

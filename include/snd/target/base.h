@@ -102,7 +102,7 @@ public:
     virtual void OpenArchive(s32* id, const char* name);
     virtual void RemoveArchive(const char* name);
     virtual void AddAddonArchive(const char* name, const void* data, size_t size,
-                                      const char* path);
+                                 const char* path);
     virtual void RemoveAddonArchive(const char* name, const char* addon);
     /** The id of the item called `name` (-1 if none), and with the archive that holds it. */
     virtual s32 GetItemId(const char* name);

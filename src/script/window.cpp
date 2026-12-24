@@ -526,7 +526,9 @@ static void TeresaBadgeItemListInit() {
 }
 
 /** Opens the coin counter; the script keeps its work. */
-static as::Variable CoinOn() { return CounterOn(ui::hud::COUNTER_COIN); }
+static as::Variable CoinOn() {
+    return CounterOn(ui::hud::COUNTER_COIN);
+}
 
 /** Closes the counter once it shows the pouch's value; the shine sprite and star piece natives use it too. */
 static void CoinOff(as::Variable& work) {
@@ -550,25 +552,39 @@ static void CoinOff(as::Variable& work) {
 }
 
 /** Waits until the coin counter shows the pouch's coins. */
-static void CoinWait(as::Variable& work) { CounterWait(work); }
+static void CoinWait(as::Variable& work) {
+    CounterWait(work);
+}
 
 /** Opens the counter of the shine sprites; the script keeps its work. */
-static as::Variable ShineOn() { return CounterOn(ui::hud::COUNTER_SHINE); }
+static as::Variable ShineOn() {
+    return CounterOn(ui::hud::COUNTER_SHINE);
+}
 
 /** Closes the counter of the shine sprites once it shows the pouch's number. */
-static void ShineOff(as::Variable& work) { CoinOff(work); }
+static void ShineOff(as::Variable& work) {
+    CoinOff(work);
+}
 
 /** Waits until the counter shows the pouch's shine sprites. */
-static void ShineWait(as::Variable& work) { CounterWait(work); }
+static void ShineWait(as::Variable& work) {
+    CounterWait(work);
+}
 
 /** Opens the counter of the star pieces; the script keeps its work. */
-static as::Variable StarPieceOn() { return CounterOn(ui::hud::COUNTER_STAR_PIECE); }
+static as::Variable StarPieceOn() {
+    return CounterOn(ui::hud::COUNTER_STAR_PIECE);
+}
 
 /** Closes the counter of the star pieces once it shows the pouch's number. */
-static void StarPieceOff(as::Variable& work) { CoinOff(work); }
+static void StarPieceOff(as::Variable& work) {
+    CoinOff(work);
+}
 
 /** Waits until the counter shows the pouch's star pieces. */
-static void StarPieceWait(as::Variable& work) { CounterWait(work); }
+static void StarPieceWait(as::Variable& work) {
+    CounterWait(work);
+}
 
 /** The rank of partner `id`. */
 static void GetPartyRank(s32 id, s32& rank) {

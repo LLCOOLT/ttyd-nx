@@ -20,7 +20,9 @@ static const s32 DOOR_HIT_PLACE = collision::hit::HIT_PLACE_BUTTON;
 
 // FAKE: a second user of the table of GetDefaultExitFunc, so that it stays one of pointers; with one user the
 // compiler would store it as offsets.
-__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
+__attribute__((used)) static const char* DefaultExitFuncUse(s32 type) {
+    return GetDefaultExitFunc(type);
+}
 
 /** Enters the case that opens the door when it is pushed. */
 void LinkDoor::entry(LinkNode* link) {

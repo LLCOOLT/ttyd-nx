@@ -97,8 +97,7 @@ struct alignas(16) ResultPair : ResultShapes {
     ResultPair() : ResultShapes{nullptr, nullptr}, m_Pos(), m_Result() {}
     /** Copying clones the result. */
     ResultPair(const ResultPair& other)
-        : ResultShapes(other, ResultShapes::Reversed{}), m_Pos(other.m_Pos),
-          m_Result(other.m_Result ? other.m_Result->Clone() : nullptr) {}
+        : ResultShapes(other, ResultShapes::Reversed{}), m_Pos(other.m_Pos), m_Result(other.m_Result ? other.m_Result->Clone() : nullptr) {}
     ResultPair(ResultPair&&) = default;
 
     /** The hit position the pair tests give: a math::Vec3 copied as two words. */
@@ -159,7 +158,7 @@ public:
      * `exclude`: at most `max`, and null when there are none.
      */
     std::unique_ptr<FaceHitList, FaceHitListDeleter> collectFaces(const math::Vec3& center, const math::Vec3& half,
-                                                                   u64 exclude, u32 max) const;
+                                                                  u64 exclude, u32 max) const;
 
     std::shared_ptr<mesh::MeshData> m_MeshData;
 };

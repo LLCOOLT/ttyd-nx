@@ -137,7 +137,9 @@ static void GetACGaugeParam4(const as::string& name, s32& first, s32& second, s3
 }
 
 /** The weapon called `name`, or null. */
-static inline data::WEAPON* FindWeapon(const as::string& name) { return data::g_WeaponTable.Find(name.c_str()); }
+static inline data::WEAPON* FindWeapon(const as::string& name) {
+    return data::g_WeaponTable.Find(name.c_str());
+}
 
 /**
  * The part `id` of `unit`: its first part for a negative id, else the part with that id (the last part when
@@ -176,10 +178,10 @@ static void SamplingEnemy(s32 id, s32 belong, const as::string& weapon) {
         u32 side = work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
         if (side == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
             work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                 data::WEAPON_TARGET_FLAG_SIDE_OTHER;
         } else if (side == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
             work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                 data::WEAPON_TARGET_FLAG_SIDE_OWN;
         }
     }
     wld::btl::SamplingEnemy(&work);
@@ -224,7 +226,8 @@ static s32 PreCheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& wea
     if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
         u32 hash = snd::fnd::CalcCrc32(name, 0);
         snd::fnd::StringFind<data::WEAPON>::SearchData** it = snd::fnd::StringFind<data::WEAPON>::Search(data::g_WeaponTable.m_Sorted, data::g_WeaponTable.m_Count, hash, name, 0);
-        if (it != nullptr) found = (*it)->m_Data;
+        if (it != nullptr)
+            found = (*it)->m_Data;
     }
     s32 result = BattlePreCheckDamage(attacker, target, parts, found, mode);
     if (result < 0) {
@@ -258,7 +261,8 @@ static s32 PreCheckCounter(s32 id, s32 t_unit, s32 t_parts, const as::string& we
     if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
         u32 hash = snd::fnd::CalcCrc32(name, 0);
         snd::fnd::StringFind<data::WEAPON>::SearchData** it = snd::fnd::StringFind<data::WEAPON>::Search(data::g_WeaponTable.m_Sorted, data::g_WeaponTable.m_Count, hash, name, 0);
-        if (it != nullptr) found = (*it)->m_Data;
+        if (it != nullptr)
+            found = (*it)->m_Data;
     }
     s32 result = BattleCheckCounter(&work, attacker, target, parts, found, &flags);
     if (context->m_State == as::Context::STATE_RUNNING) {
@@ -287,7 +291,8 @@ static s32 CheckDamage(s32 id, s32 t_unit, s32 t_parts, const as::string& weapon
     if (name != nullptr && data::g_WeaponTable.m_Sorted != nullptr) {
         u32 hash = snd::fnd::CalcCrc32(name, 0);
         snd::fnd::StringFind<data::WEAPON>::SearchData** it = snd::fnd::StringFind<data::WEAPON>::Search(data::g_WeaponTable.m_Sorted, data::g_WeaponTable.m_Count, hash, name, 0);
-        if (it != nullptr) found = (*it)->m_Data;
+        if (it != nullptr)
+            found = (*it)->m_Data;
     }
     s32 result = BattleCheckDamage(attacker, target, parts, found, mode);
     if (result < 0) {

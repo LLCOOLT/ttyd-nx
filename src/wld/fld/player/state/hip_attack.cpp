@@ -218,7 +218,7 @@ void HipAttack::update(Player* player) {
         f32 y = player->m_Position.get_y();
         // The lowest height of the map: the bottom of the collision scene's mesh.
         f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
-                           ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
+                         ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
         if (waitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.fallProof) {
             player->m_SetPosPrev = player->m_SetPos;
             player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);

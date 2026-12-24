@@ -424,7 +424,7 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
 /** The part `name` of a hit shape, or an empty part that is not active. */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline collision::hit::ShapeObj* FindPart(collision::object::ObjRoot* hitShape,
-                                                                               std::string_view name) {
+                                                                                std::string_view name) {
     collision::hit::ShapeObj* shape =
         reinterpret_cast<collision::object::ShapeList*>(&hitShape->m_Shapes)->GetShape(name);
     if (shape == nullptr) {
@@ -557,15 +557,15 @@ static bool IsStyleChanging() {
     bool changing = false;
     if (current != nullptr) {
         switch (current->m_Id) {
-            case STATE_STYLE_CHANGE:
-            case STATE_SHIP_MODE_START:
-            case STATE_SHIP_MODE_START + 1:
-            case STATE_SHIP_MODE_START + 2:
-            case STATE_SHIP_MODE_START + 3:
-            case STATE_SHIP_MODE_START + 4:
-            case STATE_SHIP_MODE_START + 5:
-                changing = true;
-                break;
+        case STATE_STYLE_CHANGE:
+        case STATE_SHIP_MODE_START:
+        case STATE_SHIP_MODE_START + 1:
+        case STATE_SHIP_MODE_START + 2:
+        case STATE_SHIP_MODE_START + 3:
+        case STATE_SHIP_MODE_START + 4:
+        case STATE_SHIP_MODE_START + 5:
+            changing = true;
+            break;
         }
     }
     as::Context::current()->done();

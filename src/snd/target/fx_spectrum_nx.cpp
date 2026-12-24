@@ -73,10 +73,14 @@ void FxSpectrumNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxSpectrumNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxSpectrumNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Copies the level of every band. */
-void FxSpectrumNX::GetLevels(s32* levels) { std::memcpy(levels, m_Levels, BAND_COUNT * sizeof(s32)); }
+void FxSpectrumNX::GetLevels(s32* levels) {
+    std::memcpy(levels, m_Levels, BAND_COUNT * sizeof(s32));
+}
 
 }  // namespace target
 }  // namespace snd

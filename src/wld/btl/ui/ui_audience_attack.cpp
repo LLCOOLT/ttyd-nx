@@ -64,7 +64,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
     s32 i = 0;
     while (i != AUDIENCE_MAX) {
         if ((member->m_Flags & (audience::BATTLE_AUDIENCE_FLAG_ENABLE | audience::BATTLE_AUDIENCE_FLAG_YAKUTATAZU |
-                                 audience::BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
+                                audience::BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
             member->m_ItemOnIndex != -1) {
             const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
             if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & audience::BATTLE_AUDIENCEITEM_FLAG_DRAW)) {

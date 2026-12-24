@@ -14,7 +14,9 @@ using math::Vec3;
 using math::Vec4;
 
 /** Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last). */
-static void ConstructMtx43(Mtx43* self) { new (self) Mtx43(); }
+static void ConstructMtx43(Mtx43* self) {
+    new (self) Mtx43();
+}
 /** A matrix from twelve floats, row by row. */
 static void ConstructMtx43FromArray(const f32& pv, Mtx43* self) {
     const f32* p = &pv;
@@ -41,10 +43,16 @@ static void ConstructMtx43FromAxes(const Vec3& axisX, const Vec3& axisY, const V
     new (self) Mtx43(axisX, axisY, axisZ, axisW);
 }
 
-static void DestructMtx43(Mtx43* self) { self->~Mtx43(); }
+static void DestructMtx43(Mtx43* self) {
+    self->~Mtx43();
+}
 
-static void ConstructMtx44(Mtx44* self) { new (self) Mtx44(); }
-static void ConstructMtx44FromArray(const f32& pv, Mtx44* self) { new (self) Mtx44(&pv); }
+static void ConstructMtx44(Mtx44* self) {
+    new (self) Mtx44();
+}
+static void ConstructMtx44FromArray(const f32& pv, Mtx44* self) {
+    new (self) Mtx44(&pv);
+}
 
 static void ConstructMtx44FromElements(f32 m00, f32 m01, f32 m02, f32 m03, f32 m10, f32 m11, f32 m12, f32 m13,
                                        f32 m20, f32 m21, f32 m22, f32 m23, f32 m30, f32 m31, f32 m32, f32 m33,
@@ -57,7 +65,9 @@ static void ConstructMtx44FromAxes(const Vec4& axisX, const Vec4& axisY, const V
     new (self) Mtx44(axisX, axisY, axisZ, axisW);
 }
 
-static void DestructMtx44(Mtx44* self) { self->~Mtx44(); }
+static void DestructMtx44(Mtx44* self) {
+    self->~Mtx44();
+}
 
 namespace math {
 
@@ -90,7 +100,9 @@ const Mtx44& Mtx44::Identity() {
 namespace math {
 
 /** Exchanges the rows and columns of the rotation part; the translation becomes 0. */
-void Mtx43::Transpose() { nn::util::neon::MatrixTranspose4x3(&_m, _m.val[0], _m.val[1], _m.val[2]); }
+void Mtx43::Transpose() {
+    nn::util::neon::MatrixTranspose4x3(&_m, _m.val[0], _m.val[1], _m.val[2]);
+}
 
 /** The matrix that rotates by a quaternion. */
 Mtx43 Mtx43::MakeRotation(const Quat& value) {
@@ -151,7 +163,9 @@ Mtx43 Mtx43::MakeTranspose(const Mtx43& value) {
 }
 
 /** Exchanges the rows and columns of the matrix. */
-void Mtx44::Transpose() { _m = nn::util::neon::MatrixTranspose4x4(_m); }
+void Mtx44::Transpose() {
+    _m = nn::util::neon::MatrixTranspose4x4(_m);
+}
 
 /** Inverts the matrix and exchanges its rows and columns. Returns false when it cannot be inverted. */
 bool Mtx44::InverseTranspose() {
@@ -164,7 +178,9 @@ bool Mtx44::InverseTranspose() {
 }
 
 /** A matrix with the rows and columns of `value` exchanged. */
-Mtx44 Mtx44::MakeTranspose(const Mtx44& value) { return Mtx44(nn::util::neon::MatrixTranspose4x4(value._m)); }
+Mtx44 Mtx44::MakeTranspose(const Mtx44& value) {
+    return Mtx44(nn::util::neon::MatrixTranspose4x4(value._m));
+}
 
 /** The matrix for a view in perspective, with the size of the picture at the near end. */
 Mtx44 Mtx44::PerspectiveRightHanded(f32 width, f32 height, f32 nearClip, f32 farClip) {
@@ -208,7 +224,7 @@ Mtx44 Mtx44::OrthographicRightHanded(f32 width, f32 height, f32 nearClip, f32 fa
 
 /** The matrix for a view without perspective whose middle may lie to one side. */
 Mtx44 Mtx44::OrthographicOffCenterRightHanded(f32 left, f32 right, f32 bottom, f32 top, f32 nearClip,
-                                               f32 farClip) {
+                                              f32 farClip) {
     f32 rcpWidth = 1.0f / (right - left);
     f32 rcpHeight = 1.0f / (top - bottom);
     f32 rcpDepth = -1.0f / (farClip - nearClip);
@@ -222,7 +238,9 @@ Mtx44 Mtx44::OrthographicOffCenterRightHanded(f32 left, f32 right, f32 bottom, f
 }  // namespace math
 
 /** Natives of the functions of namespaces math::Mtx43 and math::Mtx44 whose bodies live with the classes. */
-static Mtx43 MakeRotation(const Vec3& radian) { return Mtx43::MakeRotation(radian); }
+static Mtx43 MakeRotation(const Vec3& radian) {
+    return Mtx43::MakeRotation(radian);
+}
 /** The matrix of a camera at `position` that looks at `target`. */
 static Mtx43 LookAtRightHanded(const Vec3& position, const Vec3& target, const Vec3& upward) {
     return Mtx43::LookAtRightHanded(position, target, upward);

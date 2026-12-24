@@ -75,8 +75,7 @@ public:
 class Lpf : public BiQuadFilter {
 public:
     explicit Lpf(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.001f), m_Bandwidth(1.5f),
-          m_UseBandwidth(false) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.001f), m_Bandwidth(1.5f), m_UseBandwidth(false) {}
     void Calc() override;
 
     u16 m_Frequency;
@@ -88,8 +87,7 @@ public:
 class Hpf : public BiQuadFilter {
 public:
     explicit Hpf(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f),
-          m_UseBandwidth(false) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f), m_UseBandwidth(false) {}
     void Calc() override;
 
     u16 m_Frequency;
@@ -101,8 +99,7 @@ public:
 class Bpf : public BiQuadFilter {
 public:
     explicit Bpf(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f),
-          m_UseBandwidth(false), m_ConstantSkirtGain(false) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f), m_UseBandwidth(false), m_ConstantSkirtGain(false) {}
     void Calc() override;
 
     u16 m_Frequency;
@@ -116,8 +113,7 @@ public:
 class Notch : public BiQuadFilter {
 public:
     explicit Notch(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f),
-          m_UseBandwidth(true) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f), m_UseBandwidth(true) {}
     void Calc() override;
 
     u16 m_Frequency;
@@ -129,8 +125,7 @@ public:
 class Apf : public BiQuadFilter {
 public:
     explicit Apf(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f),
-          m_UseBandwidth(false) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f), m_UseBandwidth(false) {}
     void Calc() override;
 
     u16 m_Frequency;
@@ -142,8 +137,7 @@ public:
 class PeakingEQ : public BiQuadFilter {
 public:
     explicit PeakingEQ(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f), m_Gain(-6.0f),
-          m_UseBandwidth(false) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Bandwidth(10.0f), m_Gain(-6.0f), m_UseBandwidth(false) {}
     void Calc() override;
 
     u16 m_Frequency;
@@ -157,8 +151,7 @@ public:
 class LowShelf : public BiQuadFilter {
 public:
     explicit LowShelf(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Slope(0.6f), m_Gain(-6.0f),
-          m_UseSlope(true) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Slope(0.6f), m_Gain(-6.0f), m_UseSlope(true) {}
     void Calc() override;
 
     u16 m_Frequency;
@@ -172,8 +165,7 @@ public:
 class HighShelf : public BiQuadFilter {
 public:
     explicit HighShelf(Coefficients* coef)
-        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Slope(0.6f), m_Gain(-6.0f),
-          m_UseSlope(true) {}
+        : BiQuadFilter(coef), m_Frequency(DEFAULT_FREQUENCY), m_Q(0.5f), m_Slope(0.6f), m_Gain(-6.0f), m_UseSlope(true) {}
     void Calc() override;
 
     u16 m_Frequency;

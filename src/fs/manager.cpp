@@ -45,8 +45,12 @@ struct AlignmentRule {
 };
 
 const AlignmentRule s_AlignmentRules[] = {
-    {".bfres", 6, 0x1000}, {".ptcl", 5, 0x1000}, {".bntx", 5, 0x1000},
-    {".bfsha", 6, 0x1000}, {".bffnt", 6, 0x1000}, {".data", 5, 0x1000},
+    {".bfres", 6, 0x1000},
+    {".ptcl", 5, 0x1000},
+    {".bntx", 5, 0x1000},
+    {".bfsha", 6, 0x1000},
+    {".bffnt", 6, 0x1000},
+    {".data", 5, 0x1000},
 };
 
 }  // namespace
@@ -55,10 +59,14 @@ const AlignmentRule s_AlignmentRules[] = {
 [[clang::no_destroy]] Memory g_Memory;
 
 /** Gives nn::fs its own work memory, from the default heap. */
-static void* FsAllocate(size_t size) { return ::operator new(size); }
+static void* FsAllocate(size_t size) {
+    return ::operator new(size);
+}
 
 /** Frees nn::fs's work memory. */
-static void FsDeallocate(void* address, size_t) { ::operator delete(address); }
+static void FsDeallocate(void* address, size_t) {
+    ::operator delete(address);
+}
 
 /** The three loading threads: each loads the files it is sent and passes on those that need the main thread. */
 static void LoadThreadMain(void* argument) {
@@ -120,11 +128,7 @@ static void DecodeThreadMain(void* argument) {
 }
 
 Manager::Manager()
-    : ManagerThreads(), m_UnusedFlag(false), m_FileMutex(true), m_UnusedFlag2(false),
-      m_DecodeCounter(0), m_ExistsMutex(true), m_CacheMutex(true), m_CacheHits(0), m_CacheLookups(0),
-      m_CacheEnabled(true), m_CacheMounted(false), m_FileDataCacheSize(0x2000000), m_CacheDiskSize(0x6000000),
-      m_AutoPreLoad(true), m_AutoPreLoadDispos(false), m_AutoPreLoadSkipEvent(false), m_AutoPreLoadSameArea(false),
-      m_AutoPreLoadLimit(false), m_AutoPreLoadLimitCount(3) {
+    : ManagerThreads(), m_UnusedFlag(false), m_FileMutex(true), m_UnusedFlag2(false), m_DecodeCounter(0), m_ExistsMutex(true), m_CacheMutex(true), m_CacheHits(0), m_CacheLookups(0), m_CacheEnabled(true), m_CacheMounted(false), m_FileDataCacheSize(0x2000000), m_CacheDiskSize(0x6000000), m_AutoPreLoad(true), m_AutoPreLoadDispos(false), m_AutoPreLoadSkipEvent(false), m_AutoPreLoadSameArea(false), m_AutoPreLoadLimit(false), m_AutoPreLoadLimitCount(3) {
     nn::fs::SetAllocator(FsAllocate, FsDeallocate);
     {
         size_t romCacheSize = 0;
@@ -226,7 +230,9 @@ void Manager::updateSetup() {
 }
 
 /** Records a copy that was written to the RAM disk. */
-void Manager::addCacheEntry(CacheEntry::Info& info) { m_CacheList.emplace_back(info); }
+void Manager::addCacheEntry(CacheEntry::Info& info) {
+    m_CacheList.emplace_back(info);
+}
 
 /** Writes `<path>.zst` to `out`. */
 void MakeZstPath(char* out, const char* path) {
@@ -388,7 +394,15 @@ namespace {
 // The files of a map's model, by extension, under "contents:/<directory>/<model name>.". Ends with a
 // null entry.
 const char* const s_ModelExtensions[] = {
-    "bfres", "cam", "csb", "ctb", "light.bfres", "probe.bntx", "probe.data", "probe.header", nullptr,
+    "bfres",
+    "cam",
+    "csb",
+    "ctb",
+    "light.bfres",
+    "probe.bntx",
+    "probe.data",
+    "probe.header",
+    nullptr,
 };
 
 /**
@@ -401,10 +415,17 @@ struct DataModule {
 };
 
 const DataModule s_DataModules[] = {
-    {"data_Aobj", false},     {"data_Bshape", false},  {"data_Effect", false},
-    {"data_GobjRes", false},  {"data_Item", false},    {"data_MapLink", false},
-    {"data_Mobj", false},     {"data_Npc", false},     {"data_NpcDebug", true},
-    {"data_MobjDebug", true}, {nullptr, false},
+    {"data_Aobj", false},
+    {"data_Bshape", false},
+    {"data_Effect", false},
+    {"data_GobjRes", false},
+    {"data_Item", false},
+    {"data_MapLink", false},
+    {"data_Mobj", false},
+    {"data_Npc", false},
+    {"data_NpcDebug", true},
+    {"data_MobjDebug", true},
+    {nullptr, false},
 };
 
 }  // namespace

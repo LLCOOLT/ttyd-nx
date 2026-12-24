@@ -207,7 +207,7 @@ static void chorogun_after_attack() {
         enemy::Chorogun* c = &enemy::chorogun[i];
         if (c->m_Flags & enemy::CHOROGUN_FLAG_ALIVE) {
             c->m_State = c->m_State == enemy::CHOROGUN_STATE_COUNTER_FLY ? enemy::CHOROGUN_STATE_RETURN_FLY
-                                                                          : enemy::CHOROGUN_STATE_RETURN;
+                                                                         : enemy::CHOROGUN_STATE_RETURN;
         }
     }
     as::Context::current()->done();

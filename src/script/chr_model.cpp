@@ -746,7 +746,7 @@ static void FadeInLight(ChrHandle handle, const as::string& light_name, s32 fram
             if (model->m_LightAnim == nullptr) {
                 for (gfx::models::ModelLight& light : model->m_Lights) {
                     if (light.m_Name == name) {
-        if (frame <= 0) {
+                        if (frame <= 0) {
                             light.m_Fade = 1.0f;
                         } else {
                             light.m_Fade = 0.0f;

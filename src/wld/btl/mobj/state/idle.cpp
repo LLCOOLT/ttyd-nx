@@ -19,7 +19,6 @@ void Idle::exit(Mobj* mobj) {}
 
 Idle::~Idle() {}
 
-
 }  // namespace state
 }  // namespace mobj
 }  // namespace btl

@@ -45,10 +45,14 @@ inline u32 ContactStayMask(const Obj* obj, const collision::hit::RelayPoint* poi
 }
 
 /** True when the contact flags `flags` have all of `mask` (ContactStayMask). */
-inline bool ContactStays(u32 flags, u32 mask) { return (mask & ~flags) == 0; }
+inline bool ContactStays(u32 flags, u32 mask) {
+    return (mask & ~flags) == 0;
+}
 
 /** The same, written the other way round. */
-inline bool ContactHasAll(u32 flags, u32 mask) { return (mask & flags) == mask; }
+inline bool ContactHasAll(u32 flags, u32 mask) {
+    return (mask & flags) == mask;
+}
 
 /** Keeps the character of the contact in the case. */
 inline void KeepContactChr(Obj* obj, const collision::hit::RelayPoint* point) {

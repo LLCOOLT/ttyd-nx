@@ -408,7 +408,9 @@ static bool IsHitChr(as::string col_name, bool begin_match) {
 
 /** Whether all four tests hold. */
 // FAKE: the four tests are passed to a helper, which keeps the order in which they are combined.
-static inline bool AllOf(bool a, bool b, bool c, bool d) { return a && b && c && d; }
+static inline bool AllOf(bool a, bool b, bool c, bool d) {
+    return a && b && c && d;
+}
 
 /** Whether a contact of the chr's shapes with Mario's, in place `hitplace`, has not ended. */
 static bool IsHitChrHandle(s32 hitplace, wld::chr::ChrHandle handle) {

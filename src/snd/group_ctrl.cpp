@@ -228,7 +228,9 @@ void GroupCtrl::Push(const char* ctrl_name, const char* group_name) {
 }
 
 /** Loads the sound groups of the room `group_name` under the control on top. */
-void GroupCtrl::PushCurrent(const char* group_name) { PushCurrentBody(*this, group_name); }
+void GroupCtrl::PushCurrent(const char* group_name) {
+    PushCurrentBody(*this, group_name);
+}
 
 /** Unloads the control `ctrl_name` if it is the one on top. */
 void GroupCtrl::Pop(const char* ctrl_name) {
@@ -271,10 +273,14 @@ void GroupCtrlPush(const char* ctrl_name, const char* group_name) {
 }
 
 /** Loads the sound groups of the room `group_name` under the control on top. */
-void GroupCtrlPushCurrent(const char* group_name) { GroupCtrl::s_Instance->PushCurrent(group_name); }
+void GroupCtrlPushCurrent(const char* group_name) {
+    GroupCtrl::s_Instance->PushCurrent(group_name);
+}
 
 /** Unloads the control `ctrl_name` if it is the one on top. */
-void GroupCtrlPop(const char* ctrl_name) { GroupCtrl::s_Instance->Pop(ctrl_name); }
+void GroupCtrlPop(const char* ctrl_name) {
+    GroupCtrl::s_Instance->Pop(ctrl_name);
+}
 
 namespace data {
 
@@ -315,7 +321,9 @@ const T* FindDataUnbounded(Handle& file, const char* symbol, const char* name) {
 }  // namespace
 
 /** Reads the data file of the controlled music at once. */
-void LoadCtrlBgmData(const char* name) { LoadDataFile(s_CtrlBgmDataFile, name); }
+void LoadCtrlBgmData(const char* name) {
+    LoadDataFile(s_CtrlBgmDataFile, name);
+}
 
 /** The controlled music called `name`, or null. */
 const CtrlBgmData* GetCtrlBgmData(const char* name) {
@@ -332,7 +340,9 @@ const CtrlBgmData* GetCtrlBgmData(const char* name) {
 }
 
 /** Reads the data file of the rooms' sound settings at once. */
-void LoadDisposData(const char* name) { LoadDataFile(s_DisposDataFile, name); }
+void LoadDisposData(const char* name) {
+    LoadDataFile(s_DisposDataFile, name);
+}
 
 /** The sound settings of the room `name`, null if there are none. */
 // FAKE: noinline: the original calls it.
@@ -350,7 +360,9 @@ __attribute__((noinline)) const DisposData* GetDisposData(const char* name) {
 }
 
 /** Reads the data file of the environment sounds, the environment music and the wind at once. */
-void LoadEnvData(const char* name) { LoadDataFile(s_EnvDataFile, name); }
+void LoadEnvData(const char* name) {
+    LoadDataFile(s_EnvDataFile, name);
+}
 
 /** The environment sounds called `name`, null when there are none. */
 const EnvData* GetEnvData(const char* name) {
@@ -395,7 +407,9 @@ const WindData* GetWindData(const char* name) {
 }
 
 /** Reads the data file of the sound groups at once. */
-void LoadGroupData(const char* name) { LoadDataFile(s_GroupDataFile, name); }
+void LoadGroupData(const char* name) {
+    LoadDataFile(s_GroupDataFile, name);
+}
 
 /** The data of the sound group `name`, or null. */
 // FAKE: noinline: the original calls it.

@@ -36,8 +36,7 @@ struct SlotBuffer {
         __builtin_memset(&m_Lpf, 0, sizeof(SlotBuffer) - offsetof(SlotBuffer, m_Lpf));
     }
     SlotBuffer()
-        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_Volume(1.0f), m_Lpf(0.0f), m_Hpf(0.0f),
-          m_UseFilter(0), m_EventSetNames{} {}
+        : m_Name{}, m_ParentName{}, m_VoiceLimit(0), m_Volume(1.0f), m_Lpf(0.0f), m_Hpf(0.0f), m_UseFilter(0), m_EventSetNames{} {}
 
     static const s32 EVENT_SET_NAME_COUNT = 8;
 

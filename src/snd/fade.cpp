@@ -10,7 +10,9 @@ namespace snd {
 namespace {
 
 /** Converts a time in milliseconds to audio frames. */
-inline f32 ToFrames(f32 time) { return time / g_Proxy->GetFrameMilliSeconds(); }
+inline f32 ToFrames(f32 time) {
+    return time / g_Proxy->GetFrameMilliSeconds();
+}
 
 // The fade data's envelope times are in milliseconds of 60 frames a second.
 const f32 DATA_FRAME_MSEC = 1000.0f / 60.0f;
@@ -70,8 +72,7 @@ f32 Fade::GetValue() const {
 
 /** Moves from `start` to `target` over `time` milliseconds. */
 Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time)
-    : m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f), m_Duration(0.0f),
-      m_CurrentCurve(0) {
+    : m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_CurrentCurve(0) {
     m_Value = start;
     m_Start = start;
     m_Target = target;
@@ -82,8 +83,7 @@ Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time)
 
 /** A controller with the time and the curve of the fade data `data`. */
 Fade::CtrlTypeTime::CtrlTypeTime(const data::FadeData::Time* data)
-    : CtrlBase(0.0f), m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f),
-      m_Duration(0.0f), m_CurrentCurve(0) {
+    : CtrlBase(0.0f), m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_CurrentCurve(0) {
     u32 curve;
     if (data != nullptr) {
         memcpy(&m_Time, data, sizeof(*data));
@@ -151,10 +151,14 @@ void Fade::CtrlTypeTime::Reset(f32 start, f32 target, f32 frames) {
 }
 
 /** The fade called `name` in the sound data. */
-Fade::Fade(const char* name) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) { Load(name); }
+Fade::Fade(const char* name) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) {
+    Load(name);
+}
 
 /** A fade with the controller and the settings of `fade`. */
-Fade::Fade(const Fade& fade) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) { Assign(fade); }
+Fade::Fade(const Fade& fade) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) {
+    Assign(fade);
+}
 
 /** Builds the controller of the fade data called `name`. */
 void Fade::Load(const char* name) {
@@ -250,8 +254,7 @@ void Fade::Set(f32 target, const Fade& fade) {
 
 /** An envelope that is at full volume at once: no attack, hold, decay or release time. */
 Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
-    : m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
-      m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false) {
+    : m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0), m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false) {
     m_From = 0.0f;
     m_Value = 1.0f;
     m_Sustain = 1.0f;
@@ -271,11 +274,7 @@ Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
 
 /** An envelope with the times and curves of the fade data `data`. */
 Fade::CtrlTypeAHDSR::CtrlTypeAHDSR(const data::FadeData::AHDSR* data)
-    : CtrlBase(0.0f), m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
-      m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false), m_State(STATE_START),
-      m_AttackElapsed(0.0f), m_HoldElapsed(0.0f), m_DecayElapsed(0.0f), m_Sustain(1.0f), m_ReleaseElapsed(0.0f),
-      m_Attack(0.0f), m_Hold(0.0f), m_Decay(0.0f), m_Release(0.0f), m_From(0.0f), m_AttackCurve(0), m_DecayCurve(0),
-      m_ReleaseCurve(0) {
+    : CtrlBase(0.0f), m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0), m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false), m_State(STATE_START), m_AttackElapsed(0.0f), m_HoldElapsed(0.0f), m_DecayElapsed(0.0f), m_Sustain(1.0f), m_ReleaseElapsed(0.0f), m_Attack(0.0f), m_Hold(0.0f), m_Decay(0.0f), m_Release(0.0f), m_From(0.0f), m_AttackCurve(0), m_DecayCurve(0), m_ReleaseCurve(0) {
     if (data != nullptr) {
         memcpy(&m_DataAttack, data, sizeof(*data));
         m_UseData = true;
@@ -365,7 +364,9 @@ void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 
 }
 
 /** Sets the release time in milliseconds. */
-void Fade::CtrlTypeAHDSR::SetRelease(f32 release) { m_Release = ToFrames(release); }
+void Fade::CtrlTypeAHDSR::SetRelease(f32 release) {
+    m_Release = ToFrames(release);
+}
 
 /**
  * Takes the release time and curve of `fade`'s time controller: always if `force`, else
@@ -385,8 +386,7 @@ void Fade::CtrlTypeAHDSR::SetRelease(Fade fade, bool force) {
 
 /** A controller with the points of the fade data `data`. */
 Fade::CtrlTypePoint::CtrlTypePoint(const data::FadeData::Point* data)
-    : CtrlBase(0.0f), m_UseData(false), m_From(0.0f), m_To(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_Curve(0),
-      m_Index(-1) {
+    : CtrlBase(0.0f), m_UseData(false), m_From(0.0f), m_To(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_Curve(0), m_Index(-1) {
     u32 curve;
     s32 index;
     if (data != nullptr) {

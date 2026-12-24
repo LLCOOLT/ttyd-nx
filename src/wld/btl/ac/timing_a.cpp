@@ -35,8 +35,13 @@ TimingAEntry g_TimingATableData[7][11] = {
 
 /** The windows above, a table for each difficulty. */
 TimingAEntry* const g_TimingATables[] = {
-    g_TimingATableData[0], g_TimingATableData[1], g_TimingATableData[2], g_TimingATableData[3],
-    g_TimingATableData[4], g_TimingATableData[5], g_TimingATableData[6],
+    g_TimingATableData[0],
+    g_TimingATableData[1],
+    g_TimingATableData[2],
+    g_TimingATableData[3],
+    g_TimingATableData[4],
+    g_TimingATableData[5],
+    g_TimingATableData[6],
 };
 
 namespace ui {
@@ -64,10 +69,14 @@ const s32 TIMING_A_STEP_MAX = 11;
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 /** Whether A was pressed `frame` frames ago. */
-inline u32 PressedA(s32 frame) { return (g_BtlPads[0].m_Trigger[frame] >> 8) & 1; }
+inline u32 PressedA(s32 frame) {
+    return (g_BtlPads[0].m_Trigger[frame] >> 8) & 1;
+}
 
 }  // namespace
 
@@ -100,34 +109,34 @@ void TimingASetup() {
 s32 TimingAMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Step) {
-        case AC_STEP_INIT:
-            g_BattleWork->m_UIManager->getUI<ui::UITimingA>()->start();
-            ac->m_ResultAC = ACRESULT_NONE;
-            ac->m_Step = AC_STEP_READY;
-            ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = 0;
-            ac->m_TimingFlags &= ~0xdu;
-            return 1;
-        case TIMING_A_STEP_STOP: {
-            ac->m_EndWait = ac->m_ShortEndWait ? 10.0f : 60.0f;
-            ui::UITimingA* display = g_BattleWork->m_UIManager->getUI<ui::UITimingA>();
-            display->hide();
-            display->m_State = ui::UITIMINGA_STATE_NONE;
-            ac->m_Step = TIMING_A_STEP_CLOSE_WAIT;
+    case AC_STEP_INIT:
+        g_BattleWork->m_UIManager->getUI<ui::UITimingA>()->start();
+        ac->m_ResultAC = ACRESULT_NONE;
+        ac->m_Step = AC_STEP_READY;
+        ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = 0;
+        ac->m_TimingFlags &= ~0xdu;
+        return 1;
+    case TIMING_A_STEP_STOP: {
+        ac->m_EndWait = ac->m_ShortEndWait ? 10.0f : 60.0f;
+        ui::UITimingA* display = g_BattleWork->m_UIManager->getUI<ui::UITimingA>();
+        display->hide();
+        display->m_State = ui::UITIMINGA_STATE_NONE;
+        ac->m_Step = TIMING_A_STEP_CLOSE_WAIT;
+    }
+        // fallthrough
+    case TIMING_A_STEP_CLOSE_WAIT:
+        ac->m_EndWait -= FrameStep();
+        if (ac->m_EndWait <= 0.0f) {
+            ac->m_Step = TIMING_A_STEP_CLOSED;
         }
-            // fallthrough
-        case TIMING_A_STEP_CLOSE_WAIT:
-            ac->m_EndWait -= FrameStep();
-            if (ac->m_EndWait <= 0.0f) {
-                ac->m_Step = TIMING_A_STEP_CLOSED;
-            }
-            return 1;
-        case TIMING_A_STEP_CLOSED:
-            ac->m_MainFunc = nullptr;
-            ac->m_ResultFunc = nullptr;
-            ac->m_StopFunc = nullptr;
-            return 0;
-        default:
-            return 1;
+        return 1;
+    case TIMING_A_STEP_CLOSED:
+        ac->m_MainFunc = nullptr;
+        ac->m_ResultFunc = nullptr;
+        ac->m_StopFunc = nullptr;
+        return 0;
+    default:
+        return 1;
     }
 }
 

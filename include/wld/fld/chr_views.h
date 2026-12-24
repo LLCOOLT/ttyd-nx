@@ -39,7 +39,9 @@ inline const chr::AccessShape* GetAccessShape(const data::ModelSet* model) {
 
 /** `v` as the graphics code takes a point. */
 // FAKE: the grass takes its points as three floats, of which a math::Vec3 is the first twelve bytes.
-inline const nn::util::Float3& AsFloat3(const math::Vec3& v) { return reinterpret_cast<const nn::util::Float3&>(v); }
+inline const nn::util::Float3& AsFloat3(const math::Vec3& v) {
+    return reinterpret_cast<const nn::util::Float3&>(v);
+}
 
 /** What tells which kind of model `unit` holds (gfx::models::PeraChara or another). */
 inline const std::type_info& GetTypeInfo(const base::ModelUnit* unit) {

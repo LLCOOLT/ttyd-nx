@@ -42,25 +42,27 @@ bool UsesPairFonts(s32 language) {
 }
 
 /** Limits the font of `file` to `count` ranges of characters, from `first[i]` to `last[i]`. */
-inline void SetCodeRange(FontFile* file, s32 count, u32* first, u32* last) { file->setCodeRange(count, first, last); }
+inline void SetCodeRange(FontFile* file, s32 count, u32* first, u32* last) {
+    file->setCodeRange(count, first, last);
+}
 
 // Pairs the font `file` (limited to the CJK ideographs) with the font `base`.
-#define PAIR_WITH_IDEOGRAPHS(pair, file, base)                 \
-    do {                                                       \
-        u32 first = IDEOGRAPH_FIRST;                           \
-        u32 last = IDEOGRAPH_LAST;                             \
-        SetCodeRange(file, 1, &first, &last);                  \
-        (pair).SetFont((file)->getFont(), (base)->getFont());  \
+#define PAIR_WITH_IDEOGRAPHS(pair, file, base)                \
+    do {                                                      \
+        u32 first = IDEOGRAPH_FIRST;                          \
+        u32 last = IDEOGRAPH_LAST;                            \
+        SetCodeRange(file, 1, &first, &last);                 \
+        (pair).SetFont((file)->getFont(), (base)->getFont()); \
     } while (0)
 
 // Pairs `base` with the font `file`, limited to the Hangul syllables and the CJK
 // ideographs.
-#define PAIR_WITH_HANGUL(pair, base, file)                     \
-    do {                                                       \
-        u32 first[2] = {HANGUL_FIRST, IDEOGRAPH_FIRST};        \
-        u32 last[2] = {HANGUL_LAST, IDEOGRAPH_LAST};           \
-        SetCodeRange(file, 2, first, last);                    \
-        (pair).SetFont((base)->getFont(), (file)->getFont());  \
+#define PAIR_WITH_HANGUL(pair, base, file)                    \
+    do {                                                      \
+        u32 first[2] = {HANGUL_FIRST, IDEOGRAPH_FIRST};       \
+        u32 last[2] = {HANGUL_LAST, IDEOGRAPH_LAST};          \
+        SetCodeRange(file, 2, first, last);                   \
+        (pair).SetFont((base)->getFont(), (file)->getFont()); \
     } while (0)
 
 }  // namespace

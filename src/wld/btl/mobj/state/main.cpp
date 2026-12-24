@@ -17,7 +17,6 @@ void Main::postCollision(Mobj* mobj) {}
 
 void Main::exit(Mobj* mobj) {}
 
-
 }  // namespace state
 }  // namespace mobj
 }  // namespace btl

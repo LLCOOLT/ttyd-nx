@@ -12,7 +12,9 @@ FxCpuDelay::FxCpuDelay(Manager* owner, const char* name, s32 type, const DelayPa
     : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxCpuDelay::Release() { FxBase::Release(); }
+void FxCpuDelay::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

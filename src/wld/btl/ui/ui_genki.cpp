@@ -184,14 +184,30 @@ static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* part
             } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
                 // Green, red, blue, orange, pink, black, white.
                 switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
-                case pouch::PARTY_COLOR_GREEN: frame = 4.0f; break;
-                case pouch::PARTY_COLOR_RED: frame = 9.0f; break;
-                case pouch::PARTY_COLOR_BLUE: frame = 10.0f; break;
-                case pouch::PARTY_COLOR_ORANGE: frame = 6.0f; break;
-                case pouch::PARTY_COLOR_PINK: frame = 5.0f; break;
-                case pouch::PARTY_COLOR_BLACK: frame = 7.0f; break;
-                case pouch::PARTY_COLOR_WHITE: frame = 8.0f; break;
-                default: frame = 9.0f; break;
+                case pouch::PARTY_COLOR_GREEN:
+                    frame = 4.0f;
+                    break;
+                case pouch::PARTY_COLOR_RED:
+                    frame = 9.0f;
+                    break;
+                case pouch::PARTY_COLOR_BLUE:
+                    frame = 10.0f;
+                    break;
+                case pouch::PARTY_COLOR_ORANGE:
+                    frame = 6.0f;
+                    break;
+                case pouch::PARTY_COLOR_PINK:
+                    frame = 5.0f;
+                    break;
+                case pouch::PARTY_COLOR_BLACK:
+                    frame = 7.0f;
+                    break;
+                case pouch::PARTY_COLOR_WHITE:
+                    frame = 8.0f;
+                    break;
+                default:
+                    frame = 9.0f;
+                    break;
                 }
             } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
                 frame = 11.0f;
@@ -248,13 +264,27 @@ void UIGenki::draw() {
                         frame = 3;
                     } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
                         switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
-                        case pouch::PARTY_COLOR_GREEN: frame = 4; break;
-                        case pouch::PARTY_COLOR_RED: frame = 9; break;
-                        case pouch::PARTY_COLOR_BLUE: frame = 10; break;
-                        case pouch::PARTY_COLOR_ORANGE: frame = 6; break;
-                        case pouch::PARTY_COLOR_PINK: frame = 5; break;
-                        case pouch::PARTY_COLOR_BLACK: frame = 7; break;
-                        case pouch::PARTY_COLOR_WHITE: frame = 8; break;
+                        case pouch::PARTY_COLOR_GREEN:
+                            frame = 4;
+                            break;
+                        case pouch::PARTY_COLOR_RED:
+                            frame = 9;
+                            break;
+                        case pouch::PARTY_COLOR_BLUE:
+                            frame = 10;
+                            break;
+                        case pouch::PARTY_COLOR_ORANGE:
+                            frame = 6;
+                            break;
+                        case pouch::PARTY_COLOR_PINK:
+                            frame = 5;
+                            break;
+                        case pouch::PARTY_COLOR_BLACK:
+                            frame = 7;
+                            break;
+                        case pouch::PARTY_COLOR_WHITE:
+                            frame = 8;
+                            break;
                         }
                     } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
                         frame = 11;

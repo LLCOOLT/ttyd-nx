@@ -56,10 +56,7 @@ namespace fld {
 namespace maplink {
 
 Manager::Manager()
-    : m_OwnsScript(false), m_Flags(0), m_ArriveSide(0), m_Step(0), m_Count(0), m_EnterName(""),
-      m_EntryBeroName(""), m_ArriveId(""), m_DownDokanCount(0), m_Started(false),
-      m_CourseCaption(true), m_Ready(false), m_LastStageId(""), m_LastCourseId(""), m_LastMapId(""),
-      m_LastEnterNode(""), m_LastExitNode("") {
+    : m_OwnsScript(false), m_Flags(0), m_ArriveSide(0), m_Step(0), m_Count(0), m_EnterName(""), m_EntryBeroName(""), m_ArriveId(""), m_DownDokanCount(0), m_Started(false), m_CourseCaption(true), m_Ready(false), m_LastStageId(""), m_LastCourseId(""), m_LastMapId(""), m_LastEnterNode(""), m_LastExitNode("") {
     m_ExitLink.clear();
     m_EnterLink.clear();
     m_EnterContext.reset();
@@ -95,7 +92,6 @@ Manager::~Manager() {
         m_Ctrls[i] = nullptr;
     }
 }
-
 
 /** The type of the link kind `kind`, one of the tables' Japanese names (the start of it is enough for most). */
 s32 Manager::getLinkType(const char* kind) {
@@ -203,7 +199,6 @@ static s32 GetLinkSide(s32 type) {
     }
 }
 
-
 /** Whether the player walks out through a link of type `type`. */
 static bool IsWalkLink(s32 type) {
     switch (type) {
@@ -222,7 +217,9 @@ static bool IsWalkLink(s32 type) {
 
 /** The name of the loaded map. */
 // FAKE: a helper for the name, so that its address is formed early.
-static inline const char* MapName(gmap::Gmap* gmap) { return gmap->m_Name; }
+static inline const char* MapName(gmap::Gmap* gmap) {
+    return gmap->m_Name;
+}
 
 /**
  * Leaves the map by the link `name`: keeps the link and works out the map and the link to arrive at.
@@ -294,16 +291,66 @@ void Manager::exit(const char* name, bool start) {
 
 /** The link a map without links is entered by. */
 static LinkData s_DebugLink = {
-    "__debug", "__debug", "__debug", "__debug:__debug", false,  "マリオ", "ベロ",         "__debug", 0.0f,  "none",
-    "none",    "",        "",        "",                false,  "none",   0,              false,     false, "",
-    "",        "",        0,         false,             "none", "none",   {false, false}, "OFF",
+    "__debug",
+    "__debug",
+    "__debug",
+    "__debug:__debug",
+    false,
+    "マリオ",
+    "ベロ",
+    "__debug",
+    0.0f,
+    "none",
+    "none",
+    "",
+    "",
+    "",
+    false,
+    "none",
+    0,
+    false,
+    false,
+    "",
+    "",
+    "",
+    0,
+    false,
+    "none",
+    "none",
+    {false, false},
+    "OFF",
 };
 
 /** The link every map has: the one the player arrives by after loading a save. */
 static LinkData s_SaveLink = {
-    "map_default", "__save", "map_default", "",    false,  "マリオ", "セーブ",       "",    0.0f,  "none",
-    "none",        "",       "",            "",    false,  "none",   0,              false, false, "",
-    "",            "",       0,             false, "none", "none",   {false, false}, "OFF",
+    "map_default",
+    "__save",
+    "map_default",
+    "",
+    false,
+    "マリオ",
+    "セーブ",
+    "",
+    0.0f,
+    "none",
+    "none",
+    "",
+    "",
+    "",
+    false,
+    "none",
+    0,
+    false,
+    false,
+    "",
+    "",
+    "",
+    0,
+    false,
+    "none",
+    "none",
+    {false, false},
+    "OFF",
 };
 
 /** The declaration of the script function `func`. */
@@ -347,19 +394,20 @@ static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& ha
     handle.m_Serial = 0;
     handle.m_Index = as::HandlePtr::INVALID_INDEX;
     goto done;
-found: {
-    u64 serial = as::g_HandleTable[slot].serial;
-    handle.m_Index = slot;
-    handle.m_Serial = serial;
-    as::HandlePtr* live = entry->ptr;
-    if (live != nullptr) {
-        u64 offset = slot * sizeof(as::HandleEntry);
-        FAKE_VALUE2(offset, serial);  // FAKE: the offset and the serial stay values of their own
-        const u64* current =
-            reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
-        ptr = *current == serial ? static_cast<as::Script*>(live) : nullptr;
+found:
+    {
+        u64 serial = as::g_HandleTable[slot].serial;
+        handle.m_Index = slot;
+        handle.m_Serial = serial;
+        as::HandlePtr* live = entry->ptr;
+        if (live != nullptr) {
+            u64 offset = slot * sizeof(as::HandleEntry);
+            FAKE_VALUE2(offset, serial);  // FAKE: the offset and the serial stay values of their own
+            const u64* current =
+                reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
+            ptr = *current == serial ? static_cast<as::Script*>(live) : nullptr;
+        }
     }
-}
 done:
     handle.m_Ptr = ptr;
 }
@@ -383,19 +431,20 @@ static inline __attribute__((always_inline)) void SetContext(as::ContextHandle& 
     handle.m_Serial = 0;
     handle.m_Index = as::HandlePtr::INVALID_INDEX;
     goto done;
-found: {
-    u64 offset = slot * sizeof(as::HandleEntry);
-    FAKE_VALUE(offset);  // FAKE: both reads of the serial share one offset
-    const u64* current = reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
-    u64 serial = *current;
-    handle.m_Index = slot;
-    handle.m_Serial = serial;
-    FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own
-    as::HandlePtr* live = *reinterpret_cast<as::HandlePtr**>(entry + offsetof(as::HandleEntry, ptr));
-    if (live != nullptr) {
-        ptr = *current == serial ? static_cast<as::Context*>(live) : nullptr;
+found:
+    {
+        u64 offset = slot * sizeof(as::HandleEntry);
+        FAKE_VALUE(offset);  // FAKE: both reads of the serial share one offset
+        const u64* current = reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
+        u64 serial = *current;
+        handle.m_Index = slot;
+        handle.m_Serial = serial;
+        FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own
+        as::HandlePtr* live = *reinterpret_cast<as::HandlePtr**>(entry + offsetof(as::HandleEntry, ptr));
+        if (live != nullptr) {
+            ptr = *current == serial ? static_cast<as::Context*>(live) : nullptr;
+        }
     }
-}
 done:
     handle.m_Ptr = ptr;
 }
@@ -462,7 +511,7 @@ void Manager::enterEvent() {
     }
     player::Player* mario = g_Manager->m_PlayerManager->find("mario");
     mario->m_StopWait->requestStop(mario, "MapEntry Stop", as::ContextHandle(), false, true, 800, false, true,
-                               false, true);
+                                   false, true);
     mario->m_SystemCtrl->type = player::SYSTEM_CTRL_MAP_ENTRY;
     // The link the player enters by: the one named, else the map's first, else the debug link.
     LinkNode* link = find(m_EntryBeroName.c_str_or_null());

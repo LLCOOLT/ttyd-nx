@@ -135,8 +135,7 @@ typedef void (*ShapeVisitFn)(void* shape, void* context);
         reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::Ellipse>),    \
         reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::collision::shape::Point>),      \
         reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::user::HammerShape>),            \
-        reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::user::HammerKaitenShape>)       \
-    }
+        reinterpret_cast<::collision::hit::ShapeVisitFn>(&OP<::user::HammerKaitenShape>)}
 
 /**
  * Tests the shape against every other plain shape of the step (`context` is a ShapePairContext).
@@ -167,9 +166,9 @@ void CheckHitMeshD(T& shape, void* context);
 /** The std::type_info of the shape of kind `kind`. */
 inline const std::type_info* ShapeType(s32 kind) {
     static const std::type_info* (*const table[])() = {
-        &GetShapeType<SMesh>,          &GetShapeType<shape::Segment>, &GetShapeType<shape::Sphere>,
-        &GetShapeType<shape::AABB>,    &GetShapeType<shape::AACylinder>, &GetShapeType<shape::YAOBB>,
-        &GetShapeType<shape::OBB>,     &GetShapeType<shape::Ellipse>, &GetShapeType<shape::Point>,
+        &GetShapeType<SMesh>, &GetShapeType<shape::Segment>, &GetShapeType<shape::Sphere>,
+        &GetShapeType<shape::AABB>, &GetShapeType<shape::AACylinder>, &GetShapeType<shape::YAOBB>,
+        &GetShapeType<shape::OBB>, &GetShapeType<shape::Ellipse>, &GetShapeType<shape::Point>,
         &GetShapeType<user::HammerShape>, &GetShapeType<user::HammerKaitenShape>};
     return table[kind]();
 }

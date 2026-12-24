@@ -207,8 +207,7 @@ struct PlayParam {
     /** The defaults below; everything else is 0. */
     PlayParam() = default;
     PlayParam(f32 fade, f32 delay, f32 volume, bool loadData, s32 skipTime, u32 flags, s32 listenerIndex)
-        : m_Fade(0.0f), m_Delay(0.0f), m_Volume(1.0f), m_LoadData(false), m_SkipTime(0), m_Flags(0x10001), m_ListenerIndex(0),
-          m_NoSlot(false), m_NoActor(false), m_Prepare(false), m_Count(0) {
+        : m_Fade(0.0f), m_Delay(0.0f), m_Volume(1.0f), m_LoadData(false), m_SkipTime(0), m_Flags(0x10001), m_ListenerIndex(0), m_NoSlot(false), m_NoActor(false), m_Prepare(false), m_Count(0) {
         m_Fade = Fade(fade);
         m_Delay = delay;
         m_Volume = volume;
@@ -625,6 +624,8 @@ static_assert(sizeof(Manager) == 0x1250, "Manager size");
 extern Manager* g_Manager;
 
 /** The library's manager, through Manager::GetInstance. */
-inline Manager* GetManager() { return Manager::GetInstance(); }
+inline Manager* GetManager() {
+    return Manager::GetInstance();
+}
 
 }  // namespace snd

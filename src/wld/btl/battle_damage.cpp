@@ -79,7 +79,9 @@ inline s32 Rand100() {
 }
 
 /** The value of the battle parameter `name`. */
-inline f32 ParamValue(const char* name) { return data::GetParamData(name, 0)->m_Value; }
+inline f32 ParamValue(const char* name) {
+    return data::GetParamData(name, 0)->m_Value;
+}
 
 /** Whether `unit` has status `status`. */
 inline bool HasStatus(unit::BTLUNIT* unit, s32 status) {
@@ -95,7 +97,9 @@ inline bool IsWeapon(const data::WEAPON* weapon, const char* name) {
 }
 
 /** The unit with index `id`, or null. */
-inline unit::BTLUNIT* GetUnit(u32 id) { return g_BattleWork->getUnit(id); }
+inline unit::BTLUNIT* GetUnit(u32 id) {
+    return g_BattleWork->getUnit(id);
+}
 
 /** The value of entry `index` (BATTLEDATAINDEX_*) of `unit`'s data table, or the number 0 without one. */
 // FAKE: a copy of unit::FindUnitData with empty asm statements, which keep the search and the not-found path
@@ -602,18 +606,18 @@ void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* 
                 damageFlags = result | BTL_CODE_FLAG_FATAL | BTL_CODE_FLAG_FATAL_UNDEAD;
                 // FAKE: Mario's and the partner's arm are the same; written apart so that the kinds are
                 // compared one after the other.
-                if (kindId == UNITKIND_MARIO    ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
+                if (kindId == UNITKIND_MARIO   ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
                     : kindId == UNITKIND_PARTY ? pouch::g_PouchData->checkItem("ITEM_USE_KINKYUU_KINOKO") > 0
-                                                       : HoldsLifeShroom(target)) {
+                                               : HoldsLifeShroom(target)) {
                     damageFlags = result | BTL_CODE_FLAG_FATAL | BTL_CODE_FLAG_FATAL_UNDEAD |
-                        BTL_CODE_FLAG_EMERGENCY_REVIVAL;
+                                  BTL_CODE_FLAG_EMERGENCY_REVIVAL;
                 }
             }
             if (target->m_DamagePattern == weapon::ATTACKPATTERN_BLOW &&
                 ((damageFlags & (BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL_UNDEAD |
                                  BTL_CODE_FLAG_EMERGENCY_REVIVAL)) !=
                      (BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL_UNDEAD) ||
-                     target->m_Regist->m_Values[data::REGIST_BLOW] == 0)) {
+                 target->m_Regist->m_Values[data::REGIST_BLOW] == 0)) {
                 target->m_DamagePattern = 0;
             }
             if (damageFlags & BTL_CODE_FLAG_FATAL_UNDEAD) {
@@ -1629,429 +1633,432 @@ bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::BTLUNIT* 
 
     bool playSeAndVib;
     {
-    s32 curTurn;
-    s32 curStrength;
+        s32 curTurn;
+        s32 curStrength;
 
-    switch (type) {
-    case STATUS_SLEEP:
-        *result |= STATUS_RESULT_SLEEP;
-        break;
-    case STATUS_TERROR:
-        *result |= STATUS_RESULT_TERROR;
-        goto applied_set_result;
-    case STATUS_BLOW:
-        if (turn <= 0) {
-            *result |= STATUS_RESULT_BLOW | STATUS_RESULT_GOOD;
-        } else {
-            *result |= STATUS_RESULT_BLOW | STATUS_RESULT_BAD;
-        }
-        goto canceled_status;
-    case STATUS_DEAD:
-        *result |= STATUS_RESULT_DEAD;
-        break;
-    default:
-        break;
-    }
-
-    if (unit->setStatus(type, turn, strength)) {
-        if (type == STATUS_FIRE) {
-            unit->m_Status.m_KindId = 0;
-            if (attacker != nullptr) {
-                unit->m_Status.m_KindId = attacker->m_KindId;
-            }
-        } else if (isBuffStatus(type)) {
-            *result |= STATUS_RESULT_GOOD;
-            goto applied_status;
-        } else if (type == STATUS_FREEZE) {
-            unit->m_Status.m_FreezeKindId = 0;
-            if (attacker != nullptr) {
-                unit->m_Status.m_FreezeKindId = attacker->m_KindId;
-            }
-        }
-    applied_set_result:
-        if (turn <= 0) {
-            *result |= STATUS_RESULT_GOOD;
-        } else {
-            *result |= STATUS_RESULT_BAD;
-        }
-        goto applied_status;
-    } else {
-        if (isBuffStatus(type)) {
-            *result |= STATUS_RESULT_GOOD;
-        } else if (turn > 0) {
-            *result |= STATUS_RESULT_BAD;
-        } else {
-            *result |= STATUS_RESULT_GOOD;
-        }
-        goto canceled_status;
-    }
-
-applied_status: {
-    f32 ex = unit->m_Position.get_x();
-    f32 ey = unit->m_Position.get_y();
-    f32 ez = unit->m_Position.get_z();
-    ex += unit->m_StatusEffectOffset.get_x() * unit->m_StatusMg;
-    if (unit->m_Attribute & unit::UNITATTR_Ceil) {
-        if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
-            unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
-            ey -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
-        } else {
-            ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
-        }
-    } else {
-        ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
-    }
-    ez += unit->m_StatusMg * unit->m_StatusEffectOffset.get_z();
-
-    s32 markKind;
-
-    switch (type) {
-    case STATUS_SLEEP:
-        effect::Entry(g_BattleWork->m_EffectManager, "sleep", "Eff_CMN_BTL_Condition_Sleep",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_CONFUSION:
-        effect::Entry(g_BattleWork->m_EffectManager, "confusion", "Eff_CMN_BTL_Condition_Confusion",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_STAN:
-        effect::Entry(g_BattleWork->m_EffectManager, "stan", "Eff_CMN_BTL_Condition_Stop",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_GURUGURU:
-        effect::Entry(g_BattleWork->m_EffectManager, "guruguru", "Eff_CMN_BTL_Condition_Round",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_POISON:
-        effect::Entry(g_BattleWork->m_EffectManager, "poison", "Eff_CMN_BTL_Condition_Poison",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_BIRIBIRI:
-        effect::Entry(g_BattleWork->m_EffectManager, "sleep", "Eff_CMN_BTL_Condition_Spark_Wave",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_CHARGE:
-        effect::Entry(g_BattleWork->m_EffectManager, "charge", "Eff_CMN_BTL_Condition_Charge",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        unit->getStatus(STATUS_CHARGE, &curTurn, &curStrength);
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
-            ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP, curStrength, ex, ey + 40.0f, ez);
-        break;
-    case STATUS_BOMB_COUNTER:
-        effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Bomb",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_COUNTER:
-        effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Revenge",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_BIG:
-        effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Big",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP;
-        goto ui_updown_size_pow;
-    case STATUS_SMALL:
-        effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Minimini",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_DOWN;
-        goto ui_updown_size_pow;
-    case STATUS_TUYOTUYO:
-        effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP;
-        goto ui_updown_size_pow;
-    case STATUS_YOWAYOWA:
-        effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Yowayowa",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_DOWN;
-    ui_updown_size_pow:
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(markKind, strength, ex, ey + 40.0f, ez);
-        break;
-    case STATUS_HARD:
-        effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
-            ui::UIUpDown::UP_DOWN_KIND_DEFENSE_UP, strength, ex, ey + 40.0f, ez);
-        break;
-    case STATUS_SOFT:
-        effect::Entry(g_BattleWork->m_EffectManager, "soft", "Eff_CMN_BTL_Condition_Soft",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
-            ui::UIUpDown::UP_DOWN_KIND_DEFENSE_DOWN, strength, ex, ey + 40.0f, ez);
-        break;
-    case STATUS_QUICK:
-        effect::Entry(g_BattleWork->m_EffectManager, "quick", "Eff_CMN_BTL_Condition_Fast",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_SLOW:
-        effect::Entry(g_BattleWork->m_EffectManager, "slow", "Eff_CMN_BTL_Condition_Curse",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_FIRE:
-        effect::Entry(g_BattleWork->m_EffectManager, "fire", "Eff_CMN_BTL_Condition_Fire",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_FREEZE:
-        effect::Entry(g_BattleWork->m_EffectManager, "freeze", "Eff_CMN_BTL_Condition_Ice",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_ALLERGY:
-        effect::Entry(g_BattleWork->m_EffectManager, "allergy", "Eff_CMN_BTL_Condition_Invalid",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_TRANS:
-        effect::Entry(g_BattleWork->m_EffectManager, "trans", "Eff_CMN_BTL_Condition_Transparent",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_REGENERATION_HP:
-        effect::Entry(g_BattleWork->m_EffectManager, "hp", "Eff_CMN_BTL_Condition_Hpup",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_REGENERATION_FP:
-        effect::Entry(g_BattleWork->m_EffectManager, "fp", "Eff_CMN_BTL_Condition_Fpup",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_DODGE:
-        effect::Entry(g_BattleWork->m_EffectManager, "dodge", "Eff_CMN_BTL_Condition_Avoid",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_TERROR:
-        effect::Entry(g_BattleWork->m_EffectManager, "dead", "Eff_CMN_BTL_Condition_Fear",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_DEAD:
-        effect::Entry(g_BattleWork->m_EffectManager, "dead", "Eff_CMN_BTL_Condition_Black",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_MAJINAI_POWERUP:
-        effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
-            ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP, strength, ex, ey + 40.0f, ez);
-        break;
-    case STATUS_MAJINAI_DEFENSEUP:
-        effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
-            ui::UIUpDown::UP_DOWN_KIND_DEFENSE_UP, strength, ex, ey + 40.0f, ez);
-        break;
-    default:
-        break;
-    }
-
-    goto check_status;
-}
-
-canceled_status: {
-    f32 ex = unit->m_Position.get_x();
-    f32 ey = unit->m_Position.get_y();
-    f32 ez = unit->m_Position.get_z();
-    ex += unit->m_StatusEffectOffset.get_x() * unit->m_StatusMg;
-    if (unit->m_Attribute & unit::UNITATTR_Ceil) {
-        if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
-            unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
-            ey -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
-        } else {
-            ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
-        }
-    } else {
-        ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
-    }
-    ez += unit->m_StatusMg * unit->m_StatusEffectOffset.get_z();
-    switch (type) {
-    case STATUS_FIRE:
-        effect::Entry(g_BattleWork->m_EffectManager, "fire", "Eff_CMN_BTL_Condition_Fire",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_FREEZE: {
-        f32 px, py, pz;
-        unit::Model* model = part->m_Model.get();
-        if (model != nullptr && model->m_Placement != nullptr) {
-            const math::Vec3& pos = model->m_Placement->m_Position;
-            f32 x = pos.get_x();
-            f32 y = pos.get_y();
-            f32 z = pos.get_z();
-            px = x / ui::g_DispScale;
-            py = y / ui::g_DispScale;
-            pz = z / ui::g_DispScale;
-        } else {
-            part->getPosition(&px, &py, &pz);
-        }
-        f32 mg = unit->m_StatusMg;
-        const math::Vec3& fireOff = unit->m_UnitData->m_FireEffectOffset;
-        px += mg * fireOff.get_x();
-        py += mg * fireOff.get_y() + unit->getBodyParts()->m_EffectOffsetY;
-        pz += mg * fireOff.get_z();
-        effect::Entry(g_BattleWork->m_EffectManager, "freeze", "Eff_CMN_BTL_Condition_Ice",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        effect::Entry(g_BattleWork->m_EffectManager, "steam", "Eff_CMN_BTL_Steam",
-                      math::Vec3(px, py, pz) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        snd::se::PlayPos("", "SE_EFF_Fire_Vanish", ex * ui::g_DispScale, ey * ui::g_DispScale, ez * ui::g_DispScale,
-                         snd::Fade(0.0f), 0.0f, 1.0f);
-        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
-            snd::se::PlayPos("", "VIB_EFF_Fire_Vanish", ex * ui::g_DispScale, ey * ui::g_DispScale,
-                             ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        break;
-    }
-    case STATUS_HARD:
-        effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        snd::se::PlayPos("", "SE_EFF_Funyafunya_to_Kachikachi", ex * ui::g_DispScale, ey * ui::g_DispScale,
-                         ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
-            snd::se::PlayPos("", "VIB_EFF_Funyafunya_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
-                             ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        break;
-    case STATUS_SOFT:
-        effect::Entry(g_BattleWork->m_EffectManager, "soft", "Eff_CMN_BTL_Condition_Soft",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        snd::se::PlayPos("", "SE_EFF_Kachikachi_to_Funyafunya", ex * ui::g_DispScale, ey * ui::g_DispScale,
-                         ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
-            snd::se::PlayPos("", "VIB_EFF_Kachikachi_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
-                             ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        break;
-    case STATUS_QUICK:
-        effect::Entry(g_BattleWork->m_EffectManager, "quick", "Eff_CMN_BTL_Condition_Fast",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_SLOW:
-        effect::Entry(g_BattleWork->m_EffectManager, "slow", "Eff_CMN_BTL_Condition_Curse",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_BIG:
-        effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Big",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
-            snd::se::PlayPos("", "VIB_EFF_Minimini_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
-                             ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        break;
-    case STATUS_SMALL:
-        effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Minimini",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
-            snd::se::PlayPos("", "VIB_EFF_Dekadeka_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
-                             ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
-        }
-        break;
-    case STATUS_TUYOTUYO:
-        effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    case STATUS_YOWAYOWA:
-        effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Yowayowa",
-                      math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
-                      math::Vec3(0.0f, 0.0f, 0.0f));
-        break;
-    default:
-        break;
-    }
-    playSeAndVib = false;
-    goto after_effect;
-}
-
-check_status: {
-    unit->getStatus(type, &curTurn, &curStrength);
-    playSeAndVib = false;
-    switch (type) {
-    case STATUS_ALLERGY:
-    case STATUS_SLEEP:
-    case STATUS_STAN:
-    case STATUS_GURUGURU:
-    case STATUS_CONFUSION:
-    case STATUS_BIRIBIRI:
-    case STATUS_DODGE:
-    case STATUS_FIRE:
-    case STATUS_FREEZE:
-    case STATUS_BIG:
-    case STATUS_SMALL:
-    case STATUS_TUYOTUYO:
-    case STATUS_YOWAYOWA:
-    case STATUS_HARD:
-    case STATUS_SOFT:
-    case STATUS_TRANS:
-    case STATUS_QUICK:
-    case STATUS_SLOW:
-    case STATUS_COUNTER:
-    case STATUS_BOMB_COUNTER:
-    case STATUS_REGENERATION_HP:
-    case STATUS_REGENERATION_FP:
-        if (curTurn > 0) {
-            BattleStatusChangeInfoSetAnnouce(unit, type, curTurn, 1);
-            BattleStatusChangeMsgSetAnnouce(unit, type, 1, curTurn, unit->m_StatusChangeSerial);
-            playSeAndVib = true;
-        }
-        break;
-    case STATUS_POISON:
-        if (curStrength > 0) {
-            BattleStatusChangeInfoSetAnnouce(unit, STATUS_POISON, curStrength, 1);
-            BattleStatusChangeMsgSetAnnouce(unit, STATUS_POISON, 1, curStrength, unit->m_StatusChangeSerial);
-            playSeAndVib = true;
-        }
-        break;
-    case STATUS_CHARGE:
-        if (curStrength >= 1) {
-            if (oldCharge == curStrength) {
-                BattleStatusChangeInfoSetAnnouce(unit, STATUS_CHARGE, curStrength, 0);
-                BattleStatusChangeMsgSetAnnouce(unit, STATUS_CHARGE, 0, 0, unit->m_StatusChangeSerial);
+        switch (type) {
+        case STATUS_SLEEP:
+            *result |= STATUS_RESULT_SLEEP;
+            break;
+        case STATUS_TERROR:
+            *result |= STATUS_RESULT_TERROR;
+            goto applied_set_result;
+        case STATUS_BLOW:
+            if (turn <= 0) {
+                *result |= STATUS_RESULT_BLOW | STATUS_RESULT_GOOD;
             } else {
-                BattleStatusChangeInfoSetAnnouce(unit, STATUS_CHARGE, curStrength, 1);
-                BattleStatusChangeMsgSetAnnouce(unit, STATUS_CHARGE, 1, curStrength, unit->m_StatusChangeSerial);
+                *result |= STATUS_RESULT_BLOW | STATUS_RESULT_BAD;
             }
-            playSeAndVib = true;
+            goto canceled_status;
+        case STATUS_DEAD:
+            *result |= STATUS_RESULT_DEAD;
+            break;
+        default:
+            break;
         }
-        break;
-    case STATUS_MAJINAI_POWERUP:
-    case STATUS_MAJINAI_DEFENSEUP:
-        playSeAndVib = true;
-        break;
-    default:
-        break;
+
+        if (unit->setStatus(type, turn, strength)) {
+            if (type == STATUS_FIRE) {
+                unit->m_Status.m_KindId = 0;
+                if (attacker != nullptr) {
+                    unit->m_Status.m_KindId = attacker->m_KindId;
+                }
+            } else if (isBuffStatus(type)) {
+                *result |= STATUS_RESULT_GOOD;
+                goto applied_status;
+            } else if (type == STATUS_FREEZE) {
+                unit->m_Status.m_FreezeKindId = 0;
+                if (attacker != nullptr) {
+                    unit->m_Status.m_FreezeKindId = attacker->m_KindId;
+                }
+            }
+        applied_set_result:
+            if (turn <= 0) {
+                *result |= STATUS_RESULT_GOOD;
+            } else {
+                *result |= STATUS_RESULT_BAD;
+            }
+            goto applied_status;
+        } else {
+            if (isBuffStatus(type)) {
+                *result |= STATUS_RESULT_GOOD;
+            } else if (turn > 0) {
+                *result |= STATUS_RESULT_BAD;
+            } else {
+                *result |= STATUS_RESULT_GOOD;
+            }
+            goto canceled_status;
+        }
+
+    applied_status:
+        {
+            f32 ex = unit->m_Position.get_x();
+            f32 ey = unit->m_Position.get_y();
+            f32 ez = unit->m_Position.get_z();
+            ex += unit->m_StatusEffectOffset.get_x() * unit->m_StatusMg;
+            if (unit->m_Attribute & unit::UNITATTR_Ceil) {
+                if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
+                    unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
+                    ey -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+                } else {
+                    ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+                }
+            } else {
+                ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+            }
+            ez += unit->m_StatusMg * unit->m_StatusEffectOffset.get_z();
+
+            s32 markKind;
+
+            switch (type) {
+            case STATUS_SLEEP:
+                effect::Entry(g_BattleWork->m_EffectManager, "sleep", "Eff_CMN_BTL_Condition_Sleep",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_CONFUSION:
+                effect::Entry(g_BattleWork->m_EffectManager, "confusion", "Eff_CMN_BTL_Condition_Confusion",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_STAN:
+                effect::Entry(g_BattleWork->m_EffectManager, "stan", "Eff_CMN_BTL_Condition_Stop",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_GURUGURU:
+                effect::Entry(g_BattleWork->m_EffectManager, "guruguru", "Eff_CMN_BTL_Condition_Round",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_POISON:
+                effect::Entry(g_BattleWork->m_EffectManager, "poison", "Eff_CMN_BTL_Condition_Poison",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_BIRIBIRI:
+                effect::Entry(g_BattleWork->m_EffectManager, "sleep", "Eff_CMN_BTL_Condition_Spark_Wave",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_CHARGE:
+                effect::Entry(g_BattleWork->m_EffectManager, "charge", "Eff_CMN_BTL_Condition_Charge",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                unit->getStatus(STATUS_CHARGE, &curTurn, &curStrength);
+                g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+                    ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP, curStrength, ex, ey + 40.0f, ez);
+                break;
+            case STATUS_BOMB_COUNTER:
+                effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Bomb",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_COUNTER:
+                effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Revenge",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_BIG:
+                effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Big",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP;
+                goto ui_updown_size_pow;
+            case STATUS_SMALL:
+                effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Minimini",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_DOWN;
+                goto ui_updown_size_pow;
+            case STATUS_TUYOTUYO:
+                effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP;
+                goto ui_updown_size_pow;
+            case STATUS_YOWAYOWA:
+                effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Yowayowa",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                markKind = ui::UIUpDown::UP_DOWN_KIND_ATTACK_DOWN;
+            ui_updown_size_pow:
+                g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(markKind, strength, ex, ey + 40.0f, ez);
+                break;
+            case STATUS_HARD:
+                effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+                    ui::UIUpDown::UP_DOWN_KIND_DEFENSE_UP, strength, ex, ey + 40.0f, ez);
+                break;
+            case STATUS_SOFT:
+                effect::Entry(g_BattleWork->m_EffectManager, "soft", "Eff_CMN_BTL_Condition_Soft",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+                    ui::UIUpDown::UP_DOWN_KIND_DEFENSE_DOWN, strength, ex, ey + 40.0f, ez);
+                break;
+            case STATUS_QUICK:
+                effect::Entry(g_BattleWork->m_EffectManager, "quick", "Eff_CMN_BTL_Condition_Fast",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_SLOW:
+                effect::Entry(g_BattleWork->m_EffectManager, "slow", "Eff_CMN_BTL_Condition_Curse",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_FIRE:
+                effect::Entry(g_BattleWork->m_EffectManager, "fire", "Eff_CMN_BTL_Condition_Fire",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_FREEZE:
+                effect::Entry(g_BattleWork->m_EffectManager, "freeze", "Eff_CMN_BTL_Condition_Ice",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_ALLERGY:
+                effect::Entry(g_BattleWork->m_EffectManager, "allergy", "Eff_CMN_BTL_Condition_Invalid",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_TRANS:
+                effect::Entry(g_BattleWork->m_EffectManager, "trans", "Eff_CMN_BTL_Condition_Transparent",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_REGENERATION_HP:
+                effect::Entry(g_BattleWork->m_EffectManager, "hp", "Eff_CMN_BTL_Condition_Hpup",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_REGENERATION_FP:
+                effect::Entry(g_BattleWork->m_EffectManager, "fp", "Eff_CMN_BTL_Condition_Fpup",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_DODGE:
+                effect::Entry(g_BattleWork->m_EffectManager, "dodge", "Eff_CMN_BTL_Condition_Avoid",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_TERROR:
+                effect::Entry(g_BattleWork->m_EffectManager, "dead", "Eff_CMN_BTL_Condition_Fear",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_DEAD:
+                effect::Entry(g_BattleWork->m_EffectManager, "dead", "Eff_CMN_BTL_Condition_Black",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_MAJINAI_POWERUP:
+                effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+                    ui::UIUpDown::UP_DOWN_KIND_ATTACK_UP, strength, ex, ey + 40.0f, ez);
+                break;
+            case STATUS_MAJINAI_DEFENSEUP:
+                effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                g_BattleWork->m_UIManager->getUI<ui::UIUpDown>()->entryMark(
+                    ui::UIUpDown::UP_DOWN_KIND_DEFENSE_UP, strength, ex, ey + 40.0f, ez);
+                break;
+            default:
+                break;
+            }
+
+            goto check_status;
+        }
+
+    canceled_status:
+        {
+            f32 ex = unit->m_Position.get_x();
+            f32 ey = unit->m_Position.get_y();
+            f32 ez = unit->m_Position.get_z();
+            ex += unit->m_StatusEffectOffset.get_x() * unit->m_StatusMg;
+            if (unit->m_Attribute & unit::UNITATTR_Ceil) {
+                if (unit->m_Kind == "UNITKIND_ENEMY_BASABASA" || unit->m_Kind == "UNITKIND_ENEMY_BASABASA_CHURURU" ||
+                    unit->m_Kind == "UNITKIND_ENEMY_BASABASA_GREEN") {
+                    ey -= unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+                } else {
+                    ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+                }
+            } else {
+                ey += unit->m_StatusEffectOffset.get_y() * unit->m_StatusMg;
+            }
+            ez += unit->m_StatusMg * unit->m_StatusEffectOffset.get_z();
+            switch (type) {
+            case STATUS_FIRE:
+                effect::Entry(g_BattleWork->m_EffectManager, "fire", "Eff_CMN_BTL_Condition_Fire",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_FREEZE: {
+                f32 px, py, pz;
+                unit::Model* model = part->m_Model.get();
+                if (model != nullptr && model->m_Placement != nullptr) {
+                    const math::Vec3& pos = model->m_Placement->m_Position;
+                    f32 x = pos.get_x();
+                    f32 y = pos.get_y();
+                    f32 z = pos.get_z();
+                    px = x / ui::g_DispScale;
+                    py = y / ui::g_DispScale;
+                    pz = z / ui::g_DispScale;
+                } else {
+                    part->getPosition(&px, &py, &pz);
+                }
+                f32 mg = unit->m_StatusMg;
+                const math::Vec3& fireOff = unit->m_UnitData->m_FireEffectOffset;
+                px += mg * fireOff.get_x();
+                py += mg * fireOff.get_y() + unit->getBodyParts()->m_EffectOffsetY;
+                pz += mg * fireOff.get_z();
+                effect::Entry(g_BattleWork->m_EffectManager, "freeze", "Eff_CMN_BTL_Condition_Ice",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                effect::Entry(g_BattleWork->m_EffectManager, "steam", "Eff_CMN_BTL_Steam",
+                              math::Vec3(px, py, pz) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                snd::se::PlayPos("", "SE_EFF_Fire_Vanish", ex * ui::g_DispScale, ey * ui::g_DispScale, ez * ui::g_DispScale,
+                                 snd::Fade(0.0f), 0.0f, 1.0f);
+                if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
+                    snd::se::PlayPos("", "VIB_EFF_Fire_Vanish", ex * ui::g_DispScale, ey * ui::g_DispScale,
+                                     ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                break;
+            }
+            case STATUS_HARD:
+                effect::Entry(g_BattleWork->m_EffectManager, "hard", "Eff_CMN_BTL_Condition_Curing",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                snd::se::PlayPos("", "SE_EFF_Funyafunya_to_Kachikachi", ex * ui::g_DispScale, ey * ui::g_DispScale,
+                                 ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
+                if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
+                    snd::se::PlayPos("", "VIB_EFF_Funyafunya_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
+                                     ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                break;
+            case STATUS_SOFT:
+                effect::Entry(g_BattleWork->m_EffectManager, "soft", "Eff_CMN_BTL_Condition_Soft",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                snd::se::PlayPos("", "SE_EFF_Kachikachi_to_Funyafunya", ex * ui::g_DispScale, ey * ui::g_DispScale,
+                                 ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
+                if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
+                    snd::se::PlayPos("", "VIB_EFF_Kachikachi_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
+                                     ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                break;
+            case STATUS_QUICK:
+                effect::Entry(g_BattleWork->m_EffectManager, "quick", "Eff_CMN_BTL_Condition_Fast",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_SLOW:
+                effect::Entry(g_BattleWork->m_EffectManager, "slow", "Eff_CMN_BTL_Condition_Curse",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_BIG:
+                effect::Entry(g_BattleWork->m_EffectManager, "counter", "Eff_CMN_BTL_Condition_Big",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
+                    snd::se::PlayPos("", "VIB_EFF_Minimini_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
+                                     ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                break;
+            case STATUS_SMALL:
+                effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Minimini",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                if (unit->m_KindId == UNITKIND_MARIO || unit->m_KindId == UNITKIND_PARTY) {
+                    snd::se::PlayPos("", "VIB_EFF_Dekadeka_to_Normal", ex * ui::g_DispScale, ey * ui::g_DispScale,
+                                     ez * ui::g_DispScale, snd::Fade(0.0f), 0.0f, 1.0f);
+                }
+                break;
+            case STATUS_TUYOTUYO:
+                effect::Entry(g_BattleWork->m_EffectManager, "tuyotuyo", "Eff_CMN_BTL_Condition_Strong",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            case STATUS_YOWAYOWA:
+                effect::Entry(g_BattleWork->m_EffectManager, "small", "Eff_CMN_BTL_Condition_Yowayowa",
+                              math::Vec3(ex, ey, ez + 10.0f) * ui::g_DispScale, 1.0f,
+                              math::Vec3(0.0f, 0.0f, 0.0f));
+                break;
+            default:
+                break;
+            }
+            playSeAndVib = false;
+            goto after_effect;
+        }
+
+    check_status:
+        {
+            unit->getStatus(type, &curTurn, &curStrength);
+            playSeAndVib = false;
+            switch (type) {
+            case STATUS_ALLERGY:
+            case STATUS_SLEEP:
+            case STATUS_STAN:
+            case STATUS_GURUGURU:
+            case STATUS_CONFUSION:
+            case STATUS_BIRIBIRI:
+            case STATUS_DODGE:
+            case STATUS_FIRE:
+            case STATUS_FREEZE:
+            case STATUS_BIG:
+            case STATUS_SMALL:
+            case STATUS_TUYOTUYO:
+            case STATUS_YOWAYOWA:
+            case STATUS_HARD:
+            case STATUS_SOFT:
+            case STATUS_TRANS:
+            case STATUS_QUICK:
+            case STATUS_SLOW:
+            case STATUS_COUNTER:
+            case STATUS_BOMB_COUNTER:
+            case STATUS_REGENERATION_HP:
+            case STATUS_REGENERATION_FP:
+                if (curTurn > 0) {
+                    BattleStatusChangeInfoSetAnnouce(unit, type, curTurn, 1);
+                    BattleStatusChangeMsgSetAnnouce(unit, type, 1, curTurn, unit->m_StatusChangeSerial);
+                    playSeAndVib = true;
+                }
+                break;
+            case STATUS_POISON:
+                if (curStrength > 0) {
+                    BattleStatusChangeInfoSetAnnouce(unit, STATUS_POISON, curStrength, 1);
+                    BattleStatusChangeMsgSetAnnouce(unit, STATUS_POISON, 1, curStrength, unit->m_StatusChangeSerial);
+                    playSeAndVib = true;
+                }
+                break;
+            case STATUS_CHARGE:
+                if (curStrength >= 1) {
+                    if (oldCharge == curStrength) {
+                        BattleStatusChangeInfoSetAnnouce(unit, STATUS_CHARGE, curStrength, 0);
+                        BattleStatusChangeMsgSetAnnouce(unit, STATUS_CHARGE, 0, 0, unit->m_StatusChangeSerial);
+                    } else {
+                        BattleStatusChangeInfoSetAnnouce(unit, STATUS_CHARGE, curStrength, 1);
+                        BattleStatusChangeMsgSetAnnouce(unit, STATUS_CHARGE, 1, curStrength, unit->m_StatusChangeSerial);
+                    }
+                    playSeAndVib = true;
+                }
+                break;
+            case STATUS_MAJINAI_POWERUP:
+            case STATUS_MAJINAI_DEFENSEUP:
+                playSeAndVib = true;
+                break;
+            default:
+                break;
+            }
+        }
     }
-}
-}
 
 after_effect:
     math::Vec3 hitPos;
@@ -2645,7 +2652,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
                     BattleDamageDirect(attacker->m_Id, target, part, 0, 0, 0, result, weapon->m_DamagePattern, 0,
                                        weapon->m_Element, false, attacker->m_Id, weapon->m_SpecialFlags);
                     BattleDamageDirect(unit::BTLID_SYSTEM, attacker, nullptr, 1, 0, 0,
-                                           BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_COUNTER_AC, 0, 0, 0, true,
+                                       BTL_CODE_FLAG_LASTATTACK | BTL_CODE_COUNTERDMG_COUNTER_AC, 0, 0, 0, true,
                                        target->m_Id, weapon->m_SpecialFlags);
                     return -1;
                 }
@@ -2923,7 +2930,7 @@ s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNIT
         target->m_DamagePattern = 0;
         BattleDamageSound(attacker, target, part, 999, 0, statusRes, BTL_CODE_DMG_DEATH, 0, 0, 0);
         u32 localDmgCode = BTL_CODE_FLAG_LASTATTACK | BTL_CODE_FLAG_FATAL | BTL_CODE_FLAG_FATAL_UNDEAD |
-            BTL_CODE_DMG_NORMAL;
+                           BTL_CODE_DMG_NORMAL;
         CheckDamageCodeEmergencyRevival(target, &localDmgCode);
         RunTargetDamageEvent(target, static_cast<s32>(localDmgCode));
         ret = BTL_CODE_HIT;
@@ -3255,7 +3262,7 @@ __attribute__((noinline)) s32 BattleCheckCounter(CounterWork* work, unit::BTLUNI
         target->getStatus(STATUS_BIRIBIRI, &turn, &strength);
         if ((turn != 0 || target->m_BadgeBiribiri != 0 ||
              (counter & (unit::PARTSATTRCOUNTER_Thunder | unit::PARTSATTRCOUNTER_Spread_Thunder)) != 0) &&
-             !(resist & data::WEAPON_COUNTER_RESIST_THUNDER)) {
+            !(resist & data::WEAPON_COUNTER_RESIST_THUNDER)) {
             attacker->getStatus(STATUS_BIRIBIRI, &turn, &strength);
             if (turn == 0 && attacker->m_BadgeBiribiri == 0) {
                 work->m_Type = BTL_CODE_COUNTERDMG_BIRIBIRI;
@@ -3712,7 +3719,7 @@ void BattleAttackDeclareAll(s32 index) {
             union {
                 s32 i;
                 f32 f;
-            } u = { static_cast<s32>(raw) };
+            } u = {static_cast<s32>(raw)};
             if (static_cast<s32>(u.f) == 0) {
                 continue;
             }
@@ -4200,7 +4207,7 @@ __attribute__((noinline)) void BattleAttackEndAll(s32 index) {
             union {
                 s32 i;
                 f32 f;
-            } u = { static_cast<s32>(raw) };
+            } u = {static_cast<s32>(raw)};
             empty = static_cast<s32>(u.f) == 0;
         } else if (__builtin_expect_with_probability(data.m_Type == unit::UNITWORK_INT, 0, 0.185)) {
             // FAKE: hides the value from the optimizer.

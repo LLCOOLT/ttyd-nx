@@ -232,36 +232,36 @@ void DecalComponent::changePass(std::string_view pass) {
     size_t len = pass.size();
     size_t cmpLen = __builtin_annotation(len, "fake");
     switch (len) {
-        case 0:
-            break;
-        case 6:
-            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
-            if (std::memcmp(pass.data(), "\xe9\x80\x9a\xe5\xb8\xb8", cmpLen) == 0) {
-                value = __builtin_annotation(Decal::PASS_DEFAULT, "fake");
-            } else {
-                value = Decal::PASS_DEFAULT;
-            }
-            break;
-        case 10:
-            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
-            if (std::memcmp(pass.data(), "AfterGrass", cmpLen) == 0) {
-                value = __builtin_annotation(Decal::PASS_AFTER_GRASS, "fake");
-            } else {
-                value = Decal::PASS_DEFAULT;
-            }
-            break;
-        case 14:
-            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
-            if (std::memcmp(pass.data(), "PostReflection", cmpLen) == 0) {
-                value = __builtin_annotation(Decal::PASS_POST_REFLECTION, "fake");
-            } else {
-                value = Decal::PASS_DEFAULT;
-            }
-            break;
-        default:
-            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
-            value = __builtin_annotation(Decal::PASS_DEFAULT, "fake2");
-            break;
+    case 0:
+        break;
+    case 6:
+        // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
+        if (std::memcmp(pass.data(), "\xe9\x80\x9a\xe5\xb8\xb8", cmpLen) == 0) {
+            value = __builtin_annotation(Decal::PASS_DEFAULT, "fake");
+        } else {
+            value = Decal::PASS_DEFAULT;
+        }
+        break;
+    case 10:
+        // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
+        if (std::memcmp(pass.data(), "AfterGrass", cmpLen) == 0) {
+            value = __builtin_annotation(Decal::PASS_AFTER_GRASS, "fake");
+        } else {
+            value = Decal::PASS_DEFAULT;
+        }
+        break;
+    case 14:
+        // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
+        if (std::memcmp(pass.data(), "PostReflection", cmpLen) == 0) {
+            value = __builtin_annotation(Decal::PASS_POST_REFLECTION, "fake");
+        } else {
+            value = Decal::PASS_DEFAULT;
+        }
+        break;
+    default:
+        // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
+        value = __builtin_annotation(Decal::PASS_DEFAULT, "fake2");
+        break;
     }
     for (size_t i = 0; m_Decals.size() > i; i++) {
         m_Decals[i].m_Pass = value;

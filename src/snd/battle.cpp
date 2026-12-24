@@ -21,12 +21,7 @@ namespace snd {
 
 /** No music yet; Play starts it. */
 Battle::Battle()
-    : m_State(STATE_NONE), m_Data(), m_Start(), m_Intro(), m_Main(), m_Command(), m_FanfareWin(),
-      m_FanfareWinPartyDown(), m_StageSuffix(), m_Volume(1.0f), m_VolumeEx(1.0f), m_VolumeExTarget(1.0f), m_Lpf(0.0f),
-      m_LpfTarget(0.0f), m_CrossFadeTime(1000.0f), m_StateTime(0), m_RequestCommand(false),
-      m_RequestMain(false), reserved_2ae(false), m_NormalBGM(false), m_SavedBgmVolume(0.0f),
-      m_SavedMonoBgmRate(0.0f), m_SavedMonoBgmLpf(0.0f), m_SavedMonoPeraRate(0.0f), m_SavedMonoPeraLpf(0.0f),
-      m_SavedAmbLpf(0.0f) {}
+    : m_State(STATE_NONE), m_Data(), m_Start(), m_Intro(), m_Main(), m_Command(), m_FanfareWin(), m_FanfareWinPartyDown(), m_StageSuffix(), m_Volume(1.0f), m_VolumeEx(1.0f), m_VolumeExTarget(1.0f), m_Lpf(0.0f), m_LpfTarget(0.0f), m_CrossFadeTime(1000.0f), m_StateTime(0), m_RequestCommand(false), m_RequestMain(false), reserved_2ae(false), m_NormalBGM(false), m_SavedBgmVolume(0.0f), m_SavedMonoBgmRate(0.0f), m_SavedMonoBgmLpf(0.0f), m_SavedMonoPeraRate(0.0f), m_SavedMonoPeraLpf(0.0f), m_SavedAmbLpf(0.0f) {}
 
 /** Stops the music at once. */
 Battle::~Battle() {

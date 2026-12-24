@@ -728,7 +728,7 @@ void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags);
 u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                                     data::WEAPON* weapon, u32 flags);
 bool BattleSetStatusDamage(u32* result, unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
-                          u32 special, u32 type, s32 rate, s32 levelDiff, s32 turn, u32 strength);
+                           u32 special, u32 type, s32 rate, s32 levelDiff, s32 turn, u32 strength);
 s32 BattlePreCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                          data::WEAPON* weapon, u32 flags);
 s32 BattleCheckDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, data::WEAPON* weapon,

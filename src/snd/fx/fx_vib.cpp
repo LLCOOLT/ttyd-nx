@@ -17,7 +17,9 @@ namespace fx {
 FxVib::FxVib(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxVib::Release() { FxBase::Release(); }
+void FxVib::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -27,15 +29,16 @@ namespace atk {
 
 /** Makes the two filters, for the bands around 500 and 2000 Hz. */
 FxVib::FxVib()
-    : m_HighGain(1.0f), m_TargetHighGain(1.0f), m_LowGain(1.0f), m_TargetLowGain(1.0f), m_Levels(),
-      m_CallbackUser(nullptr), m_Callback(nullptr) {
+    : m_HighGain(1.0f), m_TargetHighGain(1.0f), m_LowGain(1.0f), m_TargetLowGain(1.0f), m_Levels(), m_CallbackUser(nullptr), m_Callback(nullptr) {
     m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     InitFilter(0, 500);
     InitFilter(1, 2000);
 }
 
 /** Frees the filters. */
-FxVib::~FxVib() { m_Filters.reset(nullptr); }
+FxVib::~FxVib() {
+    m_Filters.reset(nullptr);
+}
 
 /** Moves `value` half way to `target`, or onto it once the step is below 0.1. */
 static inline void Approach(float& value, float target) {
@@ -54,50 +57,50 @@ static const float LEVEL_LOG_FULL = 4.516f;
 // `channel` and moves `level` half way to the band's level, from 0 (silent) to 1 (full scale).
 // FAKE: a macro and not a function, and `sampleCount` and the `last*` locals: both only keep the order of the
 // original's code.
-#define FX_VIB_MEASURE_LEVEL(MIX_SECOND, channel, index, first, second, count, level)                 \
-    do {                                                                                              \
-        snd::coef::BiQuadHistory& history = m_Filters->m_History[channel][index];                     \
-        float gain = m_Filters->m_Coefs[index]->m_Mix;                                                \
-        float x1 = history.x1;                                                                        \
-        float x2 = history.x2;                                                                        \
-        float y1 = history.y1;                                                                        \
-        float y2 = history.y2;                                                                        \
-        float average = 0.0f;                                                                         \
-        m_Mutex.Lock();                                                                               \
-        snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();                                \
-        m_Mutex.Unlock();                                                                             \
-        snd::coef::Coefficients c = coef->m_Coef;                                                     \
-        const int& sampleCount = (count);                                                             \
-        float& lastX1 = history.x1;                                                                   \
-        float& lastX2 = history.x2;                                                                   \
-        float& lastY1 = history.y1;                                                                   \
-        float& lastY2 = history.y2;                                                                   \
-        for (int i = 0; i < sampleCount; i++) {                                                       \
-            float x = static_cast<float>(MIX_SECOND ? (first)[i] + (second)[i] : (first)[i]);         \
-            float y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;                       \
-            x2 = x1;                                                                                  \
-            x1 = x;                                                                                   \
-            y2 = y1;                                                                                  \
-            y1 = y;                                                                                   \
-            average = (average + std::fabs(gain * y)) * 0.5f;                                         \
-        }                                                                                             \
-        /* The average on a log scale, as a percentage from -100 (silent) to 0 (full scale) */        \
-        float logLevel = log10f(std::fabs(static_cast<float>(static_cast<int>(average))));            \
-        int percent = -100;                                                                           \
-        if (!(logLevel <= 0.0f)) {                                                                    \
-            float value = (logLevel - LEVEL_LOG_FULL) / LEVEL_LOG_FULL * 100.0f;                      \
-            if (value > 0.0f) {                                                                       \
-                value = 0.0f;                                                                         \
-            } else if (value < -100.0f) {                                                             \
-                value = -100.0f;                                                                      \
-            }                                                                                         \
-            percent = static_cast<int>(value);                                                        \
-        }                                                                                             \
-        (level) = ((static_cast<float>(percent) + 100.0f) / 100.0f + (level)) * 0.5f;                 \
-        lastX1 = x1;                                                                                  \
-        lastX2 = x2;                                                                                  \
-        lastY1 = y1;                                                                                  \
-        lastY2 = y2;                                                                                  \
+#define FX_VIB_MEASURE_LEVEL(MIX_SECOND, channel, index, first, second, count, level)          \
+    do {                                                                                       \
+        snd::coef::BiQuadHistory& history = m_Filters->m_History[channel][index];              \
+        float gain = m_Filters->m_Coefs[index]->m_Mix;                                         \
+        float x1 = history.x1;                                                                 \
+        float x2 = history.x2;                                                                 \
+        float y1 = history.y1;                                                                 \
+        float y2 = history.y2;                                                                 \
+        float average = 0.0f;                                                                  \
+        m_Mutex.Lock();                                                                        \
+        snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[index].get();                         \
+        m_Mutex.Unlock();                                                                      \
+        snd::coef::Coefficients c = coef->m_Coef;                                              \
+        const int& sampleCount = (count);                                                      \
+        float& lastX1 = history.x1;                                                            \
+        float& lastX2 = history.x2;                                                            \
+        float& lastY1 = history.y1;                                                            \
+        float& lastY2 = history.y2;                                                            \
+        for (int i = 0; i < sampleCount; i++) {                                                \
+            float x = static_cast<float>(MIX_SECOND ? (first)[i] + (second)[i] : (first)[i]);  \
+            float y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;                \
+            x2 = x1;                                                                           \
+            x1 = x;                                                                            \
+            y2 = y1;                                                                           \
+            y1 = y;                                                                            \
+            average = (average + std::fabs(gain * y)) * 0.5f;                                  \
+        }                                                                                      \
+        /* The average on a log scale, as a percentage from -100 (silent) to 0 (full scale) */ \
+        float logLevel = log10f(std::fabs(static_cast<float>(static_cast<int>(average))));     \
+        int percent = -100;                                                                    \
+        if (!(logLevel <= 0.0f)) {                                                             \
+            float value = (logLevel - LEVEL_LOG_FULL) / LEVEL_LOG_FULL * 100.0f;               \
+            if (value > 0.0f) {                                                                \
+                value = 0.0f;                                                                  \
+            } else if (value < -100.0f) {                                                      \
+                value = -100.0f;                                                               \
+            }                                                                                  \
+            percent = static_cast<int>(value);                                                 \
+        }                                                                                      \
+        (level) = ((static_cast<float>(percent) + 100.0f) / 100.0f + (level)) * 0.5f;          \
+        lastX1 = x1;                                                                           \
+        lastX2 = x2;                                                                           \
+        lastY1 = y1;                                                                           \
+        lastY2 = y2;                                                                           \
     } while (0)
 
 /**
@@ -106,7 +109,7 @@ static const float LEVEL_LOG_FULL = 4.516f;
  */
 // FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
-                                                             const int32_t* second, int count, float& level) {
+                                                               const int32_t* second, int count, float& level) {
     if (second != nullptr) {
         FX_VIB_MEASURE_LEVEL(true, channel, index, first, second, count, level);
     } else {

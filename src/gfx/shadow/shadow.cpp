@@ -210,7 +210,6 @@ void Shadow::beginDraw(CommandBuffer& buffer, FrameBuffer* target, bool clears) 
             s32 current = buffer.m_Current;
             nn::gfx::ColorTargetView* color = const_cast<nn::gfx::ColorTargetView*>(frame->m_ColorTargets[0]);
             buffer.m_Buffers[current].ClearColor(color, 1.0f, 1.0f, 1.0f, 1.0f, nullptr);
-
         }
         m_IsCleared = true;
     }
@@ -263,8 +262,14 @@ typedef std::vector<std::vector<nn::util::Vector3fType>> Body;
  * into the world.
  */
 const f32 VOLUME_CORNERS[8][3] = {
-    {-1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, 0.0f}, {1.0f, 1.0f, 0.0f},
-    {-1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 1.0f},
+    {-1.0f, 1.0f, 0.0f},
+    {-1.0f, -1.0f, 0.0f},
+    {1.0f, -1.0f, 0.0f},
+    {1.0f, 1.0f, 0.0f},
+    {-1.0f, 1.0f, 1.0f},
+    {-1.0f, -1.0f, 1.0f},
+    {1.0f, -1.0f, 1.0f},
+    {1.0f, 1.0f, 1.0f},
 };
 
 }  // namespace
@@ -308,7 +313,9 @@ const f32 POINT_TOLERANCE = 0.001f;
 const f32 PARALLEL_COSINE = 0.9f;
 
 /** The scalar product of two vectors. */
-inline f32 Dot(float32x4_t a, float32x4_t b) { return vget_lane_f32(nn::util::neon::VectorDot(a, b), 0); }
+inline f32 Dot(float32x4_t a, float32x4_t b) {
+    return vget_lane_f32(nn::util::neon::VectorDot(a, b), 0);
+}
 
 /**
  * `v` times the first three columns of the matrix `m` (nn::util::neon::VectorTransform with its steps in
@@ -379,7 +386,6 @@ inline float32x4x4_t MatrixInverse(float* pOutDeterminant, const float32x4x4_t& 
     float32x4_t p01_1 = vsubq_f32(vmulq_f32(c0_2211, c1_3332), vmulq_f32(c1_2211, c0_3332));
     float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
     float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
-
 
     float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
@@ -621,7 +627,7 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
  */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) static void UnprojectCorners(nn::util::Vector3fType* corners, const nn::util::MatrixRowMajor4x3fType& view,
-                             const nn::util::MatrixRowMajor4x4fType& projection) {
+                                                       const nn::util::MatrixRowMajor4x4fType& projection) {
     float32x4x4_t viewProjection = nn::util::neon::MatrixMultiply4x3(view._m, projection._m);
     f32 determinant;
     float32x4x4_t inverse = nn::util::neon::MatrixInverse4x4(&determinant, viewProjection);
@@ -795,11 +801,21 @@ void ClipBody(Body* body, const nn::util::Vector4fType& plane) {
 }
 
 // FAKE: fences that make no code. CalcLiSPSMMatrices reads the body's faces again after them.
-#define ALIAS_FENCE_4() \
-    __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST); \
-    __atomic_signal_fence(__ATOMIC_SEQ_CST); __atomic_signal_fence(__ATOMIC_SEQ_CST)
-#define ALIAS_FENCE_16() ALIAS_FENCE_4(); ALIAS_FENCE_4(); ALIAS_FENCE_4(); ALIAS_FENCE_4()
-#define ALIAS_FENCE_64() ALIAS_FENCE_16(); ALIAS_FENCE_16(); ALIAS_FENCE_16(); ALIAS_FENCE_16()
+#define ALIAS_FENCE_4()                      \
+    __atomic_signal_fence(__ATOMIC_SEQ_CST); \
+    __atomic_signal_fence(__ATOMIC_SEQ_CST); \
+    __atomic_signal_fence(__ATOMIC_SEQ_CST); \
+    __atomic_signal_fence(__ATOMIC_SEQ_CST)
+#define ALIAS_FENCE_16() \
+    ALIAS_FENCE_4();     \
+    ALIAS_FENCE_4();     \
+    ALIAS_FENCE_4();     \
+    ALIAS_FENCE_4()
+#define ALIAS_FENCE_64() \
+    ALIAS_FENCE_16();    \
+    ALIAS_FENCE_16();    \
+    ALIAS_FENCE_16();    \
+    ALIAS_FENCE_16()
 
 /** What CalcLiSPSMMatrices is told and what it leaves behind; Shadow::calcMatrices keeps one on the stack. */
 struct LiSPSMState {
@@ -905,10 +921,10 @@ inline bool TurnLightSpace(LiSPSMState* state, nn::util::Vector3fType* nearCamer
  */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32 index, nn::util::MatrixRowMajor4x3fType* view,
-                               nn::util::MatrixRowMajor4x4fType* projection, const nn::util::Vector4fType* lightDir,
-                               const nn::util::Vector4fType* range, const nn::util::MatrixRowMajor4x3fType* cameraView,
-                               const nn::util::MatrixRowMajor4x4fType* cameraProjection,
-                               const nn::util::Vector4fType* eye, const void* volume) {
+                                                         nn::util::MatrixRowMajor4x4fType* projection, const nn::util::Vector4fType* lightDir,
+                                                         const nn::util::Vector4fType* range, const nn::util::MatrixRowMajor4x3fType* cameraView,
+                                                         const nn::util::MatrixRowMajor4x4fType* cameraProjection,
+                                                         const nn::util::Vector4fType* eye, const void* volume) {
     using namespace nn::util::neon;
     const DepthShadowObj::CasterVolume* casterVolume = static_cast<const DepthShadowObj::CasterVolume*>(volume);
     // 1. The light's view: up is the camera's direction, or the axis the light is least along when the two
@@ -942,24 +958,24 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     f32 sliceStart;
     f32 sliceEnd;
     switch (index) {
-        case 0:
-            sliceStart = splits[0];
-            sliceEnd = splits[1];
-            nearZ = -sliceStart;
-            farZ = -0.5f - sliceEnd;
-            break;
-        case 1:
-            sliceStart = splits[1];
-            sliceEnd = splits[2];
-            nearZ = 0.5f - sliceStart;
-            farZ = -0.5f - sliceEnd;
-            break;
-        default:
-            sliceEnd = splits[3];
-            sliceStart = splits[2];
-            nearZ = 0.5f - sliceStart;
-            farZ = -sliceEnd;
-            break;
+    case 0:
+        sliceStart = splits[0];
+        sliceEnd = splits[1];
+        nearZ = -sliceStart;
+        farZ = -0.5f - sliceEnd;
+        break;
+    case 1:
+        sliceStart = splits[1];
+        sliceEnd = splits[2];
+        nearZ = 0.5f - sliceStart;
+        farZ = -0.5f - sliceEnd;
+        break;
+    default:
+        sliceEnd = splits[3];
+        sliceStart = splits[2];
+        nearZ = 0.5f - sliceStart;
+        farZ = -sliceEnd;
+        break;
     }
     nn::util::Vector4fType front;
     nn::util::Vector4fType back;
@@ -1152,9 +1168,9 @@ void Shadow::calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
         LiSPSMState state;
         state.m_UsesPerspective = !m_UsesExtNewMethod;
         m_HasView = CalcLiSPSMMatrices(&state, m_Index, &m_View, &m_Projection, &lightDir,
-                                          reinterpret_cast<const nn::util::Vector4fType*>(range),
-                                          &cameraView, &cameraProjection,
-                                          reinterpret_cast<const nn::util::Vector4fType*>(&eye), volume);
+                                       reinterpret_cast<const nn::util::Vector4fType*>(range),
+                                       &cameraView, &cameraProjection,
+                                       reinterpret_cast<const nn::util::Vector4fType*>(&eye), volume);
     }
     viewProj->_m = nn::util::neon::MatrixMultiply4x3(m_View._m, m_Projection._m);
 

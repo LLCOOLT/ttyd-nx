@@ -20,9 +20,16 @@ namespace {
 
 /** The option names of the grass programs, by bit of the option set. */
 const char* const GRASS_OPTIONS[] = {
-    "alpha_test",        "albedo_pattern",         "detail_pattern",     "culling_none",
-    "use_occlusion_map", "use_vertex_r_as_weight", "albedo_rgb_pattern", "use_normal_map",
-    "use_pattern_map",   "use_edgearea_map",
+    "alpha_test",
+    "albedo_pattern",
+    "detail_pattern",
+    "culling_none",
+    "use_occlusion_map",
+    "use_vertex_r_as_weight",
+    "albedo_rgb_pattern",
+    "use_normal_map",
+    "use_pattern_map",
+    "use_edgearea_map",
 };
 const s32 GRASS_OPTION_COUNT = sizeof(GRASS_OPTIONS) / sizeof(GRASS_OPTIONS[0]);
 

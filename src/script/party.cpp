@@ -779,8 +779,8 @@ static __attribute__((always_inline)) inline void StopWaitOne(PartyHandle& handl
     if (context->isFirstCall()) {
         StopParty(party, wait_ground, no_move, force_reset_follow, NameOf(name));
     }
-        // FAKE: the address of m_Action is worked out here, and m_Request and m_NoFollowMove are read from
-        // the party.
+    // FAKE: the address of m_Action is worked out here, and m_Request and m_NoFollowMove are read from
+    // the party.
     const wld::fld::party::Flag* action = &party->m_Action;
     FAKE_VALUE(action);
     bool active = action->m_Prev ? (action->m_Current && party->m_Action.m_Request)

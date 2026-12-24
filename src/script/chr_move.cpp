@@ -57,7 +57,7 @@ enum MovePosMode {
 /** On the first call: the target, from x, y and z or the end of `rnsPos`. */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void SetMovePosTarget(s32 mode, const ChrHandle& handle, math::RoundedNonuniformSpline* rnsPos, f32 x,
-                                    f32 y, f32 z) {
+                                                                   f32 y, f32 z) {
     if (rnsPos != nullptr) {
         if (mode == MOVE_POS_XZ) {
             FlattenPath(handle, *rnsPos);
@@ -114,7 +114,7 @@ __attribute__((always_inline)) static inline math::Vec3 GetMovePosStart() {
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void ApplyMovePos(s32 mode, Chr* chr, math::RoundedNonuniformSpline* rnsPos, const math::Vec3& start,
-                                const math::Vec3& target, f32 rate) {
+                                                               const math::Vec3& target, f32 rate) {
     switch (mode) {
     case MOVE_POS_XYZ:
         if (rnsPos == nullptr) {
@@ -739,7 +739,7 @@ HIDDEN void WalkCore(const ChrHandle& handle, const math::Vec3& pos, math::Round
 /** The walk in `msec`: as WalkCore, but the character keeps its direction when `fixDir`. */
 // FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) HIDDEN void WalkMSecCore(ChrHandle handle, f32 msec, const math::Vec3& pos, math::RoundedNonuniformSpline* rnsPos,
-                         bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir) {
+                                                   bool height, bool alwaysWalk, const char* walkAnime, const char* runAnime, bool fixDir) {
     math::Vec3 target = pos;
     math::Vec3 dir(0.0f, 0.0f, 0.0f);
     f32 dist = 0.0f;
@@ -1707,7 +1707,7 @@ static void JumpTo_Speed_FreeFall_SafetyAbyss_ColIgnoreFlag(ChrHandle handle, ma
                                                             f32 speed, bool safety_abyss, bool safety_y_dist_abyss,
                                                             f32 abyss_y_dist, f32 abyss_y, u64 ignore_flag) {
     JumpCore(handle, 0.0f, _height, ePos, JUMP_TYPE_JUMP, true, safety_abyss, speed, safety_y_dist_abyss, abyss_y_dist,
-                  abyss_y, ignore_flag);
+             abyss_y, ignore_flag);
 }
 
 /** Lets a character jump to a place, at a speed, and fall on until it meets the ground. */
@@ -1730,7 +1730,7 @@ static void JumpTo_Speed(ChrHandle handle, math::Vec3& ePos, f32 _height, f32 sp
 static void JumpTo_FreeFallIgnoreFlag(ChrHandle handle, math::Vec3& ePos, f32 _height, bool _safety_abyss,
                                       u64 ignore_flag) {
     JumpCore(handle, 0.0f, _height, ePos, JUMP_TYPE_JUMP, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
-                  ignore_flag);
+             ignore_flag);
 }
 
 /** Lets a character jump to a place, and stop there. */
@@ -1815,7 +1815,7 @@ static void JumpFallToMSec_EventFall(ChrHandle handle, f32 move_msec, const math
 static void JumpFallToMSec_FreeFallIgnoreFlag(ChrHandle handle, f32 move_msec, const math::Vec3& ePos,
                                               bool _safety_abyss, u64 ignore_flag) {
     JumpCore(handle, move_msec, 0.0f, ePos, JUMP_TYPE_FALL, true, _safety_abyss, 0.3f, false, 1000.0f, -1000.0f,
-                  ignore_flag);
+             ignore_flag);
 }
 
 /**
@@ -2334,7 +2334,6 @@ public:
              f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate, s32 startFormCurveType,
              s32 endFormCurveType, s32 startMoveCurveType, s32 endMoveCurveType);
 
-
     math::Vec3 getEndPos() const { return m_EndPos; }
     math::Vec3 getControlPos() const { return m_ControlPos; }
     math::Vec3 getStartPos() const { return m_StartPos; }
@@ -2383,9 +2382,9 @@ static_assert(sizeof(VerticalJumpParam) == 0x210, "VerticalJumpParam size");
 /** Fills in the settings of a jump that goes straight up or down. */
 // FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) void VerticalJumpParam::set(ChrHandle handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
-                            f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
-                            s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
-                            s32 endMoveCurveType) {
+                                                      f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
+                                                      s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
+                                                      s32 endMoveCurveType) {
     Chr* chr = handle.get();
     m_Move = move;
     m_Chr = chr;
@@ -2715,9 +2714,9 @@ HIDDEN void VerticalJump_core(VerticalJumpParam& param) {
  */
 // FAKE: always_inline: the game has it inlined, and clang would keep a call.
 static __attribute__((always_inline)) inline void StartVerticalJump(const ChrHandle& handle, s32 type, const math::Vec3& endPos, f32 move, f32 startAdjustBaseY,
-                              f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
-                              s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
-                              s32 endMoveCurveType) {
+                                                                    f32 endAdjustBaseY, f32 heightLimitMin, f32 heightLimitMax, f32 heightRate,
+                                                                    s32 startFormCurveType, s32 endFormCurveType, s32 startMoveCurveType,
+                                                                    s32 endMoveCurveType) {
     if (!as::Context::running()->isFirstCall()) {
         return;
     }
@@ -2819,7 +2818,7 @@ static inline void SetPosition(Chr* chr, const math::Vec3& pos) {
  */
 // FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline)) HIDDEN void _FlyPos(const ChrHandle& handle, const math::Vec3& tpos, f32 spd, f32 ms, bool fixedDir, f32 mode,
-                    f32 slide, s32 type, bool syncAnime) {
+                                              f32 slide, s32 type, bool syncAnime) {
     Chr* chr = handle.get();
     // FAKE: keeps the compiler from dropping the argument; the game never reads it either.
     FAKE_USE_VOLATILE(syncAnime);
@@ -3048,22 +3047,22 @@ static as::RegisterGlobalFunction s_WalkDistanceMSec("chr", asFUNCTION(WalkDista
 static as::RegisterGlobalFunction s_WalkDistanceMSec_Anime("chr", asFUNCTION(WalkDistanceMSec_Anime), "void WalkDistanceMSec_Anime(Handle handle, float move_msec, float dist, string walkAnime, string runAnime, bool always_walk = false)");
 static as::RegisterGlobalFunction s_InitTrail("chr", asFUNCTION(InitTrail), "void InitTrail(Handle handle, s32 &work)");
 static as::RegisterGlobalFunction s_CheckStalledTrail("chr", asFUNCTION(CheckStalledTrail), "bool CheckStalledTrail(Handle handle, s32 &work)");
-static as::RegisterGlobalFunction s_TrailTo("chr", asFUNCTIONPR(TrailTo, (ChrHandle, s32 &work, const math::Vec3&, f32), bool), "bool TrailTo(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailTo_Anime("chr", asFUNCTIONPR(TrailTo_Anime, (ChrHandle, s32 &work, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Anime(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
-static as::RegisterGlobalFunction s_TrailTo2("chr", asFUNCTIONPR(TrailTo, (ChrHandle, s32 &work, ChrHandle, f32), bool), "bool TrailTo(Handle handle, s32 &work, Handle target, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailTo_Anime2("chr", asFUNCTIONPR(TrailTo_Anime, (ChrHandle, s32 &work, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Anime(Handle handle, s32 &work, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
-static as::RegisterGlobalFunction s_TrailTo_Height("chr", asFUNCTIONPR(TrailTo_Height, (ChrHandle, s32 &work, const math::Vec3&, f32), bool), "bool TrailTo_Height(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailTo_Height_Anime("chr", asFUNCTIONPR(TrailTo_Height_Anime, (ChrHandle, s32 &work, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Height_Anime(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
-static as::RegisterGlobalFunction s_TrailTo_Height2("chr", asFUNCTIONPR(TrailTo_Height, (ChrHandle, s32 &work, ChrHandle, f32), bool), "bool TrailTo_Height(Handle handle, s32 &work, Handle target, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailTo_Height_Anime2("chr", asFUNCTIONPR(TrailTo_Height_Anime, (ChrHandle, s32 &work, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Height_Anime(Handle handle, s32 &work, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
-static as::RegisterGlobalFunction s_TrailToSpeed("chr", asFUNCTIONPR(TrailToSpeed, (ChrHandle, s32 &work, f32, const math::Vec3&, f32), bool), "bool TrailToSpeed(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailToSpeed_Anime("chr", asFUNCTIONPR(TrailToSpeed_Anime, (ChrHandle, s32 &work, f32, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Anime(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
-static as::RegisterGlobalFunction s_TrailToSpeed2("chr", asFUNCTIONPR(TrailToSpeed, (ChrHandle, s32 &work, f32, ChrHandle, f32), bool), "bool TrailToSpeed(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailToSpeed_Anime2("chr", asFUNCTIONPR(TrailToSpeed_Anime, (ChrHandle, s32 &work, f32, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Anime(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
-static as::RegisterGlobalFunction s_TrailToSpeed_Height("chr", asFUNCTIONPR(TrailToSpeed_Height, (ChrHandle, s32 &work, f32, const math::Vec3&, f32), bool), "bool TrailToSpeed_Height(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailToSpeed_Height_Anime("chr", asFUNCTIONPR(TrailToSpeed_Height_Anime, (ChrHandle, s32 &work, f32, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Height_Anime(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
-static as::RegisterGlobalFunction s_TrailToSpeed_Height2("chr", asFUNCTIONPR(TrailToSpeed_Height, (ChrHandle, s32 &work, f32, ChrHandle, f32), bool), "bool TrailToSpeed_Height(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r)");
-static as::RegisterGlobalFunction s_TrailToSpeed_Height_Anime2("chr", asFUNCTIONPR(TrailToSpeed_Height_Anime, (ChrHandle, s32 &work, f32, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Height_Anime(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailTo("chr", asFUNCTIONPR(TrailTo, (ChrHandle, s32& work, const math::Vec3&, f32), bool), "bool TrailTo(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailTo_Anime("chr", asFUNCTIONPR(TrailTo_Anime, (ChrHandle, s32& work, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Anime(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailTo2("chr", asFUNCTIONPR(TrailTo, (ChrHandle, s32& work, ChrHandle, f32), bool), "bool TrailTo(Handle handle, s32 &work, Handle target, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailTo_Anime2("chr", asFUNCTIONPR(TrailTo_Anime, (ChrHandle, s32& work, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Anime(Handle handle, s32 &work, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailTo_Height("chr", asFUNCTIONPR(TrailTo_Height, (ChrHandle, s32& work, const math::Vec3&, f32), bool), "bool TrailTo_Height(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailTo_Height_Anime("chr", asFUNCTIONPR(TrailTo_Height_Anime, (ChrHandle, s32& work, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Height_Anime(Handle handle, s32 &work, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailTo_Height2("chr", asFUNCTIONPR(TrailTo_Height, (ChrHandle, s32& work, ChrHandle, f32), bool), "bool TrailTo_Height(Handle handle, s32 &work, Handle target, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailTo_Height_Anime2("chr", asFUNCTIONPR(TrailTo_Height_Anime, (ChrHandle, s32& work, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailTo_Height_Anime(Handle handle, s32 &work, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailToSpeed("chr", asFUNCTIONPR(TrailToSpeed, (ChrHandle, s32& work, f32, const math::Vec3&, f32), bool), "bool TrailToSpeed(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailToSpeed_Anime("chr", asFUNCTIONPR(TrailToSpeed_Anime, (ChrHandle, s32& work, f32, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Anime(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailToSpeed2("chr", asFUNCTIONPR(TrailToSpeed, (ChrHandle, s32& work, f32, ChrHandle, f32), bool), "bool TrailToSpeed(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailToSpeed_Anime2("chr", asFUNCTIONPR(TrailToSpeed_Anime, (ChrHandle, s32& work, f32, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Anime(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailToSpeed_Height("chr", asFUNCTIONPR(TrailToSpeed_Height, (ChrHandle, s32& work, f32, const math::Vec3&, f32), bool), "bool TrailToSpeed_Height(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailToSpeed_Height_Anime("chr", asFUNCTIONPR(TrailToSpeed_Height_Anime, (ChrHandle, s32& work, f32, const math::Vec3&, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Height_Anime(Handle handle, s32 &work, f32 move_speed, const math::Vec3& pos, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
+static as::RegisterGlobalFunction s_TrailToSpeed_Height2("chr", asFUNCTIONPR(TrailToSpeed_Height, (ChrHandle, s32& work, f32, ChrHandle, f32), bool), "bool TrailToSpeed_Height(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r)");
+static as::RegisterGlobalFunction s_TrailToSpeed_Height_Anime2("chr", asFUNCTIONPR(TrailToSpeed_Height_Anime, (ChrHandle, s32& work, f32, ChrHandle, f32, as::string, as::string, as::string, bool), bool), "bool TrailToSpeed_Height_Anime(Handle handle, s32 &work, f32 move_speed, Handle target, f32 trail_r, string walkAnime, string runAnime, string stayAnime, bool always_walk = false)");
 static as::RegisterGlobalFunction s_JumpTo("chr", asFUNCTION(JumpTo), "void JumpTo(Handle handle, math::Vec3 & ePos=chr::JUMP_STAY_POS, float _height=0.0f)");
 static as::RegisterGlobalFunction s_JumpTo_IgnoreFlag("chr", asFUNCTION(JumpTo_IgnoreFlag), "void JumpTo_IgnoreFlag(Handle handle, math::Vec3 & ePos=chr::JUMP_STAY_POS, float _height=0.0f, as_u64 ignore_flag=0)");
 static as::RegisterGlobalFunction s_JumpTo_FreeFall("chr", asFUNCTION(JumpTo_FreeFall), "void JumpTo_FreeFall(Handle handle, math::Vec3 & ePos=chr::JUMP_STAY_POS, float _height=0.0f, bool _safety_abyss=true)");

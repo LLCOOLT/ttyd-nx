@@ -16,7 +16,9 @@ namespace fx {
 FxLFE::FxLFE(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxLFE::Release() { FxBase::Release(); }
+void FxLFE::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -26,8 +28,7 @@ namespace atk {
 
 /** Makes the filters; the first one is a low-pass at 100 Hz for the low-frequency channel. */
 FxLFE::FxLFE()
-    : m_LfeVolume(0.0f), m_TargetLfeVolume(0.0f), m_CenterVolume(0.0f), m_TargetCenterVolume(0.0f),
-      m_IsMuteOthers(false) {
+    : m_LfeVolume(0.0f), m_TargetLfeVolume(0.0f), m_CenterVolume(0.0f), m_TargetCenterVolume(0.0f), m_IsMuteOthers(false) {
     m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     m_Filters->m_Coefs[0]->SetType(snd::coef::FILTER_TYPE_LPF);
     snd::coef::Lpf* filter = static_cast<snd::coef::Lpf*>(m_Filters->m_Coefs[0]->GetFilter());
@@ -37,7 +38,9 @@ FxLFE::FxLFE()
 }
 
 /** Frees the filters. */
-FxLFE::~FxLFE() { m_Filters.reset(nullptr); }
+FxLFE::~FxLFE() {
+    m_Filters.reset(nullptr);
+}
 
 /** Moves `value` half way to `target`, or onto it once the step is below 0.1. */
 static inline void Approach(float& value, float target) {
@@ -135,7 +138,9 @@ FxLFE::BiQuad4::~BiQuad4() {
 }
 
 /** Switches filter `index` off. */
-void FxLFE::ResetFilter(int index) { m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE); }
+void FxLFE::ResetFilter(int index) {
+    m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE);
+}
 
 /** Sets the frequency, Q and bandwidth of filter `index`. */
 void FxLFE::SetFilterParam(int index, uint16_t frequency, float q, float bandwidth, bool use_bandwidth) {

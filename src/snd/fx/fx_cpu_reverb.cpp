@@ -12,7 +12,9 @@ FxCpuReverb::FxCpuReverb(Manager* owner, const char* name, s32 type, const Rever
     : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxCpuReverb::Release() { FxBase::Release(); }
+void FxCpuReverb::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

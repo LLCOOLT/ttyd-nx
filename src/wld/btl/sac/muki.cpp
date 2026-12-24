@@ -409,9 +409,9 @@ void MukiCursor() {
         }
         s32 type = decelType + math::MOVE_TYPE_DECEL;
         ac->m_MukiCursor.m_Pos.set_x(IntplValue(ac->m_MukiCursor.m_Start.get_x(), ac->m_MukiCursor.m_End.get_x(),
-                                             type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
+                                                type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
         ac->m_MukiCursor.m_Pos.set_y(IntplValue(ac->m_MukiCursor.m_Start.get_y(), ac->m_MukiCursor.m_End.get_y(),
-                                             type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
+                                                type, static_cast<s32>(ac->m_MukiCursorTimer), static_cast<s32>(moveFrame), false));
         if (static_cast<f32>(static_cast<s32>(ac->m_MukiCursorTimer)) >= moveFrame) {
             ac->m_MukiCursorStep = SAC_MUKI_CURSOR_READY;
         }

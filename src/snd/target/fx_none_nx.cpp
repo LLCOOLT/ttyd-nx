@@ -52,7 +52,9 @@ void FxNoneNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxNoneNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxNoneNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 }  // namespace target
 }  // namespace snd

@@ -1746,9 +1746,9 @@ static s32 _object_fall_check_easy(s32 kind, s32 targetType, s32& unitId) {
             if (!bad && mario->checkStatus(STATUS_BIRIBIRI)) {
                 bad = true;
             }
-            static const s32 s_MoreBadStatuses[] = {STATUS_FIRE,      STATUS_FREEZE,  STATUS_SMALL,
-                                                    STATUS_YOWAYOWA,  STATUS_SOFT,    STATUS_OVERTURN,
-                                                    STATUS_SLOW,      STATUS_TERROR};
+            static const s32 s_MoreBadStatuses[] = {STATUS_FIRE, STATUS_FREEZE, STATUS_SMALL,
+                                                    STATUS_YOWAYOWA, STATUS_SOFT, STATUS_OVERTURN,
+                                                    STATUS_SLOW, STATUS_TERROR};
             if (!bad) {
                 for (s32 status : s_MoreBadStatuses) {
                     if (HasStatusTurns(mario, status)) {
@@ -1815,10 +1815,10 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
                 u32 sides = work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
                 if (sides == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
                     work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                        data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                         data::WEAPON_TARGET_FLAG_SIDE_OTHER;
                 } else if (sides == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
                     work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                        data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                         data::WEAPON_TARGET_FLAG_SIDE_OWN;
                 }
             }
             SamplingEnemy(&work);
@@ -1847,10 +1847,10 @@ static bool _object_fall_setup_weapon(const as::string& name, s32 kind, s32 side
                     u32 sides = work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
                     if (sides == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
                         work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                            data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                             data::WEAPON_TARGET_FLAG_SIDE_OTHER;
                     } else if (sides == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
                         work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                            data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                             data::WEAPON_TARGET_FLAG_SIDE_OWN;
                     }
                 }
             }
@@ -1969,7 +1969,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
             }
         }
         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(BTL_PRIZELV_LUCKY, pos.get_x(),
-                                                                                 pos.get_y(), pos.get_z());
+                                                                            pos.get_y(), pos.get_z());
         guardTarget->m_DamagePattern = 0;
         if (guardTarget->m_DamageEvent.m_Func.getInt() != 0) {
             unit::UnitWork func(guardTarget->m_DamageEvent.m_Func);
@@ -2002,10 +2002,10 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
             u32 sides = work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
             if (sides == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
                 work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                    data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                     data::WEAPON_TARGET_FLAG_SIDE_OTHER;
             } else if (sides == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
                 work.m_TargetFlags = (work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                    data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                     data::WEAPON_TARGET_FLAG_SIDE_OWN;
             }
         }
         SamplingEnemy(&work);
@@ -2159,10 +2159,10 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                     u32 sides = s_Work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
                     if (sides == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
                         s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                            data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                               data::WEAPON_TARGET_FLAG_SIDE_OTHER;
                     } else if (sides == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
                         s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                            data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                               data::WEAPON_TARGET_FLAG_SIDE_OWN;
                     }
                 }
                 SamplingEnemy(&s_Work);
@@ -2182,10 +2182,10 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                     u32 sides = s_Work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
                     if (sides == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
                         s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                            data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                               data::WEAPON_TARGET_FLAG_SIDE_OTHER;
                     } else if (sides == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
                         s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                            data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                               data::WEAPON_TARGET_FLAG_SIDE_OWN;
                     }
                 }
                 SamplingEnemy(&s_Work);
@@ -2379,10 +2379,10 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                 u32 sides = s_Work.m_TargetFlags & data::WEAPON_TARGET_FLAG_SIDE_MASK;
                 if (sides == data::WEAPON_TARGET_FLAG_SIDE_OWN) {
                     s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                        data::WEAPON_TARGET_FLAG_SIDE_OTHER;
+                                           data::WEAPON_TARGET_FLAG_SIDE_OTHER;
                 } else if (sides == data::WEAPON_TARGET_FLAG_SIDE_OTHER) {
                     s_Work.m_TargetFlags = (s_Work.m_TargetFlags & ~data::WEAPON_TARGET_FLAG_SIDE_MASK) |
-                        data::WEAPON_TARGET_FLAG_SIDE_OWN;
+                                           data::WEAPON_TARGET_FLAG_SIDE_OWN;
                 }
             }
             SamplingEnemy(&s_Work);

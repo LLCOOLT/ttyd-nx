@@ -192,7 +192,9 @@ static void ChangeAnimeForce(ModelHandle handle, const as::string& anime, s32 ch
  * Whether `anim` plays and has not ended.
  */
 // A reference, because the game reads both fields before it tests them.
-static inline bool IsAnimeRunning(const gfx::ModelAnim& anim) { return anim.m_FrameCtrl != nullptr && !anim.m_IsEnded; }
+static inline bool IsAnimeRunning(const gfx::ModelAnim& anim) {
+    return anim.m_FrameCtrl != nullptr && !anim.m_IsEnded;
+}
 
 /** Waits while the animation in slot 0 plays and has not ended. */
 static void WaitAnimeLooped(ModelHandle handle) {
@@ -657,11 +659,11 @@ static void DivePosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 
             do {
                 const math::Vec3& start = model->m_MoveStartPosition;
                 model->m_MovePosition.set_x(IntplSub(intpl, start.get_x(), model->m_MoveTargetPosition.get_x(), static_cast<s32>(model->m_MoveElapsed),
-                                                      static_cast<s32>(model->m_MoveFrame)));
+                                                     static_cast<s32>(model->m_MoveFrame)));
                 model->m_MovePosition.set_y(IntplSub(intpl, start.get_y(), model->m_MoveTargetPosition.get_y(), static_cast<s32>(model->m_MoveElapsed),
-                                                      static_cast<s32>(model->m_MoveFrame)));
+                                                     static_cast<s32>(model->m_MoveFrame)));
                 model->m_MovePosition.set_z(IntplSub(intpl, start.get_z(), model->m_MoveTargetPosition.get_z(), static_cast<s32>(model->m_MoveElapsed),
-                                                      static_cast<s32>(model->m_MoveFrame)));
+                                                     static_cast<s32>(model->m_MoveFrame)));
                 math::Vec3 cur = model->m_MovePosition;
                 if (type >= DIVE_TYPE_FLOOR) {
                     f32 floor = GetFloorY(cur.get_z());

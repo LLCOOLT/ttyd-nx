@@ -207,8 +207,12 @@ struct BindBone {
 };
 
 /** The numbers of a vector. */
-inline f32* Floats(nn::util::Vector3fType& v) { return reinterpret_cast<f32*>(&v._v); }
-inline f32* Floats(nn::util::Vector4fType& v) { return reinterpret_cast<f32*>(&v._v); }
+inline f32* Floats(nn::util::Vector3fType& v) {
+    return reinterpret_cast<f32*>(&v._v);
+}
+inline f32* Floats(nn::util::Vector4fType& v) {
+    return reinterpret_cast<f32*>(&v._v);
+}
 
 /** The sine of two angles at once, estimated. */
 // FAKE: a helper of our own for what the SDK's VectorSinEst does with four.
@@ -551,14 +555,21 @@ void SkeletalAnimBlender::BlendImpl(SkeletalAnimObj* anim, f32 weight) {
 }
 
 const SkeletalAnimBlender::BlendFunc SkeletalAnimBlender::s_pFuncBlend[8] = {
-    &SkeletalAnimBlender::BlendImpl<0>, &SkeletalAnimBlender::BlendImpl<1>, &SkeletalAnimBlender::BlendImpl<2>,
-    &SkeletalAnimBlender::BlendImpl<3>, &SkeletalAnimBlender::BlendImpl<4>, &SkeletalAnimBlender::BlendImpl<5>,
-    &SkeletalAnimBlender::BlendImpl<6>, &SkeletalAnimBlender::BlendImpl<7>,
+    &SkeletalAnimBlender::BlendImpl<0>,
+    &SkeletalAnimBlender::BlendImpl<1>,
+    &SkeletalAnimBlender::BlendImpl<2>,
+    &SkeletalAnimBlender::BlendImpl<3>,
+    &SkeletalAnimBlender::BlendImpl<4>,
+    &SkeletalAnimBlender::BlendImpl<5>,
+    &SkeletalAnimBlender::BlendImpl<6>,
+    &SkeletalAnimBlender::BlendImpl<7>,
 };
 
 const SkeletalAnimBlender::ApplyToFunc SkeletalAnimBlender::s_pFuncApplyTo[4] = {
-    &SkeletalAnimBlender::ApplyToImpl<0>, &SkeletalAnimBlender::ApplyToImpl<1>,
-    &SkeletalAnimBlender::ApplyToImpl<2>, &SkeletalAnimBlender::ApplyToImpl<3>,
+    &SkeletalAnimBlender::ApplyToImpl<0>,
+    &SkeletalAnimBlender::ApplyToImpl<1>,
+    &SkeletalAnimBlender::ApplyToImpl<2>,
+    &SkeletalAnimBlender::ApplyToImpl<3>,
 };
 
 }  // namespace g3d

@@ -25,7 +25,9 @@ Vec3 GetEndVelocity(const std::vector<RoundedNonuniformSpline::Node>& nodes, s32
 }
 
 /** `v` with 0 as the fourth element. */
-Vec4 ToVec4(const nn::util::Vector3f& v) { return Vec4(v.GetX(), v.GetY(), v.GetZ(), 0.0f); }
+Vec4 ToVec4(const nn::util::Vector3f& v) {
+    return Vec4(v.GetX(), v.GetY(), v.GetZ(), 0.0f);
+}
 
 }  // namespace
 
@@ -34,7 +36,7 @@ Vec4 ToVec4(const nn::util::Vector3f& v) { return Vec4(v.GetX(), v.GetY(), v.Get
  * 1).
  */
 inline Vec3 GetOnCubic(const Mtx44& basis, const nn::util::Vector3f& startPos, const Vec3& startVel,
-                const nn::util::Vector3f& endPos, const Vec3& endVel, f32 time) {
+                       const nn::util::Vector3f& endPos, const Vec3& endVel, f32 time) {
     f32 time2 = time * time;
     // FAKE: Mtx44::Set and Mtx44::Transform written out here. As calls they would make the functions below too large to
     // be taken into src/script/chr_move.cpp, as they are in the original.

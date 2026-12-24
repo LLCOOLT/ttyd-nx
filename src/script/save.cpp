@@ -34,7 +34,9 @@ enum SaveByGameoverStep {
 };
 
 /** Whether the save thread has a free slot for each step. */
-static inline bool IsStorageIdle() { return save::g_Manager->m_Storage->m_Tasks->isIdle(); }
+static inline bool IsStorageIdle() {
+    return save::g_Manager->m_Storage->m_Tasks->isIdle();
+}
 
 /**
  * Saves the slot last read after a game over, keeping the flags named in `gsFlags` and `gfFlags` from the

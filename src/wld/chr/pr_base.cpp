@@ -24,7 +24,15 @@ namespace chr {
 /** A bone of no model, with nothing to follow. */
 static inline PrBase::Bone makeEmptyBone() {
     return {
-        nullptr, nullptr, 0, {}, nullptr, {}, nullptr, math::Mtx43::Identity(), math::Mtx43::Identity(),
+        nullptr,
+        nullptr,
+        0,
+        {},
+        nullptr,
+        {},
+        nullptr,
+        math::Mtx43::Identity(),
+        math::Mtx43::Identity(),
     };
 }
 

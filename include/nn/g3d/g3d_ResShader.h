@@ -142,7 +142,9 @@ private:
 static_assert(sizeof(ResShaderProgram) == 0x40, "ResShaderProgram layout");
 
 /** Programs are 0x40 bytes apart (Shader::selectProgram indexes the array with a shift by 6). */
-inline ResShaderProgram* ResShadingModel::GetShaderProgram(int index) { return &m_pShaderProgramArray[index]; }
+inline ResShaderProgram* ResShadingModel::GetShaderProgram(int index) {
+    return &m_pShaderProgramArray[index];
+}
 
 /** A shader archive (.bfsha): its shading models. */
 class ResShaderArchive {

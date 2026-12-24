@@ -78,8 +78,7 @@ public:
     };
 
     File(Manager* manager, const char* name, nn::MemoryResource* memory, u32 flags = 0)
-        : m_Manager(manager), m_RefCount(0), m_Path(name, false), m_Memory(memory), m_Size(0), m_Flags(flags),
-          m_LoadTicks() {
+        : m_Manager(manager), m_RefCount(0), m_Path(name, false), m_Memory(memory), m_Size(0), m_Flags(flags), m_LoadTicks() {
         setFlags(flags);
     }
 

@@ -27,8 +27,7 @@ namespace data {
 struct UNITFIXDATA {
     UNITFIXDATA(const char* basicParam, u32 attribute, const char* registStatus, u8 partsNum, const char* parts,
                 const char* initEvent, BATTLEDATA* dataTable)
-        : m_BasicParam(basicParam), m_Attribute(attribute), m_RegistStatus(registStatus), m_PartsNum(partsNum),
-          m_Parts(parts), m_InitEvent(initEvent), m_DataTable(dataTable), pad_38(0) {}
+        : m_BasicParam(basicParam), m_Attribute(attribute), m_RegistStatus(registStatus), m_PartsNum(partsNum), m_Parts(parts), m_InitEvent(initEvent), m_DataTable(dataTable), pad_38(0) {}
 
     // The names of the kind's entries in g_UnitDataTable ("ENEMY_KURIBOO_BASIC_PARAM") and
     // g_RegistTable.

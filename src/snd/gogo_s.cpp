@@ -1163,16 +1163,24 @@ void GogoS::PrepareField() {
 }
 
 /** The name of the slot all music goes through. */
-const char* Game::GetBGMSlotName() { return "BGM_Master"; }
+const char* Game::GetBGMSlotName() {
+    return "BGM_Master";
+}
 
 /** The name of the slot all fanfares go through. */
-const char* Game::GetFFSlotName() { return "FF_Master"; }
+const char* Game::GetFFSlotName() {
+    return "FF_Master";
+}
 
 /** The name of the slot all sound effects go through. */
-const char* Game::GetSESlotName() { return "SE_Master"; }
+const char* Game::GetSESlotName() {
+    return "SE_Master";
+}
 
 /** The name of the slot all environment sounds go through. */
-const char* Game::GetAmbSlotName() { return "AMB_Master"; }
+const char* Game::GetAmbSlotName() {
+    return "AMB_Master";
+}
 
 /** The effect behind the handle if it is a simple limiter, else null. */
 template <>
@@ -1221,7 +1229,9 @@ fx::FxMSEQ* GogoS::GetFxMSEQ(Handle& handle) {
 }
 
 /** The game's speed: the rate of the time manager's base timer. */
-f32 GogoS::GetPlaySpeed() { return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate; }
+f32 GogoS::GetPlaySpeed() {
+    return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
+}
 
 /** Puts the music back from the Paper Mario 2 badge's set, if it is on. */
 void GogoS::ResetBadgeBGM() {

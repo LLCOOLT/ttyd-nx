@@ -19,7 +19,7 @@ namespace fs {
 class File;
 class LightResFile;
 class ResFile;
-}
+}  // namespace fs
 namespace nn {
 namespace g3d {
 class CameraAnimObj;
@@ -28,8 +28,8 @@ class LightAnimObj;
 class ModelObj;
 class ResFile;
 class ResSceneAnim;
-}
-}
+}  // namespace g3d
+}  // namespace nn
 
 namespace gfx {
 
@@ -296,8 +296,7 @@ static_assert(offsetof(ModelAnimSet::CreateArg, m_ResFile) == 0x8, "ModelAnimSet
  */
 struct LightAnim {
     LightAnim()
-        : m_IsPlaying(false), m_Name(), m_AnimObjs(nullptr), m_LightHashes(nullptr), m_AnimObjCount(0),
-          m_FrameCtrl(nullptr), m_Speed(1.0f), m_IsPaused(false), m_IsLooped(false), m_IsEnd(false) {}
+        : m_IsPlaying(false), m_Name(), m_AnimObjs(nullptr), m_LightHashes(nullptr), m_AnimObjCount(0), m_FrameCtrl(nullptr), m_Speed(1.0f), m_IsPaused(false), m_IsLooped(false), m_IsEnd(false) {}
     ~LightAnim() {
         u32* hashes = m_LightHashes;
         m_LightHashes = nullptr;

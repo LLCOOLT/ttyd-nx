@@ -557,7 +557,9 @@ bool CheckEmitterCulling(void* arg) {
 }  // namespace
 
 /** The manager's pool of effects is allocated from the memory manager. */
-void* Effect::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
+void* Effect::operator new[](size_t size) {
+    return mem::g_Manager->Alloc(size, 0x10, 0);
+}
 
 /** Builds the pool of effects, all of them free. */
 Manager::Manager()
@@ -725,8 +727,8 @@ bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool sorted, g
 /** Hands the camera to the effect library: its matrices, eye, viewing direction and depth range. */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx,
-                        const nn::util::MatrixRowMajor4x4fType& projMtx, const gfx::cam::View* view, f32 near,
-                        f32 far) {
+                                                  const nn::util::MatrixRowMajor4x4fType& projMtx, const gfx::cam::View* view, f32 near,
+                                                  f32 far) {
     nn::vfx::ViewParam viewParam;
 
     float32x4x2_t pxz = vzipq_f32(projMtx._m.val[0], projMtx._m.val[2]);
@@ -831,6 +833,8 @@ void* VfxHeap::Alloc(size_t size, size_t alignment) {
 }
 
 /** Frees a block of Alloc. */
-void VfxHeap::Free(void* ptr) { operator delete(ptr); }
+void VfxHeap::Free(void* ptr) {
+    operator delete(ptr);
+}
 
 }  // namespace eft

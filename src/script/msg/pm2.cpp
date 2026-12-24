@@ -72,7 +72,7 @@ void CloseBattleMessages() {
 
 // FAKE: a pointer to push_back that nothing uses. It keeps the compiler from passing the index by value, and
 // leaves a copy of the function that the game does not have.
-__attribute__((used)) static void (std::vector<s32>::*const s_KeepMessageIndexPushBack)(const s32&) =
+__attribute__((used)) static void (std::vector<s32>::* const s_KeepMessageIndexPushBack)(const s32&) =
     &std::vector<s32>::push_back;
 
 // How the next balloon's tail is placed (TogeNone, TogeLeft, TogeSetPos, ...).
@@ -203,7 +203,9 @@ static void SettingSelectMonte(s32 monte0, s32 monte1, s32 monte2, s32 monte3, s
 }
 
 /** The tail flags a Print native keeps in its work, as PrintCore takes them. */
-static inline u32* TogeFlags(s32& toge) { return reinterpret_cast<u32*>(&toge); }
+static inline u32* TogeFlags(s32& toge) {
+    return reinterpret_cast<u32*>(&toge);
+}
 
 /** Ends a native that waits on a message: called again until `closed`. */
 static inline void EndPrint(s32 closed) {
@@ -277,7 +279,7 @@ static void MsgCallback(s32 type) {
  */
 // FAKE: always_inline: the game has this helper inlined in its callers.
 static inline __attribute__((always_inline)) void SetInsertValues(msg::pm2::InsertValues& values, s32 num, const as::Variable& insertFirst,
-                                   const as::Variable& insertSecond, const as::Variable& insertThird, const as::Variable& insertFourth) {
+                                                                  const as::Variable& insertSecond, const as::Variable& insertThird, const as::Variable& insertFourth) {
     for (s32 i = 0; i < num; i++) {
         const as::Variable* arg;
         switch (i) {
@@ -933,7 +935,14 @@ static void PrintPartyCallback(const as::string& msg, const as::string& callback
 // FAKE: used. Otherwise link-time optimisation sees the table is never written and turns it into
 // one of relative offsets; the game indexes absolute pointers.
 __attribute__((used)) static const char* s_PartyMessageSuffix[] = {
-    "", "_kur", "_nok", "_bom", "_yos", "_win", "_viv", "_chu",
+    "",
+    "_kur",
+    "_nok",
+    "_bom",
+    "_yos",
+    "_win",
+    "_viv",
+    "_chu",
 };
 
 /** The message of the following party member (msg + its suffix) is built here, and the battle partner's. */
@@ -942,7 +951,13 @@ static char s_BattlePartyMessage[0x40];
 
 /** The suffix of the battle partner's messages, by TransPartyId, whose order is not that of the party ids. */
 static const char* const s_BattlePartyMessageSuffix[] = {
-    "_kur", "_nok", "_yos", "_win", "_viv", "_bom", "_chu",
+    "_kur",
+    "_nok",
+    "_yos",
+    "_win",
+    "_viv",
+    "_bom",
+    "_chu",
 };
 
 /** A party member's version of a message (`suffix` from s_PartyMessageSuffix). */

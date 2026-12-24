@@ -74,10 +74,14 @@ Voice::~Voice() {
 }
 
 /** Gives the voice back to its mixer slot, which destroys it. */
-void Voice::Release() { m_Slot.Get<Slot>()->RemoveVoice(this); }
+void Voice::Release() {
+    m_Slot.Get<Slot>()->RemoveVoice(this);
+}
 
 /** Does the voice's work for one frame. */
-void Voice::Update() { UpdateVoice(false); }
+void Voice::Update() {
+    UpdateVoice(false);
+}
 
 /** Releases the voice once it has stopped. */
 void Voice::ReleaseIfStopped() {
@@ -343,7 +347,9 @@ bool Voice::IsFixedPosition() {
 }
 
 /** Whether the voice stops by itself out of range. */
-bool Voice::IsAutoStop() { return m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP); }
+bool Voice::IsAutoStop() {
+    return m_Data->IsOption(data::VoiceBuffer::OPTION_AUTO_STOP);
+}
 
 /** Stops it once the listener is out of the data's range; true if it did. */
 bool Voice::AutoStopOutOfRange() {
@@ -371,13 +377,13 @@ void Voice::StartSound() {
         m_StartInfo->SetStartOffsetType(0);
         if (m_Data->m_StartOffset > 0.0f) {
             g_Proxy->Print("#SoundLibrary warning : Play voice with startOffset...%d : %s\n",
-                             static_cast<s32>(m_Data->m_StartOffset), m_Label);
+                           static_cast<s32>(m_Data->m_StartOffset), m_Label);
             m_StartInfo->AddFlags(target::START_FLAG_START_OFFSET);
             m_StartInfo->SetStartOffset(static_cast<s32>(m_Data->m_StartOffset));
         }
         if (m_Data->m_RandomOffset > 0.0f) {
             g_Proxy->Print("#SoundLibrary warning : Play voice with randamOffset...%d : %s\n",
-                             static_cast<s32>(m_Data->m_RandomOffset), m_Label);
+                           static_cast<s32>(m_Data->m_RandomOffset), m_Label);
             m_StartInfo->AddFlags(target::START_FLAG_START_OFFSET);
             target::StartInfo* info = m_StartInfo;
             s32 offset = info->GetStartOffset();
@@ -388,7 +394,7 @@ void Voice::StartSound() {
         }
         if (m_SkipTime > 0) {
             g_Proxy->Print("#SoundLibrary warning : Play voice with skiptime...%d : %s\n",
-                             m_SkipTime, m_Label);
+                           m_SkipTime, m_Label);
             m_StartInfo->AddFlags(target::START_FLAG_START_OFFSET);
             m_StartInfo->SetStartOffset(m_StartInfo->GetStartOffset() + m_SkipTime);
         }
@@ -475,10 +481,14 @@ bool Voice::IsPrepared() {
 }
 
 /** Whether the voice is prepared and waits for Start. */
-bool Voice::IsWaitStart() { return m_WaitStart; }
+bool Voice::IsWaitStart() {
+    return m_WaitStart;
+}
 
 /** Whether the voice is kept out of the play list. */
-bool Voice::IsNoPlayList() { return m_Data->IsOption(data::VoiceBuffer::OPTION_NO_PLAY_LIST); }
+bool Voice::IsNoPlayList() {
+    return m_Data->IsOption(data::VoiceBuffer::OPTION_NO_PLAY_LIST);
+}
 
 /** Starts the prepared sound and sets the volume of each of its tracks. */
 void Voice::ApplyLevels() {
@@ -505,7 +515,9 @@ void Voice::ApplyLevels() {
 }
 
 /** Whether the voice gets quieter when its place is off the screen. */
-bool Voice::IsPositionVolume() { return m_Data->m_PositionVolume != 1.0f; }
+bool Voice::IsPositionVolume() {
+    return m_Data->m_PositionVolume != 1.0f;
+}
 
 /**
  * Turns the voice down while `actor` is off the screen: the further out, the closer to the lowest
@@ -542,16 +554,24 @@ void Voice::SetStopped() {
 }
 
 /** Whether it has stopped. */
-bool Voice::IsStopped() { return m_Stopped; }
+bool Voice::IsStopped() {
+    return m_Stopped;
+}
 
 /** Holds a prepared voice back until Start. */
-void Voice::WaitStart() { m_WaitStart = true; }
+void Voice::WaitStart() {
+    m_WaitStart = true;
+}
 
 /** Lets a prepared voice start. */
-void Voice::Start() { m_WaitStart = false; }
+void Voice::Start() {
+    m_WaitStart = false;
+}
 
 /** Whether the voice still waits: for its delay to run out, or, being ready, for the next update to start it. */
-bool Voice::IsWaiting() { return GetDelay() > 0.0f || m_State == VOICE_STATE_PREPARED; }
+bool Voice::IsWaiting() {
+    return GetDelay() > 0.0f || m_State == VOICE_STATE_PREPARED;
+}
 
 /** Whether the voice has begun to play; it stays true to the end. */
 bool Voice::HasStarted() {
@@ -586,7 +606,9 @@ void Voice::StopFade(const Fade& fade, bool force) {
  * Lets the voice fade out the way `fade` says. `force` makes the fade's time the release time even
  * if it is shorter.
  */
-void Voice::Stop(Fade fade, bool force) { StopFade(fade, force); }
+void Voice::Stop(Fade fade, bool force) {
+    StopFade(fade, force);
+}
 
 /** Ends the voice at once if `actor` plays it. */
 void Voice::KillFrom(Actor* actor) {
@@ -596,7 +618,9 @@ void Voice::KillFrom(Actor* actor) {
 }
 
 /** Ends the voice at once. */
-void Voice::Kill() { StopNow(); }
+void Voice::Kill() {
+    StopNow();
+}
 
 /** Mutes the voice over `fade` milliseconds if `actor` plays it; it plays on unheard. */
 void Voice::MuteFrom(f32 fade, Actor* actor) {
@@ -774,13 +798,19 @@ bool Voice::IsActiveFrom(Actor* actor) {
 }
 
 /** Whether the voice still plays. */
-bool Voice::IsActive() { return IsActiveFrom(m_Actor.Get<Actor>()); }
+bool Voice::IsActive() {
+    return IsActiveFrom(m_Actor.Get<Actor>());
+}
 
 /** Whether the voice is muted. */
-bool Voice::IsMuted() const { return m_Muted; }
+bool Voice::IsMuted() const {
+    return m_Muted;
+}
 
 /** Whether the voice is paused. */
-bool Voice::IsPaused() const { return m_Paused; }
+bool Voice::IsPaused() const {
+    return m_Paused;
+}
 
 /** Sets the volume of layer `index`. A plain voice has only layer 0, itself. */
 void Voice::SetChildVolume(f32 vol, f32 fade, u32 index) {
@@ -810,7 +840,9 @@ Handle Voice::GetChildHandle(u32 index) {
 }
 
 /** The distance at which the voice falls silent. */
-f32 Voice::CalcDistance() { return CalcMaxDistance(); }
+f32 Voice::CalcDistance() {
+    return CalcMaxDistance();
+}
 
 /** Whether the voice still waits for its stream cache, or prepares without one. */
 static bool IsCachingOrPreparing(Voice* voice) {
@@ -1342,27 +1374,43 @@ f32 Voice::CalcOutputScale() {
 }
 
 /** The kind of extra filter the data asks for. */
-s32 Voice::GetBiquadType() { return m_Data->m_BiquadType; }
+s32 Voice::GetBiquadType() {
+    return m_Data->m_BiquadType;
+}
 
 /** Whether option `index` (data::VoiceBuffer::Option) of the data is on. */
-bool Voice::IsOption(u32 index) { return m_Data->IsOption(index); }
+bool Voice::IsOption(u32 index) {
+    return m_Data->IsOption(index);
+}
 
 /** Sets option `index` (data::VoiceBuffer::Option) of the data. */
-void Voice::SetOption(u32 index, s32 value) { m_Data->m_Options[index] = value; }
+void Voice::SetOption(u32 index, s32 value) {
+    m_Data->m_Options[index] = value;
+}
 
 /** Whether the back end's bus switches apply to the voice. */
-bool Voice::IsUseSwitch() { return m_Data->m_UseSwitch > 0; }
+bool Voice::IsUseSwitch() {
+    return m_Data->m_UseSwitch > 0;
+}
 
 /** Whether the slot plays the voice. */
-bool Voice::IsSlotActive() { return m_Slot.Get<Slot>()->IsPlayable(this); }
+bool Voice::IsSlotActive() {
+    return m_Slot.Get<Slot>()->IsPlayable(this);
+}
 
 /** The number of the voice's data. */
-s32 Voice::GetDataNumber() const { return m_Info->m_Index; }
+s32 Voice::GetDataNumber() const {
+    return m_Info->m_Index;
+}
 
 /** The number of the data whose limits the voice shares. */
-s32 Voice::GetDataGroupIndex() const { return m_Info->m_GroupIndex; }
+s32 Voice::GetDataGroupIndex() const {
+    return m_Info->m_GroupIndex;
+}
 
 /** How far from the listener it can be heard. */
-f32 Voice::GetMaxDistance() const { return m_MaxDistance; }
+f32 Voice::GetMaxDistance() const {
+    return m_MaxDistance;
+}
 
 }  // namespace snd

@@ -19,8 +19,7 @@ const f32 FRAME_MILLISECONDS = 1000.0f / 60.0f;
 }  // namespace
 
 /** Makes the toolkit's equaliser for `type` channels, gives it its memory and switches it on. */
-FxEQNX::FxEQNX(Manager* owner, const char* name, s32 type, s32 option) :
-    fx::FxEQ(owner, name, type, option), m_ActiveBands(), m_RequestedBands(), m_BandUserValues(), m_BandGains() {
+FxEQNX::FxEQNX(Manager* owner, const char* name, s32 type, s32 option) : fx::FxEQ(owner, name, type, option), m_ActiveBands(), m_RequestedBands(), m_BandUserValues(), m_BandGains() {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxEQ), 0x20)) nn::atk::FxEQ());
     m_Target->m_Aux->SetAudioFrameCount(option);
@@ -60,7 +59,9 @@ void FxEQNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxEQNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxEQNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Moves the bands' envelopes on by `time` milliseconds, switching on the requested bands. */
 void FxEQNX::UpdateTime(f32 time) {
@@ -248,7 +249,9 @@ void FxEQNX::SetData(const data::FinalMixData* data) {
 }
 
 /** Takes the filter settings called `name` from the sound data. */
-void FxEQNX::SetData(const char* name) { SetData(data::FindFinalMixData(name)); }
+void FxEQNX::SetData(const char* name) {
+    SetData(data::FindFinalMixData(name));
+}
 
 /** Lets the signal pass through untouched, or not. */
 void FxEQNX::SetBypass(bool bypass) {
@@ -258,7 +261,9 @@ void FxEQNX::SetBypass(bool bypass) {
 }
 
 /** Whether the signal passes through untouched. */
-bool FxEQNX::IsBypassed() const { return GetEffect()->IsBypassed(); }
+bool FxEQNX::IsBypassed() const {
+    return GetEffect()->IsBypassed();
+}
 
 }  // namespace target
 }  // namespace snd

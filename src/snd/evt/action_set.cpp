@@ -37,7 +37,9 @@ void ActionSet::UpdateTime(f32 ms) {
 }
 
 /** Hands the set back to the manager. */
-void ActionSet::Release() { m_Manager->ReleaseActionSet(this); }
+void ActionSet::Release() {
+    m_Manager->ReleaseActionSet(this);
+}
 
 /** Makes the actions the data names. */
 void ActionSet::SetData(const data::ActionSetData* data) {
@@ -155,16 +157,24 @@ void ActionSet::StopVoice(f32 fade) {
 }
 
 /** Whether the set's own voice still exists. */
-bool ActionSet::IsVoiceValid() const { return m_Voice.isValid(); }
+bool ActionSet::IsVoiceValid() const {
+    return m_Voice.isValid();
+}
 
 /** The parameters of group `index`. */
-ActionSet::Group* ActionSet::GetGroup(s32 index) { return &m_Groups[index]; }
+ActionSet::Group* ActionSet::GetGroup(s32 index) {
+    return &m_Groups[index];
+}
 
 /** The number of the one that owns group `index`. */
-s32 ActionSet::GetGroupOwner(s32 index) const { return m_GroupOwners[index]; }
+s32 ActionSet::GetGroupOwner(s32 index) const {
+    return m_GroupOwners[index];
+}
 
 /** Makes `owner` the owner of group `index`. */
-void ActionSet::SetGroupOwner(s32 index, s32 owner) { m_GroupOwners[index] = owner; }
+void ActionSet::SetGroupOwner(s32 index, s32 owner) {
+    m_GroupOwners[index] = owner;
+}
 
 /** The volumes of the groups nobody owns, multiplied. */
 f32 ActionSet::GetVolume() const {

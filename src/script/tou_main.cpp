@@ -120,44 +120,25 @@ struct Rule {
 
 /** The rules. Neither static nor const: the game searches the table at run time. */
 Rule s_Rules[RULE_NUM] = {
-    {wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE_COUNT, 3, 3,
-     {{"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE_COUNT, 5, 5,
-     {{"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_re_362", "stg3_tou_cp_040_gba"}}},
-    {wld::btl::BATTLERULETYPE_DONT_USE_JUMP, 1, 1,
-     {{"stg3_tou_107_02_minor", "stg3_tou_cp_001_gba"}, {"stg3_tou_107_02", "stg3_tou_cp_011_gba"}, {"stg3_tou_re_363", "stg3_tou_cp_041_gba"}}},
-    {wld::btl::BATTLERULETYPE_DONT_USE_HAMMER, 1, 1,
-     {{"stg3_tou_107_03_minor", "stg3_tou_cp_002_gba"}, {"stg3_tou_107_03", "stg3_tou_cp_012_gba"}, {"stg3_tou_re_364", "stg3_tou_cp_042_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_DONT_USE_FP, 1, 1,
-     {{"stg3_tou_107_04_minor", "stg3_tou_cp_003_gba"}, {"stg3_tou_107_04", "stg3_tou_cp_013_gba"}, {"stg3_tou_re_365", "stg3_tou_cp_043_gba"}}},
-    {wld::btl::BATTLERULETYPE_DONT_USE_SAC, 1, 1,
-     {{"stg3_tou_107_05_minor", "stg3_tou_cp_004_gba"}, {"stg3_tou_107_05", "stg3_tou_cp_014_gba"}, {"stg3_tou_re_366", "stg3_tou_cp_044_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_DONT_USE_ITEM, 1, 1,
-     {{"stg3_tou_107_06_minor", "stg3_tou_cp_005_gba"}, {"stg3_tou_107_06", "stg3_tou_cp_015_gba"}, {"stg3_tou_re_367", "stg3_tou_cp_045_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_DONT_CHANGE_PARTY, 1, 1,
-     {{"stg3_tou_107_07_minor", "stg3_tou_cp_006_gba"}, {"stg3_tou_107_07", "stg3_tou_cp_016_gba"}, {"stg3_tou_re_368", "stg3_tou_cp_046_gba"}}},
-    {wld::btl::BATTLERULETYPE_WIN_AT_TURN, 5, 5,
-     {{"stg3_tou_107_08_minor", "stg3_tou_cp_007_gba"}, {"stg3_tou_107_08", "stg3_tou_cp_017_gba"}, {"stg3_tou_re_369", "stg3_tou_cp_047_gba"}}},
-    {wld::btl::BATTLERULETYPE_USE_SAC, 1, 1,
-     {{"stg3_tou_107_12_minor", "stg3_tou_cp_008_gba"}, {"stg3_tou_107_12", "stg3_tou_cp_019_gba"}, {"stg3_tou_re_371", "stg3_tou_cp_049_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_APPEAL, 1, 1,
-     {{"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_DONT_GET_DAMAGE, 20, 20,
-     {{"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_re_372", "stg3_tou_cp_050_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_APPEAL, 3, 3,
-     {{"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_re_373", "stg3_tou_cp_051_gba"}}},
-    {wld::btl::BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN, 3, 3,
-     {{"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_re_374", "stg3_tou_cp_052_gba"}}},
-    {wld::btl::BATTLERULETYPE_PARTY_DONT_ATTACK_AT_TURN, 255, 255,
-     {{"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_re_375", "stg3_tou_cp_053_gba"}}},
-    {wld::btl::BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN, 255, 255,
-     {{"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_re_376", "stg3_tou_cp_054_gba"}}},
-    {wld::btl::BATTLERULETYPE_PARTY_ABILITY_COUNT, 1, 1,
-     {{"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}}},
-    {wld::btl::BATTLERULETYPE_PARTY_ABILITY_COUNT, 2, 2,
-     {{"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_re_377", "stg3_tou_cp_102_gba"}}},
-    {wld::btl::BATTLERULETYPE_NO_RULE, 1, 1,
-     {{"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_re_378", "stg3_tou_cp_104_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE_COUNT, 3, 3, {{"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE_COUNT, 5, 5, {{"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_re_362", "stg3_tou_cp_040_gba"}}},
+    {wld::btl::BATTLERULETYPE_DONT_USE_JUMP, 1, 1, {{"stg3_tou_107_02_minor", "stg3_tou_cp_001_gba"}, {"stg3_tou_107_02", "stg3_tou_cp_011_gba"}, {"stg3_tou_re_363", "stg3_tou_cp_041_gba"}}},
+    {wld::btl::BATTLERULETYPE_DONT_USE_HAMMER, 1, 1, {{"stg3_tou_107_03_minor", "stg3_tou_cp_002_gba"}, {"stg3_tou_107_03", "stg3_tou_cp_012_gba"}, {"stg3_tou_re_364", "stg3_tou_cp_042_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_USE_FP, 1, 1, {{"stg3_tou_107_04_minor", "stg3_tou_cp_003_gba"}, {"stg3_tou_107_04", "stg3_tou_cp_013_gba"}, {"stg3_tou_re_365", "stg3_tou_cp_043_gba"}}},
+    {wld::btl::BATTLERULETYPE_DONT_USE_SAC, 1, 1, {{"stg3_tou_107_05_minor", "stg3_tou_cp_004_gba"}, {"stg3_tou_107_05", "stg3_tou_cp_014_gba"}, {"stg3_tou_re_366", "stg3_tou_cp_044_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_USE_ITEM, 1, 1, {{"stg3_tou_107_06_minor", "stg3_tou_cp_005_gba"}, {"stg3_tou_107_06", "stg3_tou_cp_015_gba"}, {"stg3_tou_re_367", "stg3_tou_cp_045_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_CHANGE_PARTY, 1, 1, {{"stg3_tou_107_07_minor", "stg3_tou_cp_006_gba"}, {"stg3_tou_107_07", "stg3_tou_cp_016_gba"}, {"stg3_tou_re_368", "stg3_tou_cp_046_gba"}}},
+    {wld::btl::BATTLERULETYPE_WIN_AT_TURN, 5, 5, {{"stg3_tou_107_08_minor", "stg3_tou_cp_007_gba"}, {"stg3_tou_107_08", "stg3_tou_cp_017_gba"}, {"stg3_tou_re_369", "stg3_tou_cp_047_gba"}}},
+    {wld::btl::BATTLERULETYPE_USE_SAC, 1, 1, {{"stg3_tou_107_12_minor", "stg3_tou_cp_008_gba"}, {"stg3_tou_107_12", "stg3_tou_cp_019_gba"}, {"stg3_tou_re_371", "stg3_tou_cp_049_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_APPEAL, 1, 1, {{"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_GET_DAMAGE, 20, 20, {{"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_re_372", "stg3_tou_cp_050_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_APPEAL, 3, 3, {{"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_re_373", "stg3_tou_cp_051_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN, 3, 3, {{"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_re_374", "stg3_tou_cp_052_gba"}}},
+    {wld::btl::BATTLERULETYPE_PARTY_DONT_ATTACK_AT_TURN, 255, 255, {{"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_re_375", "stg3_tou_cp_053_gba"}}},
+    {wld::btl::BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN, 255, 255, {{"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_re_376", "stg3_tou_cp_054_gba"}}},
+    {wld::btl::BATTLERULETYPE_PARTY_ABILITY_COUNT, 1, 1, {{"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}}},
+    {wld::btl::BATTLERULETYPE_PARTY_ABILITY_COUNT, 2, 2, {{"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_re_377", "stg3_tou_cp_102_gba"}}},
+    {wld::btl::BATTLERULETYPE_NO_RULE, 1, 1, {{"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_re_378", "stg3_tou_cp_104_gba"}}},
 };
 
 /** The fighter table for the story so far. */
@@ -1128,10 +1109,14 @@ static void evt_tou_set_rule_result(s32 result) {
 }
 
 /** Notes that the fighter `idx` won the last match. */
-static void evt_tou_set_ranking_win(s32 idx) { evt_tou_set_ranking_win_lose(0, idx); }
+static void evt_tou_set_ranking_win(s32 idx) {
+    evt_tou_set_ranking_win_lose(0, idx);
+}
 
 /** Notes that the fighter `idx` lost the last match. */
-static void evt_tou_set_ranking_lose(s32 idx) { evt_tou_set_ranking_win_lose(1, idx); }
+static void evt_tou_set_ranking_lose(s32 idx) {
+    evt_tou_set_ranking_win_lose(1, idx);
+}
 
 /** How many fighters can be met in an exhibition match. */
 static s32 evt_tou_get_exhibition_list_size() {

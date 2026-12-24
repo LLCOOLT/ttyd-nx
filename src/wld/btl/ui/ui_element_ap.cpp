@@ -77,7 +77,9 @@ void UIElementAP::entry() {
 }
 
 /** Ends the display. */
-void UIElementAP::release() { UIBase::release(); }
+void UIElementAP::release() {
+    UIBase::release();
+}
 
 /** Stops the voice of `se` at once, if it plays. */
 static inline void StopSe(snd::VoiceHandle& se) {

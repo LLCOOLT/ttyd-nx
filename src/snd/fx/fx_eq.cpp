@@ -14,7 +14,9 @@ namespace fx {
 FxEQ::FxEQ(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxEQ::Release() { FxBase::Release(); }
+void FxEQ::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -23,10 +25,14 @@ namespace nn {
 namespace atk {
 
 /** Makes the filters of the bands. */
-FxEQ::FxEQ() : m_IsBypassed(false) { m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4()); }
+FxEQ::FxEQ() : m_IsBypassed(false) {
+    m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
+}
 
 /** Frees the filters. */
-FxEQ::~FxEQ() { m_Filters.reset(nullptr); }
+FxEQ::~FxEQ() {
+    m_Filters.reset(nullptr);
+}
 
 /**
  * Runs the front pair of one block of sound through the equaliser's bands. A band is left out while it is mixed in
@@ -90,7 +96,9 @@ void FxEQ::SetBypass(bool bypass) {
 }
 
 /** Whether the signal passes through untouched. */
-bool FxEQ::IsBypassed() const { return m_IsBypassed; }
+bool FxEQ::IsBypassed() const {
+    return m_IsBypassed;
+}
 
 /** Makes a filter for each band and gives it the renderer's sample rate. */
 FxEQ::BiQuad4::BiQuad4() {

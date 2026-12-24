@@ -55,8 +55,7 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;  
 }  // namespace btl
 
 Manager::Manager()
-    : m_GfxObj(nullptr), m_ResManager(nullptr), m_FldManager(nullptr), reserved_28(nullptr), m_CamManager(nullptr),
-      m_ShapeObjManager(nullptr), m_DataLoaded(false), m_Initialized(false), m_InGame(false) {
+    : m_GfxObj(nullptr), m_ResManager(nullptr), m_FldManager(nullptr), reserved_28(nullptr), m_CamManager(nullptr), m_ShapeObjManager(nullptr), m_DataLoaded(false), m_Initialized(false), m_InGame(false) {
     m_NodeAlloc.Initialize(0xa80, 0x20);
     base::InitializeNodeHeaps();
 }

@@ -18,7 +18,6 @@ inline f32 WrapDeg(f32 angle) {
     return 0.0f + std::fmod(std::fmod(angle, 360.0f) + 360.0f, 360.0f);
 }
 
-
 class PeraCalculator {
 public:
     PeraCalculator() {}

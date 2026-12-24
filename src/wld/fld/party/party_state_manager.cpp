@@ -80,7 +80,9 @@ static inline bool IsCliff(const math::Vec3& pos, const math::Vec3& side) {
 }
 
 /** CheckStepRay with its two ends the other way round. */
-static inline bool CheckStepRayTo(const math::Vec3& to, const math::Vec3& from) { return CheckStepRay(from, to); }
+static inline bool CheckStepRayTo(const math::Vec3& to, const math::Vec3& from) {
+    return CheckStepRay(from, to);
+}
 
 /** Whether a wall stands within three quarters of `width` of `from` in the direction `dir`. */
 static inline bool IsWall(const math::Vec3& from, const math::Vec3& dir, f32 width) {

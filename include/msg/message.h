@@ -39,7 +39,7 @@ class SceneObj;
 namespace models {
 class PeraChara;
 class ScissorObj;
-}
+}  // namespace models
 }  // namespace gfx
 
 namespace msg {

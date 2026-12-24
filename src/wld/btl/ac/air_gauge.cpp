@@ -57,7 +57,9 @@ AirGaugeRiseEntry s_AirGaugeRiseTable[] = {
     {-1, -1.0f, false},
 };
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 }  // namespace
 

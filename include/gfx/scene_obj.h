@@ -29,7 +29,6 @@ class ModelObj;
 class Renderer;
 class UpdateObj;
 
-
 /**
  * A set of models that are updated together and drawn as one step of the frame, seen through one camera. Each
  * frame calc updates the models, prepareDraw collects their draw elements and drawMain picks, sorts and draws

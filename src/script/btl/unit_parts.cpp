@@ -450,8 +450,7 @@ static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose) {
 static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePose(p, pose.c_str(), blend, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE |
-                   ANIME_FLAG_BLEND, true);
+        ChangePose(p, pose.c_str(), blend, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE | ANIME_FLAG_BLEND, true);
     }
     as::Context::current()->done();
 }
@@ -496,8 +495,7 @@ static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
 static void AnimeChangePoseTypeForceBlend(s32 id, s32 parts, s32 type, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePoseType(p, type, blend, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE |
-                       ANIME_FLAG_BLEND, true);
+        ChangePoseType(p, type, blend, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE | ANIME_FLAG_BLEND, true);
     }
     as::Context::current()->done();
 }
@@ -569,7 +567,7 @@ static void AnimeChangePoseFromTableBlend(s32 id, s32 parts, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
         p->m_AnimeFlags = (p->m_AnimeFlags & ~ANIME_FLAGS_TABLE_MASK) |
-            (wld::btl::disp::BTL_ANMFLG_CHANGE_TRG | ANIME_FLAG_BLEND);
+                          (wld::btl::disp::BTL_ANMFLG_CHANGE_TRG | ANIME_FLAG_BLEND);
         p->m_PoseBlend = blend;
         p->m_MotionSpeed = 1.0f;
     }
@@ -613,21 +611,21 @@ static void AnimeSetMotionFrame(s32 id, s32 parts, f32 frame) {
 }
 
 // Copies a vector member of a part to three script references (zero without the part).
-#define GET_PARTS_VEC3(member)                \
-    UNITPARTS* p = GetParts(id, parts);       \
-    f32 vx, vy, vz;                           \
-    if (p != nullptr) {                       \
-        vx = p->member.get_x();               \
-        vy = p->member.get_y();               \
-        vz = p->member.get_z();               \
-    } else {                                  \
-        vx = 0.0f;                            \
-        vy = 0.0f;                            \
-        vz = 0.0f;                            \
-    }                                         \
-    x = vx;                                   \
-    y = vy;                                   \
-    z = vz;                                   \
+#define GET_PARTS_VEC3(member)          \
+    UNITPARTS* p = GetParts(id, parts); \
+    f32 vx, vy, vz;                     \
+    if (p != nullptr) {                 \
+        vx = p->member.get_x();         \
+        vy = p->member.get_y();         \
+        vz = p->member.get_z();         \
+    } else {                            \
+        vx = 0.0f;                      \
+        vy = 0.0f;                      \
+        vz = 0.0f;                      \
+    }                                   \
+    x = vx;                             \
+    y = vy;                             \
+    z = vz;                             \
     as::Context::current()->done();
 
 /** The position of a unit's part, or zero. */
@@ -1765,8 +1763,7 @@ static void AnimeChangePoseDirect(s32 id, s32 parts, const as::string& pose, f32
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
         if (UNITPARTS* p = unit->getParts(parts)) {
-            ChangePoseDirect(unit, p, pose, blend, wld::btl::disp::BTL_ANMFLG_BURNED |
-                             wld::btl::disp::BTL_ANMFLG_COMMAND | ANIME_FLAG_BLEND);
+            ChangePoseDirect(unit, p, pose, blend, wld::btl::disp::BTL_ANMFLG_BURNED | wld::btl::disp::BTL_ANMFLG_COMMAND | ANIME_FLAG_BLEND);
         }
     }
     as::Context::current()->done();

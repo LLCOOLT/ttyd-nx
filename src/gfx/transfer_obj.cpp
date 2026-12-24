@@ -81,8 +81,8 @@ void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
 
 /** Makes a shader of shading model `name` of `archive` for every combination, with its program picked. */
 std::vector<std::shared_ptr<Shader>>& ShaderVariations::build(Manager* manager, const char* archive,
-                                                                 size_t archiveLength, const char* name,
-                                                                 size_t nameLength) {
+                                                              size_t archiveLength, const char* name,
+                                                              size_t nameLength) {
     m_Shaders.resize(m_Count);
     size_t count = m_Shaders.size();
     for (size_t i = 0; i < count; i++) {

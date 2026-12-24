@@ -140,16 +140,24 @@ void ScalableFontFile::_setupTask() {
 }
 
 /** The glyph cache's texture is read by the GPU. */
-bool ScalableFontFile::_isGpuResource() { return true; }
+bool ScalableFontFile::_isGpuResource() {
+    return true;
+}
 
 /** The font has to be set up after the file is read. */
-bool ScalableFontFile::_needsSetup() { return true; }
+bool ScalableFontFile::_needsSetup() {
+    return true;
+}
 
 /** Keeps the baseline of the font, which nothing reads. */
-void ScalableFontFile::setBaselinePos(s32 value) { m_BaselinePos = value; }
+void ScalableFontFile::setBaselinePos(s32 value) {
+    m_BaselinePos = value;
+}
 
 /** The font the text writers use. */
-nn::font::Font* ScalableFontFile::getFont() { return &m_Font; }
+nn::font::Font* ScalableFontFile::getFont() {
+    return &m_Font;
+}
 
 /** Does nothing: a scalable font keeps all its characters. */
 void ScalableFontFile::setCodeRange(s32 count, void* first, void* last) {}

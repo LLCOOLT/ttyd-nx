@@ -156,6 +156,8 @@ void ElfFile::_loadingTask() {
 }
 
 /** Nothing is left to do on the main thread: the file is ready. */
-void ElfFile::_setupTask() { onFlag(FLAG_READY); }
+void ElfFile::_setupTask() {
+    onFlag(FLAG_READY);
+}
 
 }  // namespace fs

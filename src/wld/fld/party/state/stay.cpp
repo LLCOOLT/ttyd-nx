@@ -203,15 +203,15 @@ void Stay::update(Party* party) {
         __builtin_assume(mario->m_StatusFlags != 0xffffffff);
         fld::Manager* manager = fld::g_Manager;
         canFollow = !manager->m_InBattle &&
-            static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-            !manager->m_BattleStarting && !(mario->m_InDamageEvent | pouch::g_PouchData->inBattle) &&
-            !player::Player::isRunning(mario->m_DamageEvent) &&
-            !player::Player::isRunning(mario->m_SystemCtrlEvent) && !mario->m_PartyNoFollowArea;
+                    static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
+                    !manager->m_BattleStarting && !(mario->m_InDamageEvent | pouch::g_PouchData->inBattle) &&
+                    !player::Player::isRunning(mario->m_DamageEvent) &&
+                    !player::Player::isRunning(mario->m_SystemCtrlEvent) && !mario->m_PartyNoFollowArea;
     } else {
         fld::Manager* manager = fld::g_Manager;
         canFollow = !manager->m_InBattle &&
-            static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
-            !manager->m_BattleStarting && !pouch::g_PouchData->inBattle;
+                    static_cast<s32>(manager->m_NpcManager->m_BattleEntries.size()) <= 0 &&
+                    !manager->m_BattleStarting && !pouch::g_PouchData->inBattle;
     }
     FollowWhenFar(party, canFollow);
     if (party->m_FollowJump) {

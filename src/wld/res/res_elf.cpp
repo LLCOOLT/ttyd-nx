@@ -10,7 +10,9 @@
 namespace wld {
 namespace res {
 
-ResElf::~ResElf() { ResElf::unload(); }
+ResElf::~ResElf() {
+    ResElf::unload();
+}
 
 void ResElf::load(const char* path) {
     strcpy(m_Name, path);
@@ -30,7 +32,9 @@ void ResElf::unload() {
     }
 }
 
-bool ResElf::isLoaded() const { return m_File->isFlag(fs::File::FLAG_READY); }
+bool ResElf::isLoaded() const {
+    return m_File->isFlag(fs::File::FLAG_READY);
+}
 
 }  // namespace res
 }  // namespace wld

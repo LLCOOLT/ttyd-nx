@@ -29,7 +29,9 @@ static void FollowLeader(Puni* puni) {
 }
 
 /** The move function of a Jabbi in a line. */
-static void TurnInLine(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(puni); }
+static void TurnInLine(Puni* puni) {
+    wld::fld::g_Manager->m_PuniManager->turn(puni);
+}
 
 /** The state function of a Puni that jumps for joy (PuniWinAttack). */
 static void WinJump(Puni* puni) {
@@ -105,30 +107,30 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
         u32 mask = __builtin_annotation(mri::PUNI_FLAG_Parent | mri::PUNI_FLAG_Active, "mask");
         s64 i = start;
         do {
-        Puni& child = mri::g_Punis[i];
-        child.m_StateFunc = FollowLeader;
-        child.m_MoveFunc = TurnInLine;
-        child.m_Anim = mri::POSE_WLK_NUM;
-        child.m_Pos = at;
-        child.m_Flags |= mri::PUNI_FLAG_Parent;
-        s16 order = 10000;
-        Puni* last = nullptr;
-        Puni* togePtr = &mri::g_Punis[mri::TEKI_NUM];
-        for (s64 j = 0; j < mri::TEKI_END - mri::TEKI_NUM + 1; j++, togePtr++) {
-            Puni& toge = *togePtr;
-            if ((toge.m_Flags & mask) == mask &&
-                toge.m_Side == parentIdx && toge.m_Follower == nullptr && &toge != &child &&
-                toge.m_Order < order) {
-                order = toge.m_Order + 1;
-                last = &toge;
+            Puni& child = mri::g_Punis[i];
+            child.m_StateFunc = FollowLeader;
+            child.m_MoveFunc = TurnInLine;
+            child.m_Anim = mri::POSE_WLK_NUM;
+            child.m_Pos = at;
+            child.m_Flags |= mri::PUNI_FLAG_Parent;
+            s16 order = 10000;
+            Puni* last = nullptr;
+            Puni* togePtr = &mri::g_Punis[mri::TEKI_NUM];
+            for (s64 j = 0; j < mri::TEKI_END - mri::TEKI_NUM + 1; j++, togePtr++) {
+                Puni& toge = *togePtr;
+                if ((toge.m_Flags & mask) == mask &&
+                    toge.m_Side == parentIdx && toge.m_Follower == nullptr && &toge != &child &&
+                    toge.m_Order < order) {
+                    order = toge.m_Order + 1;
+                    last = &toge;
+                }
             }
-        }
-        if (order != 10000) {
-            child.m_Leader = last;
-            child.m_Order = order;
-            child.m_Side = last->m_Side;
-            last->m_Follower = &child;
-        }
+            if (order != 10000) {
+                child.m_Leader = last;
+                child.m_Order = order;
+                child.m_Side = last->m_Side;
+                last->m_Follower = &child;
+            }
         } while (i++ != static_cast<s64>(static_cast<s16>(child_end)));
     }
     as::Context::current()->done();

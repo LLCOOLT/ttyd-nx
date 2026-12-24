@@ -47,11 +47,11 @@ static inline void ClearCrushState(Gobj::Entry& entry) {
 }
 
 // Plays the sound that `format` names for `entry` ("SE_%s_Touch") at `pos`, in the sound group `group`.
-#define PLAY_ENTRY_SOUND(group, entry, format, pos)                                                                  \
-    {                                                                                                                \
-        char name[0x100];                                                                                            \
-        sprintf(name, format, (entry).m_Name);                                                                       \
-        se::PlayPos(group, name, fnd::Vec3((pos).get_x(), (pos).get_y(), (pos).get_z()), Fade(0.0f), 0.0f, 1.0f);    \
+#define PLAY_ENTRY_SOUND(group, entry, format, pos)                                                               \
+    {                                                                                                             \
+        char name[0x100];                                                                                         \
+        sprintf(name, format, (entry).m_Name);                                                                    \
+        se::PlayPos(group, name, fnd::Vec3((pos).get_x(), (pos).get_y(), (pos).get_z()), Fade(0.0f), 0.0f, 1.0f); \
     }
 
 /** The cell at (`x`, `z`), or null outside the grid. */
@@ -162,7 +162,8 @@ void Gobj::Prepare() {
         if (data->m_HasBoundingBox) {
             // The box flattened to XZ: subtracting the flattened corners keeps the lanes scalar.
             f32 radius = (math::Vec3(nn::util::VectorGetX(data->m_BoundingMin), 0.0f, nn::util::VectorGetZ(data->m_BoundingMin)) -
-                          math::Vec3(nn::util::VectorGetX(data->m_BoundingMax), 0.0f, nn::util::VectorGetZ(data->m_BoundingMax))).Length();
+                          math::Vec3(nn::util::VectorGetX(data->m_BoundingMax), 0.0f, nn::util::VectorGetZ(data->m_BoundingMax)))
+                             .Length();
             if (isnan(radius)) {
                 radius = 0.0f;
             }

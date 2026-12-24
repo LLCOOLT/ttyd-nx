@@ -49,7 +49,8 @@ void JabaraGrab::enter(Player* player) {
     player->m_Direction.m_CorrectAngle = 0.0f;
     player->m_Direction.m_Flags |= chr::DIRECTION_KEEP_SIDE;
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL |
-                                                       chr::STATUS_AIRBORNE)) | chr::STATUS_GROUND;
+                                                       chr::STATUS_AIRBORNE)) |
+                            chr::STATUS_GROUND;
     m_Locked = true;
     m_Side = 1.0f;
 }

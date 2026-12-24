@@ -1342,54 +1342,54 @@ public:
     }
 
     struct {
-    // FAKE: the array clears them in one piece, apart from the switches after them.
-    union {
-        bool m_ActionSwitches[0xb] = {};  // 0xf20
-        struct {
-            bool m_SucceededHipAttack;     // 0xf20
-            bool m_SucceededHipAttackNow;  // 0xf21
-            bool m_FailedHipAttack;        // 0xf22
-            bool m_SucceededKaitenHammer;  // 0xf23
-            bool m_SucceededJabaraJump;    // 0xf24
-            bool m_SucceededPartyAbility;  // 0xf25
-            bool m_LectureMode;            // 0xf26
-            bool m_MinigameRollMode;       // 0xf27
-            bool m_MinigameSlitMode;       // 0xf28
-            bool m_MinigameMode;           // 0xf29
-            bool m_DisablePinchAnim;       // 0xf2a
+        // FAKE: the array clears them in one piece, apart from the switches after them.
+        union {
+            bool m_ActionSwitches[0xb] = {};  // 0xf20
+            struct {
+                bool m_SucceededHipAttack;     // 0xf20
+                bool m_SucceededHipAttackNow;  // 0xf21
+                bool m_FailedHipAttack;        // 0xf22
+                bool m_SucceededKaitenHammer;  // 0xf23
+                bool m_SucceededJabaraJump;    // 0xf24
+                bool m_SucceededPartyAbility;  // 0xf25
+                bool m_LectureMode;            // 0xf26
+                bool m_MinigameRollMode;       // 0xf27
+                bool m_MinigameSlitMode;       // 0xf28
+                bool m_MinigameMode;           // 0xf29
+                bool m_DisablePinchAnim;       // 0xf2a
+            };
         };
-    };
-    u8 pad_f2b;
-    u32 m_LectureMask = 0;              // 0xf2c: the keys off in a lesson (LECTURE_*)
-    bool m_DisableJump = false;             // 0xf30
-    bool m_DisableAccess = false;           // 0xf31
-    bool m_DisableWalk = false;             // 0xf32
-    bool m_DisableHammer = false;           // 0xf33
-    bool reserved_f34[2] = {};
-    bool m_ForcePartyHint = false;          // 0xf36: StateFieldMain::update starts the hint command at once
-    bool m_ForcePartyAbility = false;       // 0xf37: isStartPartyAbility succeeds at once
-    bool m_ForceMenu = false;               // 0xf38: isEnableMenu succeeds at once
-    bool m_ForceShortcut[4] = {};        // 0xf39: isEnableShortcut1 ... 4 succeed at once
-    bool m_ForceQuickMenu = false;          // 0xf3d: isEnableQuickMenu succeeds at once
-    bool reserved_f3e = false;
-    bool m_NoActCheck = false;              // 0xf3f: StateFieldMain::update ends without its canAct call
-    bool m_DisableMenu = false;             // 0xf40
-    bool m_DisableMenuBy[2] = {};        // 0xf41: two more switches that close the shortcuts
-    bool m_DisableMenuForParty = false;     // 0xf43
-    bool m_DisableShortcut = false;         // 0xf44
-    bool m_DisableShortcutBy = false;       // 0xf45: one more switch that closes the quick menu
-    bool m_ForceEnableHelp = false;         // 0xf46
-    bool m_MenuStopSE = false;              // 0xf47
-    bool m_ShortcutStopSE = false;          // 0xf48
-    bool m_DisableCallParty = false;        // 0xf49
-    bool m_DisableCallPartyHint = false;    // 0xf4a
-    bool m_ForceCallPartyHint = false;      // 0xf4b: isEnableCallPartyHint succeeds (the hint is not shut)
-    bool m_DisableMoveStickX = false;       // 0xf4c
-    bool m_DisableMoveStickY = false;       // 0xf4d
-    bool m_DisableMoveStickXSys = false;    // 0xf4e
-    bool m_DisableMoveStickYSys = false;    // 0xf4f
-    bool m_LockHammerDir = false;           // 0xf50
-    u8 pad_f51[0xf54 - 0xf51];
+        u8 pad_f2b;
+        u32 m_LectureMask = 0;              // 0xf2c: the keys off in a lesson (LECTURE_*)
+        bool m_DisableJump = false;             // 0xf30
+        bool m_DisableAccess = false;           // 0xf31
+        bool m_DisableWalk = false;             // 0xf32
+        bool m_DisableHammer = false;           // 0xf33
+        bool reserved_f34[2] = {};
+        bool m_ForcePartyHint = false;          // 0xf36: StateFieldMain::update starts the hint command at once
+        bool m_ForcePartyAbility = false;       // 0xf37: isStartPartyAbility succeeds at once
+        bool m_ForceMenu = false;               // 0xf38: isEnableMenu succeeds at once
+        bool m_ForceShortcut[4] = {};        // 0xf39: isEnableShortcut1 ... 4 succeed at once
+        bool m_ForceQuickMenu = false;          // 0xf3d: isEnableQuickMenu succeeds at once
+        bool reserved_f3e = false;
+        bool m_NoActCheck = false;              // 0xf3f: StateFieldMain::update ends without its canAct call
+        bool m_DisableMenu = false;             // 0xf40
+        bool m_DisableMenuBy[2] = {};        // 0xf41: two more switches that close the shortcuts
+        bool m_DisableMenuForParty = false;     // 0xf43
+        bool m_DisableShortcut = false;         // 0xf44
+        bool m_DisableShortcutBy = false;       // 0xf45: one more switch that closes the quick menu
+        bool m_ForceEnableHelp = false;         // 0xf46
+        bool m_MenuStopSE = false;              // 0xf47
+        bool m_ShortcutStopSE = false;          // 0xf48
+        bool m_DisableCallParty = false;        // 0xf49
+        bool m_DisableCallPartyHint = false;    // 0xf4a
+        bool m_ForceCallPartyHint = false;      // 0xf4b: isEnableCallPartyHint succeeds (the hint is not shut)
+        bool m_DisableMoveStickX = false;       // 0xf4c
+        bool m_DisableMoveStickY = false;       // 0xf4d
+        bool m_DisableMoveStickXSys = false;    // 0xf4e
+        bool m_DisableMoveStickYSys = false;    // 0xf4f
+        bool m_LockHammerDir = false;           // 0xf50
+        u8 pad_f51[0xf54 - 0xf51];
     };
     f32 m_HammerDir = 0.0f;                // 0xf54
     bool m_LockConfettiDir = false;         // 0xf58

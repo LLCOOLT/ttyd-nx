@@ -42,7 +42,9 @@ inline bool BeatTime(Handle& handle, f32* time) {
 }  // namespace
 
 /** Stops all music at once. */
-BGM::~BGM() { Clear(0.0f); }
+BGM::~BGM() {
+    Clear(0.0f);
+}
 
 /** Stops and removes every piece of music on the stack. */
 void BGM::Clear(f32 fade) {

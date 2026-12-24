@@ -160,10 +160,14 @@ void ScriptFuncLoop::SetCount(s32 arg) {
 }
 
 /** Sets the left operand. */
-void ScriptFuncIf::SetLhs(s32 lhs) { m_Lhs = lhs; }
+void ScriptFuncIf::SetLhs(s32 lhs) {
+    m_Lhs = lhs;
+}
 
 /** Sets the right operand. */
-void ScriptFuncIf::SetRhs(s32 rhs) { m_Rhs = rhs; }
+void ScriptFuncIf::SetRhs(s32 rhs) {
+    m_Rhs = rhs;
+}
 
 /** Jumps back to the start of the loop until it has run the given number of times. */
 ScriptFuncBase::Result ScriptFuncLoop::Execute(bool first) {
@@ -238,10 +242,14 @@ ScriptFuncBase::Result ScriptFuncIf::Execute(bool first) {
 }
 
 /** Sets the variable to write. */
-void ScriptFuncSet::SetVar(s32 var) { m_Var = var; }
+void ScriptFuncSet::SetVar(s32 var) {
+    m_Var = var;
+}
 
 /** Sets the value to write. */
-void ScriptFuncSet::SetValue(s32 value) { m_Value = value; }
+void ScriptFuncSet::SetValue(s32 value) {
+    m_Value = value;
+}
 
 /** Stores the value in the variable. */
 ScriptFuncBase::Result ScriptFuncSet::Execute(bool first) {
@@ -251,10 +259,14 @@ ScriptFuncBase::Result ScriptFuncSet::Execute(bool first) {
 }
 
 /** Sets the variable to write. */
-void ScriptFuncAdd::SetVar(s32 var) { m_Var = var; }
+void ScriptFuncAdd::SetVar(s32 var) {
+    m_Var = var;
+}
 
 /** Sets the value to add. */
-void ScriptFuncAdd::SetValue(s32 value) { m_Value = value; }
+void ScriptFuncAdd::SetValue(s32 value) {
+    m_Value = value;
+}
 
 /** Should add the value to the variable. */
 ScriptFuncBase::Result ScriptFuncAdd::Execute(bool first) {
@@ -266,10 +278,14 @@ ScriptFuncBase::Result ScriptFuncAdd::Execute(bool first) {
 }
 
 /** Sets the variable to write. */
-void ScriptFuncSub::SetVar(s32 var) { m_Var = var; }
+void ScriptFuncSub::SetVar(s32 var) {
+    m_Var = var;
+}
 
 /** Sets the value to subtract. */
-void ScriptFuncSub::SetValue(s32 value) { m_Value = value; }
+void ScriptFuncSub::SetValue(s32 value) {
+    m_Value = value;
+}
 
 /** Should subtract the value from the variable. */
 ScriptFuncBase::Result ScriptFuncSub::Execute(bool first) {

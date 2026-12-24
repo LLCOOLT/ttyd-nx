@@ -311,7 +311,7 @@ static bool IsDistErased(Mobj* mobj, Mobj** parent) {
                 *parent = found;
                 gfx::models::DefaultObj* parentObj = found->m_ModelLoads.m_Model->getObj();
                 return parentObj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE &&
-                    parentObj->m_FadeType != gfx::models::DefaultObj::FADE_IN;
+                       parentObj->m_FadeType != gfx::models::DefaultObj::FADE_IN;
             }
             break;
         }
@@ -477,25 +477,25 @@ static void RunFirstFunction(chr::ScriptFunc* func, const char* name, const char
 
 // Gives texture `index` of `material` the multimap texture "<map>_<object>_<material><suffix>" of `group`, its
 // name with the bytes from 0x80 up written in hex, when the library has it.
-#define SET_MULTIMAP_TEXTURE(material, index, map, objName, group, suffix)                                   \
-    do {                                                                                                      \
-        std::string mapName(map);                                                                             \
-        std::string key = mapName + "_" + (objName) + "_" + (material)->GetResource()->GetName();            \
-        std::stringstream ss;                                                                                 \
-        for (u8 c : key) {                                                                                    \
-            if ((c & 0x80) != 0) {                                                                            \
-                ss << std::hex << static_cast<s32>(c);                                                        \
-            } else {                                                                                          \
-                ss << static_cast<char>(c);                                                                   \
-            }                                                                                                 \
-        }                                                                                                     \
-        key = ss.str();                                                                                       \
+#define SET_MULTIMAP_TEXTURE(material, index, map, objName, group, suffix)                        \
+    do {                                                                                          \
+        std::string mapName(map);                                                                 \
+        std::string key = mapName + "_" + (objName) + "_" + (material)->GetResource()->GetName(); \
+        std::stringstream ss;                                                                     \
+        for (u8 c : key) {                                                                        \
+            if ((c & 0x80) != 0) {                                                                \
+                ss << std::hex << static_cast<s32>(c);                                            \
+            } else {                                                                              \
+                ss << static_cast<char>(c);                                                       \
+            }                                                                                     \
+        }                                                                                         \
+        key = ss.str();                                                                           \
         nn::g3d::TextureRef found =                                                               \
-            gfx::g_Manager->m_TextureLibrary->findTexture(group, key, std::string(suffix));                  \
-        if (found.pTextureView != nullptr && found.descriptorSlot.IsValid()) {                                              \
-            nn::g3d::TextureRef ref = {found.pTextureView, found.descriptorSlot};                                           \
-            (material)->SetTexture(index, ref);                                                               \
-        }                                                                                                     \
+            gfx::g_Manager->m_TextureLibrary->findTexture(group, key, std::string(suffix));       \
+        if (found.pTextureView != nullptr && found.descriptorSlot.IsValid()) {                    \
+            nn::g3d::TextureRef ref = {found.pTextureView, found.descriptorSlot};                 \
+            (material)->SetTexture(index, ref);                                                   \
+        }                                                                                         \
     } while (0)
 
 /**
@@ -652,11 +652,11 @@ static void SetupScripts(Mobj* mobj) {
                                           : as::ScriptHandle();
         if (mobj->m_Dispos != nullptr) {
             (mobj->m_ScriptFuncs[0].set("mobj_init", mobj->m_Dispos->funcInit, as::ScriptHandle(gmapScript.get()), true,
-                                  true, nullptr),
+                                        true, nullptr),
              mobj->m_ScriptFuncs[1].set("mobj_main", mobj->m_Dispos->funcMain, as::ScriptHandle(gmapScript.get()), true,
-                                  true, nullptr),
+                                        true, nullptr),
              mobj->m_ScriptFuncs[2].set("mobj_action", mobj->m_Dispos->funcAction, as::ScriptHandle(gmapScript.get()),
-                                  true, true, nullptr));
+                                        true, true, nullptr));
         }
     }
 }
@@ -1063,12 +1063,12 @@ void Mobj::init(const EntryParam& param) {
     }
 
     const char* trigger = m_Dispos != nullptr && m_Dispos->soundTrigger != nullptr ? m_Dispos->soundTrigger
-                                                                                     : m_Data->soundTrigger;
+                                                                                   : m_Data->soundTrigger;
     if (trigger != nullptr) {
         m_SoundTrigger = snd::CreateSoundTrigger(trigger);
     }
     const char* action = m_Dispos != nullptr && m_Dispos->soundAction != nullptr ? m_Dispos->soundAction
-                                                                                   : m_Data->soundAction;
+                                                                                 : m_Data->soundAction;
     if (action != nullptr) {
         m_SoundAction = snd::CreateSoundAction(action);
     }
@@ -1327,10 +1327,14 @@ static const MobjItemSet s_DefaultItemSet = {"BL_IC_GET_1COIN", 0};
 
 /** Whether all five are true. */
 // FAKE: the tests are put together by a function, which keeps their order.
-static inline bool AllOf(bool a, bool b, bool c, bool d, bool e) { return a && b && c && d && e; }
+static inline bool AllOf(bool a, bool b, bool c, bool d, bool e) {
+    return a && b && c && d && e;
+}
 
 /** Whether both are true, as AllOf. */
-static inline bool Both(bool a, bool b) { return a && b; }
+static inline bool Both(bool a, bool b) {
+    return a && b;
+}
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) bool Mobj::canReact() {
@@ -1577,7 +1581,8 @@ void Mobj::runInit() {
                 char name[0x100];
                 sprintf(name, "%s_%s", m_Name, "init");
                 return as::string(name);
-            }().c_str(),
+            }()
+                .c_str(),
             script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
         if (as::Context* ctx = m_InitContext.get()) {
             ctx->m_Mobj = MobjHandle(this);
@@ -1642,7 +1647,8 @@ void Mobj::runMain() {
             char name[0x100];
             sprintf(name, "%s_%s", m_Name, "main");
             return as::string(name);
-        }().c_str(),
+        }()
+            .c_str(),
         script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (as::Context* ctx = m_MainContext.get()) {
         ctx->m_Mobj = MobjHandle(this);
@@ -1725,7 +1731,8 @@ void Mobj::runExit() {
             char name[0x100];
             sprintf(name, "%s_%s", m_Name, "exit");
             return as::string(name);
-        }().c_str(),
+        }()
+            .c_str(),
         script, decl.c_str(), 0, RUN_CTRL_FIELD_ENV, as::CONTEXT_MAIN_THREAD);
     if (context == as::ContextHandle()) {
         return;
@@ -2413,27 +2420,21 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_Turn = 0;
     m_FireCheckStep = 0;
     m_SeqStage = BATTLE_STAGE_INIT;
-    // Kept (possibly original): the loop is unrolled in the game.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled in the game.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < 3; i++) {
         // FAKE: the two fields before m_Defeated as one word.
         *reinterpret_cast<u64*>(&m_Alliances[i]) = 0;
         m_Alliances[i].m_Defeated = false;
     }
-    std::memset(m_Units, 0, sizeof(m_Units) + sizeof(m_UnitOrder) + sizeof(m_PhaseMoveTable) +
-                              sizeof(m_AttackUnitId) + sizeof(m_LectureUnitId) +
-                              sizeof(m_BattleFlags) + sizeof(m_BattleFlags2) + sizeof(m_SeqWaitTimer) +
-                              sizeof(m_StoredExp) + sizeof(m_ShownExp) + sizeof(m_ExpCountTime) +
-                              sizeof(m_SeqInit) + sizeof(m_SeqFirstAct) + sizeof(m_SeqTurn) +
-                              sizeof(m_Phase) + sizeof(m_SeqMove) + sizeof(m_SeqAct) +
-                              sizeof(m_SeqEnd));
+    std::memset(m_Units, 0, sizeof(m_Units) + sizeof(m_UnitOrder) + sizeof(m_PhaseMoveTable) + sizeof(m_AttackUnitId) + sizeof(m_LectureUnitId) + sizeof(m_BattleFlags) + sizeof(m_BattleFlags2) + sizeof(m_SeqWaitTimer) + sizeof(m_StoredExp) + sizeof(m_ShownExp) + sizeof(m_ExpCountTime) + sizeof(m_SeqInit) + sizeof(m_SeqFirstAct) + sizeof(m_SeqTurn) + sizeof(m_Phase) + sizeof(m_SeqMove) + sizeof(m_SeqAct) + sizeof(m_SeqEnd));
     m_BattleFlags = 0;
     m_FieldBattleInfo = nullptr;
     // FAKE: the four flags of the status window as one word.
     *reinterpret_cast<u32*>(&m_StatusWindowEpilogue) = 0;
     m_StatusWindowAPRecovery = false;
     reserved_18ec = 0;
-    #pragma clang loop unroll(full)
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < PARTY_KEEP_MAX; i++) {
         // The disable turns are kept.
         std::memset(&m_PartyKeep[i], 0, offsetof(BattlePartyKeep, m_SkillDisableTurn));
@@ -2453,8 +2454,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     m_MarioHammerDisableDisp = 0;
     reserved_24b8 = 0;
     m_NanikaLuckEvent.reset();
-    // Kept (possibly original): the loop is unrolled in the game.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled in the game.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < 4; i++) {
         m_ReserveItems[i].assign("ITEM_NULL");
     }
@@ -2582,8 +2583,8 @@ void BattleWork::init(FieldBattleInfo* info) {
     BattleWork* msgWork = g_BattleWork;
     msgWork->m_StatusChangeMsgMask = 0;
     std::memset(msgWork->m_StatusChangeMsgs, 0, sizeof(msgWork->m_StatusChangeMsgs) + 1);
-    // Kept (possibly original): the loop is unrolled in the game.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled in the game.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < STATUS_CHANGE_MSG_MAX; i++) {
         msgWork->m_StatusChangeMsgs[i].m_Type = -1;
     }
@@ -3005,9 +3006,9 @@ void BattleWork::end() {
 }
 
 static data::ENTRYUNIT s_MarioEntryUnit = {"マリオ", unit::BTL_BELONG_PLAYER, seq::UNITMOVEPHASE_PLAYER,
-    math::Vec3(-100.0f, 0.0f, -5.0f)};
+                                           math::Vec3(-100.0f, 0.0f, -5.0f)};
 static data::ENTRYUNIT s_SystemEntryUnit = {"システム", unit::BTL_BELONG_PLAYER, seq::UNITMOVEPHASE_PLAYER,
-    math::Vec3(0.0f, 0.0f, 0.0f)};
+                                            math::Vec3(0.0f, 0.0f, 0.0f)};
 /** The partners' entries. */
 extern data::ENTRYUNIT g_PartyEntryUnits[PARTY_KEEP_MAX];
 

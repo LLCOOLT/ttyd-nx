@@ -352,9 +352,15 @@ static_assert(sizeof(EasingParam) == 0x38, "EasingParam layout");
 template <typename T>
 T Evaluate(f32 time, f32 time_s, const EasingParam& p);
 
-inline f32 Curve(f32 time, f32 time_s, const EasingParam& p) { return Evaluate<f32>(time, time_s, p); }
-inline Vec2 Vec2Curve(f32 time, f32 time_s, const EasingParam& p) { return Evaluate<Vec2>(time, time_s, p); }
-inline Vec3 Vec3Curve(f32 time, f32 time_s, const EasingParam& p) { return Evaluate<Vec3>(time, time_s, p); }
+inline f32 Curve(f32 time, f32 time_s, const EasingParam& p) {
+    return Evaluate<f32>(time, time_s, p);
+}
+inline Vec2 Vec2Curve(f32 time, f32 time_s, const EasingParam& p) {
+    return Evaluate<Vec2>(time, time_s, p);
+}
+inline Vec3 Vec3Curve(f32 time, f32 time_s, const EasingParam& p) {
+    return Evaluate<Vec3>(time, time_s, p);
+}
 
 /**
  * The same over a script array<EasingParam> of curves played one after another, each for its share of the
@@ -363,9 +369,15 @@ inline Vec3 Vec3Curve(f32 time, f32 time_s, const EasingParam& p) { return Evalu
 template <typename T>
 T Evaluate(f32 time, f32 time_s, const CScriptArray& list);
 
-inline f32 Curve(f32 time, f32 time_s, const CScriptArray& list) { return Evaluate<f32>(time, time_s, list); }
-inline Vec2 Vec2Curve(f32 time, f32 time_s, const CScriptArray& list) { return Evaluate<Vec2>(time, time_s, list); }
-inline Vec3 Vec3Curve(f32 time, f32 time_s, const CScriptArray& list) { return Evaluate<Vec3>(time, time_s, list); }
+inline f32 Curve(f32 time, f32 time_s, const CScriptArray& list) {
+    return Evaluate<f32>(time, time_s, list);
+}
+inline Vec2 Vec2Curve(f32 time, f32 time_s, const CScriptArray& list) {
+    return Evaluate<Vec2>(time, time_s, list);
+}
+inline Vec3 Vec3Curve(f32 time, f32 time_s, const CScriptArray& list) {
+    return Evaluate<Vec3>(time, time_s, list);
+}
 
 /**
  * The list played over a loop: scaled so that the first half of the loop reaches the list's value at its
@@ -374,7 +386,9 @@ inline Vec3 Vec3Curve(f32 time, f32 time_s, const CScriptArray& list) { return E
 template <typename T>
 T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list);
 
-inline f32 CurveLoop(f32 time, f32 time_s, const CScriptArray& list) { return EvaluateLoop<f32>(time, time_s, list); }
+inline f32 CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {
+    return EvaluateLoop<f32>(time, time_s, list);
+}
 
 /** The same for a point. */
 inline Vec2 Vec2CurveLoop(f32 time, f32 time_s, const CScriptArray& list) {

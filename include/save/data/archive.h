@@ -49,7 +49,7 @@ public:
     /** Reads the document's one object into `value`. */
     template <class T>
     void readRoot(T& value) {
-        *this & NameValue<T>("", value);
+        *this& NameValue<T>("", value);
     }
 
     template <class T>
@@ -183,7 +183,7 @@ void JsonReader::load(NameValue<T[N]> field) {
     size_t count = std::min<size_t>(object->m_Size, N);
     for (size_t i = 0; i < count; i++) {
         m_Stack.push(&(*object->m_Via.array)[i]);
-        *this & NameValue<T>("", (*field.m_Value)[i]);
+        *this& NameValue<T>("", (*field.m_Value)[i]);
         m_Stack.pop();
     }
 }
@@ -208,7 +208,7 @@ void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> >& field) {
         K key(GetString(entry));
         V val;
         m_Stack.push(entry + 1);
-        *this & NameValue<V>("", val);
+        *this& NameValue<V>("", val);
         m_Stack.pop();
         (*field.m_Value)[key] = val;
     }
@@ -229,7 +229,7 @@ void JsonReader::load(NameValue<pouch::detail::vector<T> >& field) {
     size_t count = object->m_Size;
     for (size_t i = 0; i < count; i++) {
         m_Stack.push(&(*object->m_Via.array)[i]);
-        *this & NameValue<T>("", (*field.m_Value)[i]);
+        *this& NameValue<T>("", (*field.m_Value)[i]);
         m_Stack.pop();
     }
 }
@@ -249,7 +249,7 @@ public:
     template <class T>
     void writeRoot(T& value) {
         m_Stack.push(true);
-        *this & NameValue<T>("", value);
+        *this& NameValue<T>("", value);
         m_Generator->Flush();
         m_Stack.pop();
     }
@@ -325,7 +325,7 @@ void JsonWriter::save(NameValue<T[N]>& field) {
     m_Stack.push(false);
     m_Generator->Key(field.name().c_str()).StartArray(0);
     for (size_t i = 0; i < N; i++) {
-        *this & NameValue<T>("", (*field.m_Value)[i]);
+        *this& NameValue<T>("", (*field.m_Value)[i]);
     }
     m_Generator->EndArray();
     m_Stack.pop();
@@ -342,7 +342,7 @@ void JsonWriter::save(NameValue<pouch::detail::unordered_map<K, V> >& field) {
     std::sort(keys.begin(), keys.end());
     for (const std::string& key : keys) {
         m_Generator->Key(key.c_str());
-        *this & NameValue<V>("", field.m_Value->find(K(key.c_str()))->second);
+        *this& NameValue<V>("", field.m_Value->find(K(key.c_str()))->second);
     }
     m_Generator->EndMap();
     m_Stack.pop();
@@ -354,7 +354,7 @@ void JsonWriter::save(NameValue<pouch::detail::vector<T> >& field) {
     m_Generator->Key(field.name().c_str()).StartArray(0);
     size_t count = field.m_Value->size();
     for (size_t i = 0; i < count; i++) {
-        *this & NameValue<T>("", (*field.m_Value)[i]);
+        *this& NameValue<T>("", (*field.m_Value)[i]);
     }
     m_Generator->EndArray();
     m_Stack.pop();

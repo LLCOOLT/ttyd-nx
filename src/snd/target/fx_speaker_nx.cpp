@@ -53,7 +53,9 @@ void FxSpeakerNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxSpeakerNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxSpeakerNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** The level of filter `index` on channel `channel`, in decibels. */
 f32 FxSpeakerNX::GetLevel(s32 index, s32 channel) {

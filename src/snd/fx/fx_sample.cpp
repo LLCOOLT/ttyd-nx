@@ -37,7 +37,9 @@ FxSample::~FxSample() {
 }
 
 /** Gives the effect back to its manager. */
-void FxSample::Release() { FxBase::Release(); }
+void FxSample::Release() {
+    FxBase::Release();
+}
 
 /** Has no work once a frame. */
 void FxSample::Update() {}
@@ -57,7 +59,9 @@ void FxSample::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxSample::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxSample::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /**
  * The mono effect `handle` names, or null when it names none, for the script functions snd::effect::SetMonoEffectParam

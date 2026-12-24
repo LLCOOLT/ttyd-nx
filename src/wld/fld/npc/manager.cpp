@@ -77,11 +77,33 @@ void Manager::remove(chr::Chr* chr) {
 
 // FAKE: `used` keeps the table one of pointers; the compiler would store it as offsets.
 __attribute__((used)) static const char* const s_NpcStateNames[] = {
-    "DisposPrepare", "Prepare", "EntryWait", "Entry", "Normal", "Block", "Reaction",
-    "FindPlayer", "LostPlayer", "Return", "Encount", "Escaped", "Exit",
-    "ExitByFirstAttack", "ExitByDashAttack", "Draw", "Talkable", "Talking",
-    "Zombie", "Pause", "Damage", "Fall", "Event", "Dead", "EventWait",
-    "RangeAction", "ReactionWind",
+    "DisposPrepare",
+    "Prepare",
+    "EntryWait",
+    "Entry",
+    "Normal",
+    "Block",
+    "Reaction",
+    "FindPlayer",
+    "LostPlayer",
+    "Return",
+    "Encount",
+    "Escaped",
+    "Exit",
+    "ExitByFirstAttack",
+    "ExitByDashAttack",
+    "Draw",
+    "Talkable",
+    "Talking",
+    "Zombie",
+    "Pause",
+    "Damage",
+    "Fall",
+    "Event",
+    "Dead",
+    "EventWait",
+    "RangeAction",
+    "ReactionWind",
 };
 
 void Manager::drawDebugName() {
@@ -321,7 +343,9 @@ static inline std::string DefeatFlag(const DisposNpc* dispos) {
 }
 
 /** Appends `n` in decimal. */
-static inline void AppendNumber(std::string& s, s32 n) { s += std::to_string(n); }
+static inline void AppendNumber(std::string& s, s32 n) {
+    s += std::to_string(n);
+}
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void DisposNpc::setDefeat(bool defeat) {

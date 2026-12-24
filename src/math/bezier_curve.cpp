@@ -170,7 +170,9 @@ f32 BounceOut(f32 t, s32 count) {
 }
 
 /** The same bounce played backwards: it starts on the ground. */
-inline f32 BounceIn(f32 t, s32 count) { return 1.0f - BounceOut(1.0f - t, count); }
+inline f32 BounceIn(f32 t, s32 count) {
+    return 1.0f - BounceOut(1.0f - t, count);
+}
 
 /** The value at `t` (0 to 1) along a curve that bounces through the control values. */
 template <typename T>
@@ -447,19 +449,19 @@ struct CurveExit<Vec3> {
 #define CURVE_RESULT(value) CURVE_RESULT_EXIT(value, zero)
 
 // The same after the control values `value` uses were read.
-#define CURVE_RESULT_READ(value)         \
-    if (CurveExit<T>::SHARED) {          \
-        CurveExit<T>::KeepStart(start);  \
-    }                                    \
+#define CURVE_RESULT_READ(value)        \
+    if (CurveExit<T>::SHARED) {         \
+        CurveExit<T>::KeepStart(start); \
+    }                                   \
     CURVE_RESULT(value)
 
 // The same for the EaseIn that a Quadratic or Cubic curve falls back to with too few control values.
 // FAKE: with Vec3 these two have a way out of their own for a length of 0, `zero_fallback`, which does the same as
 // `zero`.
-#define CURVE_RESULT_FALLBACK(value)     \
-    if (CurveExit<T>::SHARED) {          \
-        CurveExit<T>::KeepStart(start);  \
-    }                                    \
+#define CURVE_RESULT_FALLBACK(value)    \
+    if (CurveExit<T>::SHARED) {         \
+        CurveExit<T>::KeepStart(start); \
+    }                                   \
     CURVE_RESULT_EXIT(value, zero_fallback)
 
 /**

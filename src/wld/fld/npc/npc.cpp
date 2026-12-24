@@ -274,7 +274,6 @@ void Npc::exitChild() {
 }  // namespace fld
 }  // namespace wld
 
-
 namespace wld {
 namespace fld {
 namespace npc {
@@ -379,7 +378,6 @@ bool Npc::isCheckToHitMapSide() {
 }  // namespace npc
 }  // namespace fld
 }  // namespace wld
-
 
 namespace wld {
 namespace fld {
@@ -929,7 +927,7 @@ void Npc::updateHit() {
             m_ModelLoads.m_Model->m_Scene->m_Camera->calcScreenPos(static_cast<math::Vec3*>(&screen), point);
             if (!(prev == point)) {
                 SetDrawColor(m_ProwlState.m_Order == index ? nn::util::Color4f::ConstantRed
-                                                   : nn::util::Color4f::ConstantGreen);
+                                                           : nn::util::Color4f::ConstantGreen);
                 prev = point;
             }
             if (++index >= PROWL_POINT_MAX) {
@@ -1031,7 +1029,9 @@ static inline void SetActionFuncs(Npc* npc) {
 }
 
 /** Names the npc. */
-static inline void SetName(Npc* npc, const char* name) { std::strcpy(npc->m_Name, name); }
+static inline void SetName(Npc* npc, const char* name) {
+    std::strcpy(npc->m_Name, name);
+}
 
 /** The unit's object as a paper model, or null. */
 static inline gfx::models::PeraChara* CastPeraChara(base::ModelUnit* unit) {
@@ -1178,7 +1178,7 @@ void Npc::entry(const EntryData* data) {
     m_HitShapeKind = modelData->m_HitShapeKind;
     m_HitObject = GetHitObject(
         m_HitShapeKind != collision::hit::SHAPE_KIND_NONE ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
-                             : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
+                                                          : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
@@ -1372,14 +1372,14 @@ void Npc::entry(const EntryData* data) {
 
     if (m_IsEnemy) {
         m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HEAD | collision::hit::HIT_PLACE_FLAG_FRONT |
-            collision::hit::HIT_PLACE_FLAG_BACK | collision::hit::HIT_PLACE_FLAG_STAMP |
-            collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE |
-            collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE | collision::hit::HIT_PLACE_FLAG_HAMMER_KAITEN |
-            collision::hit::HIT_PLACE_FLAG_HIPATTACK | collision::hit::HIT_PLACE_FLAG_KOURAHIT |
-            collision::hit::HIT_PLACE_FLAG_BLASTHIT |
-            0x30;  // two places without a HIT_PLACE_* name
+                           collision::hit::HIT_PLACE_FLAG_BACK | collision::hit::HIT_PLACE_FLAG_STAMP |
+                           collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE |
+                           collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE | collision::hit::HIT_PLACE_FLAG_HAMMER_KAITEN |
+                           collision::hit::HIT_PLACE_FLAG_HIPATTACK | collision::hit::HIT_PLACE_FLAG_KOURAHIT |
+                           collision::hit::HIT_PLACE_FLAG_BLASTHIT |
+                           0x30;  // two places without a HIT_PLACE_* name
         m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_PLAYER_JUMP | chr::CHECK_FLG_HAMMER |
-            chr::CHECK_FLG_SOFT_ENCOUNT | chr::CHECK_FLG_PLAYER_JUMP_ADVANTAGE;
+                           chr::CHECK_FLG_SOFT_ENCOUNT | chr::CHECK_FLG_PLAYER_JUMP_ADVANTAGE;
         m_ActionFlags |= NPC_ACTION_SEARCH;
         m_ActionRunCtrl = ACTION_RUN_CTRL_ENEMY;
         if (m_Data->stampTolerance) {
@@ -1390,7 +1390,7 @@ void Npc::entry(const EntryData* data) {
         }
     } else {
         m_ReactionFlags |= collision::hit::HIT_PLACE_FLAG_HAMMER | collision::hit::HIT_PLACE_FLAG_KOOPABREATH |
-            collision::hit::HIT_PLACE_FLAG_KOURAHIT | collision::hit::HIT_PLACE_FLAG_BLASTHIT;
+                           collision::hit::HIT_PLACE_FLAG_KOURAHIT | collision::hit::HIT_PLACE_FLAG_BLASTHIT;
         m_HitCheckFlags |= chr::CHECK_FLG_PLAYER_BODY | chr::CHECK_FLG_PLAYER_ACCESS | chr::CHECK_FLG_HAMMER;
         m_ActionRunCtrl = ACTION_RUN_CTRL_NPC;
         m_ActionFlags |= NPC_ACTION_TALK;
@@ -2089,53 +2089,53 @@ __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
         }
         case ACTION_TYPE_REACTION:
             m_ActionWork.m_Actions[ACTION_TYPE_REACTION].set("npc_action", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                                true, false, nullptr);
+                                                             true, false, nullptr);
             break;
         case ACTION_TYPE_FIND:
             m_ActionWork.m_Actions[ACTION_TYPE_FIND].set("npc_find", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                            true, false, nullptr);
+                                                         true, false, nullptr);
             break;
         case ACTION_TYPE_LOST:
             m_ActionWork.m_Actions[ACTION_TYPE_LOST].set("npc_lost", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                            true, false, nullptr);
+                                                         true, false, nullptr);
             break;
         case ACTION_TYPE_RETURN:
             m_ActionWork.m_Actions[ACTION_TYPE_RETURN].set("npc_return", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                              true, false, nullptr);
+                                                           true, false, nullptr);
             break;
         case ACTION_TYPE_ESCAPED:
             m_ActionWork.m_Actions[ACTION_TYPE_ESCAPED].set("npc_escaped", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                               true, false, nullptr);
+                                                            true, false, nullptr);
             break;
         case ACTION_TYPE_EXIT:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT].set("npc_exit", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                            true, false, nullptr);
+                                                         true, false, nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_STAR:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_STAR].set("npc_exit_star", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                                    true, false, nullptr);
+                                                                 true, false, nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_FIRST_ATTACK:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_FIRST_ATTACK].set("npc_exit_first_attack", name,
-                                                            RegisteredScript(as::GetScriptAtLink(script)), true, false,
-                                                            nullptr);
+                                                                         RegisteredScript(as::GetScriptAtLink(script)), true, false,
+                                                                         nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_DASH_ATTACK:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_DASH_ATTACK].set("npc_exit_dash_attack", name,
-                                                           RegisteredScript(as::GetScriptAtLink(script)), true, false,
-                                                           nullptr);
+                                                                        RegisteredScript(as::GetScriptAtLink(script)), true, false,
+                                                                        nullptr);
             break;
         case ACTION_TYPE_EXIT_BY_GIMMICK:
             m_ActionWork.m_Actions[ACTION_TYPE_EXIT_BY_GIMMICK].set("npc_exit_gimmick", name,
-                                                       RegisteredScript(as::GetScriptAtLink(script)), true, false,
-                                                       nullptr);
+                                                                    RegisteredScript(as::GetScriptAtLink(script)), true, false,
+                                                                    nullptr);
             break;
         case ACTION_TYPE_TALK:
             SetTalkEvent<RegisteredScript>(this, name, as::GetScriptAtLink(script));
             break;
         case ACTION_TYPE_ENCOUNT:
             m_ActionWork.m_Actions[ACTION_TYPE_ENCOUNT].set("npc_encount", name, RegisteredScript(as::GetScriptAtLink(script)),
-                                               true, false, nullptr);
+                                                            true, false, nullptr);
             break;
         default:
             switchDefault(type);
@@ -2161,7 +2161,6 @@ void Npc::switchDefault(s32 type) {
             res::ResHandle(fld::g_Manager->m_NpcDefaultScript.get()).getAs<res::ResScript>()->m_Script.get()),
         true, false, nullptr);
 }
-
 
 /** chr::DynamicCast<T> written out. */
 // FAKE: always_inline, so that both casts of Npc::access are inlined, as in the game.
@@ -2210,22 +2209,22 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     // What the NPC met at one of the places: Mario himself, an attack, or Yoshi while Mario falls on him.
     const collision::hit::HitInfo* playerHit =
         m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
-        // FAKE: only the low byte of the group is read.
-        bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
-                     (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) &
-                      collision::hit::SHAPE_GROUP_PLAYER) != 0;
-        // FAKE: an empty barrier: the place is read after the tests of the owner.
-        FAKE_CLOBBER();
-        bool hit = ((flags >> info.m_Place) & 1) != 0;
-        return hit & match;
-    });
+            // FAKE: only the low byte of the group is read.
+            bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
+                         (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) &
+                          collision::hit::SHAPE_GROUP_PLAYER) != 0;
+            // FAKE: an empty barrier: the place is read after the tests of the owner.
+            FAKE_CLOBBER();
+            bool hit = ((flags >> info.m_Place) & 1) != 0;
+            return hit & match;
+        });
     const collision::hit::HitInfo* attackHit =
         m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
-        u32 place = info.m_Place;
-        bool match = info.m_Other != nullptr && info.m_Other->m_Group == collision::hit::SHAPE_GROUP_ATTACK;
-        bool hit = ((flags >> place) & 1) != 0;
-        return hit && match;
-    });
+            u32 place = info.m_Place;
+            bool match = info.m_Other != nullptr && info.m_Other->m_Group == collision::hit::SHAPE_GROUP_ATTACK;
+            bool hit = ((flags >> place) & 1) != 0;
+            return hit && match;
+        });
     const collision::hit::HitInfo* yoshiHit =
         m_HitShape->m_HitInfos.find([flags, isYoshiRideFall](const collision::hit::HitInfo& info) {
             if (info.m_Other == nullptr) {
@@ -2530,8 +2529,8 @@ void AddHammerHitPart(HammerHitSrc<T> src, HammerHitOwner owner) {
 
 /** Adds the part `name` with a map mesh to a character's collision, from the pieces of the mesh's record. */
 static inline void AddHammerHitPartSMesh(collision::object::ObjRoot* root, std::string_view name,
-                                          std::weak_ptr<collision::mesh::MeshData> data, math::Vec3 offset,
-                                          const u8* rad, const u8* ctr) {
+                                         std::weak_ptr<collision::mesh::MeshData> data, math::Vec3 offset,
+                                         const u8* rad, const u8* ctr) {
     std::string partName(name);
     std::string_view sv(partName);
     collision::hit::ShapeObj* raw = new (::operator new(sizeof(collision::hit::ShapeObj))) collision::hit::ShapeObj();

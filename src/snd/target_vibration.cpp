@@ -122,16 +122,24 @@ bool TargetVibration::IsPlaying() {
 }
 
 /** Mutes the vibration: it plays on without being felt. */
-void TargetVibration::Mute() { m_IsMuted = true; }
+void TargetVibration::Mute() {
+    m_IsMuted = true;
+}
 
 /** Takes the mute back. */
-void TargetVibration::Unmute() { m_IsMuted = false; }
+void TargetVibration::Unmute() {
+    m_IsMuted = false;
+}
 
 /** Pauses the vibration: its strength is 0. */
-void TargetVibration::Pause() { m_IsPaused = true; }
+void TargetVibration::Pause() {
+    m_IsPaused = true;
+}
 
 /** Takes the pause back. */
-void TargetVibration::Resume() { m_IsPaused = false; }
+void TargetVibration::Resume() {
+    m_IsPaused = false;
+}
 
 /** Stops both vibrations. */
 void TargetVibration::Stop() {
@@ -164,12 +172,18 @@ void TargetVibration::Initialize() {}
 void TargetVibration::Finalize() {}
 
 /** Sets the strength of the left motor. */
-void TargetVibration::SetLeftScale(f32 scale) { m_LeftScale = scale; }
+void TargetVibration::SetLeftScale(f32 scale) {
+    m_LeftScale = scale;
+}
 
 /** Sets the strength of the right motor. */
-void TargetVibration::SetRightScale(f32 scale) { m_RightScale = scale; }
+void TargetVibration::SetRightScale(f32 scale) {
+    m_RightScale = scale;
+}
 
 /** Sets the factor of the vibration's frequencies. */
-void TargetVibration::SetFrequencyRate(f32 rate) { m_FrequencyRate = rate; }
+void TargetVibration::SetFrequencyRate(f32 rate) {
+    m_FrequencyRate = rate;
+}
 
 }  // namespace snd

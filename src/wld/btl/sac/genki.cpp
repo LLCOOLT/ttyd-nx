@@ -378,57 +378,55 @@ void object_step(s32 i) {
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiObject& obj = ac->m_GenkiObjects[i];
     switch (obj.m_State) {
-    case SAC_GENKI_OBJECT_DROP:
-        {
-            obj.m_State = SAC_GENKI_OBJECT_FALL;
-            obj.m_Frame = 0.0f;
-            if (s32 num = ac->m_GenkiMode == GENKI_TYPE_GenkiGenki ? s_GenkiTableNum : s_SuperGenkiTableNum;
-                ac->m_GenkiTableIndex < num) {
-                obj.m_Type = ac->m_GenkiTable[ac->m_GenkiTableIndex];
+    case SAC_GENKI_OBJECT_DROP: {
+        obj.m_State = SAC_GENKI_OBJECT_FALL;
+        obj.m_Frame = 0.0f;
+        if (s32 num = ac->m_GenkiMode == GENKI_TYPE_GenkiGenki ? s_GenkiTableNum : s_SuperGenkiTableNum;
+            ac->m_GenkiTableIndex < num) {
+            obj.m_Type = ac->m_GenkiTable[ac->m_GenkiTableIndex];
+        } else {
+            s32 r = GenkiRandi(ac->m_GenkiMode == GENKI_TYPE_GenkiGenki ? 7 : 14);
+            if (r == 0) {
+                obj.m_Type = SAC_GENKI_KIND_POISON;
             } else {
-                s32 r = GenkiRandi(ac->m_GenkiMode == GENKI_TYPE_GenkiGenki ? 7 : 14);
-                if (r == 0) {
-                    obj.m_Type = SAC_GENKI_KIND_POISON;
-                } else {
-                    static const s32 s_Types[] = {SAC_GENKI_KIND_MARIO_HEART, SAC_GENKI_KIND_FLOWER,
-                                                      SAC_GENKI_KIND_PARTY_HEART};
-                    obj.m_Type =
-                        s_Types[GenkiRandi(ac->m_GenkiPartyId != unit::BTLID_INVALID ? 3 : 2)];
-                    if (GenkiRandi(5) == 0 &&
-                        ac->m_GenkiMode == GENKI_TYPE_SuperGenki) {
-                        if (obj.m_Type == SAC_GENKI_KIND_MARIO_HEART) {
-                            obj.m_Type = SAC_GENKI_KIND_MARIO_HEART_LARGE;
-                        } else if (obj.m_Type == SAC_GENKI_KIND_PARTY_HEART) {
-                            obj.m_Type = SAC_GENKI_KIND_PARTY_HEART_LARGE;
-                        } else if (obj.m_Type == SAC_GENKI_KIND_FLOWER) {
-                            obj.m_Type = SAC_GENKI_KIND_FLOWER_LARGE;
-                        }
+                static const s32 s_Types[] = {SAC_GENKI_KIND_MARIO_HEART, SAC_GENKI_KIND_FLOWER,
+                                              SAC_GENKI_KIND_PARTY_HEART};
+                obj.m_Type =
+                    s_Types[GenkiRandi(ac->m_GenkiPartyId != unit::BTLID_INVALID ? 3 : 2)];
+                if (GenkiRandi(5) == 0 &&
+                    ac->m_GenkiMode == GENKI_TYPE_SuperGenki) {
+                    if (obj.m_Type == SAC_GENKI_KIND_MARIO_HEART) {
+                        obj.m_Type = SAC_GENKI_KIND_MARIO_HEART_LARGE;
+                    } else if (obj.m_Type == SAC_GENKI_KIND_PARTY_HEART) {
+                        obj.m_Type = SAC_GENKI_KIND_PARTY_HEART_LARGE;
+                    } else if (obj.m_Type == SAC_GENKI_KIND_FLOWER) {
+                        obj.m_Type = SAC_GENKI_KIND_FLOWER_LARGE;
                     }
                 }
             }
-            if (ac->m_GenkiPartyId == unit::BTLID_INVALID) {
-                if (obj.m_Type == SAC_GENKI_KIND_PARTY_HEART) {
-                    obj.m_Type = SAC_GENKI_KIND_MARIO_HEART;
-                } else if (obj.m_Type == SAC_GENKI_KIND_PARTY_HEART_LARGE) {
-                    obj.m_Type = SAC_GENKI_KIND_MARIO_HEART_LARGE;
-                }
+        }
+        if (ac->m_GenkiPartyId == unit::BTLID_INVALID) {
+            if (obj.m_Type == SAC_GENKI_KIND_PARTY_HEART) {
+                obj.m_Type = SAC_GENKI_KIND_MARIO_HEART;
+            } else if (obj.m_Type == SAC_GENKI_KIND_PARTY_HEART_LARGE) {
+                obj.m_Type = SAC_GENKI_KIND_MARIO_HEART_LARGE;
             }
-            ac->m_GenkiTableIndex++;
-            s32 starIdx = (ac->m_GenkiMode == GENKI_TYPE_GenkiGenki)
-                              ? GenkiRandi(SAC_GENKI_STAR_MAX)
-                              : 0;
-            f32 z = mario->m_Position.get_z();
-            obj.m_Pos.set_x(ac->m_GenkiStars[starIdx].m_Pos.get_x());
-            obj.m_Pos.set_y(ac->m_GenkiStars[starIdx].m_Pos.get_y());
-            obj.m_Pos.set_z(z + static_cast<f32>(i) - 5.0f);
         }
+        ac->m_GenkiTableIndex++;
+        s32 starIdx = (ac->m_GenkiMode == GENKI_TYPE_GenkiGenki)
+                          ? GenkiRandi(SAC_GENKI_STAR_MAX)
+                          : 0;
+        f32 z = mario->m_Position.get_z();
+        obj.m_Pos.set_x(ac->m_GenkiStars[starIdx].m_Pos.get_x());
+        obj.m_Pos.set_y(ac->m_GenkiStars[starIdx].m_Pos.get_y());
+        obj.m_Pos.set_z(z + static_cast<f32>(i) - 5.0f);
+    }
         // fall through
-    case SAC_GENKI_OBJECT_FALL:
-        {
-            bool normal = ac->m_GenkiMode == GENKI_TYPE_GenkiGenki;
-            f32 fall = pouch::g_PouchData->fieldTimeStep * (normal ? 1.32f : 1.98f);
-            obj.m_Pos.set_y(obj.m_Pos.get_y() - fall);
-        }
+    case SAC_GENKI_OBJECT_FALL: {
+        bool normal = ac->m_GenkiMode == GENKI_TYPE_GenkiGenki;
+        f32 fall = pouch::g_PouchData->fieldTimeStep * (normal ? 1.32f : 1.98f);
+        obj.m_Pos.set_y(obj.m_Pos.get_y() - fall);
+    }
         if (obj.m_Pos.get_y() <= mario->m_Position.get_y() + 15.0f) {
             obj.m_State = SAC_GENKI_OBJECT_GONE;
             math::Vec3 pos = obj.m_Pos * ui::g_DispScale;
@@ -540,12 +538,11 @@ void super_star_step(f32* turn) {
             star.m_Vel.set_y(0.0f);
         }
         break;
-    case SAC_GENKI_STAR_SWAY:
-        {
-            // FAKE: only x is taken from the sum, by a shuffle, so that the whole position is read and written.
-            float32x4_t pos = star.m_Pos._v;
-            star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
-        }
+    case SAC_GENKI_STAR_SWAY: {
+        // FAKE: only x is taken from the sum, by a shuffle, so that the whole position is read and written.
+        float32x4_t pos = star.m_Pos._v;
+        star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
+    }
         f32 x = star.m_Pos.get_x();
         if (x < 0.0f) {
             star.m_Vel.set_x(3.0f);
@@ -592,12 +589,11 @@ void star_step(s32 i, f32* turn) {
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     SacGenkiStar& star = ac->m_GenkiStars[i];
     switch (star.m_Active) {
-    case SAC_GENKI_STAR_SWAY:
-        {
-            // FAKE: only x is taken from the sum, as in super_star_step.
-            float32x4_t pos = star.m_Pos._v;
-            star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
-        }
+    case SAC_GENKI_STAR_SWAY: {
+        // FAKE: only x is taken from the sum, as in super_star_step.
+        float32x4_t pos = star.m_Pos._v;
+        star.m_Pos._v = __builtin_shufflevector(vaddq_f32(pos, star.m_Vel._v), pos, 0, 5, 6, 7);
+    }
         if (star.m_Pos.get_x() < 0.0f) {
             star.m_Vel.set_x(3.0f + static_cast<f32>(i) * 0.05f);
         }
@@ -686,8 +682,7 @@ void star_step(s32 i, f32* turn) {
                 0.0f, ((180.0f - star.m_Start.get_y()) * 2.0f - (acc * 60.0f) * 60.0f) / 120.0f, 0.0f, 0.0f);
         }
         break;
-    case SAC_GENKI_STAR_TO_TOP:
-    {
+    case SAC_GENKI_STAR_TO_TOP: {
         f32 dt = pouch::g_PouchData->fieldTimeStep;
         f32& frame = star.m_Frame;
         math::Vec4& starVel = star.m_Vel;

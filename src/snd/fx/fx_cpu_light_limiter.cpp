@@ -15,7 +15,9 @@ FxCpuLightLimiter::FxCpuLightLimiter(Manager* owner, const char* name, s32 type,
     : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxCpuLightLimiter::Release() { FxBase::Release(); }
+void FxCpuLightLimiter::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

@@ -39,16 +39,16 @@ public:
 
 // The controllers that build a shape from the character's hit parameters forward the first
 // Attach and the second Move to the others with the character's hit size and offset.
-#define COLLISION_SHAPE_OBJ_CTRL(Name)                                                                     \
-    class Name : public ShapeObjCtrl {                                                                     \
-    public:                                                                                                \
-        virtual void Attach(object::ObjRoot* obj, const wld::chr::Chr& chr);                               \
-        virtual void Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX,           \
-                            f32 offsetY, f32 offsetZ);                                                     \
-        virtual void Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY,   \
-                            f32 offsetZ);                                                                  \
-        virtual void Move(object::ObjRoot* obj, f32 x, f32 y, f32 z);                                      \
-        virtual void Move(object::ObjRoot* obj, const wld::chr::Chr& chr);                                 \
+#define COLLISION_SHAPE_OBJ_CTRL(Name)                                                                   \
+    class Name : public ShapeObjCtrl {                                                                   \
+    public:                                                                                              \
+        virtual void Attach(object::ObjRoot* obj, const wld::chr::Chr& chr);                             \
+        virtual void Attach(object::ObjRoot* obj, f32 width, f32 height, f32 depth, f32 offsetX,         \
+                            f32 offsetY, f32 offsetZ);                                                   \
+        virtual void Resize(ShapeObj* shape, f32 width, f32 height, f32 depth, f32 offsetX, f32 offsetY, \
+                            f32 offsetZ);                                                                \
+        virtual void Move(object::ObjRoot* obj, f32 x, f32 y, f32 z);                                    \
+        virtual void Move(object::ObjRoot* obj, const wld::chr::Chr& chr);                               \
     }
 
 COLLISION_SHAPE_OBJ_CTRL(SegmentCtrl);

@@ -159,7 +159,9 @@ inline void BeginLayer(CommandBuffer& buffer, FrameBuffer& target, const s32& la
 OmniShadowRendererBase::~OmniShadowRendererBase() = default;
 
 /** Takes the renderer out of use. */
-void OmniShadowRendererBase::deactivate() { m_IsActive = false; }
+void OmniShadowRendererBase::deactivate() {
+    m_IsActive = false;
+}
 
 PointLightShadowRenderer::PointLightShadowRenderer(Manager& manager) {
     element::Manager::InitArg arg;
@@ -821,7 +823,9 @@ void OmniShadow::draw(CommandBuffer& buffer) {
 }
 
 /** Takes no events. */
-bool OmniShadow::onEvent(s32 event, const void* arg) { return false; }
+bool OmniShadow::onEvent(s32 event, const void* arg) {
+    return false;
+}
 
 /** Exchanges the "omni_shadow" parameters with `archive`. */
 void OmniShadow::exchangeParams(ParamArchive& archive) {
@@ -835,14 +839,6 @@ void OmniShadow::exchangeParams(ParamArchive& archive) {
 
 /** The defaults of a light. The other functions of the lights are in src/gfx/light_base.cpp. */
 LightInfo::LightInfo()
-    : m_Type(0), m_Direction{nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f, 0.0f)},
-      m_Color{nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)}, m_Position{nn::util::neon::VectorZero()},
-      m_OuterConeAngle(80.0f), m_InnerConeAngle(20.0f), m_OuterRadius(5.0f), m_InnerRadius(1.0f),
-      m_Visible(true), m_Azimuth(0.0f), m_Altitude(90.0f), m_AnimIntensity(1.0f), m_IntensitySubMul(1.0f),
-      m_Intensity(1.0f), m_ShaderParams{1.0f, 1.0f}, m_RadiusScale(false), m_RadiusScaleFactor(1.0f),
-      m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity), m_ShadowSlot(-1), m_UsesMatrix(0),
-      m_ShaderParamTenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false),
-      m_ModelControlled(true), reserved_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true),
-      m_BackFlag(false), m_DiffuseOff(false), m_ShaderFlag(0), m_UsesAltFalloff(0), m_Name() {}
+    : m_Type(0), m_Direction{nn::util::neon::VectorSet(0.0f, -1.0f, 0.0f, 0.0f)}, m_Color{nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f)}, m_Position{nn::util::neon::VectorZero()}, m_OuterConeAngle(80.0f), m_InnerConeAngle(20.0f), m_OuterRadius(5.0f), m_InnerRadius(1.0f), m_Visible(true), m_Azimuth(0.0f), m_Altitude(90.0f), m_AnimIntensity(1.0f), m_IntensitySubMul(1.0f), m_Intensity(1.0f), m_ShaderParams{1.0f, 1.0f}, m_RadiusScale(false), m_RadiusScaleFactor(1.0f), m_Matrix(nn::util::MatrixRowMajor4x3f::ConstantIdentity), m_ShadowSlot(-1), m_UsesMatrix(0), m_ShaderParamTenths(0), m_CastShadow(false), m_DefaultCastShadow(false), m_ScaleWithoutProbes(false), m_ModelControlled(true), reserved_d0(false), m_Animated(true), m_ScalesWithProbes(true), m_ApplyBackSurface(true), m_BackFlag(false), m_DiffuseOff(false), m_ShaderFlag(0), m_UsesAltFalloff(0), m_Name() {}
 
 }  // namespace gfx

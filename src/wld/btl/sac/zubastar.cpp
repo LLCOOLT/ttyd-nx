@@ -74,7 +74,7 @@ s32 MainStarZubaStar() {
         ac->m_ZubaStarStarStone.m_Start = ac->m_ZubaStarStarStone.m_Pos;
         f32 scale = ui::g_DispScale;
         ac->m_ZubaStarStarStone.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Zubato_Star_Up", x * scale, y * scale, z * scale,
-                                                snd::Fade(0.0f), 0.0f, 1.0f);
+                                                        snd::Fade(0.0f), 0.0f, 1.0f);
     }
         // fall through
     case SAC_STAR_STONE_RISE: {
@@ -87,9 +87,9 @@ s32 MainStarZubaStar() {
         if (time <= 100) {
             ac->m_ZubaStarStarStone.m_Pos.set_x(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_x(), ac->m_ZubaStarStarStone.m_End.get_x(), math::MOVE_TYPE_LINEAR, time, 100, false));
             ac->m_ZubaStarStarStone.m_Pos.set_y(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_y(), ac->m_ZubaStarStarStone.m_End.get_y(), math::MOVE_TYPE_LINEAR,
-                                                   static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
+                                                           static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
             ac->m_ZubaStarStarStone.m_Pos.set_z(IntplValue(ac->m_ZubaStarStarStone.m_Start.get_z(), ac->m_ZubaStarStarStone.m_End.get_z(), math::MOVE_TYPE_LINEAR,
-                                                   static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
+                                                           static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false));
             f32 scale = IntplValue(0.0f, 2.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_ZubaStarStarStone.m_Frame), 100, false);
             // FAKE: the scale is copied from the vector's z into x and y instead of being set three times; the
             // original has the extra vector step.
@@ -444,9 +444,9 @@ s32 ZubaStarMain(bool first) {
     case SAC_ZUBASTAR_CURSOR_CUT:
         ac->m_ZubaStarDrawFrame = std::min(pouch::g_PouchData->fieldTimeStep + ac->m_ZubaStarDrawFrame, 15.0f);
         ac->m_ZubaStarCut.m_Cursor.set_x(IntplValue(ac->m_ZubaStarCut.m_Start.get_x(), ac->m_ZubaStarCut.m_End.get_x(), math::MOVE_TYPE_LINEAR,
-                                              static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
+                                                    static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
         ac->m_ZubaStarCut.m_Cursor.set_y(IntplValue(ac->m_ZubaStarCut.m_Start.get_y(), ac->m_ZubaStarCut.m_End.get_y(), math::MOVE_TYPE_LINEAR,
-                                              static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
+                                                    static_cast<s32>(ac->m_ZubaStarDrawFrame), 15, false));
         {
             f32& end_x = ac->m_ZubaStarLines[ac->m_ZubaStarDrawLine].m_End.x;
             end_x = ac->m_ZubaStarCut.m_Cursor.get_x();
@@ -517,7 +517,9 @@ s32 ZubaStarMain(bool first) {
             f32 step = fminf(left, 1.0f);
             // FAKE: `left` is never taken; the choice keeps the order of the multiplication.
             ac->m_ZubaStarGauge = std::max(std::min(ac->m_ZubaStarGauge + ac->m_ZubaStarGaugeUp * step +
-                                                       ac->m_ZubaStarGaugeDown * (chr::IsAlbedoPrelinkGuard() ? left : step), 100.0f), 0.0f);
+                                                        ac->m_ZubaStarGaugeDown * (chr::IsAlbedoPrelinkGuard() ? left : step),
+                                                    100.0f),
+                                           0.0f);
             ac->m_ZubaStarGaugeUp -= step * GetParam("SAC_ZUBASTAR_GAUGE_UP_DOWN_VALUE");
             ac->m_ZubaStarGaugeUp = std::max(ac->m_ZubaStarGaugeUp, 0.0f);
             ac->m_ZubaStarGaugeFrame += step;

@@ -15,8 +15,7 @@
 namespace eft {
 
 /** Makes the scale, rotation and translation steps in m_BindWork. */
-Srt::Srt() : m_Bind(nullptr), m_Translate(nullptr), m_Scale(nullptr), m_Rotate(nullptr),
-        m_Matrix(nullptr) {
+Srt::Srt() : m_Bind(nullptr), m_Translate(nullptr), m_Scale(nullptr), m_Rotate(nullptr), m_Matrix(nullptr) {
     m_BindWork = operator new(WORK_SIZE);
     m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     u8* work = static_cast<u8*>(m_BindWork) + ORDERS_OFFSET;
@@ -358,12 +357,11 @@ void SrtBind::apply() {
 
 // FAKE: the destructors of ChrHandle (src/wld/chr/chr_handle.cpp) and SrtOrderModelObjBind (src/gfx/srt.cpp)
 // again, under their own symbols and only for inlining (gnu_inline: no code comes from here).
-extern "C" const void* const SrtOrderModelObjBind_Vtable[]
-    __asm__("_ZTVN3gfx20SrtOrderModelObjBindE");
+extern "C" const void* const SrtOrderModelObjBind_Vtable[] __asm__("_ZTVN3gfx20SrtOrderModelObjBindE");
 extern "C" void SrtOrderModelObjBind_Destruct(const void** self) noexcept
     __asm__("_ZN3gfx20SrtOrderModelObjBindD2Ev");
 extern "C" inline __attribute__((gnu_inline)) void SrtOrderModelObjBind_Destruct(
-        const void** self) noexcept {
+    const void** self) noexcept {
     *self = SrtOrderModelObjBind_Vtable + 2;  // past the offset to top and the type info
 }
 extern "C" void ChrHandle_Destruct(void* self) noexcept __asm__("_ZN3wld3chr9ChrHandleD1Ev");

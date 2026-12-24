@@ -1134,7 +1134,7 @@ void Player::startPartyHelloImmediate() {
     }
     m_PartyEvent = as::g_Manager->createNamedContext("system_party_hello", as::ScriptHandle(),
                                                      "void party::system_party_hello_immediate()", 0, RUN_CTRL_PARTY,
-                                                         as::CONTEXT_MAIN_THREAD);
+                                                     as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(m_PartyEvent);
 }
 
@@ -1164,7 +1164,7 @@ void Player::startPartyByeImmediate() {
     }
     m_PartyByeEvent = as::g_Manager->createNamedContext("system_party_bye", as::ScriptHandle(),
                                                         "void party::system_party_bye_immediate()", 0, RUN_CTRL_PARTY,
-                                                            as::CONTEXT_MAIN_THREAD);
+                                                        as::CONTEXT_MAIN_THREAD);
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
@@ -3177,7 +3177,7 @@ static void UpdateRideEffects(Player* player) {
             direction.m_Pera != nullptr ? direction.m_SideChanged : ((direction.m_Flags & 0xf) != 0);
         if (flipped && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
             player->playSE(player->m_MinigameMode ? "SE_EVT_yuu_Ship_Turn" : "SE_MAR_PaperShip_Turn",
-                   isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
+                           isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
         }
     }
 
@@ -3329,39 +3329,39 @@ void Player::update() {
             }
             if (m_Blink.mode == BLINK_MODE_END &&
                 static_cast<u32>(m_Blink.period) <= static_cast<u32>(c)) {
-            m_StyleFlags &= ~chr::STYLE_BLINK;
-            m_HouseOut = true;
-            m_Blink.mode = BLINK_MODE_END;
-            m_Blink.timer = 0;
-            m_Blink.enabled = false;
-            m_Blink.frame = 0;
-            m_Blink.interval = 0;
-            m_Blink.period = 0;
+                m_StyleFlags &= ~chr::STYLE_BLINK;
+                m_HouseOut = true;
+                m_Blink.mode = BLINK_MODE_END;
+                m_Blink.timer = 0;
+                m_Blink.enabled = false;
+                m_Blink.frame = 0;
+                m_Blink.interval = 0;
+                m_Blink.period = 0;
                 goto blink_done;
             }
         } else if (c == m_Blink.period) {
             m_Blink.frame = 0;
             if (m_Blink.mode == BLINK_MODE_END) {
-            m_StyleFlags &= ~chr::STYLE_BLINK;
-            m_HouseOut = true;
-            m_Blink.mode = BLINK_MODE_END;
-            m_Blink.timer = 0;
-            m_Blink.enabled = false;
-            m_Blink.frame = 0;
-            m_Blink.interval = 0;
-            m_Blink.period = 0;
+                m_StyleFlags &= ~chr::STYLE_BLINK;
+                m_HouseOut = true;
+                m_Blink.mode = BLINK_MODE_END;
+                m_Blink.timer = 0;
+                m_Blink.enabled = false;
+                m_Blink.frame = 0;
+                m_Blink.interval = 0;
+                m_Blink.period = 0;
                 goto blink_done;
             } else if (m_Blink.mode == BLINK_MODE_SCRIPT) {
                 if (!(m_StatusFlags & chr::STATUS_MUTEKI)) {
-            m_StyleFlags &= ~chr::STYLE_BLINK;
-            m_HouseOut = true;
-            m_Blink.mode = BLINK_MODE_END;
-            m_Blink.timer = 0;
-            m_Blink.enabled = false;
-            m_Blink.frame = 0;
-            m_Blink.interval = 0;
-            m_Blink.period = 0;
-                goto blink_done;
+                    m_StyleFlags &= ~chr::STYLE_BLINK;
+                    m_HouseOut = true;
+                    m_Blink.mode = BLINK_MODE_END;
+                    m_Blink.timer = 0;
+                    m_Blink.enabled = false;
+                    m_Blink.frame = 0;
+                    m_Blink.interval = 0;
+                    m_Blink.period = 0;
+                    goto blink_done;
                 }
             }
         }
@@ -3549,7 +3549,7 @@ blink_done:
                     u32 frontOff = nearEnd ? offsetof(MoveWork, edgeFrontNear) : offsetof(MoveWork, edgeFrontFar);
                     u32 sideOff = nearEnd ? offsetof(MoveWork, edgeSideNear) : offsetof(MoveWork, edgeSideFar);
                     f32 distance = *reinterpret_cast<const f32*>(reinterpret_cast<const u8*>(&g_MoveWork) +
-                                                              (probe == 0 ? frontOff : sideOff));
+                                                                 (probe == 0 ? frontOff : sideOff));
                     math::MoveDir(step, distance, angle);
                     math::Vec3 start = eye + step;
                     math::Vec3 end = start - math::Vec3(0.0f, 100.0f, 0.0f);
@@ -3821,27 +3821,27 @@ blink_done:
 
     {
         StopWait* stopWait = m_StopWait.get();
-    if (stopWait->request && !stopWait->stopped && !(m_Flags->action & (ACTION_OTOTO | ACTION_HAMMER)) &&
-        (stopWait->flags & (STOP_WAIT_LANDING | STOP_WAIT_NO_MOVE)) == (STOP_WAIT_LANDING | STOP_WAIT_NO_MOVE)) {
-        m_Position.set_x(m_SetPos.get_x());
-        m_Position.set_z(m_SetPos.get_z());
-    }
+        if (stopWait->request && !stopWait->stopped && !(m_Flags->action & (ACTION_OTOTO | ACTION_HAMMER)) &&
+            (stopWait->flags & (STOP_WAIT_LANDING | STOP_WAIT_NO_MOVE)) == (STOP_WAIT_LANDING | STOP_WAIT_NO_MOVE)) {
+            m_Position.set_x(m_SetPos.get_x());
+            m_Position.set_z(m_SetPos.get_z());
+        }
 
-    if (stopWait->stopped) {
-        bool hasKeyWaitMsg = false;
-        if (msg::Manager* msgMgr = msg::g_Manager) {
-            for (const msg::Message& msg : msgMgr->m_Messages) {
-                if (msg.isKeyWait()) {
-                    hasKeyWaitMsg = true;
-                    break;
+        if (stopWait->stopped) {
+            bool hasKeyWaitMsg = false;
+            if (msg::Manager* msgMgr = msg::g_Manager) {
+                for (const msg::Message& msg : msgMgr->m_Messages) {
+                    if (msg.isKeyWait()) {
+                        hasKeyWaitMsg = true;
+                        break;
+                    }
                 }
             }
+            if (!hasKeyWaitMsg) {
+                stopWait->stopFrames +=
+                    sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
+            }
         }
-        if (!hasKeyWaitMsg) {
-            stopWait->stopFrames +=
-                sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate;
-        }
-    }
     }
 
     {
@@ -4069,7 +4069,7 @@ void Player::updateHit() {
     for (collision::hit::HitInfoUnit* info : hitRoot->m_HitInfos.m_Units) {
         if (info->m_State != collision::hit::HIT_STATE_LEAVE && info->m_Self != nullptr &&
             info->m_Self->m_Group == collision::hit::SHAPE_GROUP_HAMMER && info->m_Other != nullptr &&
-                info->m_Other->m_Owner != nullptr) {
+            info->m_Other->m_Owner != nullptr) {
             m_SystemCtrl->hammerHitModel = info->m_Other->m_Owner->m_Name;
         }
     }
@@ -4303,15 +4303,15 @@ void Player::updateHit() {
     if (!m_InDamageEvent && !isRunning(m_DamageEvent) && !isRunning(m_SystemCtrlEvent) &&
         m_SystemCtrl->type != SYSTEM_CTRL_DAMAGE) {
         if (SearchRecoverPos(this) && isOnGround()) {
-                math::Vec3 ground(0.0f, 0.0f, 0.0f);
+            math::Vec3 ground(0.0f, 0.0f, 0.0f);
             math::Vec3 base(m_Position._v);
-                    if (!IsBadRecoverPos(base, &ground) &&
-                    !IsBadRecoverPos(base + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) &&
-                    !IsBadRecoverPos(base + math::Vec3(0.5f, 0.0f, 0.0f), nullptr) &&
-                    !IsBadRecoverPos(base + math::Vec3(0.0f, 0.0f, -0.5f), nullptr) &&
-                    !IsBadRecoverPos(base + math::Vec3(0.0f, 0.0f, 0.5f), nullptr)) {
-                    m_RecoverPos = m_Position;
-                }
+            if (!IsBadRecoverPos(base, &ground) &&
+                !IsBadRecoverPos(base + math::Vec3(-0.5f, 0.0f, 0.0f), nullptr) &&
+                !IsBadRecoverPos(base + math::Vec3(0.5f, 0.0f, 0.0f), nullptr) &&
+                !IsBadRecoverPos(base + math::Vec3(0.0f, 0.0f, -0.5f), nullptr) &&
+                !IsBadRecoverPos(base + math::Vec3(0.0f, 0.0f, 0.5f), nullptr)) {
+                m_RecoverPos = m_Position;
+            }
         }
     }
 
@@ -4410,36 +4410,84 @@ void Player::updateHit() {
     if (m_Party != nullptr) {
         // The map's boxes in which a big partner does not follow Mario, and the places it waits at.
         static const char* const s_NoFollowBigNames[16] = {
-            "BB_NoFollowPartyBig1",  "BB_NoFollowPartyBig2",  "BB_NoFollowPartyBig3",  "BB_NoFollowPartyBig4",
-            "BB_NoFollowPartyBig5",  "BB_NoFollowPartyBig6",  "BB_NoFollowPartyBig7",  "BB_NoFollowPartyBig8",
-            "BB_NoFollowPartyBig9",  "BB_NoFollowPartyBig10", "BB_NoFollowPartyBig11", "BB_NoFollowPartyBig12",
-            "BB_NoFollowPartyBig13", "BB_NoFollowPartyBig14", "BB_NoFollowPartyBig15", "BB_NoFollowPartyBig16",
+            "BB_NoFollowPartyBig1",
+            "BB_NoFollowPartyBig2",
+            "BB_NoFollowPartyBig3",
+            "BB_NoFollowPartyBig4",
+            "BB_NoFollowPartyBig5",
+            "BB_NoFollowPartyBig6",
+            "BB_NoFollowPartyBig7",
+            "BB_NoFollowPartyBig8",
+            "BB_NoFollowPartyBig9",
+            "BB_NoFollowPartyBig10",
+            "BB_NoFollowPartyBig11",
+            "BB_NoFollowPartyBig12",
+            "BB_NoFollowPartyBig13",
+            "BB_NoFollowPartyBig14",
+            "BB_NoFollowPartyBig15",
+            "BB_NoFollowPartyBig16",
         };
         static const char* const s_NoFollowBigPosNames[16] = {
-            "BB_NoFollowPartyBig_Pos1",  "BB_NoFollowPartyBig_Pos2",  "BB_NoFollowPartyBig_Pos3",
-            "BB_NoFollowPartyBig_Pos4",  "BB_NoFollowPartyBig_Pos5",  "BB_NoFollowPartyBig_Pos6",
-            "BB_NoFollowPartyBig_Pos7",  "BB_NoFollowPartyBig_Pos8",  "BB_NoFollowPartyBig_Pos9",
-            "BB_NoFollowPartyBig_Pos10", "BB_NoFollowPartyBig_Pos11", "BB_NoFollowPartyBig_Pos12",
-            "BB_NoFollowPartyBig_Pos13", "BB_NoFollowPartyBig_Pos14", "BB_NoFollowPartyBig_Pos15",
+            "BB_NoFollowPartyBig_Pos1",
+            "BB_NoFollowPartyBig_Pos2",
+            "BB_NoFollowPartyBig_Pos3",
+            "BB_NoFollowPartyBig_Pos4",
+            "BB_NoFollowPartyBig_Pos5",
+            "BB_NoFollowPartyBig_Pos6",
+            "BB_NoFollowPartyBig_Pos7",
+            "BB_NoFollowPartyBig_Pos8",
+            "BB_NoFollowPartyBig_Pos9",
+            "BB_NoFollowPartyBig_Pos10",
+            "BB_NoFollowPartyBig_Pos11",
+            "BB_NoFollowPartyBig_Pos12",
+            "BB_NoFollowPartyBig_Pos13",
+            "BB_NoFollowPartyBig_Pos14",
+            "BB_NoFollowPartyBig_Pos15",
             "BB_NoFollowPartyBig_Pos16",
         };
         // The same for every partner.
         static const char* const s_NoFollowNames[16] = {
-            "BB_NoFollowParty1",  "BB_NoFollowParty2",  "BB_NoFollowParty3",  "BB_NoFollowParty4",
-            "BB_NoFollowParty5",  "BB_NoFollowParty6",  "BB_NoFollowParty7",  "BB_NoFollowParty8",
-            "BB_NoFollowParty9",  "BB_NoFollowParty10", "BB_NoFollowParty11", "BB_NoFollowParty12",
-            "BB_NoFollowParty13", "BB_NoFollowParty14", "BB_NoFollowParty15", "BB_NoFollowParty16",
+            "BB_NoFollowParty1",
+            "BB_NoFollowParty2",
+            "BB_NoFollowParty3",
+            "BB_NoFollowParty4",
+            "BB_NoFollowParty5",
+            "BB_NoFollowParty6",
+            "BB_NoFollowParty7",
+            "BB_NoFollowParty8",
+            "BB_NoFollowParty9",
+            "BB_NoFollowParty10",
+            "BB_NoFollowParty11",
+            "BB_NoFollowParty12",
+            "BB_NoFollowParty13",
+            "BB_NoFollowParty14",
+            "BB_NoFollowParty15",
+            "BB_NoFollowParty16",
         };
         static const char* const s_NoFollowPosNames[16] = {
-            "BB_NoFollowParty_Pos1",  "BB_NoFollowParty_Pos2",  "BB_NoFollowParty_Pos3",  "BB_NoFollowParty_Pos4",
-            "BB_NoFollowParty_Pos5",  "BB_NoFollowParty_Pos6",  "BB_NoFollowParty_Pos7",  "BB_NoFollowParty_Pos8",
-            "BB_NoFollowParty_Pos9",  "BB_NoFollowParty_Pos10", "BB_NoFollowParty_Pos11", "BB_NoFollowParty_Pos12",
-            "BB_NoFollowParty_Pos13", "BB_NoFollowParty_Pos14", "BB_NoFollowParty_Pos15", "BB_NoFollowParty_Pos16",
+            "BB_NoFollowParty_Pos1",
+            "BB_NoFollowParty_Pos2",
+            "BB_NoFollowParty_Pos3",
+            "BB_NoFollowParty_Pos4",
+            "BB_NoFollowParty_Pos5",
+            "BB_NoFollowParty_Pos6",
+            "BB_NoFollowParty_Pos7",
+            "BB_NoFollowParty_Pos8",
+            "BB_NoFollowParty_Pos9",
+            "BB_NoFollowParty_Pos10",
+            "BB_NoFollowParty_Pos11",
+            "BB_NoFollowParty_Pos12",
+            "BB_NoFollowParty_Pos13",
+            "BB_NoFollowParty_Pos14",
+            "BB_NoFollowParty_Pos15",
+            "BB_NoFollowParty_Pos16",
         };
         // The places a partner is put at where it must not come back by itself.
         static const char* const s_ForceRecoverPosNames[4] = {
-            "BB_ForceRecoverPosParty_Pos1", "BB_ForceRecoverPosParty_Pos2",
-            "BB_ForceRecoverPosParty_Pos3", "BB_ForceRecoverPosParty_Pos4",
+            "BB_ForceRecoverPosParty_Pos1",
+            "BB_ForceRecoverPosParty_Pos2",
+            "BB_ForceRecoverPosParty_Pos3",
+            "BB_ForceRecoverPosParty_Pos4",
         };
         if (!m_NoFollowAreasChecked) {
             m_NoFollowAreasChecked = true;
@@ -4586,7 +4634,7 @@ static inline T* KeepPointer(T* pointer) {
 // FAKE: always_inline: so that it is written out at each use, as in the game.
 template <s32 N>
 __attribute__((always_inline)) static inline std::vector<mobj::Mobj*> HitKoopa2DHead(Player* player, const Koopa2DHeadProbe (&probes)[N],
-                                                                 s32 steps, f32 rise, f32 dir) {
+                                                                                     s32 steps, f32 rise, f32 dir) {
     std::vector<mobj::Mobj*> hits;
     // FAKE: KeepPointer for `self`, `jump` and `params`, so that the addresses of the members are formed inside
     // this loop.
@@ -5415,8 +5463,11 @@ namespace player {
 
 /** The badges of the Attack FX sounds (the sound each plays: SetPikkyoronSE). */
 static const char* const sAttackFxBadges[] = {
-    "ITEM_BADGE_PIKKYORO_R", "ITEM_BADGE_PIKKYORO_Y", "ITEM_BADGE_PIKKYORO_B",
-    "ITEM_BADGE_PIKKYORO_G", "ITEM_BADGE_PIKKYORO_P",
+    "ITEM_BADGE_PIKKYORO_R",
+    "ITEM_BADGE_PIKKYORO_Y",
+    "ITEM_BADGE_PIKKYORO_B",
+    "ITEM_BADGE_PIKKYORO_G",
+    "ITEM_BADGE_PIKKYORO_P",
 };
 
 /** How many of the badge `id` are equipped. */
@@ -5502,6 +5553,6 @@ namespace {
 
 // Kept (possibly original): explicit instantiations of the destructor of PlaneMode's s_Touched and
 // s_TouchedPrev, which the game has here four times.
-template class std::__vector_base<void*, std::allocator<void*> >;
-template class std::__vector_base<u32, std::allocator<u32> >;
-template class std::__vector_base<s32, std::allocator<s32> >;
+template class std::__vector_base<void*, std::allocator<void*>>;
+template class std::__vector_base<u32, std::allocator<u32>>;
+template class std::__vector_base<s32, std::allocator<s32>>;

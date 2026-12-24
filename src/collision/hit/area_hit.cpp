@@ -17,7 +17,9 @@ extern const std::type_info* const g_AreaHitTypes[] = {
 
 /** Destroys `table`. */
 // FAKE: nothing calls it: it is a second user of the destructor, outside shape_obj_manager.cpp.
-void DestroyRelayTable(RelayTable* table) { table->~RelayTable(); }
+void DestroyRelayTable(RelayTable* table) {
+    table->~RelayTable();
+}
 
 }  // namespace hit
 }  // namespace collision

@@ -26,8 +26,7 @@ namespace cases {
 // FAKE: stands for the copy constructor of CBShapeData::Shape, which copies every member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
-        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
-          m_Group(o.m_Group), m_Name(o.m_Name) {}
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute), m_Group(o.m_Group), m_Name(o.m_Name) {}
     CBShapeData::Aabb* m_Aabb;
     CBShapeData::Obb* m_Obb;
     ConvexHull* m_Hull;

@@ -17,10 +17,17 @@ namespace ctrl {
 
 /** The default exit functions of types 2 to 12. */
 static const char* const s_ExitFuncs[] = {
-    "mapLinkExitDefaultBeroDoor", "mapLinkExitDefaultDokan",   "mapLinkExitDefaultDokan",
-    "mapLinkExitDefaultDoor",     "mapLinkExitDefaultGoal",    "mapLinkExitDefaultBero",
-    "mapLinkExitDefaultEvent",    "mapLinkExitDefaultPitfall", "mapLinkExitDefaultPitfall",
-    "mapLinkExitDefaultStairUp",  "mapLinkExitDefaultStairDown",
+    "mapLinkExitDefaultBeroDoor",
+    "mapLinkExitDefaultDokan",
+    "mapLinkExitDefaultDokan",
+    "mapLinkExitDefaultDoor",
+    "mapLinkExitDefaultGoal",
+    "mapLinkExitDefaultBero",
+    "mapLinkExitDefaultEvent",
+    "mapLinkExitDefaultPitfall",
+    "mapLinkExitDefaultPitfall",
+    "mapLinkExitDefaultStairUp",
+    "mapLinkExitDefaultStairDown",
 };
 /** The exit function of a link: its own, else the one of its type and side. */
 static inline const char* ExitFunc(LinkNode* link) {

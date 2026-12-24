@@ -51,73 +51,119 @@ void FxSurroundNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxSurroundNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxSurroundNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Switches the surround mix on. */
-void FxSurroundNX::Start() { GetEffect()->SetActive(true); }
+void FxSurroundNX::Start() {
+    GetEffect()->SetActive(true);
+}
 
 /** Switches the surround mix off. */
-void FxSurroundNX::Stop() { GetEffect()->SetActive(false); }
+void FxSurroundNX::Stop() {
+    GetEffect()->SetActive(false);
+}
 
 /** Sets the delay of the front channels, in samples. */
-void FxSurroundNX::SetFrontDelay(s32 delay) { GetEffect()->SetFrontDelay(delay); }
+void FxSurroundNX::SetFrontDelay(s32 delay) {
+    GetEffect()->SetFrontDelay(delay);
+}
 
 /** Sets the gain of the front channels. */
-void FxSurroundNX::SetFrontGain(s32 gain) { GetEffect()->SetFrontGain(gain); }
+void FxSurroundNX::SetFrontGain(s32 gain) {
+    GetEffect()->SetFrontGain(gain);
+}
 
 /** Sets the gain of the side signal. */
-void FxSurroundNX::SetSideGain(s32 gain) { GetEffect()->SetSideGain(gain); }
+void FxSurroundNX::SetSideGain(s32 gain) {
+    GetEffect()->SetSideGain(gain);
+}
 
 /** Sets the gain of the mid signal. */
-void FxSurroundNX::SetMidGain(s32 gain) { GetEffect()->SetMidGain(gain); }
+void FxSurroundNX::SetMidGain(s32 gain) {
+    GetEffect()->SetMidGain(gain);
+}
 
 /** Sets the delay of the rear channels, in samples. */
-void FxSurroundNX::SetRearDelay(s32 delay) { GetEffect()->SetRearDelay(delay); }
+void FxSurroundNX::SetRearDelay(s32 delay) {
+    GetEffect()->SetRearDelay(delay);
+}
 
 /** Sets the gain of the rear channels. */
-void FxSurroundNX::SetRearGain(s32 gain) { GetEffect()->SetRearGain(gain); }
+void FxSurroundNX::SetRearGain(s32 gain) {
+    GetEffect()->SetRearGain(gain);
+}
 
 /** Returns the delay of the front channels, in samples. */
-s32 FxSurroundNX::GetFrontDelay() { return GetEffect()->m_FrontDelay; }
+s32 FxSurroundNX::GetFrontDelay() {
+    return GetEffect()->m_FrontDelay;
+}
 
 /** Returns the gain of the front channels. */
-s32 FxSurroundNX::GetFrontGain() { return GetEffect()->m_FrontGain; }
+s32 FxSurroundNX::GetFrontGain() {
+    return GetEffect()->m_FrontGain;
+}
 
 /** Returns the gain of the side signal. */
-s32 FxSurroundNX::GetSideGain() { return GetEffect()->m_SideGain; }
+s32 FxSurroundNX::GetSideGain() {
+    return GetEffect()->m_SideGain;
+}
 
 /** Returns the gain of the mid signal. */
-s32 FxSurroundNX::GetMidGain() { return GetEffect()->m_MidGain; }
+s32 FxSurroundNX::GetMidGain() {
+    return GetEffect()->m_MidGain;
+}
 
 /** Returns the delay of the rear channels, in samples. */
-s32 FxSurroundNX::GetRearDelay() { return GetEffect()->m_RearDelay; }
+s32 FxSurroundNX::GetRearDelay() {
+    return GetEffect()->m_RearDelay;
+}
 
 /** Returns the gain of the rear channels. */
-s32 FxSurroundNX::GetRearGain() { return GetEffect()->m_RearGain; }
+s32 FxSurroundNX::GetRearGain() {
+    return GetEffect()->m_RearGain;
+}
 
 /** Sets the Q of equaliser `index`. */
-void FxSurroundNX::SetQ(s32 index, f32 q) { GetEffect()->SetQ(index, q); }
+void FxSurroundNX::SetQ(s32 index, f32 q) {
+    GetEffect()->SetQ(index, q);
+}
 
 /** Sets the frequency of equaliser `index`. */
-void FxSurroundNX::SetFrequency(s32 index, u16 frequency) { GetEffect()->SetFrequency(index, frequency); }
+void FxSurroundNX::SetFrequency(s32 index, u16 frequency) {
+    GetEffect()->SetFrequency(index, frequency);
+}
 
 /** Sets the gain of equaliser `index`. */
-void FxSurroundNX::SetGain(s32 index, f32 gain) { GetEffect()->SetGain(index, gain); }
+void FxSurroundNX::SetGain(s32 index, f32 gain) {
+    GetEffect()->SetGain(index, gain);
+}
 
 /** Returns the Q of equaliser `index`. */
-f32 FxSurroundNX::GetQ(s32 index) { return GetEffect()->m_Q[index]; }
+f32 FxSurroundNX::GetQ(s32 index) {
+    return GetEffect()->m_Q[index];
+}
 
 /** Returns the frequency of equaliser `index`. */
-u16 FxSurroundNX::GetFrequency(s32 index) { return GetEffect()->m_Frequency[index]; }
+u16 FxSurroundNX::GetFrequency(s32 index) {
+    return GetEffect()->m_Frequency[index];
+}
 
 /** Returns the gain of equaliser `index`. */
-f32 FxSurroundNX::GetGain(s32 index) { return GetEffect()->m_Gain[index]; }
+f32 FxSurroundNX::GetGain(s32 index) {
+    return GetEffect()->m_Gain[index];
+}
 
 /** Sets the delay of the centre signal, in samples. */
-void FxSurroundNX::SetCenterDelay(s32 delay) { GetEffect()->SetCenterDelay(delay); }
+void FxSurroundNX::SetCenterDelay(s32 delay) {
+    GetEffect()->SetCenterDelay(delay);
+}
 
 /** Returns the delay of the centre signal, in samples. */
-s32 FxSurroundNX::GetCenterDelay() { return GetEffect()->m_CenterDelay; }
+s32 FxSurroundNX::GetCenterDelay() {
+    return GetEffect()->m_CenterDelay;
+}
 
 }  // namespace target
 }  // namespace snd

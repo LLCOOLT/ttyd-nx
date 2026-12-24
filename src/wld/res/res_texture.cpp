@@ -10,7 +10,9 @@
 namespace wld {
 namespace res {
 
-ResTexture::~ResTexture() { ResTexture::unload(); }
+ResTexture::~ResTexture() {
+    ResTexture::unload();
+}
 
 void ResTexture::load(const char* path) {
     strcpy(m_Name, path);
@@ -29,7 +31,9 @@ void ResTexture::unload() {
     }
 }
 
-bool ResTexture::isLoaded() const { return m_File->isFlag(fs::File::FLAG_READY); }
+bool ResTexture::isLoaded() const {
+    return m_File->isFlag(fs::File::FLAG_READY);
+}
 
 }  // namespace res
 }  // namespace wld

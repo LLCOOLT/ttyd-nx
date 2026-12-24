@@ -24,8 +24,7 @@ public:
 
     /** Made by wld::GfxObj::initialize ("EffectDistributor"). */
     explicit EffectDistributor(Manager& manager)
-        : RenderObj(manager), reserved_598(), m_DistributeRequested(true), m_RestorePending(true),
-          m_IsDistributing(true), m_ForcesPreModel(false) {}
+        : RenderObj(manager), reserved_598(), m_DistributeRequested(true), m_RestorePending(true), m_IsDistributing(true), m_ForcesPreModel(false) {}
     ~EffectDistributor() override;
 
     /** Nothing to wait for: the caller may delete the object at once. */

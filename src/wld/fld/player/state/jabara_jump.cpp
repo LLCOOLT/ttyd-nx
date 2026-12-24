@@ -96,7 +96,8 @@ void JabaraJump::enter(Player* player) {
     player->m_SubModel->setAnime("睨む(ループ)", true);
     player->m_Direction.m_CorrectAngle = 0.0f;
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL |
-                                                       chr::STATUS_AIRBORNE)) | chr::STATUS_GROUND;
+                                                       chr::STATUS_AIRBORNE)) |
+                            chr::STATUS_GROUND;
     player->m_Flags->action |= ACTION_JABARA_CHARGE;
     m_Step = JABARA_JUMP_STEP_READY;
     m_Finished = false;
@@ -359,7 +360,7 @@ void JabaraHitFall::update(Player* player) {
         m_WaitTime = waitTime;
         f32 y = player->m_Position.get_y();
         f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
-                           ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
+                         ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
         if (waitTime >= 180.0f && y < bottom - 5.0f && !g_MoveWork.fallProof) {
             player->m_SetPosPrev = player->m_SetPos;
             player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);

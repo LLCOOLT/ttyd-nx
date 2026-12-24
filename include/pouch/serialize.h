@@ -14,131 +14,70 @@ namespace pouch {
 template <class Archive>
 void PouchStatus::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("hp", hp)
-            & NameValue("max_hp", maxHp)
-            & NameValue("fp", fp)
-            & NameValue("max_fp", maxFp)
-            & NameValue("coin", coin)
-            & NameValue("ap", ap)
-            & NameValue("max_ap", maxAp)
-            & NameValue("pp", pp)
-            & NameValue("starRank", starRank)
-            & NameValue("audienceNum", audienceCount)
-            & NameValue("batstage_set", batStageSet)
-            & NameValue("lv", level)
-            & NameValue("super_action", starStones)
-            & NameValue("max_hp_base", maxHpBase)
-            & NameValue("max_fp_base", maxFpBase)
-            & NameValue("bp", unallocatedBp)
-            & NameValue("bp_base", maxBp)
-            & NameValue("star_point", starPoint)
-            & NameValue("jump_lv", bootsLv)
-            & NameValue("hammer_lv", hammerLv)
-            & NameValue("starPiece", starPiece)
-            & NameValue("powerUpPiece", superCoin)
-            & NameValue("renzokuJumpMaxCount", renzokuJumpRecord)
-            & NameValue("escape_rate", escapeRate)
-            & NameValue("key_item_str", keyItems)
-            & NameValue("have_item_str", haveItems)
-            & NameValue("keep_item_str", keepItems)
-            & NameValue("have_badge_str", haveBadges)
-            & NameValue("equip_badge_str", equipBadges)
-            & NameValue("new_badge", newBadge)
-            & NameValue("mail_order_id", mails)
-            & NameValue("mail_open", mailOpen)
-            & NameValue("mail_look", mailLook)
-            & NameValue("gallery_art_open", galleryArtOpen)
-            & NameValue("gallery_sound_open", gallerySoundOpen)
-            & NameValue("gallery_sound_nostalgic_open", gallerySoundNostalgicOpen)
-            & NameValue("shop_point", shopPoint)
-            & NameValue("shop_point_flag", shopPointExchanged)
-            & NameValue("majinai_count", majinaiCount)
-            & NameValue("majinai_turn_count", majinaiLeft)
-            & NameValue("majinai_effect_type", majinaiEffect)
-            & NameValue("yoshiName", yoshiName);
+    archive& NameValue("hp", hp) & NameValue("max_hp", maxHp) & NameValue("fp", fp) & NameValue("max_fp", maxFp) & NameValue("coin", coin) & NameValue("ap", ap) & NameValue("max_ap", maxAp) & NameValue("pp", pp) & NameValue("starRank", starRank) & NameValue("audienceNum", audienceCount) & NameValue("batstage_set", batStageSet) & NameValue("lv", level) & NameValue("super_action", starStones) & NameValue("max_hp_base", maxHpBase) & NameValue("max_fp_base", maxFpBase) & NameValue("bp", unallocatedBp) & NameValue("bp_base", maxBp) & NameValue("star_point", starPoint) & NameValue("jump_lv", bootsLv) & NameValue("hammer_lv", hammerLv) & NameValue("starPiece", starPiece) & NameValue("powerUpPiece", superCoin) & NameValue("renzokuJumpMaxCount", renzokuJumpRecord) & NameValue("escape_rate", escapeRate) & NameValue("key_item_str", keyItems) & NameValue("have_item_str", haveItems) & NameValue("keep_item_str", keepItems) & NameValue("have_badge_str", haveBadges) & NameValue("equip_badge_str", equipBadges) & NameValue("new_badge", newBadge) & NameValue("mail_order_id", mails) & NameValue("mail_open", mailOpen) & NameValue("mail_look", mailLook) & NameValue("gallery_art_open", galleryArtOpen) & NameValue("gallery_sound_open", gallerySoundOpen) & NameValue("gallery_sound_nostalgic_open", gallerySoundNostalgicOpen) & NameValue("shop_point", shopPoint) & NameValue("shop_point_flag", shopPointExchanged) & NameValue("majinai_count", majinaiCount) & NameValue("majinai_turn_count", majinaiLeft) & NameValue("majinai_effect_type", majinaiEffect) & NameValue("yoshiName", yoshiName);
     font::g_Manager->registerText(yoshiName, -1);
 }
 
 template <class Archive>
 void PouchParty::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("is_joined", joined) & NameValue("is_away", away) & NameValue("color", color)
-            & NameValue("max_hp", maxHp) & NameValue("max_hp_base", maxHpBase) & NameValue("hp", hp)
-            & NameValue("lv", lv);
+    archive& NameValue("is_joined", joined) & NameValue("is_away", away) & NameValue("color", color) & NameValue("max_hp", maxHp) & NameValue("max_hp_base", maxHpBase) & NameValue("hp", hp) & NameValue("lv", lv);
 }
 
 template <s32 Game>
 template <class Archive>
 void YuuRanking<Game>::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("rank", rank) & NameValue("record", record) & NameValue("monte", monte)
-            & NameValue("date", date);
+    archive& NameValue("rank", rank) & NameValue("record", record) & NameValue("monte", monte) & NameValue("date", date);
 }
 
 template <class Archive>
 void CountDown::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("flag", flags) & NameValue("time", elapsed) & NameValue("time_t", startTime)
-            & NameValue("msec", msec) & NameValue("msec2", msec2) & NameValue("px", px)
-            & NameValue("py", py) & NameValue("x", x) & NameValue("y", y)
-            & NameValue("seq", state) & NameValue("cnt", cnt);
+    archive& NameValue("flag", flags) & NameValue("time", elapsed) & NameValue("time_t", startTime) & NameValue("msec", msec) & NameValue("msec2", msec2) & NameValue("px", px) & NameValue("py", py) & NameValue("x", x) & NameValue("y", y) & NameValue("seq", state) & NameValue("cnt", cnt);
 }
 
 template <class Archive>
 void DeathInfo::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("mapIdLog", mapIdLog);
-    archive & NameValue("clearMapId", clearMapId);
+    archive& NameValue("mapIdLog", mapIdLog);
+    archive& NameValue("clearMapId", clearMapId);
 }
 
 template <class Archive>
 void BadgeBargain::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("item_no", itemNo);
+    archive& NameValue("item_no", itemNo);
 }
 
 template <class Archive>
 void BadgeShopWork::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("badge_table_special", badgeTableSpecial)
-            & NameValue("badge_table_throw", badgeTableThrow)
-            & NameValue("badge_table_starmaniac", badgeTableStarmaniac)
-            & NameValue("badge_item_table_bottakuru", badgeItemTableBottakuru)
-            & NameValue("badge_item_table_bteresa", badgeItemTableBteresa)
-            & NameValue("badge_table_bargain", badgeTableBargain)
-            & NameValue("badge_special_su", badgeSpecialSu)
-            & NameValue("badge_throw_su", badgeThrowSu)
-            & NameValue("badge_table_flag", badgeTableFlag)
-            & NameValue("badge_bteresa_head", badgeBteresaHead)
-            & NameValue("badge_bteresa_next", badgeBteresaNext);
+    archive& NameValue("badge_table_special", badgeTableSpecial) & NameValue("badge_table_throw", badgeTableThrow) & NameValue("badge_table_starmaniac", badgeTableStarmaniac) & NameValue("badge_item_table_bottakuru", badgeItemTableBottakuru) & NameValue("badge_item_table_bteresa", badgeItemTableBteresa) & NameValue("badge_table_bargain", badgeTableBargain) & NameValue("badge_special_su", badgeSpecialSu) & NameValue("badge_throw_su", badgeThrowSu) & NameValue("badge_table_flag", badgeTableFlag) & NameValue("badge_bteresa_head", badgeBteresaHead) & NameValue("badge_bteresa_next", badgeBteresaNext);
 }
 
 template <class Archive>
 void JohoyaSaveData::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("johoya_table_keti", johoyaTableKeti)
-            & NameValue("johoya_table_perfect", johoyaTablePerfect)
-            & NameValue("johoya_table_luigi", johoyaTableLuigi);
+    archive& NameValue("johoya_table_keti", johoyaTableKeti) & NameValue("johoya_table_perfect", johoyaTablePerfect) & NameValue("johoya_table_luigi", johoyaTableLuigi);
 }
 
 template <class Archive>
 void Switch::ST::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("step", words);
+    archive& NameValue("step", words);
 }
 
 template <class Archive>
 void Switch::FT::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("flag", flags);
+    archive& NameValue("flag", flags);
 }
 
 template <class Archive>
 void Switch::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("m_gs_table", m_Gsw) & NameValue("m_gf_table", m_Gswf)
-            & NameValue("m_groups_table", m_Lsw) & NameValue("m_groupf_table", m_Lswf)
-            & NameValue("m_read_table", m_MessageFlagHashes);
+    archive& NameValue("m_gs_table", m_Gsw) & NameValue("m_gf_table", m_Gswf) & NameValue("m_groups_table", m_Lsw) & NameValue("m_groupf_table", m_Lswf) & NameValue("m_read_table", m_MessageFlagHashes);
 }
 
 /**
@@ -149,8 +88,7 @@ struct PouchData::FollowerWork {
     template <class Archive>
     void serialize(Archive& archive) {
         using save::data::NameValue;
-        archive & NameValue("partyID", partyId) & NameValue("exID", exId)
-                & NameValue("partyID_prev", prevPartyId);
+        archive& NameValue("partyID", partyId) & NameValue("exID", exId) & NameValue("partyID_prev", prevPartyId);
     }
 
     s32 partyId;      // PouchData::followingParty
@@ -161,63 +99,57 @@ struct PouchData::FollowerWork {
 template <class Archive>
 void PouchData::KoopaWork::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("coin", coin) & NameValue("score", score);
+    archive& NameValue("coin", coin) & NameValue("score", score);
 }
 
 template <class Archive>
 void PouchData::NextFadeInfo::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("name", name);
-    archive & NameValue("msec", msec);
+    archive& NameValue("name", name);
+    archive& NameValue("msec", msec);
 }
 
 template <class Archive>
 void PouchData::YuugijouWork::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("flag", flag) & NameValue("montemedal_keep", monteKeep)
-            & NameValue("montemedal", monte) & NameValue("montemedal_count", monteCount)
-            & NameValue("montemedal_disp", monteDisp) & NameValue("yuu00Play", yuu00PlayCount)
-            & NameValue("yuu00Rank", yuu00Ranking) & NameValue("yuu01Play", yuu01PlayCount)
-            & NameValue("yuu01Rank", yuu01Ranking) & NameValue("yuu02Play", yuu02PlayCount)
-            & NameValue("yuu02Rank", yuu02Ranking) & NameValue("yuu03Play", yuu03PlayCount)
-            & NameValue("yuu03Rank", yuu03Ranking);
+    archive& NameValue("flag", flag) & NameValue("montemedal_keep", monteKeep) & NameValue("montemedal", monte) & NameValue("montemedal_count", monteCount) & NameValue("montemedal_disp", monteDisp) & NameValue("yuu00Play", yuu00PlayCount) & NameValue("yuu00Rank", yuu00Ranking) & NameValue("yuu01Play", yuu01PlayCount) & NameValue("yuu01Rank", yuu01Ranking) & NameValue("yuu02Play", yuu02PlayCount) & NameValue("yuu02Rank", yuu02Ranking) & NameValue("yuu03Play", yuu03PlayCount) & NameValue("yuu03Rank", yuu03Ranking);
 }
 
 template <class Archive>
 void PouchData::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("version", version);
-    archive & NameValue("sw_event_str", gswEvent);
-    archive & NameValue("mario", static_cast<PouchStatus&>(*this));
-    archive & NameValue("party", party);
+    archive& NameValue("version", version);
+    archive& NameValue("sw_event_str", gswEvent);
+    archive& NameValue("mario", static_cast<PouchStatus&>(*this));
+    archive& NameValue("party", party);
     // FAKE: this group is a view of the pouch (see FollowerWork).
-    archive & NameValue("follower", *reinterpret_cast<FollowerWork*>(&followingParty));
-    archive & NameValue("koopa", koopaWork);
-    archive & NameValue("stage_name", stageName);
-    archive & NameValue("course_name", courseName);
-    archive & NameValue("map_name", mapName);
-    archive & NameValue("bero_name", beroName);
-    archive & NameValue("player_side", side);
-    archive & NameValue("requested_player_side", requestSide);
-    archive & NameValue("entry_mode", entryMode);
-    archive & NameValue("is_kagemario", kagemarioMode);
-    archive & NameValue("countDownWork", countDown);
-    archive & NameValue("lottery", lottery);
-    archive & NameValue("deathInfo", deathInfo);
-    archive & NameValue("nextFadeInfo", nextFadeInfo);
-    archive & NameValue("playTime", playTime);
-    archive & NameValue("time", fieldTime);
-    archive & NameValue("badgeShopWork", badgeShopWork);
-    archive & NameValue("yuugijouWork", yuugijouWork);
-    archive & NameValue("johoyaSaveData", johoyaSaveData);
-    archive & NameValue("year", year);
-    archive & NameValue("month", month);
-    archive & NameValue("day", day);
-    archive & NameValue("hour", hour);
-    archive & NameValue("minute", minute);
-    archive & NameValue("second", second);
-    archive & NameValue("gobjItemCount", gobjItemCount);
-    archive & NameValue("Switch", *g_Switch);
+    archive& NameValue("follower", *reinterpret_cast<FollowerWork*>(&followingParty));
+    archive& NameValue("koopa", koopaWork);
+    archive& NameValue("stage_name", stageName);
+    archive& NameValue("course_name", courseName);
+    archive& NameValue("map_name", mapName);
+    archive& NameValue("bero_name", beroName);
+    archive& NameValue("player_side", side);
+    archive& NameValue("requested_player_side", requestSide);
+    archive& NameValue("entry_mode", entryMode);
+    archive& NameValue("is_kagemario", kagemarioMode);
+    archive& NameValue("countDownWork", countDown);
+    archive& NameValue("lottery", lottery);
+    archive& NameValue("deathInfo", deathInfo);
+    archive& NameValue("nextFadeInfo", nextFadeInfo);
+    archive& NameValue("playTime", playTime);
+    archive& NameValue("time", fieldTime);
+    archive& NameValue("badgeShopWork", badgeShopWork);
+    archive& NameValue("yuugijouWork", yuugijouWork);
+    archive& NameValue("johoyaSaveData", johoyaSaveData);
+    archive& NameValue("year", year);
+    archive& NameValue("month", month);
+    archive& NameValue("day", day);
+    archive& NameValue("hour", hour);
+    archive& NameValue("minute", minute);
+    archive& NameValue("second", second);
+    archive& NameValue("gobjItemCount", gobjItemCount);
+    archive& NameValue("Switch", *g_Switch);
 }
 
 }  // namespace pouch
@@ -225,14 +157,14 @@ void PouchData::serialize(Archive& archive) {
 template <class Archive>
 void lottery::Lottery::serialize(Archive& archive) {
     using save::data::NameValue;
-    archive & NameValue("flag", flag);
-    archive & NameValue("todaytime", todaytime);
-    archive & NameValue("todaynum", todaynum);
-    archive & NameValue("buytime", buytime);
-    archive & NameValue("buynum", buynum);
-    archive & NameValue("first", first);
-    archive & NameValue("second", second);
-    archive & NameValue("third", third);
-    archive & NameValue("forth", forth);
-    archive & NameValue("accesstime", accesstime);
+    archive& NameValue("flag", flag);
+    archive& NameValue("todaytime", todaytime);
+    archive& NameValue("todaynum", todaynum);
+    archive& NameValue("buytime", buytime);
+    archive& NameValue("buynum", buynum);
+    archive& NameValue("first", first);
+    archive& NameValue("second", second);
+    archive& NameValue("third", third);
+    archive& NameValue("forth", forth);
+    archive& NameValue("accesstime", accesstime);
 }

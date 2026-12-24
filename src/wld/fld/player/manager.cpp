@@ -1873,7 +1873,7 @@ namespace {
 
 // FAKE: a pointer to the reset of the settings' unique_ptr, which keeps it a function of its own for
 // Manager::entry and ~Manager.
-__attribute__((used)) void (std::unique_ptr<wld::fld::player::PlayerParam>::*const s_KeepParamReset)(
+__attribute__((used)) void (std::unique_ptr<wld::fld::player::PlayerParam>::* const s_KeepParamReset)(
     wld::fld::player::PlayerParam*) noexcept = &std::unique_ptr<wld::fld::player::PlayerParam>::reset;
 
 }  // namespace

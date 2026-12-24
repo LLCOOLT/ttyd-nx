@@ -84,48 +84,48 @@ static const char* GetMaterialName(u32 material) {
 // names after it; then `base` with the walk or run of `chr` and the material; then without the
 // variants. `play` tries one name.
 // FAKE: the two functions spell the lookup out each in their own lambda.
-#define TRY_MATERIAL_NAME(play, chr, test, name, s_Name, s_Try)                                \
-    if (test) {                                                                                \
-        s_Try = s_Name;                                                                        \
-        s_Try += "_";                                                                          \
-        s_Try += name;                                                                         \
-        if (play(chr, s_Try)) {                                                                \
-            return true;                                                                       \
-        }                                                                                      \
+#define TRY_MATERIAL_NAME(play, chr, test, name, s_Name, s_Try) \
+    if (test) {                                                 \
+        s_Try = s_Name;                                         \
+        s_Try += "_";                                           \
+        s_Try += name;                                          \
+        if (play(chr, s_Try)) {                                 \
+            return true;                                        \
+        }                                                       \
     }
 #define SE_VARIANT_NAME GetSEVariant(fld::player::g_Manager->m_Param->m_AccessName)
-#define TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)         \
-    s_Name = base;                                                                             \
-    s_Name += "_";                                                                             \
-    s_Name += GetMaterialName(material);                                                       \
-    if (style != nullptr) {                                                                    \
-        s_Name += "_";                                                                         \
-        s_Name += style;                                                                       \
-    }                                                                                          \
-    TRY_MATERIAL_NAME(play, chr, SE_VARIANT_NAME != nullptr, SE_VARIANT_NAME, s_Name, s_Try)   \
-    TRY_MATERIAL_NAME(play, chr, IsNamed(attribute), attribute, s_Name, s_Try)                 \
-    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->mapName.c_str()),                 \
-                      pouch::g_PouchData->mapName.c_str(), s_Name, s_Try)                      \
-    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->courseName.c_str()),              \
-                      pouch::g_PouchData->courseName.c_str(), s_Name, s_Try)                   \
-    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->stageName.c_str()),               \
-                      pouch::g_PouchData->stageName.c_str(), s_Name, s_Try)                    \
-    /* FAKE: a test that is always true, so that the last call reads `play` afresh. */         \
-    if (!__builtin_constant_p(material)) {                                                     \
-        bool walk = chr->isWalkSpeed();                                                        \
-        s_Try = base;                                                                          \
-        if (walk) {                                                                            \
-            s_Try += "_Walk_";                                                                 \
-            /* FAKE: an assume that keeps the two appends apart. */                            \
-            __builtin_assume(material <= 0xffff);                                              \
-        } else {                                                                               \
-            s_Try += "_Run_";                                                                  \
-        }                                                                                      \
-        s_Try += GetMaterialName(material);                                                    \
-        if (play(chr, s_Try)) {                                                                \
-            return true;                                                                       \
-        }                                                                                      \
-    }                                                                                          \
+#define TRY_MATERIAL_NAMES(play, chr, attribute, style, base, material, s_Name, s_Try)       \
+    s_Name = base;                                                                           \
+    s_Name += "_";                                                                           \
+    s_Name += GetMaterialName(material);                                                     \
+    if (style != nullptr) {                                                                  \
+        s_Name += "_";                                                                       \
+        s_Name += style;                                                                     \
+    }                                                                                        \
+    TRY_MATERIAL_NAME(play, chr, SE_VARIANT_NAME != nullptr, SE_VARIANT_NAME, s_Name, s_Try) \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(attribute), attribute, s_Name, s_Try)               \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->mapName.c_str()),               \
+                      pouch::g_PouchData->mapName.c_str(), s_Name, s_Try)                    \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->courseName.c_str()),            \
+                      pouch::g_PouchData->courseName.c_str(), s_Name, s_Try)                 \
+    TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->stageName.c_str()),             \
+                      pouch::g_PouchData->stageName.c_str(), s_Name, s_Try)                  \
+    /* FAKE: a test that is always true, so that the last call reads `play` afresh. */       \
+    if (!__builtin_constant_p(material)) {                                                   \
+        bool walk = chr->isWalkSpeed();                                                      \
+        s_Try = base;                                                                        \
+        if (walk) {                                                                          \
+            s_Try += "_Walk_";                                                               \
+            /* FAKE: an assume that keeps the two appends apart. */                          \
+            __builtin_assume(material <= 0xffff);                                            \
+        } else {                                                                             \
+            s_Try += "_Run_";                                                                \
+        }                                                                                    \
+        s_Try += GetMaterialName(material);                                                  \
+        if (play(chr, s_Try)) {                                                              \
+            return true;                                                                     \
+        }                                                                                    \
+    }                                                                                        \
     return play(chr, s_Name);
 
 /** The player's variant, or null without one. */

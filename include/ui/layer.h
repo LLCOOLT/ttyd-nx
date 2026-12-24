@@ -40,7 +40,7 @@ class Locator;
 namespace models {
 class DefaultObj;
 }
-}
+}  // namespace gfx
 
 namespace ui {
 

@@ -200,7 +200,6 @@ const UIType* UIStarPoint::getType() {
     return GetStaticType();
 }
 
-
 }  // namespace ui
 }  // namespace btl
 }  // namespace wld

@@ -50,8 +50,10 @@ std::string s_Unused;
 
 // The debug menu: label, scene to go to.
 const char* s_Menu[] = {
-    "Logo", "A_Logo",
-    "Title", "B_Title",
+    "Logo",
+    "A_Logo",
+    "Title",
+    "B_Title",
 };
 
 SceneEntry s_Entry = {"A_Boot", A_Boot::Create, s_Menu, 2, 4};

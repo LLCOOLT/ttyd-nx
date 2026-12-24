@@ -78,8 +78,7 @@ inline const CBShapeData& GetMapShapes(const std::shared_ptr<collision::hit::Che
 // FAKE: stands for the copy constructor of CBShapeData::Shape, which copies every member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
-        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
-          m_Group(o.m_Group), m_Name(o.m_Name) {}
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute), m_Group(o.m_Group), m_Name(o.m_Name) {}
     CBShapeData::Aabb* m_Aabb;
     CBShapeData::Obb* m_Obb;
     ConvexHull* m_Hull;
@@ -130,16 +129,22 @@ inline s32 GetPriority(const std::string& name, const std::regex& number) {
 }
 
 /** Turns the shape's collision on or off. */
-inline void SetEnabled(collision::hit::ShapeObj* shape, bool enabled) { shape->m_Enabled = enabled; }
+inline void SetEnabled(collision::hit::ShapeObj* shape, bool enabled) {
+    shape->m_Enabled = enabled;
+}
 
 /** Sets the first bit of a shape's mark.  */
-inline void SetMark(u8* mark, bool enabled) { *mark = (*mark & ~1) | (enabled ? 1 : 0); }
+inline void SetMark(u8* mark, bool enabled) {
+    *mark = (*mark & ~1) | (enabled ? 1 : 0);
+}
 
 }  // namespace
 
 Manager::Manager() : m_Initialized(false) {}
 
-Manager::~Manager() { finalize(); }
+Manager::~Manager() {
+    finalize();
+}
 
 void Manager::finalize() {
     if (m_Initialized) {
@@ -149,7 +154,9 @@ void Manager::finalize() {
     }
 }
 
-void Manager::clear() { m_Entries.clear(); }
+void Manager::clear() {
+    m_Entries.clear();
+}
 
 bool Manager::isExistBoundingShape(const std::string& name) {
     std::shared_ptr<collision::hit::CheckCTree> tree = GetMapTree();

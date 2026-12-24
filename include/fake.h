@@ -24,17 +24,17 @@
 // Keeps the code after it apart from the code before it: an empty asm that, as far as the compiler knows, might jump
 // to the next statement. Between two uses in one function, declare a local first and assign it later (a limit of Clang
 // 13).
-#define FAKE_NEW_BLOCK()             \
-    do {                             \
-        __label__ next;              \
-        asm goto("" : : : : next);   \
-    next:;                           \
+#define FAKE_NEW_BLOCK()           \
+    do {                           \
+        __label__ next;            \
+        asm goto("" : : : : next); \
+    next:;                         \
     } while (0)
 // `goto label` for the end of a loop that the optimiser shall leave as it is written.
-#define FAKE_GOTO(label)              \
-    do {                              \
-        asm goto("" : : : : label);   \
-        goto label;                   \
+#define FAKE_GOTO(label)            \
+    do {                            \
+        asm goto("" : : : : label); \
+        goto label;                 \
     } while (0)
 // `x` may have changed here, as far as the optimiser knows: it forgets what it knew about the value. For whole numbers
 // and pointers.

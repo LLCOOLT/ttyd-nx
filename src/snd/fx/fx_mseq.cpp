@@ -15,7 +15,9 @@ namespace fx {
 FxMSEQ::FxMSEQ(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option), m_IsBypassed(false) {}
 
 /** Gives the effect back to its manager. */
-void FxMSEQ::Release() { FxBase::Release(); }
+void FxMSEQ::Release() {
+    FxBase::Release();
+}
 
 /** Sets band i from band i of `data`: a peaking equaliser, or off if its type is none. */
 void FxMSEQ::SetData(const data::FinalMixData* data) {
@@ -29,7 +31,9 @@ void FxMSEQ::SetData(const data::FinalMixData* data) {
 }
 
 /** Takes the filter settings called `name` from the sound data. */
-void FxMSEQ::SetData(const char* name) { SetData(data::FindFinalMixData(name)); }
+void FxMSEQ::SetData(const char* name) {
+    SetData(data::FindFinalMixData(name));
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -46,14 +50,16 @@ FxMSEQ::FxMSEQ() : m_Rate(1.0f), m_TargetRate(1.0f), m_IsBypassed(false) {
 }
 
 /** Frees the filters. */
-FxMSEQ::~FxMSEQ() { m_Filters.reset(nullptr); }
+FxMSEQ::~FxMSEQ() {
+    m_Filters.reset(nullptr);
+}
 
 /**
  * One channel pair through filter `index`: the mid signal is filtered and mixed back in at the
  * filter's share, the side signal passes.
  */
 inline void FxMSEQ::FilterPair(int32_t* left, int32_t* right, const UpdateSamplesArg& arg, int pair, int index,
-                             float mix) {
+                               float mix) {
     snd::coef::BiQuadHistory& history = m_Filters->m_History[pair][index];
     float x1 = history.x1;
     float x2 = history.x2;
@@ -148,7 +154,9 @@ FxMSEQ::BiQuad4::~BiQuad4() {
 }
 
 /** Switches band `index` off. */
-void FxMSEQ::ResetFilter(int index) { m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE); }
+void FxMSEQ::ResetFilter(int index) {
+    m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE);
+}
 
 /** Makes band `index` a peaking equaliser. */
 void FxMSEQ::SetPeakingEQ(int index, uint16_t frequency, float q, float gain) {

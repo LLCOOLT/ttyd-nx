@@ -20,10 +20,18 @@ struct Vec2;
 namespace msg {
 
 /** The units of a text: the font library calls them u16, the expanded texts and the literals char16_t. */
-inline const u16* AsU16(const char16_t* text) { return reinterpret_cast<const u16*>(text); }
-inline u16* AsU16(char16_t* text) { return reinterpret_cast<u16*>(text); }
-inline const char16_t* AsChar16(const u16* text) { return reinterpret_cast<const char16_t*>(text); }
-inline char16_t* AsChar16(u16* text) { return reinterpret_cast<char16_t*>(text); }
+inline const u16* AsU16(const char16_t* text) {
+    return reinterpret_cast<const u16*>(text);
+}
+inline u16* AsU16(char16_t* text) {
+    return reinterpret_cast<u16*>(text);
+}
+inline const char16_t* AsChar16(const u16* text) {
+    return reinterpret_cast<const char16_t*>(text);
+}
+inline char16_t* AsChar16(u16* text) {
+    return reinterpret_cast<char16_t*>(text);
+}
 
 /**
  * nn::font::CharWriter::SetDrawFlag's bits: how the lines of a text lie in its box (left without any), and which

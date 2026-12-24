@@ -17,8 +17,11 @@ namespace {
 
 /** The gauge sound of each plate opened, one level higher each time. */
 const char* const s_GaugeSe[DEKA_GAUGE_SE_MAX] = {
-    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv1", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv2", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv3",
-    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv4", "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv5",
+    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv1",
+    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv2",
+    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv3",
+    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv4",
+    "SE_BTL_CMN_Sp_Dekaku_Gauge_Lv5",
 };
 
 }  // namespace
@@ -30,18 +33,18 @@ UIDeka::~UIDeka() {}
 
 // The gauge sound starts silent (the meter's frames raise it).
 // FAKE: macros instead of inline functions, for the original's code.
-#define MUTE_GAUGE_SE(handle)                                                                                  \
-    do {                                                                                                       \
-        snd::Voice* voice = static_cast<snd::Voice*>((handle).GetPtr());                                       \
-        voice->SetVolume(0.0f, snd::Fade(0.0f));                                                               \
+#define MUTE_GAUGE_SE(handle)                                            \
+    do {                                                                 \
+        snd::Voice* voice = static_cast<snd::Voice*>((handle).GetPtr()); \
+        voice->SetVolume(0.0f, snd::Fade(0.0f));                         \
     } while (0)
 
 // Stops the gauge sound of the plate while it plays.
-#define STOP_GAUGE_SE(plate)                                    \
-    do {                                                        \
-        if ((plate).m_GaugeSe.isValid()) {                      \
-            snd::se::Stop((plate).m_GaugeSe, snd::Fade(0.0f));  \
-        }                                                       \
+#define STOP_GAUGE_SE(plate)                                   \
+    do {                                                       \
+        if ((plate).m_GaugeSe.isValid()) {                     \
+            snd::se::Stop((plate).m_GaugeSe, snd::Fade(0.0f)); \
+        }                                                      \
     } while (0)
 
 /**

@@ -33,7 +33,6 @@ void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::Per
     model->m_CurrentObj = current;
 }
 
-
 }  // namespace pera_model
 }  // namespace chr
 }  // namespace wld

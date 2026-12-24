@@ -15,7 +15,9 @@ namespace fx {
 FxMS::FxMS(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option), m_IsBypassed(false) {}
 
 /** Gives the effect back to its manager. */
-void FxMS::Release() { FxBase::Release(); }
+void FxMS::Release() {
+    FxBase::Release();
+}
 
 /**
  * Sets filter i from band i of the entry named `name`: a peaking equaliser, or off if its type
@@ -47,7 +49,9 @@ FxMS::FxMS() : m_Rate(0.0f), m_TargetRate(0.0f), m_IsBypassed(false) {
 }
 
 /** Frees the filters. */
-FxMS::~FxMS() { m_Filters.reset(nullptr); }
+FxMS::~FxMS() {
+    m_Filters.reset(nullptr);
+}
 
 /**
  * Every channel pair goes through both filters: the mid signal is filtered and mixed back in at the
@@ -166,7 +170,9 @@ FxMS::BiQuad4::~BiQuad4() {
 }
 
 /** Switches filter `index` off. */
-void FxMS::ResetFilter(int index) { m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE); }
+void FxMS::ResetFilter(int index) {
+    m_Filters->m_Coefs[index]->SetType(snd::coef::FILTER_TYPE_NONE);
+}
 
 /** Makes filter `index` a peaking equaliser. */
 void FxMS::SetPeakingEQ(int index, uint16_t frequency, float q, float gain) {

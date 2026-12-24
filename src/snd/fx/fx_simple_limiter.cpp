@@ -16,7 +16,9 @@ namespace fx {
 FxSimpleLimiter::FxSimpleLimiter(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxSimpleLimiter::Release() { FxBase::Release(); }
+void FxSimpleLimiter::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -154,13 +156,19 @@ void FxSimpleLimiter::UpdateSamples(int32_t* samples, const UpdateSamplesArg& ar
 }
 
 /** The reduction in percent. */
-int FxSimpleLimiter::GetReduction() const { return m_State.reduction / 10; }
+int FxSimpleLimiter::GetReduction() const {
+    return m_State.reduction / 10;
+}
 
 /** Starts the limiting. The level is measured even without it. */
-void FxSimpleLimiter::Start() { m_IsActive = true; }
+void FxSimpleLimiter::Start() {
+    m_IsActive = true;
+}
 
 /** Stops the limiting. */
-void FxSimpleLimiter::Stop() { m_IsActive = false; }
+void FxSimpleLimiter::Stop() {
+    m_IsActive = false;
+}
 
 }  // namespace atk
 }  // namespace nn

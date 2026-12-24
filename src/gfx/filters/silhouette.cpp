@@ -201,11 +201,25 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
                        SpecialMaskFlag hiddenMaskFlag, s32 stencilMask, bool drawsFill)
     : ScreenSpaceObj(manager, MakeStencilInitArg(util::BLEND_MODE_ALPHA, true, 0x03, 0x07, 0x07, true)),
       m_DrawsFill(drawsFill),
-      m_Color(), m_Alpha(0.0f), m_FadeAlpha(1.0f), m_FadeTime(1.0f), m_FadeElapsed(1.0f), m_FadeRate(1.0f),
-      m_FadeState(0), m_CollectType(collectType), m_MaskFlag(maskFlag), m_HiddenMaskFlag(hiddenMaskFlag),
-      m_StencilMask(stencilMask), m_SamplerSlot(), m_FixMode(FIX_NONE), m_LinkedObj(nullptr), m_IsInBattle(false),
-      m_SavedIsVisible(false), m_SavedFixMode(0), m_SavedThresholdBegin(0.0f), m_SavedThresholdEnd(0.01f) {
-
+      m_Color(),
+      m_Alpha(0.0f),
+      m_FadeAlpha(1.0f),
+      m_FadeTime(1.0f),
+      m_FadeElapsed(1.0f),
+      m_FadeRate(1.0f),
+      m_FadeState(0),
+      m_CollectType(collectType),
+      m_MaskFlag(maskFlag),
+      m_HiddenMaskFlag(hiddenMaskFlag),
+      m_StencilMask(stencilMask),
+      m_SamplerSlot(),
+      m_FixMode(FIX_NONE),
+      m_LinkedObj(nullptr),
+      m_IsInBattle(false),
+      m_SavedIsVisible(false),
+      m_SavedFixMode(0),
+      m_SavedThresholdBegin(0.0f),
+      m_SavedThresholdEnd(0.01f) {
     m_Shaders[0] = std::make_shared<Shader>("filter", "silhouette");
     m_Shaders[0]->addOption("ignore_by_material_id", 0);
     m_Shaders[0]->selectProgram();

@@ -10,10 +10,10 @@ namespace unit {
 namespace boss {
 
 data::ENTRYUNIT bossRampellLas_entry_marilyn = {"マリリン(las)", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                                math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 data::ENTRYUNIT bossRampellLas_entry_majolyne = {"マジョリン(las)", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                                 math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /** Mario's double's events by index. */
 data::BATTLEDATA data_table_fmarioRampellLas[] = {

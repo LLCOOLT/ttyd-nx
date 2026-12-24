@@ -282,10 +282,7 @@ const auto LayerStencilSetup = [](SubRenderPass pass, nn::gfx::DepthStencilState
 
 /** The members' defaults are those reset() puts back. */
 EventFilter::EventFilter(Manager& manager)
-    : ScreenSpaceObj(manager, MakeStencilInitArg(util::BLEND_MODE_MULTIPLY, true, 0, 7, 7, true)), m_Scene(nullptr),
-      m_Camera(nullptr), m_DarkFrameCount(-1), m_MaskMode(0), m_PassMode(PASS_DEFAULT),
-      m_DrawStage(DRAW_STAGE_ALL),
-      m_NoDepthTestWhenMask(false), m_LayerCount(1) {
+    : ScreenSpaceObj(manager, MakeStencilInitArg(util::BLEND_MODE_MULTIPLY, true, 0, 7, 7, true)), m_Scene(nullptr), m_Camera(nullptr), m_DarkFrameCount(-1), m_MaskMode(0), m_PassMode(PASS_DEFAULT), m_DrawStage(DRAW_STAGE_ALL), m_NoDepthTestWhenMask(false), m_LayerCount(1) {
     m_BrightnessShader = std::make_shared<Shader>("filter", "brightness");
     m_BrightnessShader->selectProgram();
     m_ColorShader = std::make_shared<Shader>("filter", "event_color");

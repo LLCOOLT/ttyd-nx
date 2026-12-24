@@ -67,8 +67,7 @@ static inline s32 RawCount(const std::vector<T>& v) {
 }
 
 SlitModelCtrl::SlitModelCtrl()
-    : m_Loads(nullptr), m_Loads2(nullptr), m_Loads3(nullptr), m_Mode(MODE_SLIT), m_NoBackModel(false),
-      m_DotMode(false), m_AnimeChannels(1), m_Loads4(nullptr), m_ReflectionAlbedo(nullptr) {
+    : m_Loads(nullptr), m_Loads2(nullptr), m_Loads3(nullptr), m_Mode(MODE_SLIT), m_NoBackModel(false), m_DotMode(false), m_AnimeChannels(1), m_Loads4(nullptr), m_ReflectionAlbedo(nullptr) {
     // The models are made on the scene that combines their albedo; without it they have none.
     gfx::CombineAlbedoScene* scene =
         gfx::g_Manager->m_Renderer->find<gfx::CombineAlbedoScene>("combineAlbedoScene");
@@ -109,12 +108,15 @@ void SlitModelCtrl::initialize(const fld::data::ModelSet* set, const char* name)
         const fld::data::ModelFile* end = file + set->m_FileCount;
         for (; file != end; file++) {
             if (i == 0) {
-                if (file->m_SlitPart == 1) break;
+                if (file->m_SlitPart == 1)
+                    break;
             } else if (i == 1) {
-                if (file->m_SlitPart == 2) break;
+                if (file->m_SlitPart == 2)
+                    break;
             } else if (i == 2) {
                 size_t length = strlen(file->m_Name);
-                if (length > 3 && memcmp(file->m_Name + length - 4, "_Dot", 4) == 0) break;
+                if (length > 3 && memcmp(file->m_Name + length - 4, "_Dot", 4) == 0)
+                    break;
             }
         }
         bool found = file != end;
@@ -162,7 +164,8 @@ void SlitModelCtrl::initialize(const fld::data::ModelSet* set, const char* name)
             continue;
         }
         std::string albedoName(name);
-        albedoName += i == 0 ? "_slit_front" : i == 1 ? "_slit_back" : "_slit_dot";
+        albedoName += i == 0 ? "_slit_front" : i == 1 ? "_slit_back"
+                                                      : "_slit_dot";
         // The render object's name: the albedo name, "-" and its file's, "<noname>" for none.
         SetObjName(unit->obj, (albedoName + "-" + unit->obj->m_G3dFile->GetName()).c_str());
         gfx::models::DefaultObj* obj = unit->obj;
@@ -396,15 +399,24 @@ struct ReflectionEntry {
 };
 
 static const ReflectionAnim s_ReflMar[] = {
-    {"N_JumpA1", "MAR_Back", "R_JumpA1"},       {"N_JumpA2", "MAR_Back", "R_JumpA2"},
-    {"N_GazeA1", "MAR_Back", "N_GazeA1"},       {"N_GrabA1", "MAR_Back", "N_GrabA1"},
-    {"N_KururinA1", "MAR_Back", "N_KururinA1"}, {"N_KururinA2", "MAR_Back", "N_KururinA2"},
-    {"N_KururinA3", "MAR_Back", "N_KururinA3"}, {"N_GetonA1", "MAR_Back", "N_GetonA1"},
-    {"N_GetonA2", "MAR_Back", "N_GetonA2"},     {"N_GetonA3", "MAR_Back", "N_GetonA3"},
-    {"N_ItemB1", "MAR_Back", "N_ItemB1"},       {"N_ItemB2", "MAR_Back", "N_ItemB2"},
-    {"N_ThinkB1", "MAR_Back", "N_ThinkB1"},     {"N_OpenBoxA1", "MAR_Back", "N_OpenBoxA1"},
-    {"N_ItemA1", "MAR_Back", "N_ItemA1"},       {"N_ItemA2", "MAR_Back", "N_ItemA2"},
-    {"N_BoundA1", "MAR_Back", "M_BoundA1"},     {"N_BoundB1", "MAR_Back", "M_BoundB1"},
+    {"N_JumpA1", "MAR_Back", "R_JumpA1"},
+    {"N_JumpA2", "MAR_Back", "R_JumpA2"},
+    {"N_GazeA1", "MAR_Back", "N_GazeA1"},
+    {"N_GrabA1", "MAR_Back", "N_GrabA1"},
+    {"N_KururinA1", "MAR_Back", "N_KururinA1"},
+    {"N_KururinA2", "MAR_Back", "N_KururinA2"},
+    {"N_KururinA3", "MAR_Back", "N_KururinA3"},
+    {"N_GetonA1", "MAR_Back", "N_GetonA1"},
+    {"N_GetonA2", "MAR_Back", "N_GetonA2"},
+    {"N_GetonA3", "MAR_Back", "N_GetonA3"},
+    {"N_ItemB1", "MAR_Back", "N_ItemB1"},
+    {"N_ItemB2", "MAR_Back", "N_ItemB2"},
+    {"N_ThinkB1", "MAR_Back", "N_ThinkB1"},
+    {"N_OpenBoxA1", "MAR_Back", "N_OpenBoxA1"},
+    {"N_ItemA1", "MAR_Back", "N_ItemA1"},
+    {"N_ItemA2", "MAR_Back", "N_ItemA2"},
+    {"N_BoundA1", "MAR_Back", "M_BoundA1"},
+    {"N_BoundB1", "MAR_Back", "M_BoundB1"},
     {"N_ReceiveMailA1", "MAR_Back", "M_ReceiveMailA1"},
     {"N_ReceiveMailA2", "MAR_Back", "M_ReceiveMailA2"},
     {"N_ReceiveMailA3", "MAR_Back", "M_ReceiveMailA3"},
@@ -412,48 +424,78 @@ static const ReflectionAnim s_ReflMar[] = {
     {"N_ReceiveMailA5", "MAR_Back", "M_ReceiveMailA5"},
     {"N_ReceiveMailA6", "MAR_Back", "M_ReceiveMailA6"},
     {"N_ReceiveMailA7", "MAR_Back", "M_ReceiveMailA7"},
-    {"N_ShakeA1", "MAR_Back", "M_ShakeA1"},     {"N_NodB1", "MAR_Back", "M_ShakeA1"},
-    {"N_YawnA1", "MAR_Back", "N_YawnA1"},       {"N_WindA1", "MAR_Back", "N_WindA1"},
-    {"N_WindA2", "MAR_Back", "N_WindA2"},       {"N_WindA3", "MAR_Back", "N_WindA3"},
-    {"N_GreetA1", "MAR_Back", "N_GreetA1"},     {"N_RefuseA1", "MAR_Back", "N_RefuseA1"},
-    {"N_PanicB1", "MAR_Back", "N_PanicB1"},     {"N_GetupA1", "MAR_Back", "N_GetupA1"},
-    {"N_RefuseB1", "MAR_Back", "N_RefuseB1"},   {"N_DownA1", "MAR_Back", "N_DownA1"},
-    {"N_ThrowA1", "MAR_Back", "N_ThrowA1"},     {"N_ThrowA2", "MAR_Back", "N_ThrowA2"},
-    {"N_ThrowA3", "MAR_Back", "N_ThrowA3"},     {"N_WalkB1", "MAR_Back", "N_WalkB2"},
+    {"N_ShakeA1", "MAR_Back", "M_ShakeA1"},
+    {"N_NodB1", "MAR_Back", "M_ShakeA1"},
+    {"N_YawnA1", "MAR_Back", "N_YawnA1"},
+    {"N_WindA1", "MAR_Back", "N_WindA1"},
+    {"N_WindA2", "MAR_Back", "N_WindA2"},
+    {"N_WindA3", "MAR_Back", "N_WindA3"},
+    {"N_GreetA1", "MAR_Back", "N_GreetA1"},
+    {"N_RefuseA1", "MAR_Back", "N_RefuseA1"},
+    {"N_PanicB1", "MAR_Back", "N_PanicB1"},
+    {"N_GetupA1", "MAR_Back", "N_GetupA1"},
+    {"N_RefuseB1", "MAR_Back", "N_RefuseB1"},
+    {"N_DownA1", "MAR_Back", "N_DownA1"},
+    {"N_ThrowA1", "MAR_Back", "N_ThrowA1"},
+    {"N_ThrowA2", "MAR_Back", "N_ThrowA2"},
+    {"N_ThrowA3", "MAR_Back", "N_ThrowA3"},
+    {"N_WalkB1", "MAR_Back", "N_WalkB2"},
 };
 static const ReflectionAnim s_ReflMarBack[] = {
     {"N_JumpA1", "MAR", "M_JumpA1"},
     {"N_JumpA2", "MAR", "M_JumpA1"},
 };
 static const ReflectionAnim s_ReflMarHammerR[] = {
-    {"N_HammerA1", "MAR_HammerR", "M_HammerA1"}, {"N_HammerA2", "MAR_HammerR", "M_HammerA2"},
-    {"N_HammerA3", "MAR_HammerR", "M_HammerA3"}, {"N_HammerA4", "MAR_HammerR", "M_HammerA4"},
-    {"N_HammerB1", "MAR_HammerR", "M_HammerB1"}, {"N_HammerB2", "MAR_HammerR", "M_HammerB2"},
-    {"N_HammerB3", "MAR_HammerR", "M_HammerB3"}, {"N_HammerB4", "MAR_HammerR", "M_HammerB4"},
-    {"N_HammerC1", "MAR_HammerR", "M_HammerC1"}, {"N_HammerC2", "MAR_HammerR", "M_HammerC2"},
-    {"N_HammerC3", "MAR_HammerR", "M_HammerC3"}, {"N_HammerC4", "MAR_HammerR", "M_HammerC4"},
-    {"N_HammerD1", "MAR_HammerR", "M_HammerD1"}, {"N_HammerD2", "MAR_HammerR", "M_HammerD2"},
-    {"N_HammerE1", "MAR_HammerR", "M_HammerE1"}, {"N_HammerE2", "MAR_HammerR", "M_HammerE2"},
-    {"N_HammerE3", "MAR_HammerR", "M_HammerE3"}, {"N_HammerF1", "MAR_HammerR", "M_HammerF1"},
-    {"N_HammerF2", "MAR_HammerR", "M_HammerF2"}, {"N_HammerF3", "MAR_HammerR", "M_HammerF3"},
-    {"N_HammerG1", "MAR_HammerR", "M_HammerG1"}, {"N_HammerG2", "MAR_HammerR", "M_HammerG2"},
-    {"N_HammerG3", "MAR_HammerR", "M_HammerG3"}, {"N_HammerH1", "MAR_HammerR", "M_HammerH1"},
-    {"N_HammerH2", "MAR_HammerR", "M_HammerH2"}, {"N_HammerH3", "MAR_HammerR", "M_HammerH3"},
-    {"N_HammerI1", "MAR_HammerR", "M_HammerI1"}, {"N_HammerI2", "MAR_HammerR", "M_HammerI2"},
-    {"N_HammerI3", "MAR_HammerR", "M_HammerI3"}, {"N_HammerJ1", "MAR_HammerR", "M_HammerJ1"},
-    {"N_HammerJ2", "MAR_HammerR", "M_HammerJ2"}, {"N_HammerJ3", "MAR_HammerR", "M_HammerJ3"},
-    {"N_HammerK1", "MAR_HammerR", "M_HammerK1"}, {"N_HammerL1", "MAR_HammerR", "M_HammerL1"},
+    {"N_HammerA1", "MAR_HammerR", "M_HammerA1"},
+    {"N_HammerA2", "MAR_HammerR", "M_HammerA2"},
+    {"N_HammerA3", "MAR_HammerR", "M_HammerA3"},
+    {"N_HammerA4", "MAR_HammerR", "M_HammerA4"},
+    {"N_HammerB1", "MAR_HammerR", "M_HammerB1"},
+    {"N_HammerB2", "MAR_HammerR", "M_HammerB2"},
+    {"N_HammerB3", "MAR_HammerR", "M_HammerB3"},
+    {"N_HammerB4", "MAR_HammerR", "M_HammerB4"},
+    {"N_HammerC1", "MAR_HammerR", "M_HammerC1"},
+    {"N_HammerC2", "MAR_HammerR", "M_HammerC2"},
+    {"N_HammerC3", "MAR_HammerR", "M_HammerC3"},
+    {"N_HammerC4", "MAR_HammerR", "M_HammerC4"},
+    {"N_HammerD1", "MAR_HammerR", "M_HammerD1"},
+    {"N_HammerD2", "MAR_HammerR", "M_HammerD2"},
+    {"N_HammerE1", "MAR_HammerR", "M_HammerE1"},
+    {"N_HammerE2", "MAR_HammerR", "M_HammerE2"},
+    {"N_HammerE3", "MAR_HammerR", "M_HammerE3"},
+    {"N_HammerF1", "MAR_HammerR", "M_HammerF1"},
+    {"N_HammerF2", "MAR_HammerR", "M_HammerF2"},
+    {"N_HammerF3", "MAR_HammerR", "M_HammerF3"},
+    {"N_HammerG1", "MAR_HammerR", "M_HammerG1"},
+    {"N_HammerG2", "MAR_HammerR", "M_HammerG2"},
+    {"N_HammerG3", "MAR_HammerR", "M_HammerG3"},
+    {"N_HammerH1", "MAR_HammerR", "M_HammerH1"},
+    {"N_HammerH2", "MAR_HammerR", "M_HammerH2"},
+    {"N_HammerH3", "MAR_HammerR", "M_HammerH3"},
+    {"N_HammerI1", "MAR_HammerR", "M_HammerI1"},
+    {"N_HammerI2", "MAR_HammerR", "M_HammerI2"},
+    {"N_HammerI3", "MAR_HammerR", "M_HammerI3"},
+    {"N_HammerJ1", "MAR_HammerR", "M_HammerJ1"},
+    {"N_HammerJ2", "MAR_HammerR", "M_HammerJ2"},
+    {"N_HammerJ3", "MAR_HammerR", "M_HammerJ3"},
+    {"N_HammerK1", "MAR_HammerR", "M_HammerK1"},
+    {"N_HammerL1", "MAR_HammerR", "M_HammerL1"},
     {"N_HammerM1", "MAR_HammerR", "M_HammerM1"},
 };
 static const ReflectionAnim s_ReflMarBellows[] = {
     {"N_FallA3", "MAR_Bellows", "M_FallA3"},
 };
 static const ReflectionAnim s_ReflPch[] = {
-    {"N_TalkD1", "PCH_Back", "N_TalkA1"},     {"N_TalkL1", "PCH_Back", "N_TalkL1"},
-    {"N_TalkA1", "PCH_Back", "N_TalkA1"},     {"N_TalkM1", "PCH_Back", "N_TalkA1"},
-    {"N_WaitD1", "PCH_Back", "N_WaitA1"},     {"N_WaitL1", "PCH_Back", "N_WaitA1"},
-    {"N_WarryA1", "PCH_Back", "N_WaitA1"},    {"N_SurpriseA1", "PCH_Back", "N_WaitB1"},
-    {"N_SurpriseA2", "PCH_Back", "N_WaitB1"}, {"N_ReadyA1", "PCH_Back", "N_WaitC1"},
+    {"N_TalkD1", "PCH_Back", "N_TalkA1"},
+    {"N_TalkL1", "PCH_Back", "N_TalkL1"},
+    {"N_TalkA1", "PCH_Back", "N_TalkA1"},
+    {"N_TalkM1", "PCH_Back", "N_TalkA1"},
+    {"N_WaitD1", "PCH_Back", "N_WaitA1"},
+    {"N_WaitL1", "PCH_Back", "N_WaitA1"},
+    {"N_WarryA1", "PCH_Back", "N_WaitA1"},
+    {"N_SurpriseA1", "PCH_Back", "N_WaitB1"},
+    {"N_SurpriseA2", "PCH_Back", "N_WaitB1"},
+    {"N_ReadyA1", "PCH_Back", "N_WaitC1"},
     {"N_StretchA1", "PCH_Back", "N_StretchA1"},
     {"N_Hair2_TalkA1", "PCH_Back", "N_Hair2_TalkA1"},
 };
@@ -469,53 +511,88 @@ static const ReflectionAnim s_ReflShadowhideMar[] = {
     {"MARVVA_N_HideOutA1", "Shadowhide_MAR", "MARVVA_R_HideOutA1"},
 };
 static const ReflectionAnim s_ReflYos[] = {
-    {"N_GetonA1", "YOSB_Back", "N_GetonA1"},   {"N_GodownA1", "YOSB_Back", "N_GodownA1"},
-    {"N_JumpB1", "YOSB_Back", "N_JumpB1"},     {"N_JumpC1", "YOSB_Back", "N_JumpC1"},
-    {"N_RunB1", "YOSB_Back", "N_RunB1"},       {"N_TalkB1", "YOSB_Back", "N_TalkB1"},
-    {"N_WaitB1", "YOSB_Back", "N_WaitB1"},     {"NR_RunB1", "YOSB_Back", "NR_RunB1"},
-    {"NR_JumpC1", "YOSB_Back", "NR_JumpC1"},   {"N_SleepA1", "YOSB_Back", "N_SleepA1"},
+    {"N_GetonA1", "YOSB_Back", "N_GetonA1"},
+    {"N_GodownA1", "YOSB_Back", "N_GodownA1"},
+    {"N_JumpB1", "YOSB_Back", "N_JumpB1"},
+    {"N_JumpC1", "YOSB_Back", "N_JumpC1"},
+    {"N_RunB1", "YOSB_Back", "N_RunB1"},
+    {"N_TalkB1", "YOSB_Back", "N_TalkB1"},
+    {"N_WaitB1", "YOSB_Back", "N_WaitB1"},
+    {"NR_RunB1", "YOSB_Back", "NR_RunB1"},
+    {"NR_JumpC1", "YOSB_Back", "NR_JumpC1"},
+    {"N_SleepA1", "YOSB_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflYosBb[] = {
-    {"N_GetonA1", "YOSBB_Back", "N_GetonA1"},   {"N_GodownA1", "YOSBB_Back", "N_GodownA1"},
-    {"N_JumpB1", "YOSBB_Back", "N_JumpB1"},     {"N_JumpC1", "YOSBB_Back", "N_JumpC1"},
-    {"N_RunB1", "YOSBB_Back", "N_RunB1"},       {"N_TalkB1", "YOSBB_Back", "N_TalkB1"},
-    {"N_WaitB1", "YOSBB_Back", "N_WaitB1"},     {"NR_JumpC1", "YOSBB_Back", "NR_JumpC1"},
-    {"NR_RunB1", "YOSBB_Back", "NR_RunB1"},     {"N_SleepA1", "YOSBB_Back", "N_SleepA1"},
+    {"N_GetonA1", "YOSBB_Back", "N_GetonA1"},
+    {"N_GodownA1", "YOSBB_Back", "N_GodownA1"},
+    {"N_JumpB1", "YOSBB_Back", "N_JumpB1"},
+    {"N_JumpC1", "YOSBB_Back", "N_JumpC1"},
+    {"N_RunB1", "YOSBB_Back", "N_RunB1"},
+    {"N_TalkB1", "YOSBB_Back", "N_TalkB1"},
+    {"N_WaitB1", "YOSBB_Back", "N_WaitB1"},
+    {"NR_JumpC1", "YOSBB_Back", "NR_JumpC1"},
+    {"NR_RunB1", "YOSBB_Back", "NR_RunB1"},
+    {"N_SleepA1", "YOSBB_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflYosBbl[] = {
-    {"N_GetonA1", "YOSBBL_Back", "N_GetonA1"},   {"N_GodownA1", "YOSBBL_Back", "N_GodownA1"},
-    {"N_JumpB1", "YOSBBL_Back", "N_JumpB1"},     {"N_JumpC1", "YOSBBL_Back", "N_JumpC1"},
-    {"N_RunB1", "YOSBBL_Back", "N_RunB1"},       {"N_TalkB1", "YOSBBL_Back", "N_TalkB1"},
-    {"N_WaitB1", "YOSBBL_Back", "N_WaitB1"},     {"NR_JumpC1", "YOSBBL_Back", "NR_JumpC1"},
-    {"NR_RunB1", "YOSBBL_Back", "NR_RunB1"},     {"N_SleepA1", "YOSBBL_Back", "N_SleepA1"},
+    {"N_GetonA1", "YOSBBL_Back", "N_GetonA1"},
+    {"N_GodownA1", "YOSBBL_Back", "N_GodownA1"},
+    {"N_JumpB1", "YOSBBL_Back", "N_JumpB1"},
+    {"N_JumpC1", "YOSBBL_Back", "N_JumpC1"},
+    {"N_RunB1", "YOSBBL_Back", "N_RunB1"},
+    {"N_TalkB1", "YOSBBL_Back", "N_TalkB1"},
+    {"N_WaitB1", "YOSBBL_Back", "N_WaitB1"},
+    {"NR_JumpC1", "YOSBBL_Back", "NR_JumpC1"},
+    {"NR_RunB1", "YOSBBL_Back", "NR_RunB1"},
+    {"N_SleepA1", "YOSBBL_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflYosBp[] = {
-    {"N_GetonA1", "YOSBP_Back", "N_GetonA1"},   {"N_GodownA1", "YOSBP_Back", "N_GodownA1"},
-    {"N_JumpB1", "YOSBP_Back", "N_JumpB1"},     {"N_JumpC1", "YOSBP_Back", "N_JumpC1"},
-    {"N_RunB1", "YOSBP_Back", "N_RunB1"},       {"N_TalkB1", "YOSBP_Back", "N_TalkB1"},
-    {"N_WaitB1", "YOSBP_Back", "N_WaitB1"},     {"NR_JumpC1", "YOSBP_Back", "NR_JumpC1"},
-    {"NR_RunB1", "YOSBP_Back", "NR_RunB1"},     {"N_SleepA1", "YOSBP_Back", "N_SleepA1"},
+    {"N_GetonA1", "YOSBP_Back", "N_GetonA1"},
+    {"N_GodownA1", "YOSBP_Back", "N_GodownA1"},
+    {"N_JumpB1", "YOSBP_Back", "N_JumpB1"},
+    {"N_JumpC1", "YOSBP_Back", "N_JumpC1"},
+    {"N_RunB1", "YOSBP_Back", "N_RunB1"},
+    {"N_TalkB1", "YOSBP_Back", "N_TalkB1"},
+    {"N_WaitB1", "YOSBP_Back", "N_WaitB1"},
+    {"NR_JumpC1", "YOSBP_Back", "NR_JumpC1"},
+    {"NR_RunB1", "YOSBP_Back", "NR_RunB1"},
+    {"N_SleepA1", "YOSBP_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflYosBr[] = {
-    {"N_GetonA1", "YOSBR_Back", "N_GetonA1"},   {"N_GodownA1", "YOSBR_Back", "N_GodownA1"},
-    {"N_JumpB1", "YOSBR_Back", "N_JumpB1"},     {"N_JumpC1", "YOSBR_Back", "N_JumpC1"},
-    {"N_RunB1", "YOSBR_Back", "N_RunB1"},       {"N_TalkB1", "YOSBR_Back", "N_TalkB1"},
-    {"N_WaitB1", "YOSBR_Back", "N_WaitB1"},     {"NR_JumpC1", "YOSBR_Back", "NR_JumpC1"},
-    {"NR_RunB1", "YOSBR_Back", "NR_RunB1"},     {"N_SleepA1", "YOSBR_Back", "N_SleepA1"},
+    {"N_GetonA1", "YOSBR_Back", "N_GetonA1"},
+    {"N_GodownA1", "YOSBR_Back", "N_GodownA1"},
+    {"N_JumpB1", "YOSBR_Back", "N_JumpB1"},
+    {"N_JumpC1", "YOSBR_Back", "N_JumpC1"},
+    {"N_RunB1", "YOSBR_Back", "N_RunB1"},
+    {"N_TalkB1", "YOSBR_Back", "N_TalkB1"},
+    {"N_WaitB1", "YOSBR_Back", "N_WaitB1"},
+    {"NR_JumpC1", "YOSBR_Back", "NR_JumpC1"},
+    {"NR_RunB1", "YOSBR_Back", "NR_RunB1"},
+    {"N_SleepA1", "YOSBR_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflYosBo[] = {
-    {"N_GetonA1", "YOSBO_Back", "N_GetonA1"},   {"N_GodownA1", "YOSBO_Back", "N_GodownA1"},
-    {"N_JumpB1", "YOSBO_Back", "N_JumpB1"},     {"N_JumpC1", "YOSBO_Back", "N_JumpC1"},
-    {"N_RunB1", "YOSBO_Back", "N_RunB1"},       {"N_TalkB1", "YOSBO_Back", "N_TalkB1"},
-    {"N_WaitB1", "YOSBO_Back", "N_WaitB1"},     {"NR_JumpC1", "YOSBO_Back", "NR_JumpC1"},
-    {"NR_RunB1", "YOSBO_Back", "NR_RunB1"},     {"N_SleepA1", "YOSBO_Back", "N_SleepA1"},
+    {"N_GetonA1", "YOSBO_Back", "N_GetonA1"},
+    {"N_GodownA1", "YOSBO_Back", "N_GodownA1"},
+    {"N_JumpB1", "YOSBO_Back", "N_JumpB1"},
+    {"N_JumpC1", "YOSBO_Back", "N_JumpC1"},
+    {"N_RunB1", "YOSBO_Back", "N_RunB1"},
+    {"N_TalkB1", "YOSBO_Back", "N_TalkB1"},
+    {"N_WaitB1", "YOSBO_Back", "N_WaitB1"},
+    {"NR_JumpC1", "YOSBO_Back", "NR_JumpC1"},
+    {"NR_RunB1", "YOSBO_Back", "NR_RunB1"},
+    {"N_SleepA1", "YOSBO_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflYosBw[] = {
-    {"N_GetonA1", "YOSBW_Back", "N_GetonA1"},   {"N_GodownA1", "YOSBW_Back", "N_GodownA1"},
-    {"N_JumpB1", "YOSBW_Back", "N_JumpB1"},     {"N_JumpC1", "YOSBW_Back", "N_JumpC1"},
-    {"N_RunB1", "YOSBW_Back", "N_RunB1"},       {"N_TalkB1", "YOSBW_Back", "N_TalkB1"},
-    {"N_WaitB1", "YOSBW_Back", "N_WaitB1"},     {"NR_JumpC1", "YOSBW_Back", "NR_JumpC1"},
-    {"NR_RunB1", "YOSBW_Back", "NR_RunB1"},     {"N_SleepA1", "YOSBW_Back", "N_SleepA1"},
+    {"N_GetonA1", "YOSBW_Back", "N_GetonA1"},
+    {"N_GodownA1", "YOSBW_Back", "N_GodownA1"},
+    {"N_JumpB1", "YOSBW_Back", "N_JumpB1"},
+    {"N_JumpC1", "YOSBW_Back", "N_JumpC1"},
+    {"N_RunB1", "YOSBW_Back", "N_RunB1"},
+    {"N_TalkB1", "YOSBW_Back", "N_TalkB1"},
+    {"N_WaitB1", "YOSBW_Back", "N_WaitB1"},
+    {"NR_JumpC1", "YOSBW_Back", "NR_JumpC1"},
+    {"NR_RunB1", "YOSBW_Back", "NR_RunB1"},
+    {"N_SleepA1", "YOSBW_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflClda[] = {
     {"N_AttackE1", "CLDA_Back", "N_AttackE1"},
@@ -524,10 +601,13 @@ static const ReflectionAnim s_ReflClda[] = {
     {"N_SleepA1", "CLDA_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflBomb[] = {
-    {"N_SitA1", "BOMB_Back", "N_SitA1"},     {"N_SitB1", "BOMB_Back", "N_SitB1"},
-    {"N_WaitB1", "BOMB_Back", "N_WaitB1"},   {"N_WalkB1", "BOMB_Back", "N_WalkB1"},
+    {"N_SitA1", "BOMB_Back", "N_SitA1"},
+    {"N_SitB1", "BOMB_Back", "N_SitB1"},
+    {"N_WaitB1", "BOMB_Back", "N_WaitB1"},
+    {"N_WalkB1", "BOMB_Back", "N_WalkB1"},
     {"N_AttackC1", "BOMB_Back", "N_AttackC1"},
-    {"N_JumpA2", "BOMB_Back", "N_JumpA2"},   {"N_FallA1", "BOMB_Back", "N_FallA1"},
+    {"N_JumpA2", "BOMB_Back", "N_JumpA2"},
+    {"N_FallA1", "BOMB_Back", "N_FallA1"},
     {"N_SleepA1", "BOMB_Back", "N_SleepA1"},
 };
 static const ReflectionAnim s_ReflKurs[] = {{"N_SleepA1", "KURS_Back", "N_SleepA1"}};
@@ -619,13 +699,20 @@ __attribute__((always_inline)) inline void CopyLocatorRot(ModelCtrl& dst, const 
 /** The style seen from the other side. */
 inline s32 GetReflectionStyle(s32 style) {
     switch (style) {
-    case 0: return 1;
-    case 1: return 0;
-    case 2: return 3;
-    case 3: return 2;
-    case 4: return 5;
-    case 5: return 4;
-    default: return style;
+    case 0:
+        return 1;
+    case 1:
+        return 0;
+    case 2:
+        return 3;
+    case 3:
+        return 2;
+    case 4:
+        return 5;
+    case 5:
+        return 4;
+    default:
+        return style;
     }
 }
 

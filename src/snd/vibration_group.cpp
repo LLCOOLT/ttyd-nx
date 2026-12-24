@@ -89,7 +89,9 @@ void VibrationGroup::Unload(const char* name) {
 }
 
 /** Whether every file of the groups has loaded. */
-bool VibrationGroup::Update() { return IsLoaded(); }
+bool VibrationGroup::Update() {
+    return IsLoaded();
+}
 
 /** Whether every file has loaded. Lists the vibrations of the files that have just loaded. */
 bool VibrationGroup::IsLoaded() {

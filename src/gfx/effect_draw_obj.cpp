@@ -62,9 +62,7 @@ static inline void InitEffectBlend(nn::gfx::BlendState* blendState, Finalizer& f
 }
 
 EffectDrawObj::EffectDrawObj(Manager& manager, u32 drawFlags)
-    : RenderObj(manager), m_Camera(nullptr), m_ReplacementDepth(nullptr), m_ColorCapture(nullptr),
-      m_DepthCapture(nullptr), m_Scene(nullptr), m_MeshMaskFlag(RENDER_CATEGORY_DEFAULT),
-      m_DrawFlags(drawFlags) {
+    : RenderObj(manager), m_Camera(nullptr), m_ReplacementDepth(nullptr), m_ColorCapture(nullptr), m_DepthCapture(nullptr), m_Scene(nullptr), m_MeshMaskFlag(RENDER_CATEGORY_DEFAULT), m_DrawFlags(drawFlags) {
     m_SkipsHidden = false;
     m_DrawsFromHook = false;
     m_IsMeshMaskEmpty = false;
@@ -199,7 +197,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
             fb->m_SharedDepth = static_cast<DepthBuffer*>(m_ReplacementDepth);
         }
         SceneObj::SetRenderTargets(buffer, fb.get(),
-                                 FrameBuffer::SelectDepthTarget(fb->m_Depth.get(), fb->m_SharedDepth));
+                                   FrameBuffer::SelectDepthTarget(fb->m_Depth.get(), fb->m_SharedDepth));
         fb->setViewport(buffer);
     }
 
@@ -286,7 +284,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
             nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
             if (std::shared_ptr<FrameBuffer> fb = m_FrameBuffer.lock()) {
                 SceneObj::SetRenderTargets(buffer, fb.get(),
-                                 FrameBuffer::SelectDepthTarget(fb->m_Depth.get(), fb->m_SharedDepth));
+                                           FrameBuffer::SelectDepthTarget(fb->m_Depth.get(), fb->m_SharedDepth));
             }
         }
         // The effects, only where the stencil is 1 (getDrawDepthStencilState gives m_MaskedDrawState).
@@ -572,7 +570,7 @@ EffectDrawObjFakeShadow::EffectDrawObjFakeShadow(Manager& manager) : RenderObj(m
         &m_Finalizer);
     util::InitializeBlendState(&m_BlendState, util::BLEND_MODE_OPAQUE, 1, 4, false, &m_Finalizer);
     eft::g_Manager->m_System->SetDrawPathRenderStateSetCallback(nn::vfx::DrawPathCallbackId_7, 1 << 9,
-                                                                 SetFakeShadowRenderState);
+                                                                SetFakeShadowRenderState);
 }
 
 EffectDrawObjFakeShadow::~EffectDrawObjFakeShadow() {

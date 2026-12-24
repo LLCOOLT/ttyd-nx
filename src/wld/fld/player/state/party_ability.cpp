@@ -72,7 +72,7 @@ PartyAbility::~PartyAbility() {}
 /** A partner's ability has started: Mario stands still, except for the partner who lets him run on. */
 void PartyAbility::enter(Player* player) {
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
-        chr::STATUS_GROUND;
+                            chr::STATUS_GROUND;
     player->m_SystemCtrl->partyHelloPending = true;
     if (player->m_Party == nullptr || player->m_Party->m_PartyMemberType != pouch::PARTY_YOSHI) {
         player->m_MoveSpeed = 0.0f;
@@ -97,7 +97,7 @@ void PartyAbility::update(Player* player) {
     f32 y = player->m_Position.get_y();
     // The lowest height of the map: the bottom of the collision scene's mesh.
     f32 bottom = std::shared_ptr<collision::hit::CheckCTree>(g_CollisionScene->m_Scene->m_Tree)
-                       ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
+                     ->m_MeshData->m_Scene->m_Mesh.m_Min.get_y();
     if (time >= 180.0f && y < bottom - 5.0f && !g_MoveWork.fallProof) {
         player->m_SetPosPrev = player->m_SetPos;
         player->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);

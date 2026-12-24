@@ -416,7 +416,7 @@ void Manager::loadMapMessage() {
 }
 
 /** Empties one of the map ids that `manager` keeps. */
-static inline void ClearId(maplink::Manager* manager, as::string maplink::Manager::*id) {
+static inline void ClearId(maplink::Manager* manager, as::string maplink::Manager::* id) {
     manager->*id = as::string("");
 }
 
@@ -1651,7 +1651,7 @@ static inline void EntryDisposMobj(mobj::Manager* manager, const mobj::EntryPara
 
 /** The entry of the save for the bounding shape `name` of the map `map`, or the end of the entries. */
 static inline const pouch::BoundingShapePositions::Entry* FindSavedShape(const pouch::BoundingShapePositions& saved,
-                                                                        const char* map, const char* name) {
+                                                                         const char* map, const char* name) {
     const pouch::BoundingShapePositions::Entry* entry = &*saved.m_Entries.begin();
     const pouch::BoundingShapePositions::Entry* end = &*saved.m_Entries.end();
     for (; entry != end; entry++) {
@@ -2365,7 +2365,8 @@ void Manager::clearSwitchGroups() {
 
 /** The entry `index` of the log of the last three maps whose defeated NPCs stay defeated, the newest first. */
 static std::string& DeathGroupLog(pouch::DeathInfo& info, s32 index) {
-    return index == 0 ? info.mapIdLog[0] : index == 1 ? info.mapIdLog[1] : info.clearMapId;
+    return index == 0 ? info.mapIdLog[0] : index == 1 ? info.mapIdLog[1]
+                                                      : info.clearMapId;
 }
 
 /**
@@ -2507,8 +2508,8 @@ void Manager::recordMapChange() {
 /** Starts the effect `label` on `joint` of `chr` in `outHandle`. */
 // FAKE: chr::ChrHandle is taken by value, so that each of the three handles keeps its own place on the stack.
 static inline void EntryEffectWithChr(eft::Handle& outHandle, const char* label, eft::Manager* mgr,
-                                        wld::chr::ChrHandle chr, const char* joint,
-                                        const nn::util::Vector3fType& pos, f32 scale) {
+                                      wld::chr::ChrHandle chr, const char* joint,
+                                      const nn::util::Vector3fType& pos, f32 scale) {
     new (&outHandle) eft::Handle(mgr->entry(label, chr, joint, pos, scale));
 }
 

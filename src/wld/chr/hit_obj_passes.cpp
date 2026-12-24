@@ -540,7 +540,7 @@ bool HitObj::checkHead(const CCollisionScene* scene, u64 exclude, FaceHit* out) 
 }
 
 bool HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSceneWiiU* scene,
-                          const math::Vec3& move, const u64& exclude, HeadBumpHit* out) {
+                           const math::Vec3& move, const u64& exclude, HeadBumpHit* out) {
     (void)tree;
     f32 rise = move.get_y();
     out->m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);

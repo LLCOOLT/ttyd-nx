@@ -75,7 +75,9 @@ done:
 }
 
 /** Takes a slot of the table `type` for this object. */
-HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) { RegisterHandle(this, type); }
+HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) {
+    RegisterHandle(this, type);
+}
 
 /**
  * The constructor above for an object that may be null: Chr's constructor makes the handle parts of the

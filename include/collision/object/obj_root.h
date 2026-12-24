@@ -50,9 +50,7 @@ static_assert(sizeof(ShapeList) == 0x18, "ShapeList layout");
 class ObjRoot {
 public:
     ObjRoot()
-        : m_Name(), m_Chr(nullptr), m_Shapes(), m_HitInfos(), m_Matrix(math::Mtx43::Identity()), m_BoundsCenter(),
-          m_BoundsRadius(__builtin_inff()), m_WorldBoundsCenter(), m_WorldBoundsRadius(__builtin_inff()), m_Group(0),
-          m_CollideMask(0), m_Enabled(true), m_FixedBounds(false), m_Dirty(false), m_Changed(false), m_Active(true) {}
+        : m_Name(), m_Chr(nullptr), m_Shapes(), m_HitInfos(), m_Matrix(math::Mtx43::Identity()), m_BoundsCenter(), m_BoundsRadius(__builtin_inff()), m_WorldBoundsCenter(), m_WorldBoundsRadius(__builtin_inff()), m_Group(0), m_CollideMask(0), m_Enabled(true), m_FixedBounds(false), m_Dirty(false), m_Changed(false), m_Active(true) {}
     ~ObjRoot();
 
     /** The shape called `name`, or an empty entry whose m_Active is false. */
@@ -73,8 +71,7 @@ public:
     };
     /** A collision mesh as addMesh takes it (a collision::SMesh): the mesh data it refers to, then its placement. */
     struct MeshDesc {
-        MeshDesc() : offset(0.0f, 0.0f, 0.0f), radius(std::numeric_limits<f32>::infinity()), enabled(true),
-                     extra(0.0f, 0.0f, 0.0f) {}
+        MeshDesc() : offset(0.0f, 0.0f, 0.0f), radius(std::numeric_limits<f32>::infinity()), enabled(true), extra(0.0f, 0.0f, 0.0f) {}
         /** An enabled part of `partData` without a bound (MapBase::load's collision mesh). */
         template <class T>
         explicit MeshDesc(const std::shared_ptr<T>& partData)

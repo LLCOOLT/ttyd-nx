@@ -280,6 +280,8 @@ nn::g3d::TextureRef TextureLibrary::findTexture(s32 group, const std::string& pr
 }
 
 /** Whether `index` lies within `count` textures. The count itself passes too. */
-bool DarknessFilter::LoadedFile::isInRange(size_t count, size_t index) { return count >= index; }
+bool DarknessFilter::LoadedFile::isInRange(size_t count, size_t index) {
+    return count >= index;
+}
 
 }  // namespace gfx

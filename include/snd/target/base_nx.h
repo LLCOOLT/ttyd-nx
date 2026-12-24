@@ -501,8 +501,7 @@ static_assert(offsetof(SoundHandle, m_Voice) == 0x20, "SoundHandle layout");
 class SoundHandleNX : public SoundHandle {
 public:
     SoundHandleNX()
-        : m_Lpf(0.0f), m_Biquad(0.0f), m_BiquadType(0), m_Timing(false), m_LastTick(0),
-          m_PlayTime(0.0f), m_LastPosition(0.0f), m_HasLooped(false) {}
+        : m_Lpf(0.0f), m_Biquad(0.0f), m_BiquadType(0), m_Timing(false), m_LastTick(0), m_PlayTime(0.0f), m_LastPosition(0.0f), m_HasLooped(false) {}
     ~SoundHandleNX() override;
 
     void Detach() override;
@@ -647,7 +646,7 @@ public:
     void OpenArchive(s32* id, const char* name) override;
     void RemoveArchive(const char* name) override;
     void AddAddonArchive(const char* name, const void* data, size_t size,
-                              const char* path) override;
+                         const char* path) override;
     void RemoveAddonArchive(const char* name, const char* addon) override;
     s32 GetItemId(const char* name) override;
     s32 GetItemIdArchive(const char* name, s32* archive, void** data) override;

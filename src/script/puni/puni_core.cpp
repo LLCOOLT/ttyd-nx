@@ -214,7 +214,9 @@ __attribute__((noinline)) void puniReturnHamari(Puni* puni) {
 }
 
 /** The default m_MoveFunc: the Puni squad manager turns the character. */
-void MovePuniDefault(Puni* puni) { wld::fld::g_Manager->m_PuniManager->turn(puni); }
+void MovePuniDefault(Puni* puni) {
+    wld::fld::g_Manager->m_PuniManager->turn(puni);
+}
 
 /** Runs the mode of `puni`: the normal, the parent, the search ... modes by m_Mode. */
 void puniModeMain(Puni* puni) {
@@ -1494,7 +1496,10 @@ void InitPuniCallback() {
         PuniModel& entry = *pe;
         entry.m_Flags = PUNI_MODEL_FLAG_DISP | PUNI_MODEL_FLAG_PERA;
         entry.m_Dir = 0.0f;
-        { math::Mtx43* m = entry.m_Matrix; *m = math::Mtx43::Identity(); }
+        {
+            math::Mtx43* m = entry.m_Matrix;
+            *m = math::Mtx43::Identity();
+        }
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_x(0.0f);
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_y(-1000.0f);
         reinterpret_cast<math::Vec3&>(entry.m_Matrix->_m.val[3]).set_z(0.0f);
@@ -1564,7 +1569,9 @@ void InitPuniCallback() {
             cur.m_Chr.m_Type = ht;
             cur.m_Chr.m_Object = ho;
             // FAKE: keeps a Handle<Chr> temporary in the unit.
-            { wld::Handle<wld::chr::Chr> keep; }
+            {
+                wld::Handle<wld::chr::Chr> keep;
+            }
             if (wld::chr::Chr* chr = cur.m_Chr.get()) {
                 chr->hide();
                 cur.m_Chr->m_ModelLoads.m_Model.operator->()->disableSoundSignal(true, true);

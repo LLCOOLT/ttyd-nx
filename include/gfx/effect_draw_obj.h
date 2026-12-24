@@ -45,7 +45,7 @@ public:
         DRAW_PATH_MASK_FORWARD = 0x10000,          // "eftMaskForward"
         // The paths an object asks the renderer to prepare for (EVENT_BIND_TILE_LIGHTS) before it draws.
         DRAW_PATHS_IN_SCENE = DRAW_PATH_FORWARD | DRAW_PATH_FORWARD_PRE_MODEL | DRAW_PATH_SILHOUETTE |
-                              DRAW_PATH_FORWARD_2ND,
+            DRAW_PATH_FORWARD_2ND,
         // The paths whose emitters are sorted by depth.
         DRAW_PATHS_SORTED = DRAW_PATH_FORWARD_1 | DRAW_PATHS_IN_SCENE | DRAW_PATH_MASK_FORWARD,
     };

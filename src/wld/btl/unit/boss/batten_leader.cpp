@@ -71,107 +71,107 @@ struct SatelliteMove {
 
 /** The paths back to the leader, each the way back of the path out with the same index. */
 static math::Vec3 s_SatelliteInPath0[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 45.0f, 25.0f),
-    math::Vec3(30.4f, -0.6000023f, -5.0f),
-    math::Vec3(19.0f, -15.799999f, -5.0f),
-    math::Vec3(7.6f, -0.6000023f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(30.4f, -0.6000023f, -5.0f),
+                                                               math::Vec3(19.0f, -15.799999f, -5.0f),
+                                                               math::Vec3(7.6f, -0.6000023f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath1[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 45.0f, 25.0f),
-    math::Vec3(30.4f, -0.6000023f, -5.0f),
-    math::Vec3(19.0f, -15.799999f, -5.0f),
-    math::Vec3(7.6f, -0.6000023f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(30.4f, -0.6000023f, -5.0f),
+                                                               math::Vec3(19.0f, -15.799999f, -5.0f),
+                                                               math::Vec3(7.6f, -0.6000023f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath2[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 45.0f, 25.0f),
-    math::Vec3(-30.4f, 90.600006f, -5.0f),
-    math::Vec3(-19.0f, 90.600006f, -5.0f),
-    math::Vec3(-7.6f, 90.600006f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(-30.4f, 90.600006f, -5.0f),
+                                                               math::Vec3(-19.0f, 90.600006f, -5.0f),
+                                                               math::Vec3(-7.6f, 90.600006f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath3[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 83.0f, 25.0f),
-    math::Vec3(0.0f, 113.4f, -5.0f),
-    math::Vec3(0.0f, 121.0f, -5.0f),
-    math::Vec3(0.0f, 83.0f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(0.0f, 113.4f, -5.0f),
+                                                               math::Vec3(0.0f, 121.0f, -5.0f),
+                                                               math::Vec3(0.0f, 83.0f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath4[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 7.0f, 25.0f),
-    math::Vec3(60.8f, -15.799999f, -5.0f),
-    math::Vec3(45.600002f, -8.200001f, -5.0f),
-    math::Vec3(30.4f, 7.0f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(60.8f, -15.799999f, -5.0f),
+                                                               math::Vec3(45.600002f, -8.200001f, -5.0f),
+                                                               math::Vec3(30.4f, 7.0f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath5[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 7.0f, 25.0f),
-    math::Vec3(-60.8f, -15.799999f, -5.0f),
-    math::Vec3(-45.600002f, -8.200001f, -5.0f),
-    math::Vec3(-30.4f, 7.0f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(-60.8f, -15.799999f, -5.0f),
+                                                               math::Vec3(-45.600002f, -8.200001f, -5.0f),
+                                                               math::Vec3(-30.4f, 7.0f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath6[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 83.0f, 25.0f),
-    math::Vec3(45.600002f, 98.2f, -5.0f),
-    math::Vec3(60.8f, 113.4f, -5.0f),
-    math::Vec3(30.4f, 83.0f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(45.600002f, 98.2f, -5.0f),
+                                                               math::Vec3(60.8f, 113.4f, -5.0f),
+                                                               math::Vec3(30.4f, 83.0f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath7[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 83.0f, 25.0f),
-    math::Vec3(-45.600002f, 98.2f, -5.0f),
-    math::Vec3(-60.8f, 113.4f, -5.0f),
-    math::Vec3(-30.4f, 83.0f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(-45.600002f, 98.2f, -5.0f),
+                                                               math::Vec3(-60.8f, 113.4f, -5.0f),
+                                                               math::Vec3(-30.4f, 83.0f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath8[SATELLITE_PATH_POINTS] = {math::Vec3(38.0f, 7.0f, 25.0f),
-    math::Vec3(45.600002f, -8.200001f, -5.0f),
-    math::Vec3(60.8f, -23.400002f, -5.0f),
-    math::Vec3(30.4f, 7.0f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(45.600002f, -8.200001f, -5.0f),
+                                                               math::Vec3(60.8f, -23.400002f, -5.0f),
+                                                               math::Vec3(30.4f, 7.0f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 static math::Vec3 s_SatelliteInPath9[SATELLITE_PATH_POINTS] = {math::Vec3(-38.0f, 7.0f, 25.0f),
-    math::Vec3(-45.600002f, -8.200001f, -5.0f),
-    math::Vec3(-60.8f, -23.400002f, -5.0f),
-    math::Vec3(-30.4f, 7.0f, -5.0f),
-    math::Vec3(0.0f, 45.0f, -5.0f)};
+                                                               math::Vec3(-45.600002f, -8.200001f, -5.0f),
+                                                               math::Vec3(-60.8f, -23.400002f, -5.0f),
+                                                               math::Vec3(-30.4f, 7.0f, -5.0f),
+                                                               math::Vec3(0.0f, 45.0f, -5.0f)};
 
 /** The paths away from the leader: one for one satellite, two for two, three for three and four for four. */
 static math::Vec3 s_SatelliteOutPath0[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(-53.2f, -8.200001f, -5.0f),
-    math::Vec3(-60.8f, 45.0f, -5.0f),
-    math::Vec3(45.600002f, 105.8f, -5.0f),
-    math::Vec3(38.0f, 45.0f, 25.0f)};
+                                                                math::Vec3(-53.2f, -8.200001f, -5.0f),
+                                                                math::Vec3(-60.8f, 45.0f, -5.0f),
+                                                                math::Vec3(45.600002f, 105.8f, -5.0f),
+                                                                math::Vec3(38.0f, 45.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath1[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(7.6f, 90.600006f, -5.0f),
-    math::Vec3(19.0f, 105.8f, -5.0f),
-    math::Vec3(30.4f, 90.600006f, -5.0f),
-    math::Vec3(38.0f, 45.0f, 25.0f)};
+                                                                math::Vec3(7.6f, 90.600006f, -5.0f),
+                                                                math::Vec3(19.0f, 105.8f, -5.0f),
+                                                                math::Vec3(30.4f, 90.600006f, -5.0f),
+                                                                math::Vec3(38.0f, 45.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath2[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(-7.6f, -0.6000023f, -5.0f),
-    math::Vec3(-19.0f, -15.799999f, -5.0f),
-    math::Vec3(-30.4f, -0.6000023f, -5.0f),
-    math::Vec3(-38.0f, 45.0f, 25.0f)};
+                                                                math::Vec3(-7.6f, -0.6000023f, -5.0f),
+                                                                math::Vec3(-19.0f, -15.799999f, -5.0f),
+                                                                math::Vec3(-30.4f, -0.6000023f, -5.0f),
+                                                                math::Vec3(-38.0f, 45.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath3[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(0.0f, 83.0f, -5.0f),
-    math::Vec3(0.0f, 121.0f, -5.0f),
-    math::Vec3(0.0f, 113.4f, -5.0f),
-    math::Vec3(0.0f, 83.0f, 25.0f)};
+                                                                math::Vec3(0.0f, 83.0f, -5.0f),
+                                                                math::Vec3(0.0f, 121.0f, -5.0f),
+                                                                math::Vec3(0.0f, 113.4f, -5.0f),
+                                                                math::Vec3(0.0f, 83.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath4[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(38.0f, 14.6f, -5.0f),
-    math::Vec3(68.4f, -0.6000023f, -5.0f),
-    math::Vec3(45.600002f, 7.0f, -5.0f),
-    math::Vec3(38.0f, 7.0f, 25.0f)};
+                                                                math::Vec3(38.0f, 14.6f, -5.0f),
+                                                                math::Vec3(68.4f, -0.6000023f, -5.0f),
+                                                                math::Vec3(45.600002f, 7.0f, -5.0f),
+                                                                math::Vec3(38.0f, 7.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath5[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(-38.0f, 14.6f, -5.0f),
-    math::Vec3(-68.4f, -0.6000023f, -5.0f),
-    math::Vec3(-45.600002f, 7.0f, -5.0f),
-    math::Vec3(-38.0f, 7.0f, 25.0f)};
+                                                                math::Vec3(-38.0f, 14.6f, -5.0f),
+                                                                math::Vec3(-68.4f, -0.6000023f, -5.0f),
+                                                                math::Vec3(-45.600002f, 7.0f, -5.0f),
+                                                                math::Vec3(-38.0f, 7.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath6[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(38.0f, 75.4f, -5.0f),
-    math::Vec3(68.4f, 90.600006f, -5.0f),
-    math::Vec3(45.600002f, 83.0f, -5.0f),
-    math::Vec3(38.0f, 83.0f, 25.0f)};
+                                                                math::Vec3(38.0f, 75.4f, -5.0f),
+                                                                math::Vec3(68.4f, 90.600006f, -5.0f),
+                                                                math::Vec3(45.600002f, 83.0f, -5.0f),
+                                                                math::Vec3(38.0f, 83.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath7[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(-38.0f, 75.4f, -5.0f),
-    math::Vec3(-68.4f, 90.600006f, -5.0f),
-    math::Vec3(-45.600002f, 83.0f, -5.0f),
-    math::Vec3(-38.0f, 83.0f, 25.0f)};
+                                                                math::Vec3(-38.0f, 75.4f, -5.0f),
+                                                                math::Vec3(-68.4f, 90.600006f, -5.0f),
+                                                                math::Vec3(-45.600002f, 83.0f, -5.0f),
+                                                                math::Vec3(-38.0f, 83.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath8[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(38.0f, 14.6f, -5.0f),
-    math::Vec3(68.4f, -0.6000023f, -5.0f),
-    math::Vec3(45.600002f, 7.0f, -5.0f),
-    math::Vec3(38.0f, 7.0f, 25.0f)};
+                                                                math::Vec3(38.0f, 14.6f, -5.0f),
+                                                                math::Vec3(68.4f, -0.6000023f, -5.0f),
+                                                                math::Vec3(45.600002f, 7.0f, -5.0f),
+                                                                math::Vec3(38.0f, 7.0f, 25.0f)};
 static math::Vec3 s_SatelliteOutPath9[SATELLITE_PATH_POINTS] = {math::Vec3(0.0f, 45.0f, -5.0f),
-    math::Vec3(-38.0f, 14.6f, -5.0f),
-    math::Vec3(-68.4f, -0.6000023f, -5.0f),
-    math::Vec3(-45.600002f, 7.0f, -5.0f),
-    math::Vec3(-38.0f, 7.0f, 25.0f)};
+                                                                math::Vec3(-38.0f, 14.6f, -5.0f),
+                                                                math::Vec3(-68.4f, -0.6000023f, -5.0f),
+                                                                math::Vec3(-45.600002f, 7.0f, -5.0f),
+                                                                math::Vec3(-38.0f, 7.0f, 25.0f)};
 
 /** Whether a value of the unit's data is -1, which means "none", whatever its type. */
 static inline bool IsNoUnitWork(const UnitWork& work) {
@@ -255,16 +255,26 @@ bool UpdateSatelliteMove(BTLUNIT* leader, s32 no) {
 
 /** The way back for the path `outside` that a satellite flew out on, or null. */
 static math::Vec3* GetBattenInsidePath(const void* outside) {
-    if (outside == s_SatelliteOutPath0) return s_SatelliteInPath0;
-    if (outside == s_SatelliteOutPath1) return s_SatelliteInPath1;
-    if (outside == s_SatelliteOutPath2) return s_SatelliteInPath2;
-    if (outside == s_SatelliteOutPath3) return s_SatelliteInPath3;
-    if (outside == s_SatelliteOutPath4) return s_SatelliteInPath4;
-    if (outside == s_SatelliteOutPath5) return s_SatelliteInPath5;
-    if (outside == s_SatelliteOutPath6) return s_SatelliteInPath6;
-    if (outside == s_SatelliteOutPath7) return s_SatelliteInPath7;
-    if (outside == s_SatelliteOutPath8) return s_SatelliteInPath8;
-    if (outside == s_SatelliteOutPath9) return s_SatelliteInPath9;
+    if (outside == s_SatelliteOutPath0)
+        return s_SatelliteInPath0;
+    if (outside == s_SatelliteOutPath1)
+        return s_SatelliteInPath1;
+    if (outside == s_SatelliteOutPath2)
+        return s_SatelliteInPath2;
+    if (outside == s_SatelliteOutPath3)
+        return s_SatelliteInPath3;
+    if (outside == s_SatelliteOutPath4)
+        return s_SatelliteInPath4;
+    if (outside == s_SatelliteOutPath5)
+        return s_SatelliteInPath5;
+    if (outside == s_SatelliteOutPath6)
+        return s_SatelliteInPath6;
+    if (outside == s_SatelliteOutPath7)
+        return s_SatelliteInPath7;
+    if (outside == s_SatelliteOutPath8)
+        return s_SatelliteInPath8;
+    if (outside == s_SatelliteOutPath9)
+        return s_SatelliteInPath9;
     return nullptr;
 }
 

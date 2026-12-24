@@ -29,73 +29,73 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 // degrees), up to 32 for two digits and 32 in a tight fan for three, each burst while the effect
 // manager has room (fewer than its capacity, read once, less 100).
 // FAKE: a macro, not an inline function, which gives the caller the original's code.
-#define BURST_DAMAGE_EFFECTS(label, pos, num, isPlayer)                                            \
-    if (num >= 1) {                                                                                \
-        s32 max = g_BattleWork->m_EffectManager->m_EffectMax;                                      \
-        if (num < 10) {                                                                            \
-            s32 count = num;                                                                       \
-            f32 angle;                                                                             \
-            f32 step;                                                                              \
-            if (isPlayer) {                                                                        \
-                if (num == 1) {                                                                    \
-                    angle = 45.0f;                                                                 \
-                    step = 0.0f;                                                                   \
-                } else {                                                                           \
-                    step = 60.0f / num;                                                            \
-                    angle = 15.0f;                                                                 \
-                }                                                                                  \
-            } else {                                                                               \
-                if (num == 1) {                                                                    \
-                    angle = -45.0f;                                                                \
-                    step = 0.0f;                                                                   \
-                } else {                                                                           \
-                    step = -60.0f / num;                                                           \
-                    angle = -15.0f;                                                                \
-                }                                                                                  \
-            }                                                                                      \
-        {                                                                                          \
-            s32 limit = max - 100;                                                                 \
-            for (s32 i = 0; i < count; i++) {                                                      \
-            effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
-            if (manager->m_EffectCount < limit) {                                                  \
-            effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f,                    \
-            math::Vec3(0.0f, 0.0f, angle));                                                        \
-            }                                                                                      \
-            angle += step;                                                                         \
-            }                                                                                      \
-        }                                                                                          \
-        } else if (num < 100) {                                                                    \
-            s32 count = num > 0x1f ? 0x20 : num;                                                   \
-            f32 fcount = static_cast<f32>(count);                                                  \
-            f32 step = (isPlayer ? 60.0f : -60.0f) / fcount;                                       \
-            f32 angle = isPlayer ? 15.0f : -15.0f;                                                 \
-        {                                                                                          \
-            s32 limit = max - 100;                                                                 \
-            for (s32 i = 0; i < count; i++) {                                                      \
-            effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
-            if (manager->m_EffectCount < limit) {                                                  \
-            effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f,                    \
-            math::Vec3(0.0f, 0.0f, angle));                                                        \
-            }                                                                                      \
-            angle += step;                                                                         \
-            }                                                                                      \
-        }                                                                                          \
-        } else if (num <= 999) {                                                                   \
-            s32 count = 32;                                                                        \
-            f32 angle = isPlayer ? -15.0f : 15.0f;                                                 \
-            f32 step = isPlayer ? 3.75f : -3.75f;                                                  \
-        {                                                                                          \
-            s32 limit = max - 100;                                                                 \
-            for (s32 i = 0; i < count; i++) {                                                      \
-            effect::EffectManager* manager = g_BattleWork->m_EffectManager;                        \
-            if (manager->m_EffectCount < limit) {                                                  \
-            effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f,                    \
-            math::Vec3(0.0f, 0.0f, angle));                                                        \
-            }                                                                                      \
-            angle += step;                                                                         \
-            }                                                                                      \
-        }                                                                                          \
-        }                                                                                          \
+#define BURST_DAMAGE_EFFECTS(label, pos, num, isPlayer)                                     \
+    if (num >= 1) {                                                                         \
+        s32 max = g_BattleWork->m_EffectManager->m_EffectMax;                               \
+        if (num < 10) {                                                                     \
+            s32 count = num;                                                                \
+            f32 angle;                                                                      \
+            f32 step;                                                                       \
+            if (isPlayer) {                                                                 \
+                if (num == 1) {                                                             \
+                    angle = 45.0f;                                                          \
+                    step = 0.0f;                                                            \
+                } else {                                                                    \
+                    step = 60.0f / num;                                                     \
+                    angle = 15.0f;                                                          \
+                }                                                                           \
+            } else {                                                                        \
+                if (num == 1) {                                                             \
+                    angle = -45.0f;                                                         \
+                    step = 0.0f;                                                            \
+                } else {                                                                    \
+                    step = -60.0f / num;                                                    \
+                    angle = -15.0f;                                                         \
+                }                                                                           \
+            }                                                                               \
+            {                                                                               \
+                s32 limit = max - 100;                                                      \
+                for (s32 i = 0; i < count; i++) {                                           \
+                    effect::EffectManager* manager = g_BattleWork->m_EffectManager;         \
+                    if (manager->m_EffectCount < limit) {                                   \
+                        effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f, \
+                                      math::Vec3(0.0f, 0.0f, angle));                       \
+                    }                                                                       \
+                    angle += step;                                                          \
+                }                                                                           \
+            }                                                                               \
+        } else if (num < 100) {                                                             \
+            s32 count = num > 0x1f ? 0x20 : num;                                            \
+            f32 fcount = static_cast<f32>(count);                                           \
+            f32 step = (isPlayer ? 60.0f : -60.0f) / fcount;                                \
+            f32 angle = isPlayer ? 15.0f : -15.0f;                                          \
+            {                                                                               \
+                s32 limit = max - 100;                                                      \
+                for (s32 i = 0; i < count; i++) {                                           \
+                    effect::EffectManager* manager = g_BattleWork->m_EffectManager;         \
+                    if (manager->m_EffectCount < limit) {                                   \
+                        effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f, \
+                                      math::Vec3(0.0f, 0.0f, angle));                       \
+                    }                                                                       \
+                    angle += step;                                                          \
+                }                                                                           \
+            }                                                                               \
+        } else if (num <= 999) {                                                            \
+            s32 count = 32;                                                                 \
+            f32 angle = isPlayer ? -15.0f : 15.0f;                                          \
+            f32 step = isPlayer ? 3.75f : -3.75f;                                           \
+            {                                                                               \
+                s32 limit = max - 100;                                                      \
+                for (s32 i = 0; i < count; i++) {                                           \
+                    effect::EffectManager* manager = g_BattleWork->m_EffectManager;         \
+                    if (manager->m_EffectCount < limit) {                                   \
+                        effect::Entry(manager, "damage_star", label, math::Vec3(pos), 1.0f, \
+                                      math::Vec3(0.0f, 0.0f, angle));                       \
+                    }                                                                       \
+                    angle += step;                                                          \
+                }                                                                           \
+            }                                                                               \
+        }                                                                                   \
     }
 
 /** Writes `num` (or "max" from 999) in both text panes of `layer`. */

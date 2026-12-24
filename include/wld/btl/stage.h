@@ -45,7 +45,6 @@ const s32 STAGE_OBJECT_MAX = 32;
 const s32 STAGE_EVENT_MAX = 11;
 const s32 STAGE_NOZZLE_MAX = 3;
 
-
 // StageObject::m_Flags.
 const u32 STAGE_OBJECT_FLAG_HIDE = 1;
 // Moves the map object on the stage's next frame even if nothing changed.

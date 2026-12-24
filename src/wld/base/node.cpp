@@ -80,10 +80,14 @@ struct LightPoint {
 }  // namespace
 
 /** Always true: the target goes with its model. */
-bool SoundSignalTarget::isAlive() { return true; }
+bool SoundSignalTarget::isAlive() {
+    return true;
+}
 
 /** Whether the current render object is shown. */
-bool SoundSignalTarget::isDisp() { return (m_Model->getObj()->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0; }
+bool SoundSignalTarget::isDisp() {
+    return (m_Model->getObj()->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0;
+}
 
 /** The frame of the animation in slot `index`, 0 for none. */
 f32 SoundSignalTarget::getAnimeFrame(s32 index) {
@@ -122,10 +126,14 @@ f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) {
 }
 
 /** Always true for a model. */
-bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
+bool SoundSignalTarget::isAnimeLooped(s32 index) {
+    return true;
+}
 
 /** The name of the current render object. */
-const char* SoundSignalTarget::getName() { return m_Model->getCurrentObj()->m_Name; }
+const char* SoundSignalTarget::getName() {
+    return m_Model->getCurrentObj()->m_Name;
+}
 
 /** Despite its name, the name of the first model in the current render object's file; null without models. */
 const char* SoundSignalTarget::getAnimeName() {
@@ -221,7 +229,9 @@ void SoundSignalTarget::setupPoints() {
 SoundSignalTarget::~SoundSignalTarget() {}
 
 /** Always false: a model is no effect. */
-bool SoundSignalTarget::isEffect() { return false; }
+bool SoundSignalTarget::isEffect() {
+    return false;
+}
 
 }  // namespace base
 }  // namespace wld

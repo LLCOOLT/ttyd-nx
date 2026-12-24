@@ -48,9 +48,7 @@ namespace {
 /** The whole tail; chr.h's Tail declares it only up to `enabled` (0x40). */
 struct TailImpl {
     explicit TailImpl(Chr* chr)
-        : m_Chr(chr), m_Frame(0), m_Points(), m_HasPosY(false), m_HasFixPos(false), m_PosY(0.0f), m_FixPos(),
-          m_Enabled(true), m_Quat(nn::util::Quaternion::ConstantIdentity), m_ModelName(), m_IsMobjOrItem(false),
-          m_CheckedMobjOrItem(false) {}
+        : m_Chr(chr), m_Frame(0), m_Points(), m_HasPosY(false), m_HasFixPos(false), m_PosY(0.0f), m_FixPos(), m_Enabled(true), m_Quat(nn::util::Quaternion::ConstantIdentity), m_ModelName(), m_IsMobjOrItem(false), m_CheckedMobjOrItem(false) {}
 
     Chr* m_Chr;                       // 0x00
     u32 m_Frame;                      // 0x08
@@ -502,7 +500,8 @@ void Tail::update() {
     math::Vec3 joint4 = basePos + (curBonePos - basePos) * 2.0f / 3.0f;
 
     f32 moveRate = self->m_Chr->m_MoveSpeed * 2.0f;
-    f32 swayWeight = 1.0f - (moveRate < 0.0f ? 0.0f : moveRate > 1.0f ? 1.0f : moveRate);
+    f32 swayWeight = 1.0f - (moveRate < 0.0f ? 0.0f : moveRate > 1.0f ? 1.0f
+                                                                      : moveRate);
 
     size_t k = 0;
     gfx::lct::Locator** locator = locators.data();

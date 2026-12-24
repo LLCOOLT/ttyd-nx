@@ -14,16 +14,16 @@ namespace unit {
 namespace enemy {
 
 data::ENTRYUNIT entry_gullible_christine = {"だまされクリスチーヌ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                            math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 data::ENTRYUNIT entry_gullible_nokotarou = {"だまされノコタロウ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                            math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 data::ENTRYUNIT entry_gullible_clauda = {"だまされクラウダ", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                         math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 data::ENTRYUNIT entry_gullible_yoshi = {"だまされチビヨッシー", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(1000.0f, 0.0f, 1000.0f)};
+                                        math::Vec3(1000.0f, 0.0f, 1000.0f)};
 
 /** The unit's events by index. */
 data::BATTLEDATA faker_mario_data_table[] = {

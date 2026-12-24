@@ -57,12 +57,16 @@ __attribute__((used)) static math::Vec3 s_Position7(35.0f, 0.0f, 0.0f);
 __attribute__((used)) static math::Vec3 s_Position8(25.0f, -8.0f, 12.5f);
 __attribute__((used)) static math::Vec3 s_Position9(14.0f, 0.0f, 0.0f);
 __attribute__((used)) static math::Vec3 s_AreaA[4] = {
-    math::Vec3(66.5f, 0.0f, -10.0f), math::Vec3(72.5f, 0.0f, 20.0f),
-    math::Vec3(-5.5f, 0.0f, 20.0f), math::Vec3(-2.5f, 0.0f, -10.0f),
+    math::Vec3(66.5f, 0.0f, -10.0f),
+    math::Vec3(72.5f, 0.0f, 20.0f),
+    math::Vec3(-5.5f, 0.0f, 20.0f),
+    math::Vec3(-2.5f, 0.0f, -10.0f),
 };
 __attribute__((used)) static math::Vec3 s_AreaB[4] = {
-    math::Vec3(-1.0f, 0.0f, -10.0f), math::Vec3(6.0f, 0.0f, 20.0f),
-    math::Vec3(-72.0f, 0.0f, 20.0f), math::Vec3(-67.0f, 0.0f, -10.0f),
+    math::Vec3(-1.0f, 0.0f, -10.0f),
+    math::Vec3(6.0f, 0.0f, 20.0f),
+    math::Vec3(-72.0f, 0.0f, 20.0f),
+    math::Vec3(-67.0f, 0.0f, -10.0f),
 };
 
 // The names the puni system gives its characters (registered by mri_puni): for each kind, the
@@ -459,16 +463,7 @@ const s32 PUNI_MODE_HIGH_JUMP = 32;
  */
 struct Puni {
     Puni()
-        : m_Model(nullptr), m_Flags(0), m_Flags2(0), m_Mode(0), m_PrevMode(0), m_SubMode(0), m_Number(0), m_Side(0),
-          m_LinkIndex(-1), m_Order(0), m_Anim(0), m_PrevAnim(0), m_AnimHold(0), m_HpUpTime(0), m_JumpFrame(0),
-          m_ModeWait(0), m_Pos(), m_PrevPos(), m_OffsetX(0), m_OffsetY(0), m_OffsetZ(0), reserved_7c(0), m_SafePos(), m_Velocity(),
-          m_LastVelocity(), m_Speed(0), m_YSpeed(0), reserved_b8(0), m_Dir(0), m_TurnWait(0), m_Roll(0), m_RollPivotY(0),
-          m_Scale(0), m_Radius(0), m_Territory(0), m_ParentTerritory(0), m_AttackRange(0), m_Wind(0), m_SearchDistance(0),
-          m_MarioDistance(0), m_LeaderDistance(0), m_MoveDistance(0), m_PrevLeaderDistance(0), m_MassTarget(0),
-          m_MassTargetDistance(0), m_AwayTarget(0), m_AwayTargetDistance(0), m_Leader(nullptr),
-          m_Follower(nullptr), m_Target(nullptr), m_SavedLeader(nullptr), m_SavedFollower(nullptr),
-          m_SavedTarget(nullptr), m_Opponent(nullptr), m_RouteIndex(0), m_RouteEnd(0), reserved_158(0), m_JumpBaseY(0),
-          m_JumpA(0), m_JumpB(0), m_FallSpeedZ(0), m_MoveStart(), m_MoveEnd(), m_HitKind() {
+        : m_Model(nullptr), m_Flags(0), m_Flags2(0), m_Mode(0), m_PrevMode(0), m_SubMode(0), m_Number(0), m_Side(0), m_LinkIndex(-1), m_Order(0), m_Anim(0), m_PrevAnim(0), m_AnimHold(0), m_HpUpTime(0), m_JumpFrame(0), m_ModeWait(0), m_Pos(), m_PrevPos(), m_OffsetX(0), m_OffsetY(0), m_OffsetZ(0), reserved_7c(0), m_SafePos(), m_Velocity(), m_LastVelocity(), m_Speed(0), m_YSpeed(0), reserved_b8(0), m_Dir(0), m_TurnWait(0), m_Roll(0), m_RollPivotY(0), m_Scale(0), m_Radius(0), m_Territory(0), m_ParentTerritory(0), m_AttackRange(0), m_Wind(0), m_SearchDistance(0), m_MarioDistance(0), m_LeaderDistance(0), m_MoveDistance(0), m_PrevLeaderDistance(0), m_MassTarget(0), m_MassTargetDistance(0), m_AwayTarget(0), m_AwayTargetDistance(0), m_Leader(nullptr), m_Follower(nullptr), m_Target(nullptr), m_SavedLeader(nullptr), m_SavedFollower(nullptr), m_SavedTarget(nullptr), m_Opponent(nullptr), m_RouteIndex(0), m_RouteEnd(0), reserved_158(0), m_JumpBaseY(0), m_JumpA(0), m_JumpB(0), m_FallSpeedZ(0), m_MoveStart(), m_MoveEnd(), m_HitKind() {
         // FAKE: the two handles sit in unions and are never constructed; their members are set one by one and
         // the effect's id is not set, as in the game.
         m_Chr.m_Serial = 0;
@@ -701,7 +696,9 @@ inline Puni& PuniAt(size_t offset) {
 
 /** Character `no` of g_Punis. */
 // FAKE: the byte offset is worked out from the index before the address is formed, unlike in g_Punis[no].
-inline Puni& PuniNo(s32 no) { return PuniAt(no * sizeof(Puni)); }
+inline Puni& PuniNo(s32 no) {
+    return PuniAt(no * sizeof(Puni));
+}
 
 /** A target the punis go for (PUNI_TAR_NUM of them). */
 struct PuniTarget {

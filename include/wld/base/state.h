@@ -47,8 +47,7 @@ public:
     StateManager() {}
     /** A machine of `num` empty state slots. */
     StateManager(T* owner, u32 num)
-        : m_States(num), m_Owner(owner), m_Current(nullptr), m_Prev(nullptr), m_Changed(false),
-          m_Request(-1) {
+        : m_States(num), m_Owner(owner), m_Current(nullptr), m_Prev(nullptr), m_Changed(false), m_Request(-1) {
         for (u32 i = 0; i < num; i++) {
             m_States[i] = nullptr;
         }

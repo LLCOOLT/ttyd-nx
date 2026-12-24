@@ -243,8 +243,11 @@ static s32 s_EnemyTogenokoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
 static s32 s_EnemyTogenokoDefenceAttrGuard[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
 };
 static s32 s_EnemyNokonokoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemySinnosukeDefenceTurn[unit::DEFENCE_MAX];
@@ -255,8 +258,11 @@ static s32 s_EnemyTogezoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogezoDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
 static s32 s_EnemyTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
 };
 static s32 s_EnemyHyperSinnosukeDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyCrimsonTogemetDefenceTurn[unit::DEFENCE_MAX];
@@ -266,8 +272,11 @@ static s32 s_EnemyTogenokoAceDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoAceDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoAceDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
 static s32 s_EnemyTogenokoAceDefenceAttrGuard[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
 };
 static s32 s_EnemyIronSinemonDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyIronSinemon2DefenceTurn[unit::DEFENCE_MAX];
@@ -281,8 +290,11 @@ static s32 s_EnemyCortezDefenceMode2UpperHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 
 static s32 s_EnemyCortezDefenceAttrMode2UpperHead[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2UpperRibOpen[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceAttrMode2UpperRibOpen[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
-    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
 };
 static s32 s_EnemyCortezDefenceMode2UpperRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
 static s32 s_EnemyCortezDefenceAttrMode2UpperRibClose[unit::DEFENCE_MAX];
@@ -290,8 +302,11 @@ static s32 s_EnemyCortezDefenceMode2MiddleHead[unit::DEFENCE_MAX] = {1, 1, 1, 1,
 static s32 s_EnemyCortezDefenceAttrMode2MiddleHead[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2MiddleRibOpen[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceAttrMode2MiddleRibOpen[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
-    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
 };
 static s32 s_EnemyCortezDefenceMode2MiddleRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
 static s32 s_EnemyCortezDefenceAttrMode2MiddleRibClose[unit::DEFENCE_MAX];
@@ -299,8 +314,11 @@ static s32 s_EnemyCortezDefenceMode2LowerHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 
 static s32 s_EnemyCortezDefenceAttrMode2LowerHead[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2LowerRibOpen[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceAttrMode2LowerRibOpen[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
-    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK,
 };
 static s32 s_EnemyCortezDefenceMode2LowerRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
 static s32 s_EnemyCortezDefenceAttrMode2LowerRibClose[unit::DEFENCE_MAX];
@@ -314,54 +332,240 @@ static s32 s_EnemyMoamoaMoamoa2Defence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
 static s32 s_EnemySinemonDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyFakerNokotarouDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyBattenLeaderDefenceAttrMuteki[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
 };
 static s32 s_EnemyYamiNokoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyHyperTogezoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyHyperTogezoDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyHyperTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
 static s32 s_EnemyHyperTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
-    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE,
 };
 static s32 s_EnemyYamitogedarumaDefenceTurn[unit::DEFENCE_MAX];
 static REGISTSTATUS s_EnemyGessoRegistStatusCeil;
 static REGISTSTATUS s_EnemyGessoRegistStatusTurn = {{{
-    100, 100, 100, 100, 100, 100, 0, 0, 0, 0, 100,
-    100, 100, 100, 100, 0, 0, 100, 100, 0, 0, 0,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    0,
+    0,
+    0,
+    0,
+    100,
+    100,
+    100,
+    100,
+    100,
+    0,
+    0,
+    100,
+    100,
+    0,
+    0,
+    0,
 }}};
 static REGISTSTATUS s_EnemyTogenokoRegistStatusTurn = {{{
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
 }}};
 static REGISTSTATUS s_EnemyTogenokoRegistStatusGuard = {{{
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    100,
+    0,
+    0,
+    0,
+    0,
+    0,
 }}};
 static REGISTSTATUS s_EnemyTogezoRegistStatusTurn = {{{
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
 }}};
 static REGISTSTATUS s_EnemyTogezoRegistStatusGuard = {{{
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    100,
+    0,
+    0,
+    0,
+    0,
+    0,
 }}};
 static REGISTSTATUS s_EnemyTogenokoAceRegistStatusTurn = {{{
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
 }}};
 static REGISTSTATUS s_EnemyTogenokoAceRegistStatusGuard = {{{
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
 }}};
 static REGISTSTATUS s_EnemyHyperTogezoRegistStatusTurn = {{{
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
-    100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
 }}};
 static REGISTSTATUS s_EnemyHyperTogezoRegistStatusGuard = {{{
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    100,
+    0,
+    0,
+    0,
+    0,
+    0,
 }}};
 
 /**
@@ -597,7 +801,6 @@ void LoadData() {
     }
     res::g_ResManager->popCategory();
 }
-
 
 void SetupTables() {
     ClearTable(g_UnitDataTable);
@@ -1320,7 +1523,9 @@ void AddWeaponAC(const char* name, WeaponAC* data) {
     g_WeaponACTable.Append(name, data);
 }
 
-void AddUnitPartsFixData(const char* name, UNITPARTSFIXDATA* data) { g_UnitPartsFixDataTable.Add(name, data); }
+void AddUnitPartsFixData(const char* name, UNITPARTSFIXDATA* data) {
+    g_UnitPartsFixDataTable.Add(name, data);
+}
 
 /** Adds the defence values `name` unless there are some. */
 void AddDefence(const char* name, s32* data) {
@@ -1338,16 +1543,25 @@ void AddDefenceAttr(const char* name, s32* data) {
     g_DefenceAttrTable.Append(name, data);
 }
 
-void AddRegistStatus(const char* name, REGISTSTATUS* data) { g_RegistTable.Add(name, data); }
+void AddRegistStatus(const char* name, REGISTSTATUS* data) {
+    g_RegistTable.Add(name, data);
+}
 
-WEAPON* GetWeapon(const char* name) { return g_WeaponTable.Find(name); }
+WEAPON* GetWeapon(const char* name) {
+    return g_WeaponTable.Find(name);
+}
 
-void AddUnitData(const char* name, UNITDATA* data) { g_UnitDataTable.Add(name, data); }
+void AddUnitData(const char* name, UNITDATA* data) {
+    g_UnitDataTable.Add(name, data);
+}
 
-void AddBattleData(const char* name, BATTLEDATA* data) { g_BattleDataTable.Add(name, data); }
+void AddBattleData(const char* name, BATTLEDATA* data) {
+    g_BattleDataTable.Add(name, data);
+}
 
-void AddEntryUnit(const char* name, ENTRYUNIT* data) { g_EntryUnitTable.Add(name, data); }
-
+void AddEntryUnit(const char* name, ENTRYUNIT* data) {
+    g_EntryUnitTable.Add(name, data);
+}
 
 /** Clears the weapon of the thrown present for AudienceWork::clear. */
 // FAKE: in this file and not in work.cpp, so that the compiler inlines it late. The words are written through

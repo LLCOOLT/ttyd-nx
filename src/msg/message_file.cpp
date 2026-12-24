@@ -28,7 +28,9 @@
 
 namespace msg {
 
-ProjectFile::~ProjectFile() { LMS_CloseProject(m_Binary); }
+ProjectFile::~ProjectFile() {
+    LMS_CloseProject(m_Binary);
+}
 
 /** Hands the loaded project file to LibMessageStudio. */
 void ProjectFile::_setupTask() {
@@ -37,7 +39,9 @@ void ProjectFile::_setupTask() {
 }
 
 /** The file has a set-up step. */
-bool ProjectFile::_needsSetup() { return true; }
+bool ProjectFile::_needsSetup() {
+    return true;
+}
 
 namespace {
 
@@ -200,15 +204,19 @@ const UIStyleData* Manager::getStyleData(const char* label) {
 }
 
 /** The memory LibMessageStudio asks for, from the game's heap. */
-void* LmsMalloc(size_t size) { return ::operator new(size); }
+void* LmsMalloc(size_t size) {
+    return ::operator new(size);
+}
 
 /** Frees memory that LmsMalloc gave. */
-void LmsFree(void* ptr) { ::operator delete(ptr); }
+void LmsFree(void* ptr) {
+    ::operator delete(ptr);
+}
 
 /** The size in bytes of the text with this label in the first ready file that has it, or `missing`. */
 // FAKE: always_inline: the original has it inlined at each use.
 static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector<Manager::FileEntry>& files,
-                                                              const char* label, s32 missing) {
+                                                               const char* label, s32 missing) {
     for (const Manager::FileEntry& entry : files) {
         MessageFile* file = entry.first;
         if (file->isFlag(fs::File::FLAG_READY)) {
@@ -325,9 +333,27 @@ Manager::Manager() {
     snprintf(path, sizeof(path), "contents:/msg/%s/msg.msbp", GetLanguageDir());
     m_Project = fs::g_Manager->openNow<ProjectFile>(path, &fs::g_Memory);
     static const char* const s_Files[] = {
-        "glossary", "global", "hint", "hint_enemy", "item", "mail", "luigi", "ui", "kpa", "las", "epilogue",
-        "field_tutorial", "shop", "gor_shop", "tik_shop", "hint_npc", "hint_party", "peach", "stage_global",
-        "gallery", "article_plural",
+        "glossary",
+        "global",
+        "hint",
+        "hint_enemy",
+        "item",
+        "mail",
+        "luigi",
+        "ui",
+        "kpa",
+        "las",
+        "epilogue",
+        "field_tutorial",
+        "shop",
+        "gor_shop",
+        "tik_shop",
+        "hint_npc",
+        "hint_party",
+        "peach",
+        "stage_global",
+        "gallery",
+        "article_plural",
     };
     for (const char* name : s_Files) {
         loadFile(name, 0);
@@ -337,8 +363,8 @@ Manager::Manager() {
         s32 language;
         f32 step;
     } s_LanguageSteps[] = {{nn::settings::Language_Japanese, 1.5f},
-                         {nn::settings::Language_Chinese, 1.5f},
-                         {nn::settings::Language_Korean, 1.5f}};
+                           {nn::settings::Language_Chinese, 1.5f},
+                           {nn::settings::Language_Korean, 1.5f}};
     f32 step = 2.0f;
     for (s32 i = 0; i < 3; i++) {
         if (s_LanguageSteps[i].language == sys::g_Language) {
@@ -582,57 +608,58 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
         u16 c = *src;
         if (c == u'\n' && !pageBreaks) {
             // dropped
-        } else switch (c) {
-        case 0:
-            *dst = 0;
-            return count;
-        case LMS_CHAR_TAG: {
-            u16 group = src[1];
-            u16 type = src[2];
-            src += 3;
-            size_t skip = *src / 2;
-            // A page break becomes two line feeds.
-            bool pageBreak = group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK;
-            bool written = pageBreaks && pageBreak;
-            if (written) {
-                *dst++ = u'\n';
-                *dst++ = u'\n';
-            }
-            src += skip;
-            break;
-        }
-        case LMS_CHAR_TAG_END:
-            src += 2;
-            break;
-        default:
-            if (kana) {
-                u16 key = c;
-                if (c == u'\u3063' || c == u'\u30c3') {
-                    // The small tsu, hiragana or katakana, sorts as the katakana tsu.
-                    key = u'\u30c4';
-                } else if (static_cast<u16>(c - u'\u3041') < 0x56) {
-                    // Hiragana become katakana.
-                    *dst++ = c + 0x60;
-                    break;
-                } else if (static_cast<u16>(c - u'\uff21') < 26) {
-                    // Full-width capitals and small letters become ASCII ones (the 16-bit sum wraps round).
-                    *dst++ = c + 0x120;
-                    break;
-                } else if (static_cast<u16>(c - u'\uff41') < 26) {
-                    *dst++ = c + 0x120;
-                    break;
+        } else
+            switch (c) {
+            case 0:
+                *dst = 0;
+                return count;
+            case LMS_CHAR_TAG: {
+                u16 group = src[1];
+                u16 type = src[2];
+                src += 3;
+                size_t skip = *src / 2;
+                // A page break becomes two line feeds.
+                bool pageBreak = group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK;
+                bool written = pageBreaks && pageBreak;
+                if (written) {
+                    *dst++ = u'\n';
+                    *dst++ = u'\n';
                 }
-                if (sys::g_Language == nn::settings::Language_LatinAmericanSpanish ||
-                    sys::g_Language == nn::settings::Language_Spanish) {
-                    PutSortReading(dst, s_SortReadingsSpanish, key);
+                src += skip;
+                break;
+            }
+            case LMS_CHAR_TAG_END:
+                src += 2;
+                break;
+            default:
+                if (kana) {
+                    u16 key = c;
+                    if (c == u'\u3063' || c == u'\u30c3') {
+                        // The small tsu, hiragana or katakana, sorts as the katakana tsu.
+                        key = u'\u30c4';
+                    } else if (static_cast<u16>(c - u'\u3041') < 0x56) {
+                        // Hiragana become katakana.
+                        *dst++ = c + 0x60;
+                        break;
+                    } else if (static_cast<u16>(c - u'\uff21') < 26) {
+                        // Full-width capitals and small letters become ASCII ones (the 16-bit sum wraps round).
+                        *dst++ = c + 0x120;
+                        break;
+                    } else if (static_cast<u16>(c - u'\uff41') < 26) {
+                        *dst++ = c + 0x120;
+                        break;
+                    }
+                    if (sys::g_Language == nn::settings::Language_LatinAmericanSpanish ||
+                        sys::g_Language == nn::settings::Language_Spanish) {
+                        PutSortReading(dst, s_SortReadingsSpanish, key);
+                    } else {
+                        PutSortReading(dst, s_SortReadings, key);
+                    }
                 } else {
-                    PutSortReading(dst, s_SortReadings, key);
+                    *dst++ = c;
                 }
-            } else {
-                *dst++ = c;
+                break;
             }
-            break;
-        }
         count = dst - out;
         src++;
     }
@@ -826,7 +853,9 @@ bool Manager::isTogeOverLimit(const wld::chr::ChrHandle& chr) {
     return y > static_cast<f32>(static_cast<s32>(border));
 }
 
-MessageFile::~MessageFile() { LMS_CloseMessage(m_Binary); }
+MessageFile::~MessageFile() {
+    LMS_CloseMessage(m_Binary);
+}
 
 /** Hands the loaded message file to LibMessageStudio. */
 void MessageFile::_setupTask() {
@@ -835,6 +864,8 @@ void MessageFile::_setupTask() {
 }
 
 /** The file has a set-up step. */
-bool MessageFile::_needsSetup() { return true; }
+bool MessageFile::_needsSetup() {
+    return true;
+}
 
 }  // namespace msg

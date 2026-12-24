@@ -199,7 +199,7 @@ bool F_GameOver::exec() {
         }
         {
             as::ContextHandle context = as::g_Manager->createNamedContext("gameover_save", as::ScriptHandle(),
-                "void save::gameover_saving()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+                                                                          "void save::gameover_saving()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -214,7 +214,7 @@ bool F_GameOver::exec() {
         snd::slot::SetVolume("SE_Voice", 1.0f, 100.0f);
         {
             as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
-                "void gameover::start()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+                                                                          "void gameover::start()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -299,14 +299,13 @@ bool F_GameOver::exec() {
         m_Step = m_NextStep;
         return true;
     case STEP_FROM_TEMP:
-    case STEP_FROM_FILE:
-        {
-            as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
-                "void gameover::from_save()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
-            m_Thread.serial = context.m_Serial;
-            m_Thread.index = context.m_Index;
-            m_Thread.object = context.get();
-        }
+    case STEP_FROM_FILE: {
+        as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
+                                                                      "void gameover::from_save()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+        m_Thread.serial = context.m_Serial;
+        m_Thread.index = context.m_Index;
+        m_Thread.object = context.get();
+    }
         m_Step = STEP_WAIT_FROM_SAVE;
         [[fallthrough]];
     case STEP_WAIT_FROM_SAVE:
@@ -330,7 +329,7 @@ bool F_GameOver::exec() {
         save::g_Manager->m_Pouch->initSlot();
         {
             as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
-                "void gameover::to_title()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+                                                                          "void gameover::to_title()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -372,7 +371,7 @@ bool F_GameOver::exec() {
         }
         {
             as::ContextHandle context = as::g_Manager->createNamedContext("gameover_event", as::ScriptHandle(),
-                "void gameover::to_boot()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
+                                                                          "void gameover::to_boot()", 0, wld::fld::RUN_CTRL_SYSTEM, as::CONTEXT_MAIN_THREAD);
             m_Thread.serial = context.m_Serial;
             m_Thread.index = context.m_Index;
             m_Thread.object = context.get();
@@ -432,9 +431,12 @@ namespace {
 
 // The debug menu: label, scene to go to.
 const char* s_Menu[] = {
-    "起動メニューに戻る", "A_Boot",
-    "*タイトル", "B_Title",
-    "*マップチェンジ", "D_GamePlay",
+    "起動メニューに戻る",
+    "A_Boot",
+    "*タイトル",
+    "B_Title",
+    "*マップチェンジ",
+    "D_GamePlay",
 };
 
 SceneEntry s_Entry = {"F_GameOver", F_GameOver::Create, s_Menu, 3, 5};

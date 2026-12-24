@@ -18,7 +18,6 @@ class SceneObj;
 /** Draws transparent models in two passes: their depth, then their nearest surface. */
 class TwoPassTransparent : public RenderObj {
 public:
-
     explicit TwoPassTransparent(Manager& manager);
     ~TwoPassTransparent() override;
 

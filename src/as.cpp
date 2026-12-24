@@ -163,15 +163,23 @@ void PoolFree(void* ptr) {
 }
 
 /** PoolAlloc as the script engine's allocation function. */
-void* ScriptAlloc(size_t size) { return PoolAlloc(size); }
+void* ScriptAlloc(size_t size) {
+    return PoolAlloc(size);
+}
 
 /** PoolFree as the script engine's release function. */
-void ScriptFree(void* ptr) { PoolFree(ptr); }
+void ScriptFree(void* ptr) {
+    PoolFree(ptr);
+}
 
 /** A block of the default heap, aligned to 16 bytes. */
-void* Alloc(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
+void* Alloc(size_t size) {
+    return mem::g_Manager->Alloc(size, 0x10, 0);
+}
 
 /** Frees a block of Alloc. */
-void Free(void* ptr) { mem::g_Manager->Free(ptr); }
+void Free(void* ptr) {
+    mem::g_Manager->Free(ptr);
+}
 
 }  // namespace as

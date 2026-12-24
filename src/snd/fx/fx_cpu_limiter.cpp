@@ -12,7 +12,9 @@ FxCpuLimiter::FxCpuLimiter(Manager* owner, const char* name, s32 type, const Lim
     : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxCpuLimiter::Release() { FxBase::Release(); }
+void FxCpuLimiter::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

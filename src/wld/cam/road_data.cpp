@@ -101,13 +101,10 @@ void RoadPlayModelControl::OnOff(const RoadData* data, const char* name, bool on
 }
 
 void RoadData::CurveSetOffsetRotateY(const char* name, f32 deg, bool startWith) {
-    forEachCurve(name,
-                 [deg](CRCurve* curve, bool other) {
+    forEachCurve(name, [deg](CRCurve* curve, bool other) {
                      if (!other) {
                          curve->m_OffsetRotateY = deg;
-                     }
-                 },
-                 startWith, false);
+                     } }, startWith, false);
 }
 
 }  // namespace cam

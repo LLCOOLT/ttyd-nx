@@ -60,10 +60,14 @@ void VibVoice::StopNow() {
 }
 
 /** Gives the vibration back to its mixer slot, which destroys it. */
-void VibVoice::Release() { m_Slot.Get<Slot>()->RemoveVoice(this); }
+void VibVoice::Release() {
+    m_Slot.Get<Slot>()->RemoveVoice(this);
+}
 
 /** Does the vibration's work for one frame. */
-void VibVoice::Update() { UpdateVoice(false); }
+void VibVoice::Update() {
+    UpdateVoice(false);
+}
 
 /** Releases the vibration once it has stopped and its file is no longer being read. */
 void VibVoice::ReleaseIfStopped() {
@@ -407,10 +411,14 @@ void VibVoice::UpdateVibration() {
 }
 
 /** Whether the mixer slot lets the vibration play next to those that play already. */
-bool VibVoice::IsSlotActive() { return m_Slot.Get<Slot>()->IsPlayable(this); }
+bool VibVoice::IsSlotActive() {
+    return m_Slot.Get<Slot>()->IsPlayable(this);
+}
 
 /** How far from the listener the vibration can be heard. */
-f32 VibVoice::GetMaxDistance() const { return m_MaxDistance; }
+f32 VibVoice::GetMaxDistance() const {
+    return m_MaxDistance;
+}
 
 /**
  * Lets the vibration fade out the way `fade` says if `actor` plays it. `force` makes the fade's
@@ -440,7 +448,9 @@ void VibVoice::StopFade(const Fade& fade, bool force) {
  * Lets the vibration fade out the way `fade` says. `force` makes the fade's time the release time
  * even if it is shorter.
  */
-void VibVoice::Stop(Fade fade, bool force) { StopFade(fade, force); }
+void VibVoice::Stop(Fade fade, bool force) {
+    StopFade(fade, force);
+}
 
 /** Ends the vibration at once if `actor` plays it. */
 void VibVoice::KillFrom(Actor* actor) {
@@ -450,7 +460,9 @@ void VibVoice::KillFrom(Actor* actor) {
 }
 
 /** Ends the vibration at once. */
-void VibVoice::Kill() { StopNow(); }
+void VibVoice::Kill() {
+    StopNow();
+}
 
 /** Mutes the vibration if `actor` plays it; it plays on unheard. The fade is not used. */
 void VibVoice::MuteFrom(f32 fade, Actor* actor) {
@@ -603,13 +615,19 @@ bool VibVoice::IsActiveFrom(Actor* actor) {
 }
 
 /** Whether the vibration still plays. */
-bool VibVoice::IsActive() { return IsActiveFrom(m_Actor.Get<Actor>()); }
+bool VibVoice::IsActive() {
+    return IsActiveFrom(m_Actor.Get<Actor>());
+}
 
 /** Whether the vibration is muted. */
-bool VibVoice::IsMuted() const { return m_Muted; }
+bool VibVoice::IsMuted() const {
+    return m_Muted;
+}
 
 /** Whether the vibration is paused. */
-bool VibVoice::IsPaused() const { return m_Paused; }
+bool VibVoice::IsPaused() const {
+    return m_Paused;
+}
 
 /**
  * The strength of the vibration: its own volume, its data's, its slot's, its actor's and its
@@ -694,25 +712,39 @@ f32 VibVoice::CalcPitch() const {
 }
 
 /** The number of the vibration's data. */
-s32 VibVoice::GetDataNumber() const { return m_VibInfo->m_Index; }
+s32 VibVoice::GetDataNumber() const {
+    return m_VibInfo->m_Index;
+}
 
 /** The number of the data whose limits the vibration shares. */
-s32 VibVoice::GetDataGroupIndex() const { return m_VibInfo->m_GroupIndex; }
+s32 VibVoice::GetDataGroupIndex() const {
+    return m_VibInfo->m_GroupIndex;
+}
 
 /** How loud the back end plays it now. */
-f32 Voice::GetCurrentVolume() const { return m_CurrentVolume; }
+f32 Voice::GetCurrentVolume() const {
+    return m_CurrentVolume;
+}
 
 /** Sets all flags of the voice. */
-void Voice::SetFlags(u32 flags) { m_Flags = flags; }
+void Voice::SetFlags(u32 flags) {
+    m_Flags = flags;
+}
 
 /** Turns flags of the voice on. */
-void Voice::OnFlags(u32 flags) { m_Flags |= flags; }
+void Voice::OnFlags(u32 flags) {
+    m_Flags |= flags;
+}
 
 /** Turns flags of the voice off. */
-void Voice::OffFlags(u32 flags) { m_Flags &= ~flags; }
+void Voice::OffFlags(u32 flags) {
+    m_Flags &= ~flags;
+}
 
 /** Sets whether the voice plays only as long as it is held. */
-void Voice::SetHold(bool hold) { m_Hold = hold; }
+void Voice::SetHold(bool hold) {
+    m_Hold = hold;
+}
 
 /** A handle to the parent voice, cleared index first. */
 static inline Handle ParentHandle(VoiceBase* parent) {
@@ -727,19 +759,7 @@ static inline Handle ParentHandle(VoiceBase* parent) {
 /** A voice called `name` under the voice `parent`, with everything else empty. */
 VoiceBase::VoiceBase(Manager* owner, const char* name, bool loadData, u32 playFlags,
                      VoiceBase* parent, s32 listenerIndex)
-    : Obj(owner, name), m_PlayCount(0), reserved_8a8(), m_Data(nullptr), m_Info(nullptr), m_Sound(nullptr),
-      m_StreamCache(nullptr), m_Label(nullptr), m_SubLabel(nullptr), m_StartInfo(nullptr),
-      m_SoundId(-1), m_ArchiveId(0), m_ArchiveData(nullptr), m_StartResult(-1),
-      m_MaxDistance(0.0f), m_LoadData(loadData), m_State(VOICE_STATE_NONE), m_Slot(), m_SubSlot(),
-      m_SubSlot2(), m_Actor(), m_Parent(ParentHandle(parent)), m_Signal(), m_SlotSerial(0), m_Stopped(false),
-      m_OwnsActor(false), m_ForcePosition(false), m_HasParent(false), m_IsSeqVoice(false),
-      m_SetUp(false), m_WaitStart(false), reserved_977(), m_Invalid(false), m_TimeOver(false), m_Hold(false),
-      m_UpdateRequested(false), m_Caching(false), m_Cached(false), m_Preparing(false),
-      m_Prepared(false), m_SkipTime(0), m_Muted(false), m_Paused(false), m_MutePending(false),
-      m_PausePending(false), m_Paused2(false), m_Switches(),
-      m_UseSurroundPos(false), m_PlayFlags(playFlags), m_UserParam(0), m_PendingUserParam(0),
-      m_ListenerIndex(listenerIndex), m_CurrentVolume(0.0f), m_Flags(0), m_Mutex(), m_BiquadType(0), m_TriggerSet(),
-      m_ActionSet(), m_ActionVolume(1.0f, 1.0f, 0.0f), m_Link(), m_LinkActive(false) {
+    : Obj(owner, name), m_PlayCount(0), reserved_8a8(), m_Data(nullptr), m_Info(nullptr), m_Sound(nullptr), m_StreamCache(nullptr), m_Label(nullptr), m_SubLabel(nullptr), m_StartInfo(nullptr), m_SoundId(-1), m_ArchiveId(0), m_ArchiveData(nullptr), m_StartResult(-1), m_MaxDistance(0.0f), m_LoadData(loadData), m_State(VOICE_STATE_NONE), m_Slot(), m_SubSlot(), m_SubSlot2(), m_Actor(), m_Parent(ParentHandle(parent)), m_Signal(), m_SlotSerial(0), m_Stopped(false), m_OwnsActor(false), m_ForcePosition(false), m_HasParent(false), m_IsSeqVoice(false), m_SetUp(false), m_WaitStart(false), reserved_977(), m_Invalid(false), m_TimeOver(false), m_Hold(false), m_UpdateRequested(false), m_Caching(false), m_Cached(false), m_Preparing(false), m_Prepared(false), m_SkipTime(0), m_Muted(false), m_Paused(false), m_MutePending(false), m_PausePending(false), m_Paused2(false), m_Switches(), m_UseSurroundPos(false), m_PlayFlags(playFlags), m_UserParam(0), m_PendingUserParam(0), m_ListenerIndex(listenerIndex), m_CurrentVolume(0.0f), m_Flags(0), m_Mutex(), m_BiquadType(0), m_TriggerSet(), m_ActionSet(), m_ActionVolume(1.0f, 1.0f, 0.0f), m_Link(), m_LinkActive(false) {
     m_Data = m_Owner->m_VoiceBuffers.Create();
     m_HasParent = m_Parent.isValid();
 }
@@ -1028,13 +1048,19 @@ f32 Voice::CalcMaxDistance() {
 }
 
 /** Whether the data names a set of sound triggers. */
-bool Voice::HasTriggerSet() { return m_Data->m_TriggerSetName[0] != '\0'; }
+bool Voice::HasTriggerSet() {
+    return m_Data->m_TriggerSetName[0] != '\0';
+}
 
 /** Whether the data names a set of sound actions. */
-bool Voice::HasActionSet() { return m_Data->m_ActionSetName[0] != '\0'; }
+bool Voice::HasActionSet() {
+    return m_Data->m_ActionSetName[0] != '\0';
+}
 
 /** Whether other sounds follow the voice, as a sound signal named like it says. */
-bool Voice::HasSoundSignal() { return m_Data->IsOption(data::VoiceBuffer::OPTION_SOUND_SIGNAL); }
+bool Voice::HasSoundSignal() {
+    return m_Data->IsOption(data::VoiceBuffer::OPTION_SOUND_SIGNAL);
+}
 
 /**
  * What every constructor with data does once the data is in place: takes a sound handle and a
@@ -1053,7 +1079,7 @@ static void SetUpSound(Voice* voice) {
     }
     voice->m_SubLabel = subLabel;
     voice->m_SoundId = target::g_Target->GetItemIdArchive(voice->m_Data->m_SoundLabel, &voice->m_ArchiveId,
-                                                         &voice->m_ArchiveData);
+                                                          &voice->m_ArchiveData);
     if (voice->m_SoundId == -1 && voice->m_Data->m_NoSound == 0) {
         voice->PrintStartError(3, voice->m_Label);
         voice->m_Invalid = true;

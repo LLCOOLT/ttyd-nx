@@ -33,7 +33,6 @@ public:
 
     // Leaves the signal untouched; the back end passes it on every update.
     bool m_IsBypassed;
-
 };
 
 }  // namespace fx

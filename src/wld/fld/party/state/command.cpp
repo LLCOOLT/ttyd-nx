@@ -356,7 +356,8 @@ void Command::update(Party* party) {
         running = true;
     }
     if (!(player::GetMario()->m_Flags->action &
-          (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) && !running &&
+          (player::ACTION_VIVIAN_HIDE | player::ACTION_KOURA_ATTACK)) &&
+        !running &&
         !player::Player::isRunning(party->m_SubCommand)) {
         party->changeState(STATE_STAY);
     }

@@ -79,7 +79,9 @@ bool IsHit(const Sphere& a, const Point& b) {
 }
 
 /** The segment and the point are never tested: no hit. */
-bool IsHit(const Segment& a, const Point& b) { return false; }
+bool IsHit(const Segment& a, const Point& b) {
+    return false;
+}
 
 /** Whether the point lies in the box without rotation. */
 bool IsHit(const AABB& a, const Point& b) {
@@ -136,13 +138,19 @@ bool IsHit(const OBB& a, const Point& b) {
 }
 
 /** Whether the point lies in the elliptic cylinder. */
-bool IsHit(const Ellipse& a, const Point& b) { return HitEllipsePoint(a.matrix, a.radiusX, a.radiusZ, a.height, b.pos); }
+bool IsHit(const Ellipse& a, const Point& b) {
+    return HitEllipsePoint(a.matrix, a.radiusX, a.radiusZ, a.height, b.pos);
+}
 
 /** Two segments are never tested: no hit. */
-bool IsHit(const Segment& a, const Segment& b) { return false; }
+bool IsHit(const Segment& a, const Segment& b) {
+    return false;
+}
 
 /** Whether the segment meets the sphere. */
-bool IsHit(const Segment& a, const Sphere& b) { return HitSegmentSphere(a.start, a.end, b.center, b.radius); }
+bool IsHit(const Segment& a, const Sphere& b) {
+    return HitSegmentSphere(a.start, a.end, b.center, b.radius);
+}
 
 /** Whether the segment meets the box without rotation. */
 bool IsHit(const Segment& a, const AABB& b) {
@@ -204,7 +212,9 @@ bool IsHit(const Segment& a, const OBB& b) {
 }
 
 /** The segment and the elliptic cylinder are never tested: no hit. */
-bool IsHit(const Segment& a, const Ellipse& b) { return false; }
+bool IsHit(const Segment& a, const Ellipse& b) {
+    return false;
+}
 
 /** Whether two spheres meet. */
 bool IsHit(const Sphere& a, const Sphere& b) {
@@ -214,7 +224,9 @@ bool IsHit(const Sphere& a, const Sphere& b) {
 }
 
 /** Whether the sphere meets the box without rotation. */
-bool IsHit(const Sphere& a, const AABB& b) { return HitSphereAABB(a.center, a.radius, b.center, b.extent); }
+bool IsHit(const Sphere& a, const AABB& b) {
+    return HitSphereAABB(a.center, a.radius, b.center, b.extent);
+}
 
 /** Whether the sphere meets the upright cylinder. */
 bool IsHit(const Sphere& a, const AACylinder& b) {
@@ -264,7 +276,9 @@ bool IsHit(const Sphere& a, const OBB& b) {
 }
 
 /** Whether the sphere meets the elliptic cylinder. */
-bool IsHit(const Sphere& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center); }
+bool IsHit(const Sphere& a, const Ellipse& b) {
+    return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center);
+}
 
 /** Whether two boxes without rotation meet. */
 bool IsHit(const AABB& a, const AABB& b) {
@@ -309,7 +323,9 @@ bool IsHit(const AABB& a, const OBB& b) {
 }
 
 /** Whether the box without rotation meets the elliptic cylinder. */
-bool IsHit(const AABB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center); }
+bool IsHit(const AABB& a, const Ellipse& b) {
+    return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.center);
+}
 
 /** Whether two upright cylinders meet. */
 bool IsHit(const AACylinder& a, const AACylinder& b) {
@@ -317,10 +333,14 @@ bool IsHit(const AACylinder& a, const AACylinder& b) {
 }
 
 /** Whether the upright cylinder meets the box turned about y. */
-bool IsHit(const AACylinder& a, const YAOBB& b) { return HitCylinderYAOBB(a.center, a.radius, a.height, b.matrix, b.extent); }
+bool IsHit(const AACylinder& a, const YAOBB& b) {
+    return HitCylinderYAOBB(a.center, a.radius, a.height, b.matrix, b.extent);
+}
 
 /** Whether the upright cylinder meets the turned box. */
-bool IsHit(const AACylinder& a, const OBB& b) { return HitCylinderOBB(a.center, a.radius, a.height, b.matrix, b.extent); }
+bool IsHit(const AACylinder& a, const OBB& b) {
+    return HitCylinderOBB(a.center, a.radius, a.height, b.matrix, b.extent);
+}
 
 /** Whether the upright cylinder meets the elliptic cylinder. */
 bool IsHit(const AACylinder& a, const Ellipse& b) {
@@ -330,19 +350,29 @@ bool IsHit(const AACylinder& a, const Ellipse& b) {
 }
 
 /** Whether two boxes turned about y meet. */
-bool IsHit(const YAOBB& a, const YAOBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
+bool IsHit(const YAOBB& a, const YAOBB& b) {
+    return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix);
+}
 
 /** Whether the box turned about y meets the turned box. */
-bool IsHit(const YAOBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
+bool IsHit(const YAOBB& a, const OBB& b) {
+    return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix);
+}
 
 /** Whether the box turned about y meets the elliptic cylinder. */
-bool IsHit(const YAOBB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter()); }
+bool IsHit(const YAOBB& a, const Ellipse& b) {
+    return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter());
+}
 
 /** Whether two turned boxes meet. */
-bool IsHit(const OBB& a, const OBB& b) { return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix); }
+bool IsHit(const OBB& a, const OBB& b) {
+    return HitBoxBox(a.extent, a.GetCenter(), a.matrix, b.extent, b.GetCenter(), b.matrix);
+}
 
 /** Whether the turned box meets the elliptic cylinder. */
-bool IsHit(const OBB& a, const Ellipse& b) { return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter()); }
+bool IsHit(const OBB& a, const Ellipse& b) {
+    return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, a.GetCenter());
+}
 
 /** Whether two elliptic cylinders meet. */
 bool IsHit(const Ellipse& a, const Ellipse& b) {

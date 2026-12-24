@@ -11,7 +11,9 @@
 namespace pouch {
 
 /** Whether `shapeName` is one of the shapes the script places ("EXBB_..."). */
-static inline bool IsScriptShape(const char* shapeName) { return strncmp(shapeName, "EXBB_", 4) == 0; }
+static inline bool IsScriptShape(const char* shapeName) {
+    return strncmp(shapeName, "EXBB_", 4) == 0;
+}
 
 /**
  * Sets the position of shape `shapeName` in map `mapName`, adding an entry for it the first time;

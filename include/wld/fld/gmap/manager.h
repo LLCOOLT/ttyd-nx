@@ -17,14 +17,13 @@ namespace gmap {
 class Manager : public chr::Manager {
 public:
     explicit Manager(cam::RoadData* road) : chr::Manager(road) {}
-    ~Manager() override; 
+    ~Manager() override;
     /** The map of the field. */
     Gmap* getGmap();
     /** Creates the field's map `name` from the data table's entry `dataName`. */
     GmapHandle create(const char* name, const char* dataName);
     /** The map called `name`, or null. */
     Gmap* find(const char* name);
-
 };
 
 /** The map called `name`. */

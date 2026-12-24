@@ -1066,7 +1066,8 @@ void UIRingCommand::getRingCenter(math::Vec3* center) {
         !(std::sqrt(speedX * speedX + speedY * speedY + speedZ * speedZ) > 0.2f) && !m_CenterShiftSet) {
         m_CenterShift._v = ((g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA)
                                 ? math::Vec3(-100.0f, 43.0f, -5.0f)
-                                : math::Vec3(-100.0f, 0.0f, -5.0f))._v;
+                                : math::Vec3(-100.0f, 0.0f, -5.0f))
+                               ._v;
         m_CenterShift = GetScreenPosition(m_CenterShift * g_DispScale);
         m_CenterShiftSet = true;
     }
@@ -1083,7 +1084,7 @@ void UIRingCommand::getRingCenter(math::Vec3* center) {
             math::Vec3 marioPos = mario->m_Position;
             math::Vec3 partyPos = party->m_Position;
             bool behind = attacker->m_KindId == UNITKIND_MARIO ? marioPos.get_x() < partyPos.get_x()
-                                                                    : partyPos.get_x() < marioPos.get_x();
+                                                               : partyPos.get_x() < marioPos.get_x();
             if (behind) {
                 *center = m_Layout->getLocatorWorldPos("Lct_Btn_Main_Back");
             }

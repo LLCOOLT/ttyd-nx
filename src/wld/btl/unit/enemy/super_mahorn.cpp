@@ -9,7 +9,7 @@ namespace unit {
 namespace enemy {
 
 data::ENTRYUNIT entry_mahorn_super = {"スーパーマホーンの分身", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+                                      math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The events of unit_super_mahorn by index. */
 data::BATTLEDATA super_mahorn_data_table[] = {

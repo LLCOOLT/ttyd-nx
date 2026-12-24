@@ -24,8 +24,7 @@
 namespace eft {
 
 /** The entry used for a label the table does not have. */
-EffectData g_DefaultEffectData = {"invalid", "Unknown", 0,  {}, nullptr, {}, 0, false, {}, {1, 0, 0, 0},
-                                  0,         0,         EffectData::DRAW_TYPE_SCENE_3D, {}, {1.0f, 0.0f, 0.0f}};
+EffectData g_DefaultEffectData = {"invalid", "Unknown", 0, {}, nullptr, {}, 0, false, {}, {1, 0, 0, 0}, 0, 0, EffectData::DRAW_TYPE_SCENE_3D, {}, {1.0f, 0.0f, 0.0f}};
 
 /** Releases the data file. */
 DataTable::~DataTable() {

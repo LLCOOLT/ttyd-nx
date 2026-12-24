@@ -367,11 +367,7 @@ inline util::HandleBase::NoInit ClearHandleFields(util::HandleBase& handle) {
 /** Clears the move, the handles and the events. */
 // FAKE: always_inline: the original inlines it as the only call of a local function.
 __attribute__((always_inline)) BTLUNIT::BTLUNIT()
-    : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_ScriptRes(ClearHandleFields(m_ScriptRes)), m_InitEventContext(nullptr),
-      m_WaitEventContext(nullptr), m_WaitSubEventContext(nullptr), m_PhaseEventContext(nullptr), m_AttackEventContext(nullptr),
-      m_AttackSubEventContext(nullptr), m_ConfusionEventContext(nullptr), m_DamageEventContext(nullptr),
-      m_EntryEventContext(nullptr), m_CeilFallEventContext(nullptr), m_ActEndEventContext(nullptr),
-      m_DataEventChildContext(nullptr) {}
+    : HandlePtr(HANDLE_TYPE_WORLD), m_Move(), m_ScriptRes(ClearHandleFields(m_ScriptRes)), m_InitEventContext(nullptr), m_WaitEventContext(nullptr), m_WaitSubEventContext(nullptr), m_PhaseEventContext(nullptr), m_AttackEventContext(nullptr), m_AttackSubEventContext(nullptr), m_ConfusionEventContext(nullptr), m_DamageEventContext(nullptr), m_EntryEventContext(nullptr), m_CeilFallEventContext(nullptr), m_ActEndEventContext(nullptr), m_DataEventChildContext(nullptr) {}
 
 /** Clears the link to the next part, the data and the name. */
 // FAKE: always_inline: the original inlines it as the only call of a local function.
@@ -682,7 +678,9 @@ BTLUNIT* BattleUnitEntry(data::ENTRYUNIT* entry) {
     return unit;
 }
 
-void BTLUNIT::getStatus(s32 type, s32* turn, s32* power) { m_Status.get(type, turn, power); }
+void BTLUNIT::getStatus(s32 type, s32* turn, s32* power) {
+    m_Status.get(type, turn, power);
+}
 
 s32 BTLUNIT::getDispStatus(s32 type) {
     s32 turn = 0;
@@ -804,7 +802,9 @@ s32 BTLUNIT::getDispStatus(s32 type) {
     return turn;
 }
 
-void BTLUNIT::getPrevStatus(s32 type, s32* turn, s32* power) { m_PrevStatus.get(type, turn, power); }
+void BTLUNIT::getPrevStatus(s32 type, s32* turn, s32* power) {
+    m_PrevStatus.get(type, turn, power);
+}
 
 /**
  * Works out how many acts the unit has this turn: twice as many while it is Fast, half as many
@@ -1017,7 +1017,9 @@ bool BTLUNIT::setStatus(s32 type, s32 turn, s32 power) {
     return true;
 }
 
-void BTLUNIT::resetMoveCount() { calcMoveCount(); }
+void BTLUNIT::resetMoveCount() {
+    calcMoveCount();
+}
 
 /**
  * Shows status `type` on the unit for a turn, or until it is cleared with `keep`, without giving it the
@@ -1288,14 +1290,22 @@ s64 BTLUNIT::getData(s32 index) {
     return 0;
 }
 
-void BTLUNIT::changePose(const char* pose) { ChangePose(getBodyParts(), pose, 0.0f, ANIME_FLAGS_SET_POSE, false); }
+void BTLUNIT::changePose(const char* pose) {
+    ChangePose(getBodyParts(), pose, 0.0f, ANIME_FLAGS_SET_POSE, false);
+}
 
-void BTLUNIT::enableSoundSignal() { getBodyParts()->m_SoundSignalDisabled = false; }
+void BTLUNIT::enableSoundSignal() {
+    getBodyParts()->m_SoundSignalDisabled = false;
+}
 
-void BTLUNIT::disableSoundSignal() { getBodyParts()->m_SoundSignalDisabled = true; }
+void BTLUNIT::disableSoundSignal() {
+    getBodyParts()->m_SoundSignalDisabled = true;
+}
 
 /** Plays the pose the body has for situation `type` (POSETYPE_*). */
-void BTLUNIT::changePoseType(s32 type) { getBodyParts()->changePoseType(type); }
+void BTLUNIT::changePoseType(s32 type) {
+    getBodyParts()->changePoseType(type);
+}
 
 void UNITPARTS::changePoseType(s32 type) {
     const char* pose = FindPoseEntry(this, type);
@@ -1443,7 +1453,6 @@ void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z) {
     *y = uy + oy;
     *z = uz + oz;
 }
-
 
 // FAKE: in this file, away from its only caller (ZakogunExtMain3, the X-Naut horde's third formation), so that it is
 // inlined there only when the program is linked. The original has no function of its own for it.
@@ -2252,9 +2261,13 @@ void BTLUNIT::unequipItem(u32 flags, const char* item) {
 }
 
 /** The HP each HP Plus badge (ITEM_BADGE_HEART_FUERU) adds. */
-static inline s32 GetHeartFueruValue() { return static_cast<s32>(data::GetParamData("HEART_FUERU_VALUE", 0)->m_Value); }
+static inline s32 GetHeartFueruValue() {
+    return static_cast<s32>(data::GetParamData("HEART_FUERU_VALUE", 0)->m_Value);
+}
 /** The FP each FP Plus badge (ITEM_BADGE_FLOWER_FUERU) adds. */
-static inline s32 GetFlowerFueruValue() { return static_cast<s32>(data::GetParamData("FLOWER_FUERU_VALUE", 0)->m_Value); }
+static inline s32 GetFlowerFueruValue() {
+    return static_cast<s32>(data::GetParamData("FLOWER_FUERU_VALUE", 0)->m_Value);
+}
 
 void BTLUNIT::reviseHpFp(bool fromPouch) {
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -2296,7 +2309,9 @@ void BTLUNIT::reviseHpFp(bool fromPouch) {
     }
 }
 
-const char* BTLUNIT::getTalkSound() const { return m_TalkSound[0] != '\0' ? m_TalkSound : ""; }
+const char* BTLUNIT::getTalkSound() const {
+    return m_TalkSound[0] != '\0' ? m_TalkSound : "";
+}
 
 /** The sound of the unit's defeat, "" if it has none. */
 const char* BTLUNIT::getDeadSound() const {
@@ -2960,16 +2975,35 @@ void BTLUNIT::hpGaugeMain() {
 
 /** The items an enemy can use from its hold (GetUsableItem). */
 static const char* const s_EnemyUsableItems[] = {
-    "ITEM_USE_KAMINARI_GOROGORO", "ITEM_USE_FIRE_FLOWER",     "ITEM_USE_POW_BLOCK",
-    "ITEM_USE_KAMINARI_DOKKAN",   "ITEM_USE_KIRAKIRA_OTOSHI", "ITEM_USE_KOORINO_IBUKI",
-    "ITEM_USE_YURAYURA_JISHIN",   "ITEM_USE_SUITOORU",        "ITEM_USE_NEMURE_YOIKOYO",
-    "ITEM_USE_STOP_WATCH",        "ITEM_USE_GURUGURU_MEMAWASHI", "ITEM_USE_MINIMINI_KUN",
-    "ITEM_USE_FUNYAFUNYA_KUN",    "ITEM_USE_MADOWASENO_KONA", "ITEM_USE_DEKADEKA_DRINK",
-    "ITEM_USE_KATIKATI_KOURA",    "ITEM_USE_TERESANO_FUKU",   "ITEM_USE_BIRIBIRI_KINOKO",
-    "ITEM_USE_TEKI_YOKEERU",      "ITEM_USE_KINOKO",          "ITEM_USE_SUPER_KINOKO",
-    "ITEM_USE_ULTRA_KINOKO",      "ITEM_USE_KINKYUU_KINOKO",  "ITEM_USE_SINABITA_KINOKO",
-    "ITEM_USE_JIWAJIWA_KINOKO",   "ITEM_USE_HOTDOG",          "ITEM_USE_CAKE",
-    "ITEM_USE_NANIGA_OKORUKANA",  "ITEM_USE_SHIKAESHINO_KONA",
+    "ITEM_USE_KAMINARI_GOROGORO",
+    "ITEM_USE_FIRE_FLOWER",
+    "ITEM_USE_POW_BLOCK",
+    "ITEM_USE_KAMINARI_DOKKAN",
+    "ITEM_USE_KIRAKIRA_OTOSHI",
+    "ITEM_USE_KOORINO_IBUKI",
+    "ITEM_USE_YURAYURA_JISHIN",
+    "ITEM_USE_SUITOORU",
+    "ITEM_USE_NEMURE_YOIKOYO",
+    "ITEM_USE_STOP_WATCH",
+    "ITEM_USE_GURUGURU_MEMAWASHI",
+    "ITEM_USE_MINIMINI_KUN",
+    "ITEM_USE_FUNYAFUNYA_KUN",
+    "ITEM_USE_MADOWASENO_KONA",
+    "ITEM_USE_DEKADEKA_DRINK",
+    "ITEM_USE_KATIKATI_KOURA",
+    "ITEM_USE_TERESANO_FUKU",
+    "ITEM_USE_BIRIBIRI_KINOKO",
+    "ITEM_USE_TEKI_YOKEERU",
+    "ITEM_USE_KINOKO",
+    "ITEM_USE_SUPER_KINOKO",
+    "ITEM_USE_ULTRA_KINOKO",
+    "ITEM_USE_KINKYUU_KINOKO",
+    "ITEM_USE_SINABITA_KINOKO",
+    "ITEM_USE_JIWAJIWA_KINOKO",
+    "ITEM_USE_HOTDOG",
+    "ITEM_USE_CAKE",
+    "ITEM_USE_NANIGA_OKORUKANA",
+    "ITEM_USE_SHIKAESHINO_KONA",
 };
 
 const char* GetUsableItem(const char* item) {
@@ -3225,28 +3259,28 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
     if (g_ItemScript.get() != nullptr &&
         as::g_Manager->findFunction(GetScriptOf(g_ItemScript), FormatEventDecl(func).c_str()) != nullptr) {
         context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(),
-                                                  g_ItemScript.getAs<res::ResScript>()->getScript(),
-                                                  FormatEventDecl(func).c_str(), arg,
-                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+                                                    g_ItemScript.getAs<res::ResScript>()->getScript(),
+                                                    FormatEventDecl(func).c_str(), arg,
+                                                    EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
         return context;
     }
     if (g_SubScript.get() != nullptr &&
         as::g_Manager->findFunction(GetScriptOf(g_SubScript), FormatEventDecl(func).c_str()) != nullptr) {
         context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(),
-                                                  g_SubScript.getAs<res::ResScript>()->getScript(),
-                                                  FormatEventDecl(func).c_str(), arg,
-                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+                                                    g_SubScript.getAs<res::ResScript>()->getScript(),
+                                                    FormatEventDecl(func).c_str(), arg,
+                                                    EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
         return context;
     }
     if (script.get() != nullptr) {
         context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(),
-                                                  script.getAs<res::ResScript>()->getScript(),
-                                                  FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
-                                                  EVENT_CREATE_FLAGS);
+                                                    script.getAs<res::ResScript>()->getScript(),
+                                                    FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                    EVENT_CREATE_FLAGS);
     } else {
         context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(), as::ScriptHandle(),
-                                                  FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
-                                                  EVENT_CREATE_FLAGS);
+                                                    FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                    EVENT_CREATE_FLAGS);
     }
     return context;
 }
@@ -3265,20 +3299,20 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
     if (g_SubScript.get() != nullptr &&
         as::g_Manager->findFunction(GetScriptOf(g_SubScript), FormatEventDecl(func).c_str()) != nullptr) {
         context = as::g_Manager->createNamedContext(FormatSubEventName(kind, id, sub, event).c_str(),
-                                                  g_SubScript.getAs<res::ResScript>()->getScript(),
-                                                  FormatEventDecl(func).c_str(), arg,
-                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+                                                    g_SubScript.getAs<res::ResScript>()->getScript(),
+                                                    FormatEventDecl(func).c_str(), arg,
+                                                    EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
         return context;
     }
     if (script.get() != nullptr) {
         context = as::g_Manager->createNamedContext(FormatSubEventName(kind, id, sub, event).c_str(),
-                                                  script.getAs<res::ResScript>()->getScript(),
-                                                  FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
-                                                  EVENT_CREATE_FLAGS);
+                                                    script.getAs<res::ResScript>()->getScript(),
+                                                    FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                    EVENT_CREATE_FLAGS);
     } else {
         context = as::g_Manager->createNamedContext(FormatSubEventName(kind, id, sub, event).c_str(),
-                                                  as::ScriptHandle(), FormatEventDecl(func).c_str(), arg,
-                                                  EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
+                                                    as::ScriptHandle(), FormatEventDecl(func).c_str(), arg,
+                                                    EVENT_RUN_CTRL, EVENT_CREATE_FLAGS);
     }
     return context;
 }
@@ -3286,24 +3320,24 @@ as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id,
 as::ContextHandle RunEvent(const char* name, const char* func, s32 arg) {
     as::ContextHandle context;
     context = as::g_Manager->createNamedContext(FormatEventName(name, 0, "none").c_str(), as::ScriptHandle(),
-                                              FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
-                                              EVENT_CREATE_FLAGS);
+                                                FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                EVENT_CREATE_FLAGS);
     return context;
 }
 
 as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg) {
     as::ContextHandle context;
     context = as::g_Manager->createNamedContext(FormatEventName(name, id, "none").c_str(), as::ScriptHandle(),
-                                              FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
-                                              EVENT_CREATE_FLAGS);
+                                                FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                EVENT_CREATE_FLAGS);
     return context;
 }
 
 as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg) {
     as::ContextHandle context;
     context = as::g_Manager->createNamedContext(FormatEventName(kind, id, event).c_str(), as::ScriptHandle(),
-                                              FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
-                                              EVENT_CREATE_FLAGS);
+                                                FormatEventDecl(func).c_str(), arg, EVENT_RUN_CTRL,
+                                                EVENT_CREATE_FLAGS);
     return context;
 }
 
@@ -3337,7 +3371,9 @@ __attribute__((always_inline)) static inline void LoadKindScript(res::ResHandle&
     handle = loaded;
 }
 
-void LoadSubScript(const char* dir, const char* name) { LoadKindScript(g_SubScript, dir, name); }
+void LoadSubScript(const char* dir, const char* name) {
+    LoadKindScript(g_SubScript, dir, name);
+}
 
 /** Releases the script of the shared battle events. */
 void ReleaseSubScript() {
@@ -3373,7 +3409,6 @@ void StopItemScript() {
     }
 }
 
-
 /** btl::pm2's RunFuncInit: it checks the unit id and does nothing else in this build. */
 static void RunFuncInit(s32 id, const as::string& func) {
     BattleTransID(as::Context::current(), id);
@@ -3394,7 +3429,7 @@ namespace btl {
 /** The guard windows of `unit`: Mario's, else the partner's. */
 static inline ACGuardWindow* GetGuardWindow(ACWork* ac, unit::BTLUNIT* unit) {
     return unit->m_KindId == UNITKIND_MARIO ? reinterpret_cast<ACGuardWindow*>(&ac->m_MarioGuardTime)
-                                                : reinterpret_cast<ACGuardWindow*>(&ac->m_PartyGuardTime);
+                                            : reinterpret_cast<ACGuardWindow*>(&ac->m_PartyGuardTime);
 }
 
 void BattleAcHelpMain() {
@@ -3629,7 +3664,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                                     parts->changePoseType(POSETYPE_DMG_DRAIN);
                                 } else {
                                     parts->m_AnimeFlags = (parts->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
-                                        disp::BTL_ANMFLG_CHANGE_TRG;
+                                                          disp::BTL_ANMFLG_CHANGE_TRG;
                                     parts->m_MotionSpeed = 1.0f;
                                 }
                             }
@@ -3757,7 +3792,7 @@ void BattleActionCommandGuardMain(ACWork* ac) {
                                         parts->changePoseType(POSETYPE_DMG_DRAIN);
                                     } else {
                                         parts->m_AnimeFlags = (parts->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
-                                            disp::BTL_ANMFLG_CHANGE_TRG;
+                                                              disp::BTL_ANMFLG_CHANGE_TRG;
                                         parts->m_MotionSpeed = 1.0f;
                                     }
                                 }
@@ -4043,7 +4078,9 @@ void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit) {
 }
 
 /** Judges a guard whose press came too early (ResetGuardResult, for the other files). */
-void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) { ResetGuardResult(ac, unit); }
+void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
+    ResetGuardResult(ac, unit);
+}
 
 }  // namespace btl
 }  // namespace wld

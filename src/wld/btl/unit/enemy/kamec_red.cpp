@@ -9,7 +9,7 @@ namespace unit {
 namespace enemy {
 
 data::ENTRYUNIT kamecRed_entry_kamec = {"赤カメックの分身", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+                                        math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The events of unit_kamec_red by index. */
 data::BATTLEDATA kamecRed_data_table[] = {

@@ -15,7 +15,9 @@ FxCpuI3dl2Reverb::FxCpuI3dl2Reverb(Manager* owner, const char* name, s32 type, c
     : FxBase(owner, name, type, option) {}
 
 /** Gives the effect back to its manager. */
-void FxCpuI3dl2Reverb::Release() { FxBase::Release(); }
+void FxCpuI3dl2Reverb::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd

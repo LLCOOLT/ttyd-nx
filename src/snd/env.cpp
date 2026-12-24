@@ -479,7 +479,7 @@ void Env::UpdateGroup(Group* group) {
                         // Out of range: stop until the listener comes back.
                         if (voice != nullptr) {
                             g_Proxy->Print("#Sound warning : Env Voice AutoStop Out of range : %s\n",
-                                            voice->m_Label);
+                                           voice->m_Label);
                             voice->Kill();
                         }
                         element->m_Stopped = true;

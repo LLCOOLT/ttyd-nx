@@ -23,13 +23,16 @@ void Damage::enter(Npc* npc) {
     as::Context* res;
     u32 idx;
     as::HandleEntry* entry;
-    if (ctx == nullptr) goto empty_event;
+    if (ctx == nullptr)
+        goto empty_event;
     idx = ctx->m_HandleIndex;
-    if (idx == as::HandlePtr::INVALID_INDEX) goto empty_event;
+    if (idx == as::HandlePtr::INVALID_INDEX)
+        goto empty_event;
     entry = &as::g_HandleTable[idx];
     // FAKE: keeps `entry` a value of its own.
     FAKE_VALUE(entry);
-    if (entry->ptr == ctx) goto valid_event;
+    if (entry->ptr == ctx)
+        goto valid_event;
 empty_event:
     npc->m_DamageEvent.m_Serial = 0;
     npc->m_DamageEvent.m_Index = as::HandlePtr::INVALID_INDEX;
@@ -49,8 +52,8 @@ valid_event:
             const u8* tbl3 = reinterpret_cast<const u8*>(
                 __builtin_annotation(reinterpret_cast<u64>(as::g_HandleTable), "fake"));
             res = (*reinterpret_cast<const u64*>(tbl3 + (static_cast<u64>(idx) << 4)) == serial)
-                ? static_cast<as::Context*>(p)
-                : nullptr;
+                      ? static_cast<as::Context*>(p)
+                      : nullptr;
         } else {
             res = nullptr;
         }

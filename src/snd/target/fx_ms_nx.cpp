@@ -56,13 +56,19 @@ void FxMSNX::Disable() {
 }
 
 /** Whether the audio renderer has let go of the effect, so that it can be deleted. */
-bool FxMSNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
+bool FxMSNX::IsRemovable() {
+    return m_Target->m_Aux.get()->IsRemovable();
+}
 
 /** Switches filter `index` off. */
-void FxMSNX::ResetFilter(s32 index) { GetEffect()->ResetFilter(index); }
+void FxMSNX::ResetFilter(s32 index) {
+    GetEffect()->ResetFilter(index);
+}
 
 /** Makes filter `index` a peaking equaliser. */
-void FxMSNX::SetPeakingEQ(s32 index, u16 frequency, f32 q, f32 gain) { GetEffect()->SetPeakingEQ(index, frequency, q, gain); }
+void FxMSNX::SetPeakingEQ(s32 index, u16 frequency, f32 q, f32 gain) {
+    GetEffect()->SetPeakingEQ(index, frequency, q, gain);
+}
 
 }  // namespace target
 }  // namespace snd

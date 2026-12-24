@@ -106,7 +106,10 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
 
 BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const ModelObj::InitArg& arg)
     : ModelObj(manager, scene.get(), arg),
-      m_Memory(nullptr), m_Source(nullptr), m_Model(nullptr), m_Radius(1.0f),
+      m_Memory(nullptr),
+      m_Source(nullptr),
+      m_Model(nullptr),
+      m_Radius(1.0f),
       m_InstanceCount(0) {
     m_TiltsBySway = false;
     m_SwayScale = 0.01f;

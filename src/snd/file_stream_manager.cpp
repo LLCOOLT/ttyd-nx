@@ -18,8 +18,7 @@ FileStreamManager* FileStreamManager::s_Instance;
 
 /** Every file, stream and cache entry starts out free. */
 FileStreamManager::FileStreamManager(Manager* manager)
-    : m_Files(), m_Streams(), m_Manager(manager), m_StreamCount(0), m_FileCount(0), m_Loading(false),
-      m_Cache() {
+    : m_Files(), m_Streams(), m_Manager(manager), m_StreamCount(0), m_FileCount(0), m_Loading(false), m_Cache() {
     for (s32 i = 0; i < FILE_COUNT; i++) {
         memset(m_Files[i].m_Name, 0, sizeof(m_Files[i].m_Name));
         m_Files[i].m_Handle.clear();
@@ -195,13 +194,19 @@ void FileStreamManager::CacheLoad(u32 group, const char* name) {
 }
 
 /** Reads the file of the sound `name` into the cache that is always kept. */
-void FileStreamManager::CacheLoadCommon(const char* name) { CacheLoad(CACHE_COMMON, name); }
+void FileStreamManager::CacheLoadCommon(const char* name) {
+    CacheLoad(CACHE_COMMON, name);
+}
 
 /** Reads the file of the sound `name` into the cache of the field. */
-void FileStreamManager::CacheLoadField(const char* name) { CacheLoad(CACHE_FIELD, name); }
+void FileStreamManager::CacheLoadField(const char* name) {
+    CacheLoad(CACHE_FIELD, name);
+}
 
 /** Reads the file of the sound `name` into the cache of the battle. */
-void FileStreamManager::CacheLoadBattle(const char* name) { CacheLoad(CACHE_BATTLE, name); }
+void FileStreamManager::CacheLoadBattle(const char* name) {
+    CacheLoad(CACHE_BATTLE, name);
+}
 
 /** Uncounts every file of a cache group. */
 void FileStreamManager::CacheUnloadFull(u32 group) {
@@ -215,13 +220,19 @@ void FileStreamManager::CacheUnloadFull(u32 group) {
 }
 
 /** Empties the cache that is always kept. */
-void FileStreamManager::CacheUnloadCommonFull() { CacheUnloadFull(CACHE_COMMON); }
+void FileStreamManager::CacheUnloadCommonFull() {
+    CacheUnloadFull(CACHE_COMMON);
+}
 
 /** Empties the cache of the field. */
-void FileStreamManager::CacheUnloadFieldFull() { CacheUnloadFull(CACHE_FIELD); }
+void FileStreamManager::CacheUnloadFieldFull() {
+    CacheUnloadFull(CACHE_FIELD);
+}
 
 /** Empties the cache of the battle. */
-void FileStreamManager::CacheUnloadBattleFull() { CacheUnloadFull(CACHE_BATTLE); }
+void FileStreamManager::CacheUnloadBattleFull() {
+    CacheUnloadFull(CACHE_BATTLE);
+}
 
 /** Whether every cached file has loaded. */
 bool FileStreamManager::IsReadyCache() {

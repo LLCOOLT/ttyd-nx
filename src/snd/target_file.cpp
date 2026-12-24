@@ -32,13 +32,19 @@ void TargetFile::LoadNow() {
 }
 
 /** Whether the file has been read. */
-bool TargetFile::IsLoaded() { return m_File->isFlag(fs::File::FLAG_READY); }
+bool TargetFile::IsLoaded() {
+    return m_File->isFlag(fs::File::FLAG_READY);
+}
 
 /** The bytes of the file, null before Load. */
-void* TargetFile::GetData() { return m_File != nullptr ? m_File->getData() : nullptr; }
+void* TargetFile::GetData() {
+    return m_File != nullptr ? m_File->getData() : nullptr;
+}
 
 /** The size of the file, 0 before Load. */
-u32 TargetFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
+u32 TargetFile::GetSize() {
+    return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0;
+}
 
 /** Has no work once a frame. */
 void TargetFile::Update() {}

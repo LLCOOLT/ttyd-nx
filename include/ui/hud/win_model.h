@@ -18,7 +18,7 @@ namespace fld {
 namespace data {
 struct UIMailData;
 struct UIGallerySoundData;
-}
+}  // namespace data
 }  // namespace fld
 }  // namespace wld
 
@@ -349,7 +349,6 @@ void winLogListPreviewSet(WinWork* wp, s32 list, s32 row);
 /** Scrolls the badge or recipe log list towards `row`. */
 void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32 cursor, s32 count,
                       s32 visible, s32 rows);
-
 
 // ---- The log's lists and memo, the units and the open letter (src/ui/hud/win_main.cpp).
 

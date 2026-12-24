@@ -63,7 +63,9 @@ PartySelect::~PartySelect() {
 }
 
 /** Asks the HUD manager to delete the window. */
-void PartySelect::close() { m_Destroy = true; }
+void PartySelect::close() {
+    m_Destroy = true;
+}
 
 /** Opens the window when two partners or more can be chosen, stopping Mario for it. */
 void PartySelect::open() {
@@ -90,13 +92,15 @@ void PartySelect::open() {
 }
 
 /** Whether the partner has joined Mario and is not away at the moment. */
-static bool InParty(const pouch::PouchParty& member) { return member.joined && !member.away; }
+static bool InParty(const pouch::PouchParty& member) {
+    return member.joined && !member.away;
+}
 
 /** Lists the partners that joined and are not away, in the window's order. */
 void PartySelect::collectParty() {
     // The wheel's order of the partners.
     static const s32 ORDER[] = {pouch::PARTY_CHRISTINE, pouch::PARTY_NOKOTARO, pouch::PARTY_CLOUD, pouch::PARTY_YOSHI,
-                                pouch::PARTY_VIVIAN,    pouch::PARTY_BARREL,   pouch::PARTY_CHUCHULINA};
+                                pouch::PARTY_VIVIAN, pouch::PARTY_BARREL, pouch::PARTY_CHUCHULINA};
     m_Count = 0;
     pouch::PouchData* pouch = pouch::g_PouchData;
     for (s32 i = 0; i < 7; i++) {
@@ -124,7 +128,14 @@ namespace {
 
 /** The wheel's locator of each party id. */
 const char* const PARTY_LOCATORS[pouch::PARTY_COUNT] = {
-    "Lct_KURS", "Lct_KURS", "Lct_NOKT", "Lct_BOMB", "Lct_YOSB", "Lct_CLDA", "Lct_VVA", "Lct_TYUR",
+    "Lct_KURS",
+    "Lct_KURS",
+    "Lct_NOKT",
+    "Lct_BOMB",
+    "Lct_YOSB",
+    "Lct_CLDA",
+    "Lct_VVA",
+    "Lct_TYUR",
 };
 
 /** Whether the animation on channel `channel` of `layer` (or of its part on `part`) is still playing. */
@@ -228,7 +239,7 @@ void UpdateCursor(PartySelect& p) {
     u32 trigger = hid::g_Manager->m_PadTrigger;
     if (!p.m_HadInput) {
         if ((trigger & (hid::PAD_RS_LEFT | hid::PAD_RS_RIGHT | hid::PAD_LS_LEFT | hid::PAD_LS_RIGHT |
-                       hid::PAD_LEFT | hid::PAD_RIGHT)) == 0) {
+                        hid::PAD_LEFT | hid::PAD_RIGHT)) == 0) {
             return;
         }
         p.m_HadInput = true;
@@ -278,8 +289,8 @@ void OpenWheel(PartySelect& p) {
         math::Vec3 world = mario->m_Position;
         world += math::Vec3(0.0f, 5.0f, 0.0f);
         math::Vec3 pixel = camera->calcScreenPos(static_cast<math::Vec3*>(&screen), world)
-            ? math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f)
-            : math::Vec3(1920.0f, 1080.0f, 1.0f);
+                               ? math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f)
+                               : math::Vec3(1920.0f, 1080.0f, 1.0f);
         if (p.m_Layer.m_Model != nullptr) {
             f32 x = pixel.get_x() - 960.0f;
             f32 y = 540.0f - pixel.get_y();
@@ -312,7 +323,7 @@ void OpenWheel(PartySelect& p) {
             }
         }
         p.m_Layer.playPartAnim(lct, i == cursor ? "Info_PartyChange_Icon_Select" : "Info_PartyChange_Icon_Default", 1,
-                             false, false, false);
+                               false, false, false);
         p.m_Layer.removeAnime(lct, 3);
         p.m_Layer.playPartAnim(lct, "Info_PartyChange_Icon_In", 2, false, false, false);
         p.m_Layer.showLocator(lct);
@@ -347,7 +358,7 @@ void OpenWheel(PartySelect& p) {
 /** Plays the decision of the partner chosen. */
 void DecidePartner(PartySelect& p) {
     p.m_Layer.playPartAnim(PARTY_LOCATORS[p.m_Party[p.m_Cursor]], "Info_PartyChange_Icon_Decide", 3, true, false,
-                         false);
+                           false);
     snd::se::Play("", "SE_SYS_PartyChange_Deside", snd::Fade(0.0f), 0.0f, 1.0f);
     p.m_State = PARTY_SELECT_STATE_DECIDED;
 }

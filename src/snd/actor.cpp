@@ -17,9 +17,7 @@ namespace snd {
  * channels.
  */
 Actor::Actor(Manager* owner, const char* name, s32 type, s32 option)
-    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Type(0), m_IsMoving(false), m_MovePos(),
-      m_TargetPos(), m_IsActive(false), reserved_901(), m_IsTargetPosChanged(false), m_IsPosReset(false),
-      m_IsWarp(false), m_ScaleXZ(1.0f), m_ScaleY(1.0f), m_Flags(0) {
+    : Obj(owner, name), m_Node(), m_Target(nullptr), m_Type(0), m_IsMoving(false), m_MovePos(), m_TargetPos(), m_IsActive(false), reserved_901(), m_IsTargetPosChanged(false), m_IsPosReset(false), m_IsWarp(false), m_ScaleXZ(1.0f), m_ScaleY(1.0f), m_Flags(0) {
     m_Target = static_cast<target::Sound3DActorNX*>(g_Target->CreateSound3DActor(type, option));
     SetFlags(g_Proxy->GetDefaultVoiceFlags());
 }
@@ -39,7 +37,9 @@ Actor::~Actor() {
 }
 
 /** Destroys the actor, once the manager has let it go. */
-void Actor::Release() { m_Owner->DestroyReleasedActor(this); }
+void Actor::Release() {
+    m_Owner->DestroyReleasedActor(this);
+}
 
 /** Has no work here; the manager calls UpdateActor. */
 void Actor::Update() {}
@@ -151,7 +151,9 @@ void Actor::UpdateTarget() {
 }
 
 /** Leaves the manager's lists, to be released once its voices are done. */
-void Actor::Detach() { m_Owner->ReleaseActor(this); }
+void Actor::Detach() {
+    m_Owner->ReleaseActor(this);
+}
 
 /** Puts the actor at a place at once. An actor that follows another one stays with it. */
 void Actor::SetPos(f32 x, f32 y, f32 z) {
@@ -173,7 +175,9 @@ void Actor::SetPos(f32 x, f32 y, f32 z) {
 }
 
 /** Puts the actor at a place at once. */
-void Actor::SetPos(const fnd::Vec3& pos) { SetPos(pos.x, pos.y, pos.z); }
+void Actor::SetPos(const fnd::Vec3& pos) {
+    SetPos(pos.x, pos.y, pos.z);
+}
 
 /** Sets the position to move to over the next frames, or to jump to. */
 void Actor::MovePos(const fnd::Vec3& pos) {
@@ -242,7 +246,9 @@ fnd::Vec3 Actor::GetSurroundPos() const {
 }
 
 /** Sets a free number on the actor's sound in the back end. */
-void Actor::SetUserParam(s32 param) { m_Target->SetUserParam(param); }
+void Actor::SetUserParam(s32 param) {
+    m_Target->SetUserParam(param);
+}
 
 /** The volume of the actor, times that of its action set. */
 f32 Actor::CalcVolume() const {
@@ -263,18 +269,28 @@ f32 Actor::CalcLpf() const {
 }
 
 /** Sets all flags of the actor. They start out as the back end's default flags. */
-void Actor::SetFlags(u32 flags) { m_Flags = flags; }
+void Actor::SetFlags(u32 flags) {
+    m_Flags = flags;
+}
 
 /** All flags of the actor. */
-u32 Actor::GetFlags() const { return m_Flags; }
+u32 Actor::GetFlags() const {
+    return m_Flags;
+}
 
 /** Sets the given flags of the actor and leaves the others. */
-void Actor::OnFlags(u32 flags) { m_Flags |= flags; }
+void Actor::OnFlags(u32 flags) {
+    m_Flags |= flags;
+}
 
 /** Clears the given flags of the actor. */
-void Actor::OffFlags(u32 flags) { m_Flags &= ~flags; }
+void Actor::OffFlags(u32 flags) {
+    m_Flags &= ~flags;
+}
 
 /** Whether any of the given flags is set. */
-bool Actor::IsFlags(u32 flags) const { return (m_Flags & flags) != 0; }
+bool Actor::IsFlags(u32 flags) const {
+    return (m_Flags & flags) != 0;
+}
 
 }  // namespace snd

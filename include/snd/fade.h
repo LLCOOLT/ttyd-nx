@@ -70,8 +70,7 @@ public:
     class CtrlTypeTime : public CtrlBase {
     public:
         CtrlTypeTime()
-            : m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f),
-              m_Duration(0.0f), m_CurrentCurve(0) {
+            : m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_CurrentCurve(0) {
             m_Value = 0.0f;
         }
         /** Takes the time and curve of the fade data, if any. */

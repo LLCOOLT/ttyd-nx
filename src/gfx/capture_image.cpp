@@ -112,7 +112,6 @@ CaptureImage::CaptureImage(Manager& manager)
       m_IsCleared(false),
       m_WritesStencilMask(true),
       m_UsesViewport(false) {
-
     m_CopyShaders[0] = std::make_shared<Shader>("filter", "copy");
     m_CopyShaders[0]->addOption("v_flip", 0);
     m_CopyShaders[0]->addOption("alpha_fixed_to_1", 1);

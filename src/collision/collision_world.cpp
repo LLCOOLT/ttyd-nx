@@ -203,7 +203,7 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     {
         SegmentFaces work;
         m_Scene->m_Tree->checkSegmentScene(segment, &hit,
-            ListOf(work), filter, exclude, 0);
+                                           ListOf(work), filter, exclude, 0);
     }
     if (hit.m_Object == nullptr) {
         return false;
@@ -221,7 +221,7 @@ bool CollisionWorld::checkSegment(CollisionResult* result, const CollisionSegmen
     {
         SegmentFaces work;
         m_Scene->m_Tree->checkSegmentScene(segment, &hit,
-            ListOf(work), filter, 0, 0);
+                                           ListOf(work), filter, 0, 0);
     }
     if (hit.m_Object == nullptr) {
         return false;
@@ -351,7 +351,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             floorSeg.m_Start = cand + floorStartOff;
             floorSeg.m_End = cand + floorEndOff;
             m_Scene->m_Tree->checkSegmentScene(floorSeg, &res,
-                ListOf(faces), nullptr, 0, 0);
+                                               ListOf(faces), nullptr, 0, 0);
             f32 ny = res.m_Hit.m_Normal.get_y();
             if (res.m_Object == nullptr || collision::dbg::g_DebugFlag.m_FloorNormalY >= ny) {
                 break;
@@ -371,7 +371,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             wallSeg.m_Start = raisedPos;
             wallSeg.m_End = cand + upOffset;
             m_Scene->m_Tree->checkSegmentScene(wallSeg, &wallRes,
-                ListOf(faces), nullptr, 0, 0);
+                                               ListOf(faces), nullptr, 0, 0);
             if (wallRes.m_Object != nullptr) {
                 break;
             }
@@ -380,7 +380,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             upSeg.m_Start = res.m_Hit.m_Pos + minStepUp;
             upSeg.m_End = res.m_Hit.m_Pos + fullUp;
             m_Scene->m_Tree->checkSegmentScene(upSeg, &upRes,
-                ListOf(faces), nullptr, 0, 0);
+                                               ListOf(faces), nullptr, 0, 0);
             if (upRes.m_Object != nullptr) {
                 break;
             }
@@ -389,7 +389,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
             downSeg.m_Start = res.m_Hit.m_Pos + fullUp;
             downSeg.m_End = res.m_Hit.m_Pos + minStepUp;
             m_Scene->m_Tree->checkSegmentScene(downSeg, &downRes,
-                ListOf(faces), nullptr, 0, 0);
+                                               ListOf(faces), nullptr, 0, 0);
             if (downRes.m_Object != nullptr) {
                 break;
             }
@@ -530,7 +530,7 @@ static bool CheckCeilingSegment(const math::Vec3& start, const math::Vec3& end, 
         CollisionResult hit;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         found = tree->checkSegmentScene(segment, &hit,
-            ListOf(work), IsUpwardFace, *mask, 0);
+                                        ListOf(work), IsUpwardFace, *mask, 0);
         if (found) {
             CollisionResult* last = &g_CollisionScene->m_Scene->m_LastResult;
             *last = hit;
@@ -592,8 +592,7 @@ static_assert(sizeof(LastContact) == sizeof(collision::walker::HitContactData), 
 // FAKE: stands for Shape's copy constructor, which would copy the index too.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
-        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
-          m_Group(o.m_Group), m_Name(o.m_Name) {}
+        : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute), m_Group(o.m_Group), m_Name(o.m_Name) {}
     CBShapeData::Aabb* m_Aabb;
     CBShapeData::Obb* m_Obb;
     ConvexHull* m_Hull;
@@ -686,7 +685,9 @@ static inline bool IsWallRayFromCeiling(bool isPartner) {
 }
 
 /** Whether the collision object is enabled and active. */
-static inline bool IsOwnerActive(const collision::object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
+static inline bool IsOwnerActive(const collision::object::ObjRoot& obj) {
+    return obj.m_Enabled && obj.m_Active;
+}
 
 /** Does nothing with the vector `v`. */
 // FAKE: `v` stays in memory until this call is inlined, which changes the order of later stores.
@@ -1040,9 +1041,15 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                     if (rayHit) {
                         // FAKE: nine empty asms without effect. They make this part of the loop weigh more when the
                         // compiler decides which values to keep at hand.
-                        FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
-                        FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
-                        FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
+                        FAKE_BARRIER_VOLATILE();
                         chr->m_HitResultFlags |= collision::hit::HIT_MAP_WALL;
                         const CollisionResult& last =
                             g_CollisionScene->m_Scene->m_LastResult;
@@ -1673,7 +1680,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
  */
 // FAKE: noinline: the original calls it everywhere, where the compiler would copy it into its callers.
 __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, math::Vec3* normal,
-                                 const u64* mask, FaceFilter filter) {
+                                                           const u64* mask, FaceFilter filter) {
     math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
     math::Vec3 hitNormal(0.0f, 0.0f, 0.0f);
     bool found;
@@ -1685,7 +1692,7 @@ __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& sta
         CollisionResult hit;
         std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
         found = tree->checkSegmentScene(segment, &hit,
-            ListOf(work), filter, *mask, 0);
+                                        ListOf(work), filter, *mask, 0);
         if (found) {
             CollisionResult* last = &g_CollisionScene->m_Scene->m_LastResult;
             *last = hit;
@@ -2298,7 +2305,6 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     math::Vec3 perp;
     perp = n - proj;
 
-
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
     math::Vec3 dir = perp;
     if (!dir.Normalize()) {
@@ -2390,9 +2396,9 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
  * the distance along the normal, up to `d`.
  */
 static inline bool IntersectSegmentTriangleWithNormal(const nn::util::Vector3fType* p,
-                                                   const nn::util::Vector3fType* a, const math::Vec3& ab,
-                                                   const math::Vec3& ac, const math::Vec3& qp, const math::Vec3& n,
-                                                   f32 d, f32* t) {
+                                                      const nn::util::Vector3fType* a, const math::Vec3& ab,
+                                                      const math::Vec3& ac, const math::Vec3& qp, const math::Vec3& n,
+                                                      f32 d, f32* t) {
     math::Vec3 ap = Load(p) - Load(a);
     *t = ap.Dot(n);
     if (*t < 0.0f || *t > d) {
@@ -2415,8 +2421,8 @@ static inline bool IntersectSegmentTriangleWithNormal(const nn::util::Vector3fTy
 // FAKE: noinline: the original calls it, where the compiler would copy it into HitSphereTriangle.
 __attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::Vector3fType* p,
                                                                 const nn::util::Vector3fType* q,
-                                      const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
-                                      const nn::util::Vector3fType* c, f32* t) {
+                                                                const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
+                                                                const nn::util::Vector3fType* c, f32* t) {
     math::Vec3 ab = Load(b) - Load(a);
     math::Vec3 ac = Load(c) - Load(a);
     math::Vec3 qp = Load(p) - Load(q);
@@ -2434,7 +2440,9 @@ __attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::
 }
 
 /** The vectors of a CapsuleTriangleHit as math::Vec3, whose assignment clears w. */
-static inline math::Vec3& AsVec3(nn::util::Vector3fType& v) { return static_cast<math::Vec3&>(v); }
+static inline math::Vec3& AsVec3(nn::util::Vector3fType& v) {
+    return static_cast<math::Vec3&>(v);
+}
 
 /**
  * Whether the upright cylinder of `radius` and `height` that stands at `foot` touches the triangle

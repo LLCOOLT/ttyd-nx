@@ -218,7 +218,8 @@ void UIEnemyName::draw() {
                     m_FirstSelect = false;
                     s32 start = targets.m_Current;
                     while (g_BattleWork->getUnit(targets.m_Targets[targets.m_Order[targets.m_Current]].m_UnitId)
-                               ->m_Attribute & unit::UNITATTR_Corpse) {
+                               ->m_Attribute &
+                           unit::UNITATTR_Corpse) {
                         targets.m_Current++;
                         if (targets.m_Current >= targets.m_TargetCount) {
                             targets.m_Current = start;

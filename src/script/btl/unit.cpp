@@ -3445,8 +3445,8 @@ static as::string GetBackItem(s32 id) {
                 item::ItemHandle last;
                 for (u32 i = 0; i < static_cast<u32>(unit->m_StolenCoin); i++) {
                     item::ItemHandle coin = BackItems()->entryBound(BACK_ITEM_NAME, item.c_str(),
-                                                        static_cast<f32>(i) * BACK_COIN_INTERVAL, 1.0f,
-                                                        BACK_COIN_HEIGHT);
+                                                                    static_cast<f32>(i) * BACK_COIN_INTERVAL, 1.0f,
+                                                                    BACK_COIN_HEIGHT);
                     if (coin.get() != nullptr) {
                         PlaceBackItem(coin, unit);
                         last = coin;
@@ -3756,10 +3756,12 @@ static void StartAvoid(s32 id, s32 code) {
                 // unit array's address ready for the whole loop.
                 if (unit->m_KindId == UNITKIND_PARTY) {
                     other = reinterpret_cast<wld::btl::BattleWork*>(
-                        __builtin_annotation(reinterpret_cast<uintptr_t>(g_BattleWork), "fake"))->getMario();
+                                __builtin_annotation(reinterpret_cast<uintptr_t>(g_BattleWork), "fake"))
+                                ->getMario();
                 } else {
                     other = reinterpret_cast<wld::btl::BattleWork*>(
-                        __builtin_annotation(reinterpret_cast<uintptr_t>(g_BattleWork), "fake"))->getParty();
+                                __builtin_annotation(reinterpret_cast<uintptr_t>(g_BattleWork), "fake"))
+                                ->getParty();
                 }
                 if (other != nullptr && pos.get_x() <= other->m_Position.get_x()) {
                     f32 y = pos.get_y();
@@ -3768,7 +3770,7 @@ static void StartAvoid(s32 id, s32 code) {
                 }
             }
             g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(AC_SUCCESS_AVOID, pos.get_x(),
-                                                                               pos.get_y(), pos.get_z());
+                                                                                pos.get_y(), pos.get_z());
         }
         unit->m_DamagePattern = 0;
         if (unit->m_DamageEvent.m_Func.getInt() != 0) {
@@ -3835,7 +3837,7 @@ static void RunDataEventChild(s32 id, s32 index) {
                 as::Context* target = handle.get();
                 const as::Variable& firstWork = context->m_LocalWork[0];
                 target->m_LocalWork[0].setVariable(firstWork);
-                #pragma clang loop unroll(full)
+#pragma clang loop unroll(full)
                 for (s32 i = 1; i < as::LOCAL_WORK_COUNT; i++) {
                     const as::Variable& work = context->m_LocalWork[i];
                     handle.get()->m_LocalWork[i].setVariable(work);
@@ -3885,7 +3887,7 @@ static void RunDataEvent(s32 id, s32 index) {
             as::Context* target = handle.get();
             const as::Variable& firstWork = context->m_LocalWork[0];
             target->m_LocalWork[0].setVariable(firstWork);
-            #pragma clang loop unroll(full)
+#pragma clang loop unroll(full)
             for (s32 i = 1; i < as::LOCAL_WORK_COUNT; i++) {
                 const as::Variable& work = context->m_LocalWork[i];
                 handle.get()->m_LocalWork[i].setVariable(work);
@@ -4310,7 +4312,7 @@ static const s32 ENEMY_ITEM_STEP_WAIT = 2;
 /** The weapon an enemy uses the item weapon `weapon` with: `enemy` (its "_E" variant) when there is one. */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 static inline __attribute__((always_inline)) data::WEAPON* FindEnemyItemWeapon(const as::string& enemy,
-                                                                            const as::string& weapon) {
+                                                                               const as::string& weapon) {
     data::WEAPON* found = data::g_WeaponTable.Find(enemy.c_str());
     if (found == nullptr) {
         found = data::g_WeaponTable.Find(weapon.c_str());
@@ -4881,7 +4883,7 @@ static void GetTakeoffPosition(s32 id, s32 t_unit, s32 t_parts, f32& x, f32& y, 
             }
         } else {
             x += (static_cast<f32>(tp->m_Data->m_JumpOffset) + 60.0f) *
-                        static_cast<f32>(g_BattleWork->m_Alliances[belong].m_FaceDirection);
+                 static_cast<f32>(g_BattleWork->m_Alliances[belong].m_FaceDirection);
         }
     }
     as::Context::current()->done();

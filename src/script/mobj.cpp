@@ -96,7 +96,7 @@ static MobjHandle Entry(const as::string& name, const as::string& kind, const ma
 // FAKE: gfx::Handle::operator-> with the texture's name read between the slot and the serial test. Not
 // static, or the handle's fields would be passed one by one.
 inline wld::base::Model* ModelWithTexture(const gfx::Handle<wld::base::Model>& model, s32 color,
-                                                 const char*& texture) {
+                                          const char*& texture) {
     u32 index = model.m_Index;
     ::util::HandleSlot* slots = ::util::g_HandleSlots[model.m_Type];
     ::util::HandleSlot& slot = slots[index];

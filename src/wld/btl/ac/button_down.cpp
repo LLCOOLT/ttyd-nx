@@ -45,10 +45,18 @@ const s32 AUTO_SUCCESS_RATE = 0;
  * of BTLPAD_TRIGGERRIGHT.
  */
 const u32 s_ButtonDownKeys[7] = {
-    BTLPAD_A, BTLPAD_B, BTLPAD_X, BTLPAD_Y, BTLPAD_TRIGGERLEFT, BTLPAD_TRIGGERRIGHT, 0xc000,
+    BTLPAD_A,
+    BTLPAD_B,
+    BTLPAD_X,
+    BTLPAD_Y,
+    BTLPAD_TRIGGERLEFT,
+    BTLPAD_TRIGGERRIGHT,
+    0xc000,
 };
 
-inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
+inline f32 FrameStep() {
+    return pouch::g_PouchData->fieldTimeStep;
+}
 
 }  // namespace
 

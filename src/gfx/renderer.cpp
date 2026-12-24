@@ -1398,28 +1398,28 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
 
 /** Blends a number for RenderParamsBlend::calc. */
 struct Blend {
-    void operator()(f32 RenderParams::*m) const {
+    void operator()(f32 RenderParams::* m) const {
         m_Blend->*m = Lerp(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
 };
 /** Blends an angle in degrees the short way round. */
 struct BlendAngle {
-    void operator()(f32 RenderParams::*m) const {
+    void operator()(f32 RenderParams::* m) const {
         m_Blend->*m = LerpAngle(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
 };
 /** Blends a whole number. */
 struct BlendInt {
-    void operator()(s32 RenderParams::*m) const {
+    void operator()(s32 RenderParams::* m) const {
         m_Blend->*m = LerpInt(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
 };
 /** Blends a switch: on unless the blend is exactly 0. */
 struct BlendBool {
-    void operator()(bool RenderParams::*m) const {
+    void operator()(bool RenderParams::* m) const {
         m_Blend->*m = LerpBool(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
@@ -1427,7 +1427,7 @@ struct BlendBool {
 /** Blends a vector or a colour. */
 struct BlendVector {
     template <class T>
-    void operator()(T RenderParams::*m) const {
+    void operator()(T RenderParams::* m) const {
         (m_Blend->*m)._v = VectorLerp((m_Blend->m_From->*m)._v, (m_Blend->m_To->*m)._v, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
@@ -1437,7 +1437,7 @@ struct BlendVector {
 // how it is compiled.
 struct Restore {
     template <class T>
-    void operator()(T RenderParams::*m, float32x4_t v) const {
+    void operator()(T RenderParams::* m, float32x4_t v) const {
         (m_Blend->*m)._v = v;
     }
     RenderParamsBlend* m_Blend;
@@ -1454,8 +1454,8 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     BlendBool blendBool{this};
     BlendVector blendVector{this};
     Restore restore{this};
-#define BLEND_VECTOR(m)                    \
-    {                                      \
+#define BLEND_VECTOR(m)              \
+    {                                \
         blendVector(m);              \
         restore(m, (this->*(m))._v); \
         restore(m, (this->*(m))._v); \
@@ -1826,7 +1826,8 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     if (tonemap != nullptr) {
         // The seven values, m_TonemapMaxBrightness to m_TonemapExponent, are a curve: copied whole.
         static_assert(offsetof(RenderParams, m_TonemapExponent) - offsetof(RenderParams, m_TonemapMaxBrightness) ==
-                          offsetof(post::Tonemap::Curve, m_Exponent), "RenderParams' tone map values");
+                          offsetof(post::Tonemap::Curve, m_Exponent),
+                      "RenderParams' tone map values");
         if (fetch) {
             std::memcpy(&values.m_TonemapMaxBrightness, &tonemap->m_Curve, sizeof(tonemap->m_Curve));
         } else {
@@ -1993,8 +1994,8 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
         if (bloom != nullptr) {
             const post::Bloom::Settings& settings = bloom->m_Settings;
             values.m_BloomParams._v = nn::util::neon::VectorSet(settings.m_Threshold, settings.m_Power,
-                                                               settings.m_BlendFactor,
-                                                               bloom->isHiddenByParams() ? 0.0f : 1.0f);
+                                                                settings.m_BlendFactor,
+                                                                bloom->isHiddenByParams() ? 0.0f : 1.0f);
         } else {
             values.m_BloomParams._v = nn::util::neon::VectorSet(1.0f, 1.0f, 1.0f, 0.0f);
         }

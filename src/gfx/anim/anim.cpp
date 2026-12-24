@@ -97,7 +97,7 @@ inline void VectorSinCosEstLocal(float32x4_t* pOutSin, float32x4_t* pOutCos, flo
  */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void ResetLocalMtx(nn::g3d::LocalMtx* local,
-                                                           const nn::g3d::ResBone& bone) {
+                                                         const nn::g3d::ResBone& bone) {
     local->flag = bone.GetFlag() & 0x0f870000;
     local->scale._v = LoadFloat3(&bone.GetScale().x);
 

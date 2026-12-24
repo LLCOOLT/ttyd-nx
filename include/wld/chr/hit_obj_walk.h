@@ -39,8 +39,7 @@ struct HitFaceSelection {
      */
     // FAKE: `unused` is passed by the callers (false for wallFaces, true for the others) but never read; weak keeps the
     // compiler from dropping it.
-    void selectWalls(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool slopeCheck, bool unused = false)
-        __asm__("_ZN3wld3chr16HitFaceSelection11selectWallsEPNS0_6HitObjEPK15CCollisionScenemb")
+    void selectWalls(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool slopeCheck, bool unused = false) __asm__("_ZN3wld3chr16HitFaceSelection11selectWallsEPNS0_6HitObjEPK15CCollisionScenemb")
         __attribute__((weak));
     /**
      * The faces that are not of `exclude` and lie flat enough to be floors, with `meshesOnly` only those of
@@ -113,9 +112,7 @@ typedef std::pair<s32, bool> SortedFaceHit;
  * centre is the start; the capsule reaches `m_Height` above it.
  */
 struct HitFaceHitList {
-    HitFaceHitList() : m_Radius(0.0f), m_Height(0.0f), m_MinY(-99999.0f), m_Exclude(0), m_Settle(false),
-                       m_FacingOnly(false), m_FirstTime(-1.0f), m_First(0), m_Inside(false), m_SizeX(0.0f),
-                       m_SizeZ(0.0f), m_Angle(0.0f), m_Ellipse(false) {}
+    HitFaceHitList() : m_Radius(0.0f), m_Height(0.0f), m_MinY(-99999.0f), m_Exclude(0), m_Settle(false), m_FacingOnly(false), m_FirstTime(-1.0f), m_First(0), m_Inside(false), m_SizeX(0.0f), m_SizeZ(0.0f), m_Angle(0.0f), m_Ellipse(false) {}
 
     /**
      * Takes the object's size across (x and z) and the angle and switch of its ellipse (the debug ellipse
@@ -262,8 +259,7 @@ static_assert(sizeof(HeadBumpHit) == 0x70, "HeadBumpHit layout");
 struct GroundRing {
     GroundRing(f32 radius, HitObj* obj, const CFaceList& faces, const s32* indices, const math::Vec3& center, f32 up,
                f32 length)
-        : m_Radius(radius), m_Obj(obj), m_Faces(faces), m_Indices(indices), m_Center(center), m_Up(up),
-          m_Length(length), m_Found(false) {
+        : m_Radius(radius), m_Obj(obj), m_Faces(faces), m_Indices(indices), m_Center(center), m_Up(up), m_Length(length), m_Found(false) {
         m_Info.m_Mesh = -2;
         m_Work[0] = 0;
         m_Work[1] = 0;

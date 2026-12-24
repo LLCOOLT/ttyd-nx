@@ -8,16 +8,16 @@ namespace unit {
 namespace boss {
 
 data::ENTRYUNIT entry_kenkyu = {"軍団ザコ魔法使い", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+                                math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 data::ENTRYUNIT entry_group1 = {"集団軍団ザコ１", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+                                math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 data::ENTRYUNIT entry_group2 = {"集団軍団ザコ２", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+                                math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 data::ENTRYUNIT entry_group3 = {"集団軍団ザコ３", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER,
-    math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
+                                math::Vec3(-1000.0f, -1000.0f, -1000.0f)};
 
 /** The events of unit_kanbu3 by index. */
 data::BATTLEDATA kanbu3_data_table[] = {

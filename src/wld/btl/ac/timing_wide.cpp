@@ -92,8 +92,8 @@ s32 TimingWideMain() {
         if (!(ac->m_Flags & ACPROPERTY_CONFUSE_ACT) || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             ac->m_TimingWideDisp = 1;
             ac->m_Step = ac->m_Params[0] == ACTIMINGWIDE_INPUTTYPE_STICK_LEFT_RELEASE_INPUT_WAIT
-                              ? TIMING_WIDE_STEP_WAIT_KEY
-                              : TIMING_WIDE_STEP_RUN;
+                             ? TIMING_WIDE_STEP_WAIT_KEY
+                             : TIMING_WIDE_STEP_RUN;
             return 1;
         } else {
             // A confused unit presses at random.
@@ -240,7 +240,6 @@ s32 TimingWideMain() {
         return 1;
     }
 }
-
 
 /** The action command's result (ACWork::m_Result). */
 s32 TimingWideResult() {

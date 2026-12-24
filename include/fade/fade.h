@@ -255,9 +255,7 @@ public:
     /** Creates the colour's object in `scene`, at the depth of channel `ch`, and starts the fade. */
     FadeSubColor(gfx::SceneObj* scene, const char* name, u32 type, s32 msec, const char* color,
                  u32 ch)
-        : m_Scene(scene), m_Color(nn::util::Color4f::ConstantBlack), m_TimeMs(msec),
-          m_Obj(nullptr), m_StartTicks(0), m_Name(name), m_Type(type), m_IsEnd(false),
-          m_IsKilled(false), m_Frame(0) {
+        : m_Scene(scene), m_Color(nn::util::Color4f::ConstantBlack), m_TimeMs(msec), m_Obj(nullptr), m_StartTicks(0), m_Name(name), m_Type(type), m_IsEnd(false), m_IsKilled(false), m_Frame(0) {
         setColor(color);
         const char* objName = nullptr;
         gfx::models::FillObj* obj = new gfx::models::FillObj(scene->m_Manager, scene, objName);
@@ -332,13 +330,7 @@ public:
     FadeSubModel(gfx::SceneObj* scene, const char* name, const char* file, const char* anim,
                  const char* secondAnim, u32 type, u32 ch, s32 msec, bool followsMario, bool loadsAsync,
                  const math::Vec3& center)
-        : m_Name(name), m_FileName(file), m_Anim(anim), m_SecondAnim(secondAnim), m_Type(type),
-          m_Channel(ch), m_TimeMs(msec), m_FollowsMario(followsMario), reserved_85(false),
-          m_Center(center),
-          m_Scene(scene), m_Model(nullptr), m_ModelFile(nullptr), m_IsEnd(false), reserved_bc(0),
-          m_IsModelCreated(false), m_IsKilled(false), m_IsFirstAnimEnded(false), m_HasGfxFilter(false),
-          m_SoundTarget(nullptr), m_Sound(), m_Sound2(),
-          m_IsFileReady(false), m_Work() {
+        : m_Name(name), m_FileName(file), m_Anim(anim), m_SecondAnim(secondAnim), m_Type(type), m_Channel(ch), m_TimeMs(msec), m_FollowsMario(followsMario), reserved_85(false), m_Center(center), m_Scene(scene), m_Model(nullptr), m_ModelFile(nullptr), m_IsEnd(false), reserved_bc(0), m_IsModelCreated(false), m_IsKilled(false), m_IsFirstAnimEnded(false), m_HasGfxFilter(false), m_SoundTarget(nullptr), m_Sound(), m_Sound2(), m_IsFileReady(false), m_Work() {
         std::string nameString(name);
         if (nameString.find("GfxFilter") != std::string::npos) {
             m_HasGfxFilter = true;

@@ -443,7 +443,8 @@ static void zakogun_damage_pose() {
     if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_MAX;) {
             s32 index = i++;
-            if (zakogun == nullptr) continue;
+            if (zakogun == nullptr)
+                continue;
             ZakoGun* zako = &zakogun[index];
             switch (zakogun_work->flag) {
             case ZAKOGUN_FORMATION_TOWER:

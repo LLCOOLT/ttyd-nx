@@ -22,7 +22,6 @@ struct UIMailData {
     const char* body2;  // 0x28
     s32 image;          // 0x30: the frame of the letter's picture, -1 for none
     s32 imageHeight;    // 0x34: the height the picture adds to the letter
-
 };
 static_assert(sizeof(UIMailData) == 0x38, "UIMailData layout");
 

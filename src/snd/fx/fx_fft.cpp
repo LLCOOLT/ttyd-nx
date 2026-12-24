@@ -23,7 +23,9 @@ FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, 
     : FxBase(owner, name, type, option), m_EQ(eq), m_EQ2(eq2) {}
 
 /** Gives the effect back to its manager. */
-void FxFFT::Release() { FxBase::Release(); }
+void FxFFT::Release() {
+    FxBase::Release();
+}
 
 }  // namespace fx
 }  // namespace snd
@@ -33,8 +35,7 @@ namespace atk {
 
 /** Allocates the buffers of a transform over 2048 samples and picks the Hann window. */
 FxFFT::FxFFT()
-    : m_FFTSize(0), m_SampleRate(0.0f), m_Unused(0), m_Window(0), m_ReadPos(0), m_WritePos(0), m_UnusedFlags(),
-      m_Floor(0) {
+    : m_FFTSize(0), m_SampleRate(0.0f), m_Unused(0), m_Window(0), m_ReadPos(0), m_WritePos(0), m_UnusedFlags(), m_Floor(0) {
     m_Samples.reset(static_cast<int32_t*>(snd::Alloc(SAMPLE_COUNT * sizeof(int32_t), 0x20)));
     std::memset(m_Samples.get(), 0, SAMPLE_COUNT * sizeof(int32_t));
     m_FFTSize = 2048;

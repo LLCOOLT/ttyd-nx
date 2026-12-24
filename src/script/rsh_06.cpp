@@ -738,7 +738,9 @@ void PlayFlyOffSe(math::Vec3 pos);
 static f32 s_PushTime;
 
 /** `deg` in radians. */
-static inline f32 DegToRad(f32 deg) { return deg * 6.2831855f / 360.0f; }
+static inline f32 DegToRad(f32 deg) {
+    return deg * 6.2831855f / 360.0f;
+}
 
 /** Whether the context of `handle` is running. */
 static inline bool IsRunning(const as::ContextHandle& handle) {
@@ -757,7 +759,9 @@ static inline bool IsShapeOn(const collision::hit::ShapeObj* shape) {
 }
 
 /** From `from` to `to` by `t`. */
-static inline f32 Lerp(f32 from, f32 to, f32 t) { return (1.0f - t) * from + t * to; }
+static inline f32 Lerp(f32 from, f32 to, f32 t) {
+    return (1.0f - t) * from + t * to;
+}
 
 /** The distance between `a` and `b` on the ground. */
 static inline f32 DistXZ(const math::Vec3& a, const math::Vec3& b) {
@@ -864,7 +868,7 @@ static inline bool FindFloorY(f32 x, f32 y, f32 z, f32& floorY) {
 // FAKE: not static: only the link inlines it, as the order in which updateCrowd's loop constants are
 // read in the game shows.
 HIDDEN void StartFloorJump(f32 x, f32 y, f32 z, f32 speed, f32 gravity, wld::fld::nannpc::MassNpc* npc,
-                                  rsh_06::MoamoaPart* part, u16 next) {
+                           rsh_06::MoamoaPart* part, u16 next) {
     wld::fld::g_Manager->m_GmapManager->getGmap();
     // Onto the floor below.
     f32 floorY;
@@ -1408,7 +1412,8 @@ void rsh_06::updateCrowd() {
                 running = context->m_State == as::Context::STATE_RUNNING || running;
             }
             if ((wld::fld::player::g_Manager->find("mario")->m_Flags->action &
-                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 || running) {
+                 (wld::fld::player::ACTION_VIVIAN_HIDE | wld::fld::player::ACTION_KOURA_ATTACK)) != 0 ||
+                running) {
                 // FAKE: calls until the link: the game keeps the two arms.
                 math::SetBitsAtLink(g_Moamoa->m_Flags, MOAMOAWORK_FLAG_PartyBusy);
             } else {

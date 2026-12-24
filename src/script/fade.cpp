@@ -110,7 +110,9 @@ static void SetCenter(s32 ch, math::Vec3 center) {
 }
 
 /** Whether no fade covers the screen. */
-static bool isBright() { return g_Manager->isBright(); }
+static bool isBright() {
+    return g_Manager->isBright();
+}
 
 /** Whether channel `ch` does not cover the screen. */
 static bool isBright(s32 ch) {

@@ -19,13 +19,13 @@ namespace player {
 
 /** Adds the cylinder `cyl` to `hitShape` as the part `name` in the group `group`; it touches nothing by itself. */
 static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::ObjRoot* hitShape, std::string_view name,
-                                                      const collision::shape::AACylinder& cyl, u32 group) {
+                                                           const collision::shape::AACylinder& cyl, u32 group) {
     return hitShape->addCylinder(name, cyl, group, 0);
 }
 
 /** The same for a sphere. */
 static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::ObjRoot* hitShape, std::string_view name,
-                                                      const collision::shape::Sphere& sphere, u32 group) {
+                                                           const collision::shape::Sphere& sphere, u32 group) {
     return hitShape->addSphere(name, sphere, group, 0);
 }
 

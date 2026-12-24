@@ -25,7 +25,6 @@ static_assert(offsetof(FrameRateSource, m_FrameRate) == 0x10, "FrameRateSource l
 /** Draws the shapes with the colour-metal coating. */
 class ColorMetalEffectRenderer : public RenderObj {
 public:
-
     /** The constants (0x10 bytes, slot 0xc of the pixel stage). */
     struct Constants {
         f32 m_Scroll;  // 0x00: m_Time / 60, clamped to [0, 1]

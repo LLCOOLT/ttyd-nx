@@ -17,11 +17,7 @@ const f32 FRAME_MSEC = 16.666666f;
 
 /** A trigger called `name` without data. */
 Trigger::Trigger(TriggerManager* manager, const char* name)
-    : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_TriggerSet(), m_Released(false),
-      m_Id(0), m_Fired(false), m_Actions(nullptr), m_TimerFired(false), m_ReleaseFired(false), m_Timer(0.0f),
-      m_Pos(), m_MinY(0.0f), m_MaxY(0.0f), m_Range(0.0f), m_Inside(false), m_EnterFired(false),
-      m_LeaveFired(true), m_Volume(1.0f), m_StringFired(false), m_FlagValue(0), m_LastFlagValue(0),
-      m_FlagFired(false), m_String(), m_Voice(), m_Slot(), m_Actor() {
+    : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_TriggerSet(), m_Released(false), m_Id(0), m_Fired(false), m_Actions(nullptr), m_TimerFired(false), m_ReleaseFired(false), m_Timer(0.0f), m_Pos(), m_MinY(0.0f), m_MaxY(0.0f), m_Range(0.0f), m_Inside(false), m_EnterFired(false), m_LeaveFired(true), m_Volume(1.0f), m_StringFired(false), m_FlagValue(0), m_LastFlagValue(0), m_FlagFired(false), m_String(), m_Voice(), m_Slot(), m_Actor() {
     nn::os::InitializeMutex(&m_Mutex, true, 0);
     m_String[0] = '\0';
 }
@@ -314,7 +310,9 @@ __attribute__((noinline)) void Trigger::Fire() {
 }
 
 /** Hands the trigger back to its manager. */
-void Trigger::Release() { m_Manager->ReleaseTrigger(this); }
+void Trigger::Release() {
+    m_Manager->ReleaseTrigger(this);
+}
 
 /**
  * Sets what the trigger waits for, and takes the present value of its event flag so that only a
@@ -333,16 +331,24 @@ void Trigger::SetData(const data::TriggerData* data) {
 }
 
 /** Sets the set the trigger belongs to. */
-void Trigger::SetTriggerSet(const Handle& set) { m_TriggerSet = set; }
+void Trigger::SetTriggerSet(const Handle& set) {
+    m_TriggerSet = set;
+}
 
 /** Sets the trigger's number; it runs the actions with the same one. */
-void Trigger::SetId(s32 id) { m_Id = id; }
+void Trigger::SetId(s32 id) {
+    m_Id = id;
+}
 
 /** Sets the voice that goes with the trigger. Nothing reads it from there. */
-void Trigger::SetVoice(const Handle& voice) { m_Voice = voice; }
+void Trigger::SetVoice(const Handle& voice) {
+    m_Voice = voice;
+}
 
 /** Sets the slot that goes with the trigger. Nothing reads it from there. */
-void Trigger::SetSlot(const Handle& slot) { m_Slot = slot; }
+void Trigger::SetSlot(const Handle& slot) {
+    m_Slot = slot;
+}
 
 /** Takes the action if its id is one of the data's actions. */
 void Trigger::AttachAction(Handle& handle) {
@@ -383,7 +389,9 @@ void Trigger::AttachAction(Handle& handle) {
 }
 
 /** Moves the trigger. */
-void Trigger::SetPos(const fnd::Vec3& pos) { m_Pos = pos; }
+void Trigger::SetPos(const fnd::Vec3& pos) {
+    m_Pos = pos;
+}
 
 /** Sets the lowest and the highest height at which the trigger works. */
 void Trigger::SetHeight(f32 min, f32 max) {
@@ -392,10 +400,14 @@ void Trigger::SetHeight(f32 min, f32 max) {
 }
 
 /** Sets the distance at which the trigger works. */
-void Trigger::SetRange(f32 range) { m_Range = range; }
+void Trigger::SetRange(f32 range) {
+    m_Range = range;
+}
 
 /** Sets the text that the trigger compares. */
-void Trigger::SetString(const char* str) { strcpy(m_String, str); }
+void Trigger::SetString(const char* str) {
+    strcpy(m_String, str);
+}
 
 }  // namespace evt
 }  // namespace snd

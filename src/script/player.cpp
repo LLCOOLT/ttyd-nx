@@ -85,7 +85,7 @@ static inline bool IsRecoverDangerKind(u8 kind) {
 // the code for a hit stands: after the last step for the first walk, after the first step for the others.
 template <bool ExpectHit>
 static inline __attribute__((always_inline)) bool CheckFloorSegmentWalk(const math::Vec3& start, const math::Vec3& end,
-                                                                      CollisionResult* result) {
+                                                                        CollisionResult* result) {
     math::Vec3 dir = end - start;
     if (!dir.Normalize()) {
         dir = math::Vec3(0.0f, -1.0f, 0.0f);
@@ -1373,37 +1373,37 @@ static void CustomStopNoResetPlayer(const as::string& stop_name, bool wait, bool
 /** Stops the player for an event under the name `stop_name`. */
 static void Stop(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, true,
-               false);
+                false);
 }
 
 /** Stops the player for an event under the name `stop_name`; he keeps his form. */
 static void StopNoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, true,
-               true);
+                true);
 }
 
 /** Stops the player for an event under the name `stop_name` and lets the partner's ability go on. */
 static void StopNoCancelParty(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, false,
-               false);
+                false);
 }
 
 /** Stops the player for an event and lets the partner's ability go on; the player keeps his form. */
 static void StopNoCancelPartyNoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, false,
-               true);
+                true);
 }
 
 /** Stops the player for an event under the name `stop_name` and waits until he stands. */
 static void StopWait(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true,
-                   true);
+                    true);
 }
 
 /** Stops the player for an event once he stands, and lets the partner's ability go on. */
 static void StopWaitNoCancelParty(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, false,
-                   true);
+                    true);
 }
 
 /** Tries to stop the player and waits; false when it could not. */
@@ -1415,19 +1415,19 @@ static bool WeakStopWait(const as::string& stop_name, bool wait_ground, bool no_
 /** Stops the player for an event under the name `stop_name` without hiding the status bar. */
 static void StopKeepUI(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true, true,
-               false);
+                false);
 }
 
 /** Stops the player for an event without hiding the status bar; he keeps his form. */
 static void StopKeepUINoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true, true,
-               true);
+                true);
 }
 
 /** StopWait that leaves the status bar. */
 static void StopWaitKeepUI(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true,
-                   true);
+                    true);
 }
 
 /** WeakStopWait that leaves the status bar. */
@@ -1512,19 +1512,20 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
         handle.m_Serial = 0;
         handle.m_Index = as::HandlePtr::INVALID_INDEX;
         goto done;
-    found: {
-        u64 offset = slot * sizeof(as::HandleEntry);
-        // FAKE: no code; both reads of the serial number then use this offset.
-        FAKE_VALUE(offset);
-        const u64* serial =
-            reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
-        u64 value = *serial;
-        handle.m_Serial = value;
-        handle.m_Index = slot;
-        if (entry->ptr != nullptr) {
-            ptr = *serial == value ? static_cast<as::Context*>(entry->ptr) : nullptr;
+    found:
+        {
+            u64 offset = slot * sizeof(as::HandleEntry);
+            // FAKE: no code; both reads of the serial number then use this offset.
+            FAKE_VALUE(offset);
+            const u64* serial =
+                reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
+            u64 value = *serial;
+            handle.m_Serial = value;
+            handle.m_Index = slot;
+            if (entry->ptr != nullptr) {
+                ptr = *serial == value ? static_cast<as::Context*>(entry->ptr) : nullptr;
+            }
         }
-    }
     done:
         handle.m_Ptr = ptr;
     }
@@ -1828,7 +1829,7 @@ static math::Vec3 GetGroundPos(const math::Vec3& from, const math::Vec3& to) {
     CollisionResult result;
     FaceFilter notFloor = [](const math::Vec3& normal) { f32 y = normal.get_y(); return collision::dbg::g_DebugFlag.m_FloorNormalY >= y; };
     bool hit = g_CollisionScene->checkSegment(&result, CollisionSegment(from, to), notFloor,
-                                        mask);
+                                              mask);
     math::Vec3 out;
     unsigned long long a, b;
     if (hit) {

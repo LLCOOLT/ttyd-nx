@@ -98,13 +98,14 @@ namespace pouch {
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<s32> s_GswEventTable;
 }  // namespace pouch
 
-
 namespace wld {
 namespace fld {
 
 namespace {
 /** No fiber. */
-sys::fiber::Fiber* NoFiber() { return nullptr; }
+sys::fiber::Fiber* NoFiber() {
+    return nullptr;
+}
 }  // namespace
 
 // FAKE: set by a call, since the game clears the pointer in code as it starts.
@@ -543,30 +544,33 @@ void StateEnterField::update() {
         const char* courseId = g_Manager->m_MapData->m_CourseId;
         const char* texBase = g_Manager->m_MapData->m_ModelName;
         {
-        std::map<std::string, std::string> jonMap = {
-            {"jon_01", "jon_00"}, {"jon_02", "jon_00"}, {"jon_03", "jon_00"},
-            {"jon_04", "jon_00"}, {"jon_05", "jon_00"},
-        };
-        auto it = jonMap.find(texBase);
-        if (it != jonMap.end()) {
-            texBase = it->second.c_str();
-        }
-        char path[128];
-        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.bntx", texBase);
-        gfx::g_Manager->m_TextureLibrary->loadDispos(4, path);
-        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.detail.bntx", texBase);
-        gfx::g_Manager->m_TextureLibrary->loadDispos(5, path);
-        if (std::strcmp(g_Manager->m_MapData->m_MapId, "las_06") == 0) {
-            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.bntx", g_Manager->m_MapData->m_MapId);
+            std::map<std::string, std::string> jonMap = {
+                {"jon_01", "jon_00"},
+                {"jon_02", "jon_00"},
+                {"jon_03", "jon_00"},
+                {"jon_04", "jon_00"},
+                {"jon_05", "jon_00"},
+            };
+            auto it = jonMap.find(texBase);
+            if (it != jonMap.end()) {
+                texBase = it->second.c_str();
+            }
+            char path[128];
+            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.bntx", texBase);
             gfx::g_Manager->m_TextureLibrary->loadDispos(4, path);
-            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.detail.bntx", g_Manager->m_MapData->m_MapId);
+            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.detail.bntx", texBase);
             gfx::g_Manager->m_TextureLibrary->loadDispos(5, path);
-        }
-        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s_btl.bntx", courseId);
-        gfx::g_Manager->m_TextureLibrary->loadDispos(6, path);
-        std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s_btl.detail.bntx",
-                      courseId);
-        gfx::g_Manager->m_TextureLibrary->loadDispos(7, path);
+            if (std::strcmp(g_Manager->m_MapData->m_MapId, "las_06") == 0) {
+                std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.bntx", g_Manager->m_MapData->m_MapId);
+                gfx::g_Manager->m_TextureLibrary->loadDispos(4, path);
+                std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s.detail.bntx", g_Manager->m_MapData->m_MapId);
+                gfx::g_Manager->m_TextureLibrary->loadDispos(5, path);
+            }
+            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s_btl.bntx", courseId);
+            gfx::g_Manager->m_TextureLibrary->loadDispos(6, path);
+            std::snprintf(path, sizeof(path), "contents:/graphics/textures/dispos/%s_btl.detail.bntx",
+                          courseId);
+            gfx::g_Manager->m_TextureLibrary->loadDispos(7, path);
         }
         m_Step = ENTER_STEP_WAIT_MODELS;
         return;
@@ -940,7 +944,8 @@ void StateExitField::update() {
             // At least two seconds (and a bit) of the effect.
             for (;;) {
                 s64 elapsed = nn::os::ConvertToTimeSpan(
-                    nn::os::Tick(sys::time::g_TimeManager->m_Timers[0].m_TotalTicks - startTick)).GetNanoSeconds();
+                                  nn::os::Tick(sys::time::g_TimeManager->m_Timers[0].m_TotalTicks - startTick))
+                                  .GetNanoSeconds();
                 if (elapsed > 2000999999) {
                     break;
                 }
@@ -1187,8 +1192,9 @@ void StateFieldEncount::update() {
             } else {
                 u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
                 s32 stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                                 pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
-                                ->m_Data - 1;
+                                                                pouch::s_GswEventTable.m_Count, hash, "STG9_00", 0))
+                                ->m_Data -
+                           1;
                 if (event->get_no() == stg9) {
                     btl::g_BattleWork->m_ContinueFieldBGM = true;
                     snd::Battle::EnterBattle(snd::data::GetDefineData("SND_FADE_BATTLE_IN")->value.f);
@@ -1362,8 +1368,8 @@ void EndBattle() {
         {
             u32 hash = snd::fnd::CalcCrc32("STG9_00", 0);
             stg9 = *(*snd::fnd::StringFind<s32>::Search(pouch::s_GswEventTable.m_Sorted,
-                                                         pouch::s_GswEventTable.m_Count, hash,
-                                                         "STG9_00", 0))
+                                                        pouch::s_GswEventTable.m_Count, hash,
+                                                        "STG9_00", 0))
                         ->m_Data;
         }
         s32 lastNo = stg9 - 1;
@@ -1907,7 +1913,7 @@ void StateBattle::update() {
             static_cast<snd::Listener*>(snd::g_Manager->GetListenerHandle(-1).GetPtr());
         listener->SetPos(s_SavedListenerPos);
         snd::g_Manager->SetListenerOffset(s_SavedListenerPos.x, s_SavedListenerPos.y,
-                                                      s_SavedListenerPos.z);
+                                          s_SavedListenerPos.z);
 
         pouch::PouchData* pouchData = pouch::g_PouchData;
         s_HasStolenItem = false;

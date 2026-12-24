@@ -191,17 +191,119 @@ static math::Vec3 s_SuifuAwayPos1[4] = {
 
 /** The motions of the minions running: two NPCs each. */
 static s16 s_GundanRunAnime[] = {
-    20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 26, 27, 27,
-    28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, -1,
+    20,
+    20,
+    21,
+    21,
+    22,
+    22,
+    23,
+    23,
+    24,
+    24,
+    25,
+    25,
+    26,
+    26,
+    27,
+    27,
+    28,
+    28,
+    29,
+    29,
+    30,
+    30,
+    31,
+    31,
+    32,
+    32,
+    33,
+    33,
+    -1,
 };
 
 /** The motions of the minions waiting: four NPCs each. */
 static s16 s_GundanWaitAnime[] = {
-    0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3,
-    4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7,
-    8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11,
-    12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 15, 15,
-    16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18, 19, 19, 19, 19,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    5,
+    5,
+    5,
+    5,
+    6,
+    6,
+    6,
+    6,
+    7,
+    7,
+    7,
+    7,
+    8,
+    8,
+    8,
+    8,
+    9,
+    9,
+    9,
+    9,
+    10,
+    10,
+    10,
+    10,
+    11,
+    11,
+    11,
+    11,
+    12,
+    12,
+    12,
+    12,
+    13,
+    13,
+    13,
+    13,
+    14,
+    14,
+    14,
+    14,
+    15,
+    15,
+    15,
+    15,
+    16,
+    16,
+    16,
+    16,
+    17,
+    17,
+    17,
+    17,
+    18,
+    18,
+    18,
+    18,
+    19,
+    19,
+    19,
+    19,
     -1,
 };
 
@@ -303,7 +405,8 @@ static inline void PushApartFromAll(wld::fld::nannpc::NanNpc* npc) {
 /** The end (-1) of the motion ids at `table`, looked for in at most 256 of them. */
 static inline const s16* FindAnimeEnd(const s16* table) {
     const s16* end = table;
-    for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {}
+    for (s32 i = 0; i < 256 && *end != -1; ++i, ++end) {
+    }
     return end;
 }
 
@@ -520,10 +623,50 @@ void gor_00::updateGundanNpc(wld::fld::nannpc::NanNpc* npc) {
 
 /** The motions of the sailors walking away. */
 static s16 s_SuifuAwayRunAnime[] = {
-    20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, -1,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    -1,
 };
 static s16 s_SuifuAwayWaitAnime[] = {
-    40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, -1,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    -1,
 };
 
 /**
@@ -738,13 +881,20 @@ static inline f32 AreaPush(const math::Vec3& pos) {
     f32 z = pos.get_z();
     s32 area;
     if (z <= -48.0f) {
-        area = x < baseX + 6.0f ? 20 : x < baseX + 8.0f ? 17 : x < baseX + 10.0f ? 13
-             : x < baseX + 12.0f ? 9 : x < baseX + 14.0f ? 4 : x < baseX + 16.0f;
+        area = x < baseX + 6.0f ? 20 : x < baseX + 8.0f ? 17
+                                   : x < baseX + 10.0f  ? 13
+                                   : x < baseX + 12.0f  ? 9
+                                   : x < baseX + 14.0f  ? 4
+                                                        : x < baseX + 16.0f;
     } else if (z <= -43.0f) {
-        area = x < baseX + 6.0f ? 16 : x < baseX + 8.0f ? 12 : x < baseX + 10.0f ? 8
-             : x < baseX + 12.0f ? 4 : x < baseX + 14.0f;
+        area = x < baseX + 6.0f ? 16 : x < baseX + 8.0f ? 12
+                                   : x < baseX + 10.0f  ? 8
+                                   : x < baseX + 12.0f  ? 4
+                                                        : x < baseX + 14.0f;
     } else if (z <= -36.0f) {
-        area = x < baseX + 6.0f ? 16 : x < baseX + 8.0f ? 4 : x < baseX + 10.0f ? 2 : x < baseX + 12.0f;
+        area = x < baseX + 6.0f ? 16 : x < baseX + 8.0f ? 4
+                                   : x < baseX + 10.0f  ? 2
+                                                        : x < baseX + 12.0f;
     } else {
         area = 0;
     }
@@ -800,8 +950,46 @@ static void gundan1000tai_hosei() {
 
 /** The motions of the sailors waiting: two NPCs each. */
 static const s16 s_SuifuWaitAnime[] = {
-    0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9,
-    10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 18, 18, 19, 19,
+    0,
+    0,
+    1,
+    1,
+    2,
+    2,
+    3,
+    3,
+    4,
+    4,
+    5,
+    5,
+    6,
+    6,
+    7,
+    7,
+    8,
+    8,
+    9,
+    9,
+    10,
+    10,
+    11,
+    11,
+    12,
+    12,
+    13,
+    13,
+    14,
+    14,
+    15,
+    15,
+    16,
+    16,
+    17,
+    17,
+    18,
+    18,
+    19,
+    19,
     -1,
 };
 

@@ -22,7 +22,7 @@ namespace gfx {
 namespace models {
 class ExtObj;
 }
-}
+}  // namespace gfx
 
 namespace wld {
 namespace fld {
@@ -258,8 +258,12 @@ struct MassNpc {
     u8 pad_64[0x70 - 0x64];
     // FAKE: anonymous unions, so Vec3's default constructor does not zero them first: the game has only
     // the constructor's plain copies of the SDK's constants.
-    union { math::Vec3 pos; };    // 0x70: y -1000 while a crowd NPC is hidden
-    union { math::Vec3 scale; };  // 0x80
+    union {
+        math::Vec3 pos;
+    };    // 0x70: y -1000 while a crowd NPC is hidden
+    union {
+        math::Vec3 scale;
+    };  // 0x80
     f32 basePosX;            // 0x90: moves the drawn model against its position
     f32 basePosY;            // 0x94
     f32 rotX;                // 0x98: degrees about rotCenter

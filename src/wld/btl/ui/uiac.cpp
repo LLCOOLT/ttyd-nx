@@ -123,23 +123,23 @@ void UIAC::update() {
     f32 maxX = 960.0f - limitX;
     f32 minY = limitY - 540.0f;
     f32 maxY = 540.0f - limitY;
-#define UPDATE_TEXT_STEP(outAnime)                                                           \
-    do {                                                                                     \
-        if (text.m_Step == AC_TEXT_STEP_IN) {                                                \
-            if (text.m_Layer->isAnimeLooped(1)) {                                            \
-                text.m_Step = AC_TEXT_STEP_SHOWN;                                            \
-            }                                                                                \
-        } else if (text.m_Step == AC_TEXT_STEP_SHOWN) {                                      \
+#define UPDATE_TEXT_STEP(outAnime)                                                            \
+    do {                                                                                      \
+        if (text.m_Step == AC_TEXT_STEP_IN) {                                                 \
+            if (text.m_Layer->isAnimeLooped(1)) {                                             \
+                text.m_Step = AC_TEXT_STEP_SHOWN;                                             \
+            }                                                                                 \
+        } else if (text.m_Step == AC_TEXT_STEP_SHOWN) {                                       \
             text.m_Timer -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate; \
-            if (text.m_Timer <= 0.0f) {                                                      \
-                text.m_Layer->changeAnime((outAnime), 1, 0, 0.0f);                           \
-                text.m_Step = AC_TEXT_STEP_OUT;                                              \
-            }                                                                                \
-        } else if (text.m_Step == AC_TEXT_STEP_OUT && text.m_Layer->isAnimeLooped(1)) {      \
-            text.m_Layer->hide();                                                            \
-            text.m_Step = AC_TEXT_STEP_NONE;                                                 \
-            text.m_Kind = AC_TEXT_NONE;                                                      \
-        }                                                                                    \
+            if (text.m_Timer <= 0.0f) {                                                       \
+                text.m_Layer->changeAnime((outAnime), 1, 0, 0.0f);                            \
+                text.m_Step = AC_TEXT_STEP_OUT;                                               \
+            }                                                                                 \
+        } else if (text.m_Step == AC_TEXT_STEP_OUT && text.m_Layer->isAnimeLooped(1)) {       \
+            text.m_Layer->hide();                                                             \
+            text.m_Step = AC_TEXT_STEP_NONE;                                                  \
+            text.m_Kind = AC_TEXT_NONE;                                                       \
+        }                                                                                     \
     } while (0)
 
     for (s32 i = 0; i < AC_TEXT_MAX; i++) {

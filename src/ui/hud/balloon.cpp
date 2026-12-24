@@ -269,8 +269,8 @@ __attribute__((noinline)) void Balloon::updatePosition(wld::chr::Chr* chr, math:
     worldPos = worldPos + m_Pos1;
     worldPos += offset;
     math::Vec3 screenPos = camera->calcScreenPos(static_cast<math::Vec3*>(&screen), worldPos)
-        ? math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f)
-        : math::Vec3(1920.0f, 1080.0f, 1.0f);
+                               ? math::Vec3(screen._v[0] * 960.0f + 960.0f, 540.0f - screen._v[1] * 540.0f, 0.0f)
+                               : math::Vec3(1920.0f, 1080.0f, 1.0f);
     f32 x = screenPos.get_x() - 960.0f;
     f32 y = 540.0f - screenPos.get_y();
     x += m_Pos0.GetX();
@@ -396,7 +396,9 @@ void Balloon::update() {
 }
 
 /** Not a notice. */
-s32 Item::getNotificationKind() { return 0; }
+s32 Item::getNotificationKind() {
+    return 0;
+}
 
 /** Does nothing; the notices use it to learn of a newer one. */
 void Item::onNoticeOpened() {}
@@ -404,7 +406,9 @@ void Item::onNoticeOpened() {}
 Item::~Item() {}
 
 /** Nothing to set up: the element is ready. */
-bool Item::prepare() { return true; }
+bool Item::prepare() {
+    return true;
+}
 
 }  // namespace hud
 }  // namespace ui

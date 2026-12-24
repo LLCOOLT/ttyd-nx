@@ -121,8 +121,9 @@ void AirUp::postCollision(Player* player) {
     if (player->m_Koopa2D) {
         collision::hit::RelayPoint* knockUp = nullptr;
         for (collision::hit::RelayPoint* point =
-             collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_KNOCKUP]; point != nullptr;
-                 point = point->m_Next) {
+                 collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_KNOCKUP];
+             point != nullptr;
+             point = point->m_Next) {
             if (point->m_Info->m_Place == collision::hit::HIT_PLACE_KNOCKUP) {
                 knockUp = point;
                 if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
@@ -153,7 +154,8 @@ void AirUp::postCollision(Player* player) {
         // that ends the jump with a plain fall; any other flattens Mario.
         collision::hit::RelayPoint* ceilingPoint = nullptr;
         for (collision::hit::RelayPoint* point =
-             collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_ONCEIL]; point != nullptr;
+                 collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_ONCEIL];
+             point != nullptr;
              point = point->m_Next) {
             if (point->m_Info->m_Place == collision::hit::HIT_PLACE_ONCEIL) {
                 ceilingPoint = point;
@@ -191,14 +193,22 @@ void AirUp::postCollision(Player* player) {
     if (!hitGrab && player->isJabaraJumpData()) {
         // The places around Mario where a spring jump looks for a bar to hang on to.
         static constexpr float32x4_t s_Offsets[17] = {
-            {0.0f, 0.0f, 0.0f, 0.0f},   {0.0f, 0.0f, -0.25f, 0.0f},
-            {0.0f, 0.0f, 0.25f, 0.0f},  {0.0f, 0.0f, -0.5f, 0.0f},
-            {0.0f, 0.0f, 0.5f, 0.0f},   {0.0f, 0.0f, -0.75f, 0.0f},
-            {0.0f, 0.0f, 0.75f, 0.0f},  {0.0f, 0.0f, -1.0f, 0.0f},
-            {0.0f, 0.0f, 1.0f, 0.0f},   {0.0f, 0.0f, -1.25f, 0.0f},
-            {0.0f, 0.0f, 1.25f, 0.0f},  {0.0f, 0.0f, -1.5f, 0.0f},
-            {0.0f, 0.0f, 1.5f, 0.0f},   {0.0f, 0.0f, -1.75f, 0.0f},
-            {0.0f, 0.0f, 1.75f, 0.0f},  {0.0f, 0.0f, -2.0f, 0.0f},
+            {0.0f, 0.0f, 0.0f, 0.0f},
+            {0.0f, 0.0f, -0.25f, 0.0f},
+            {0.0f, 0.0f, 0.25f, 0.0f},
+            {0.0f, 0.0f, -0.5f, 0.0f},
+            {0.0f, 0.0f, 0.5f, 0.0f},
+            {0.0f, 0.0f, -0.75f, 0.0f},
+            {0.0f, 0.0f, 0.75f, 0.0f},
+            {0.0f, 0.0f, -1.0f, 0.0f},
+            {0.0f, 0.0f, 1.0f, 0.0f},
+            {0.0f, 0.0f, -1.25f, 0.0f},
+            {0.0f, 0.0f, 1.25f, 0.0f},
+            {0.0f, 0.0f, -1.5f, 0.0f},
+            {0.0f, 0.0f, 1.5f, 0.0f},
+            {0.0f, 0.0f, -1.75f, 0.0f},
+            {0.0f, 0.0f, 1.75f, 0.0f},
+            {0.0f, 0.0f, -2.0f, 0.0f},
             {0.0f, 0.0f, 2.0f, 0.0f},
         };
         f32 height = player->m_Style->m_HitSize.get_y() * 2.0f + player->m_Style->m_HitOffsetY;

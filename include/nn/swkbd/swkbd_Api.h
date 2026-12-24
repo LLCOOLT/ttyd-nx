@@ -82,7 +82,9 @@ size_t GetRequiredStringBufferSize();
 Result ShowKeyboard(String* outText, const ShowKeyboardArg& arg);
 
 /** What ShowKeyboard gives when the user cancels. */
-inline bool IsResultCanceled(Result result) { return (result.GetInnerValueForDebug() & 0x3fffff) == 0x29f; }
+inline bool IsResultCanceled(Result result) {
+    return (result.GetInnerValueForDebug() & 0x3fffff) == 0x29f;
+}
 
 }  // namespace swkbd
 }  // namespace nn

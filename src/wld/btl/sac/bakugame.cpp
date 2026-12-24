@@ -294,9 +294,9 @@ s32 MainStar() {
         if (time <= 100) {
             ac->m_BakuStarStone.m_Pos.set_x(IntplValue(ac->m_BakuStarStone.m_Start.get_x(), ac->m_BakuStarStone.m_End.get_x(), math::MOVE_TYPE_LINEAR, time, 100, false));
             ac->m_BakuStarStone.m_Pos.set_y(IntplValue(ac->m_BakuStarStone.m_Start.get_y(), ac->m_BakuStarStone.m_End.get_y(), math::MOVE_TYPE_LINEAR,
-                                               static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false));
+                                                       static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false));
             ac->m_BakuStarStone.m_Pos.set_z(IntplValue(ac->m_BakuStarStone.m_Start.get_z(), ac->m_BakuStarStone.m_End.get_z(), math::MOVE_TYPE_LINEAR,
-                                               static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false));
+                                                       static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false));
             f32 scale = IntplValue(0.0f, 2.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(ac->m_BakuStarStone.m_Frame), 100, false);
             // FAKE: the scale is copied from the vector's z into x and y instead of being set three times; the
             // original has the extra vector step.
@@ -319,7 +319,7 @@ s32 MainStar() {
             ac->m_BakuStarStone.m_Start = math::Vec3(x, ac->m_BakuStarStone.m_Pos.get_y(), z);
             math::Vec3 sePos = ac->m_BakuStarStone.m_Pos * scale;
             ac->m_BakuStarStone.m_Se = snd::se::PlayPos("", "SE_BTL_CMN_Sp_Jikan_Star_Up", sePos.get_x(), sePos.get_y(),
-                                                sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
+                                                        sePos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
             if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
                 ac->m_BakuHeihoEvent = g_BattleWork->m_Audience->runMemberEvent(
                     BAKU_BLACK_HEIHO_MEMBER, true, "black_heiho", "btl_audience_kinopio_audience_in");
@@ -778,7 +778,12 @@ s32 BakuGameHeihoReturn(bool first) {
 
 /** The orders the A, B and X buttons can aim at the three sides in (SAC_BAKU_SIDE_* each). */
 static const s32 s_ButtonOrders[6][SAC_BAKU_BUTTON_MAX] = {
-    {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0},
+    {0, 1, 2},
+    {0, 2, 1},
+    {1, 0, 2},
+    {1, 2, 0},
+    {2, 0, 1},
+    {2, 1, 0},
 };
 
 /**
@@ -1493,7 +1498,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
                         UNITPARTS* body = unit->findBodyParts();
                         bool isQueen = unit->m_KindBase == "UNITKIND_ENEMY_SHADOW_QUEEN";
                         body->m_AnimeFlags = (body->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
-                            disp::BTL_ANMFLG_CHANGE_TRG;
+                                             disp::BTL_ANMFLG_CHANGE_TRG;
                         body->m_MotionSpeed = 1.0f;
                         if (isQueen && g_BattleWork->m_Units[i] != nullptr) {
                             UNITPARTS* head = g_BattleWork->m_Units[i]->getParts(2);
@@ -1723,7 +1728,7 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
             if (ac->m_BakuFrameTotal - static_cast<s32>(ac->m_BakuFrame) >= 35) {
                 UNITPARTS* body = mario->getBodyParts();
                 body->m_AnimeFlags = (body->m_AnimeFlags & ~unit::ANIME_FLAGS_TABLE_MASK) |
-                    disp::BTL_ANMFLG_CHANGE_TRG;
+                                     disp::BTL_ANMFLG_CHANGE_TRG;
                 body->m_MotionSpeed = 1.0f;
             }
             break;
@@ -1885,23 +1890,24 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
     }
     default:
         break;
-    hop: {
-        // Mario's side holds the bomb: Mario and the partner hop now and then (one chance in
-        // 80 each frame while the game runs).
-        f32 time = pouch::g_PouchData->fieldTimeStep;
-        while (time > 0.0f) {
-            if (ac->m_BakuHolder == SAC_BAKU_SIDE_MARIO) {
-                mario->m_FaceDirection = -1;
+    hop:
+        {
+            // Mario's side holds the bomb: Mario and the partner hop now and then (one chance in
+            // 80 each frame while the game runs).
+            f32 time = pouch::g_PouchData->fieldTimeStep;
+            while (time > 0.0f) {
+                if (ac->m_BakuHolder == SAC_BAKU_SIDE_MARIO) {
+                    mario->m_FaceDirection = -1;
+                }
+                f32 step = fminf(time, 1.0f);
+                HopUnit(ac, mario, ac->m_BakuMarioVel, step);
+                if (bakuGamePartyExist(party)) {
+                    HopUnit(ac, party, ac->m_BakuPartyVel, step);
+                }
+                time -= step;
             }
-            f32 step = fminf(time, 1.0f);
-            HopUnit(ac, mario, ac->m_BakuMarioVel, step);
-            if (bakuGamePartyExist(party)) {
-                HopUnit(ac, party, ac->m_BakuPartyVel, step);
-            }
-            time -= step;
+            break;
         }
-        break;
-    }
     }
 
     // The bomb's sound follows it.

@@ -73,7 +73,6 @@ bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
             s32 current = buffer.m_Current;
             nn::gfx::ColorTargetView* clearTarget = m_LdrBuffer->m_Targets.get();
             buffer.m_Buffers[current].ClearColor(clearTarget, 0.0f, 0.0f, 0.0f, 0.0f, nullptr);
-
         }
         s32 current = buffer.m_Current;
         const nn::gfx::ColorTargetView* target = m_LdrBuffer->m_Targets.get();
@@ -90,7 +89,6 @@ bool Bloom::_writeBloomMask(CommandBuffer& buffer) {
             nn::gfx::CommandBuffer& cmd = buffer.current();
             cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Vertex, address, 0x1f0);
             cmd.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, 0x1f0);
-
         }
         buffer.current().SetBlendState(&m_MaskBlend);
         buffer.current().SetDepthStencilState(&m_DepthTest);

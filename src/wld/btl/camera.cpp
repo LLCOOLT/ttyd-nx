@@ -177,7 +177,8 @@ void BattleCamera::modeHomingUnit2(BattleCamera* work, unit::BTLUNIT** units, un
         f32 scale = target->m_StatusMg;
         f32 dir = static_cast<f32>(face);
         rate = ((hitX + scale * hit->m_HitBaseOffset.get_x() * dir +
-                 scale * hit->m_HitOffset.get_x() * dir) - pos.get_x()) /
+                 scale * hit->m_HitOffset.get_x() * dir) -
+                pos.get_x()) /
                span;
     }
     if (rate > 1.0f) {

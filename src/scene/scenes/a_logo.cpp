@@ -35,9 +35,12 @@ namespace {
 
 // The debug menu: label, scene to go to.
 const char* s_Menu[] = {
-    "起動メニューに戻る", "A_Boot",
-    "*タイトルへ", "B_Title",
-    "*客待ちデモへ", "D_GamePlay",
+    "起動メニューに戻る",
+    "A_Boot",
+    "*タイトルへ",
+    "B_Title",
+    "*客待ちデモへ",
+    "D_GamePlay",
 };
 
 SceneEntry s_Entry = {"A_Logo", A_Logo::Create, s_Menu, 3, 4};
@@ -100,8 +103,7 @@ inline s64 TotalTicks() {
 }  // namespace
 
 A_Logo::A_Logo(Manager* manager)
-    : Scene(manager), m_Timer(0.0f), m_LoadStartTick(0), m_IsDemo(false), m_Started(false), m_Scene(nullptr),
-      m_Camera(nullptr), m_LogoFiles(), m_Logos() {
+    : Scene(manager), m_Timer(0.0f), m_LoadStartTick(0), m_IsDemo(false), m_Started(false), m_Scene(nullptr), m_Camera(nullptr), m_LogoFiles(), m_Logos() {
     // The camera the logos are drawn with, 200 in front of the origin.
     {
         gfx::Camera::InitArg cameraArg;
@@ -186,15 +188,14 @@ bool A_Logo::exec() {
         m_Step = STEP_SKIP;
     }
     switch (m_Step) {
-    case STEP_NINTENDO_LOGO:
-        {
-            char path[128];
-            std::snprintf(path, sizeof(path), "contents:/ui/demo/Nin_Logo.bfres");
-            m_LogoFiles[0] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
-            gfx::models::DefaultObj::CreateArg arg;
-            m_Logos[0] = CreateLogo(arg, m_Scene, "NinLogo", m_LogoFiles[0]);
-            RunFade(1, "black_in", 1000);
-        }
+    case STEP_NINTENDO_LOGO: {
+        char path[128];
+        std::snprintf(path, sizeof(path), "contents:/ui/demo/Nin_Logo.bfres");
+        m_LogoFiles[0] = fs::g_Manager->openNow<fs::ResFile>(path, &fs::g_Memory);
+        gfx::models::DefaultObj::CreateArg arg;
+        m_Logos[0] = CreateLogo(arg, m_Scene, "NinLogo", m_LogoFiles[0]);
+        RunFade(1, "black_in", 1000);
+    }
         m_Step = STEP_NINTENDO_LOGO_WAIT;
         m_Timer = LOGO_FRAMES;
         // fallthrough

@@ -20,11 +20,7 @@ inline ItemHandle::ItemHandle(Item* object) : Handle<Item>(object) {}
 
 /** Sets the members of a new item of `manager`. */
 inline Item::Item(Manager* manager)
-    : ItemBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager),
-      m_StateManager(this), m_NextState(ITEM_STATE_MAIN), m_GetOnLand(false), m_Landed(false), m_EntryFrame(0.0f),
-      m_EntrySpeed(0.0f), m_EntryHeight(0.0f), m_FallGroundY(0.0f), m_FirstBoundPos(math::Vec3()),
-      m_BoundCount(0), m_Count(0), m_Data(nullptr), m_MoveStartPosition(math::Vec3()),
-      m_MovePosition(math::Vec3()), m_MoveTargetPosition(math::Vec3()), m_JumpStep(math::Vec3()) {}
+    : ItemBase(reinterpret_cast<chr::Owner*>(manager), nullptr), m_BattleWork(manager->m_BattleWork), m_Manager(manager), m_StateManager(this), m_NextState(ITEM_STATE_MAIN), m_GetOnLand(false), m_Landed(false), m_EntryFrame(0.0f), m_EntrySpeed(0.0f), m_EntryHeight(0.0f), m_FallGroundY(0.0f), m_FirstBoundPos(math::Vec3()), m_BoundCount(0), m_Count(0), m_Data(nullptr), m_MoveStartPosition(math::Vec3()), m_MovePosition(math::Vec3()), m_MoveTargetPosition(math::Vec3()), m_JumpStep(math::Vec3()) {}
 
 Manager::Manager(BattleWork* work) : m_BattleWork(work), m_EntryCount(0) {
     m_ItemAlloc.Initialize(0x400, 0x20);

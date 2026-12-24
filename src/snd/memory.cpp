@@ -20,6 +20,8 @@ void Memory::do_deallocate(void* p, size_t bytes, size_t alignment) {
 }
 
 /** Two memory sources are the same only if they are one object. */
-bool Memory::do_is_equal(const nn::MemoryResource& other) const { return this == &other; }
+bool Memory::do_is_equal(const nn::MemoryResource& other) const {
+    return this == &other;
+}
 
 }  // namespace snd

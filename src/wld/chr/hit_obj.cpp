@@ -86,8 +86,7 @@ static inline void ResetList(ContactList<T>* list, T* buffer, s32 capacity) {
 }
 
 HitObj::HitObj()
-    : maxRadius(0.0f), minRadius(0.0f), slopeTime(0.0f), slopeSet(false), faceBuffer(nullptr, 0), faces(nullptr, 0),
-      contacts(nullptr), contactCount(0), extraBuffer() {
+    : maxRadius(0.0f), minRadius(0.0f), slopeTime(0.0f), slopeSet(false), faceBuffer(nullptr, 0), faces(nullptr, 0), contacts(nullptr), contactCount(0), extraBuffer() {
     // The vectors, the matrices, the lists and the records of no mesh start through their own constructors.
     checkUpper = true;
     checkSide = true;
@@ -495,7 +494,7 @@ __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitO
 
 // FAKE: weak: the walk calls it twice and may assume nothing about it.
 __attribute__((weak)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWiiU* scene,
-                       const math::Vec3& start, const math::Vec3& end, u64 exclude) {
+                                             const math::Vec3& start, const math::Vec3& end, u64 exclude) {
     HitFaceSelection walls;
     walls.m_Obj = nullptr;
     walls.m_HasInvisibleWall = false;
@@ -529,7 +528,10 @@ __attribute__((weak)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, c
         }
         from = corner;
         // FAKE: hides the zero written into the unused w, so that the store isn't dropped.
-        union { u32 u; f32 f; } zw = { __builtin_annotation(0u, "fake") };
+        union {
+            u32 u;
+            f32 f;
+        } zw = {__builtin_annotation(0u, "fake")};
         from._v = vsetq_lane_f32(zw.f, from._v, 3);
         to = end;
     }
@@ -976,9 +978,13 @@ void HitFaceHitList::setBody(f32 sizeX, f32 sizeZ, f32 angle, bool ellipse) {
 }
 
 // FAKE: a function of this file for ResolveWalls.
-void SetBodyPos(HitObj* obj, const math::Vec3& pos) { obj->pos = pos; }
+void SetBodyPos(HitObj* obj, const math::Vec3& pos) {
+    obj->pos = pos;
+}
 
-const HitFaceHit& HitFaceHitList::firstHit() const { return m_Hits[m_First]; }
+const HitFaceHit& HitFaceHitList::firstHit() const {
+    return m_Hits[m_First];
+}
 
 /** The slope of a face in degrees, 0 for a flat floor. */
 static inline f32 FaceSlope(const CFaceHitQuery::Face& face) {

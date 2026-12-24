@@ -24,9 +24,9 @@ class TDevice;
 namespace font {
 
 typedef bool (*RegisterTextureViewSlot)(gfx::DescriptorSlot* slot,
-                                         const gfx::TTextureView<gfx::DefaultApi>& view, void* userData);
+                                        const gfx::TTextureView<gfx::DefaultApi>& view, void* userData);
 typedef void (*UnregisterTextureViewSlot)(gfx::DescriptorSlot* slot,
-                                           const gfx::TTextureView<gfx::DefaultApi>& view, void* userData);
+                                          const gfx::TTextureView<gfx::DefaultApi>& view, void* userData);
 
 /** The SDK's font classes that the font files hold. Only the calls the files make are declared. */
 class ResFontBase : public Font {

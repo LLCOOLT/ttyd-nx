@@ -408,7 +408,8 @@ void initRace() {
     resetRace();
     for (s32 i = 0; i < COURSE_LENGTH; i++) {
         s16 height = (static_cast<s8>(s_Course[COURSE_ROW_SIZE + i * 2]) * -10 -
-                      static_cast<s8>(s_Course[COURSE_ROW_SIZE + 1 + i * 2])) + '0' * 11;
+                      static_cast<s8>(s_Course[COURSE_ROW_SIZE + 1 + i * 2])) +
+                     '0' * 11;
         for (s32 lane = COURSE_LANE_NUM - 1; lane >= 0; lane--) {
             g_Course[lane][i] = height;
         }
@@ -539,7 +540,8 @@ void resetRace() {
         s32 count = *num;
         for (s32 i = 0; i < count; i++) {
             const RunnerData* table = static_cast<const RunnerData*>(static_cast<fs::Elf*>(
-                wld::fld::g_Manager->getElf("Runner"))->getSymbol("data::minigame::paper::s_data"));
+                                                                         wld::fld::g_Manager->getElf("Runner"))
+                                                                         ->getSymbol("data::minigame::paper::s_data"));
             const RunnerData* data = table != nullptr ? &table[i] : nullptr;
             std::string id(data->m_Id);
             if (id.compare("キノピオ") == 0) {
@@ -564,7 +566,8 @@ void resetRace() {
         s32 count = *num;
         for (s32 i = 0; i < count; i++) {
             const RunnerAIData* table = static_cast<const RunnerAIData*>(static_cast<fs::Elf*>(
-                wld::fld::g_Manager->getElf("RunnerAI"))->getSymbol("data::minigame::paper::s_data"));
+                                                                             wld::fld::g_Manager->getElf("RunnerAI"))
+                                                                             ->getSymbol("data::minigame::paper::s_data"));
             const RunnerAIData* data = table != nullptr ? &table[i] : nullptr;
             std::string id(data->m_Id);
             g_AIPatterns[std::move(id)] = data;
@@ -1631,7 +1634,9 @@ static void getRanking(s32 idx, s32& rank, f32& record, s32& monte, as::string& 
 }
 
 /** Mario's place at the finish; 0 while he runs. */
-static s32 getRanking() { return yuu_03::g_Race.m_Ranking; }
+static s32 getRanking() {
+    return yuu_03::g_Race.m_Ranking;
+}
 
 /** Writes entry `idx` of the race's ranking. */
 static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date) {
@@ -1643,7 +1648,9 @@ static void setRanking(s32 idx, s32 rank, f32 record, s32 monte, as::string date
 }
 
 /** Mario's place at this moment of the race. */
-static s32 getNowRanking() { return yuu_03::g_Race.m_NowRanking; }
+static s32 getNowRanking() {
+    return yuu_03::g_Race.m_NowRanking;
+}
 
 /** Ends the race. */
 static void setFinish() {

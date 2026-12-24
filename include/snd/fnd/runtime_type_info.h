@@ -33,21 +33,21 @@ public:
 
 // The type identity members of a class with no base in the scheme, and of a class derived from
 // `base`.
-#define SND_RUNTIME_TYPEINFO_ROOT()                                                \
-    static const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {         \
-        static const ::snd::fnd::RuntimeTypeInfo s_TypeInfo(nullptr);              \
-        return &s_TypeInfo;                                                        \
-    }                                                                              \
-    virtual const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfo() const {        \
-        return GetRuntimeTypeInfoStatic();                                         \
+#define SND_RUNTIME_TYPEINFO_ROOT()                                         \
+    static const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {  \
+        static const ::snd::fnd::RuntimeTypeInfo s_TypeInfo(nullptr);       \
+        return &s_TypeInfo;                                                 \
+    }                                                                       \
+    virtual const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfo() const { \
+        return GetRuntimeTypeInfoStatic();                                  \
     }
 
-#define SND_RUNTIME_TYPEINFO(base)                                                 \
-    static const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {         \
-        static const ::snd::fnd::RuntimeTypeInfo s_TypeInfo(                       \
-            base::GetRuntimeTypeInfoStatic());                                     \
-        return &s_TypeInfo;                                                        \
-    }                                                                              \
-    const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfo() const override {       \
-        return GetRuntimeTypeInfoStatic();                                         \
+#define SND_RUNTIME_TYPEINFO(base)                                           \
+    static const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {   \
+        static const ::snd::fnd::RuntimeTypeInfo s_TypeInfo(                 \
+            base::GetRuntimeTypeInfoStatic());                               \
+        return &s_TypeInfo;                                                  \
+    }                                                                        \
+    const ::snd::fnd::RuntimeTypeInfo* GetRuntimeTypeInfo() const override { \
+        return GetRuntimeTypeInfoStatic();                                   \
     }

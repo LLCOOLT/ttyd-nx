@@ -992,7 +992,7 @@ static void GetFieldItem(ItemHandle handle) {
     if ((item->m_GetEventType == wld::fld::item::GET_EVENT_NONE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) == 0) &&
         pouch::g_PouchData->hp > 0 &&
         ((win.flags & ui::hud::WIN_HIDDEN) != 0 || ((win.openStep == ui::hud::WIN_OPEN_STEP_CLOSED || win.openStep >= ui::hud::WIN_OPEN_STEP_USE_ITEM) &&
-                                                        !win.openRequested))) {
+                                                    !win.openRequested))) {
         item->getItem(true, true);
         if (item->m_GroundInfo != nullptr) {
             item->m_GroundInfo->isResolved = false;

@@ -24,7 +24,9 @@ namespace snd {
 namespace {
 
 /** The channel of an entry as the Fx makers take it: 1 to 10, anything else 0. */
-inline s32 FxChannel(s32 channel) { return static_cast<u32>(channel - 1) < 10 ? channel : 0; }
+inline s32 FxChannel(s32 channel) {
+    return static_cast<u32>(channel - 1) < 10 ? channel : 0;
+}
 
 /** Starts moving a return volume to `value` over `fade` milliseconds (at once for 0). */
 inline void SetVolume(Effect::Bus& bus, f32 value, f32 fade, s32 channel) {
@@ -279,7 +281,9 @@ void Effect::ReleaseData(s32 busIndex) {
 }
 
 /** Switches a bus to the effects of the set called `id`. */
-void Effect::Change(s32 bus, const char* id) { SetData(bus, data::GetEffectData(id)); }
+void Effect::Change(s32 bus, const char* id) {
+    SetData(bus, data::GetEffectData(id));
+}
 
 /** Sets a parameter of every bus. */
 void Effect::SetParamAll(s32 channel, f32 value, f32 fade) {
@@ -429,6 +433,8 @@ Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::
 }
 
 /** Takes the effects on `channel` off a bus. */
-void Effect::ReleaseFx(u32 channel, s32 bus) { m_Manager->ReleaseBusFx(FxChannel(channel), bus); }
+void Effect::ReleaseFx(u32 channel, s32 bus) {
+    m_Manager->ReleaseBusFx(FxChannel(channel), bus);
+}
 
 }  // namespace snd

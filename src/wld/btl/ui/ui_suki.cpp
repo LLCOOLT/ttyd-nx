@@ -105,7 +105,13 @@ namespace {
 
 /** The locators of a plate's buttons. */
 const char* const s_KeyLocators[SUKI_PLATE_LOCATOR_COUNT] = {
-    "Lct_Key_1", "Lct_Key_2", "Lct_Key_3", "Lct_Key_4", "Lct_Key_5", "Lct_Key_6", "Lct_Key_7",
+    "Lct_Key_1",
+    "Lct_Key_2",
+    "Lct_Key_3",
+    "Lct_Key_4",
+    "Lct_Key_5",
+    "Lct_Key_6",
+    "Lct_Key_7",
 };
 
 /** Stops `target` following a locator of `base` (UILayer::clearFollow). */

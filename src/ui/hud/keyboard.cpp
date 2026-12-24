@@ -74,7 +74,9 @@ Keyboard::~Keyboard() {
 }
 
 /** Asks the HUD manager to delete the keyboard. */
-void Keyboard::close() { m_Destroy = true; }
+void Keyboard::close() {
+    m_Destroy = true;
+}
 
 KeyModel::~KeyModel() {}
 

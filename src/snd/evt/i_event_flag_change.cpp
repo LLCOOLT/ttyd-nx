@@ -28,8 +28,7 @@ void InitPool(fnd::FastAlloc<T, 0>& pool, u16 count) {
 
 /** The game says how many events, event flags and scripts there can be at once. */
 Manager::Manager(snd::Manager* owner)
-    : m_Owner(owner), m_Events(offsetof(Event, m_Link)), m_Flags(offsetof(EventFlag, m_Link)),
-      m_Scripts(offsetof(Script, m_Link)), m_ScriptParsers(offsetof(IScriptParser, m_Link)) {
+    : m_Owner(owner), m_Events(offsetof(Event, m_Link)), m_Flags(offsetof(EventFlag, m_Link)), m_Scripts(offsetof(Script, m_Link)), m_ScriptParsers(offsetof(IScriptParser, m_Link)) {
     InitPool(m_EventPool, g_ProxyMem->GetEventCount());
     InitPool(m_FlagPool, g_ProxyMem->GetEventFlagCount());
     InitPool(m_ScriptPool, g_ProxyMem->GetScriptCount());

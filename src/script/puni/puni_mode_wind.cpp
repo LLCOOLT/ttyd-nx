@@ -256,7 +256,7 @@ top:
             puni->m_SubMode = 5;
             return;
         }
-fall:
+    fall:
         puni->m_Velocity = math::Vec3(0.0f, 0.0f, 0.0f);
         puni->m_FallSe = snd::se::PlayPos("", "SE_EVT_mri_Bubble_FallDown", puni->m_Pos.get_x(), puni->m_Pos.get_y(),
                                           puni->m_Pos.get_z(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -331,7 +331,7 @@ s32 puniModeWind_sub(Puni* puni) {
                 puni->m_LastVelocity = math::Vec3(v.get_x(), 0.0f, v.get_z());
             } else {
                 puni->m_LastVelocity = step;
-            puni->m_LastVelocity.set_y(0.0f);
+                puni->m_LastVelocity.set_y(0.0f);
                 puni->m_Pos = result.m_Hit.m_Pos;
             }
             puni->m_SafePos = from;

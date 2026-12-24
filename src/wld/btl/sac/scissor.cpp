@@ -52,14 +52,21 @@ f32 s_HalfY = 200.0f;
 
 /** The drawing's looping sound for each number of loops already scored. */
 const char* const s_DrawSe[] = {
-    "SE_BTL_CMN_Sp_Kakonde_Line_Lv1_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv2_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv3_lp",
-    "SE_BTL_CMN_Sp_Kakonde_Line_Lv4_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv5_lp",
+    "SE_BTL_CMN_Sp_Kakonde_Line_Lv1_lp",
+    "SE_BTL_CMN_Sp_Kakonde_Line_Lv2_lp",
+    "SE_BTL_CMN_Sp_Kakonde_Line_Lv3_lp",
+    "SE_BTL_CMN_Sp_Kakonde_Line_Lv4_lp",
+    "SE_BTL_CMN_Sp_Kakonde_Line_Lv5_lp",
 };
 
 /** An x of the drawing (screen units, the middle at 0) in the line models' clip space. */
-inline f32 ToClipX(f32 x) { return (x * 2.25f + 960.0f) / 960.0f - 1.0f; }
+inline f32 ToClipX(f32 x) {
+    return (x * 2.25f + 960.0f) / 960.0f - 1.0f;
+}
 /** A y of the drawing in the line models' clip space. */
-inline f32 ToClipY(f32 y) { return (y * 2.25f + 540.0f) / 540.0f - 1.0f; }
+inline f32 ToClipY(f32 y) {
+    return (y * 2.25f + 540.0f) / 540.0f - 1.0f;
+}
 
 /** A line model's vertex at a clip space place. */
 inline nn::util::Vector3fType ClipVertex(f32 x, f32 y) {
@@ -69,10 +76,14 @@ inline nn::util::Vector3fType ClipVertex(f32 x, f32 y) {
 }
 
 /** A point of the drawing in clip space. */
-inline nn::util::Vector3fType ToClip(f32 x, f32 y) { return ClipVertex(ToClipX(x), ToClipY(y)); }
+inline nn::util::Vector3fType ToClip(f32 x, f32 y) {
+    return ClipVertex(ToClipX(x), ToClipY(y));
+}
 
 /** The battle's 3D camera. */
-inline gfx::Camera* GetCamera3d() { return g_Wld->m_GfxObj->getCamera3d(); }
+inline gfx::Camera* GetCamera3d() {
+    return g_Wld->m_GfxObj->getCamera3d();
+}
 
 /** True for the units the scissors do not hurt (the Shadow Queen's invincible forms). */
 inline bool IsScissorImmune(const unit::BTLUNIT* unit) {
@@ -205,7 +216,7 @@ inline void UpdateTrailAlpha() {
     for (s32 i = 0; i < 5; i++) {
         ACWork* work = g_BattleWork->m_AC;
         if (work->m_ScissorStarStone.m_Step < SAC_SCISSOR_STAR_STONE_END || (i == 0 &&
-            static_cast<u32>(work->m_ScissorStarStone.m_Step - SAC_STAR_STONE_RISE) >= 5)) {
+                                                                             static_cast<u32>(work->m_ScissorStarStone.m_Step - SAC_STAR_STONE_RISE) >= 5)) {
             break;
         }
         f32 frame = pouch::g_PouchData->fieldTimeStep + work->m_ScissorStarStone.m_Frame;
@@ -644,7 +655,9 @@ bool ScissorIntersection(f32 x1, f32 y1, f32 x2, f32 y2, f32 x3, f32 y3, f32 x4,
     f32 dy1 = y2 - y1;
     f32 dx2 = x4 - x3;
     f32 dy2 = y4 - y3;
-    enum { SLOPED, VERTICAL, HORIZONTAL };
+    enum { SLOPED,
+           VERTICAL,
+           HORIZONTAL };
     s32 kind1 = dy1 == 0.0f ? HORIZONTAL : (dx1 == 0.0f ? VERTICAL : SLOPED);
     s32 kind2 = dy2 == 0.0f ? HORIZONTAL : (dx2 == 0.0f ? VERTICAL : SLOPED);
 

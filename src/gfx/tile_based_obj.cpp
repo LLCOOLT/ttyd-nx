@@ -21,9 +21,9 @@
 
 extern "C" {
 extern void (*pfnc_nvnCommandBufferSetConservativeRasterEnable)(NVNcommandBuffer* commandBuffer,
-                                                                 NVNboolean enable);
+                                                                NVNboolean enable);
 extern void (*pfnc_nvnCommandBufferSetConservativeRasterDilate)(NVNcommandBuffer* commandBuffer,
-                                                                 float dilate);
+                                                                float dilate);
 }
 
 /** Turns conservative rasterization on or off. */
@@ -71,7 +71,6 @@ const Shader* ShaderSelector::find(const s32* values, size_t count) const {
     }
     return m_Programs[combination.m_Index].get();
 }
-
 
 namespace {
 
@@ -318,7 +317,7 @@ void TileBasedObj::_initializeLightPrimitive() {
 void TileBasedObj::_initializeAfterReflection() {
     // FAKE: a comma expression, which decides when the finalizer's address is taken.
     m_Finalizer += (util::InitializeBlendState(&m_PrimitiveBlend, util::BLEND_MODE_OPAQUE, 1, 0xf, false),
-                                               &m_PrimitiveBlend);
+                    &m_PrimitiveBlend);
     util::InitializeDepthStencilState(
         &m_PrimitiveDepthStencil,
         [](nn::gfx::DepthStencilStateInfo& info) {

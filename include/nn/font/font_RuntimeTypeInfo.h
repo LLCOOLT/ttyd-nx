@@ -20,21 +20,21 @@ public:
 }  // namespace font
 }  // namespace nn
 
-#define NN_FONT_RUNTIME_TYPEINFO_ROOT()                                                  \
-    static const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {       \
-        static const ::nn::font::detail::RuntimeTypeInfo s_TypeInfo(nullptr);            \
-        return &s_TypeInfo;                                                              \
-    }                                                                                    \
-    virtual const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfo() const {      \
-        return GetRuntimeTypeInfoStatic();                                               \
+#define NN_FONT_RUNTIME_TYPEINFO_ROOT()                                             \
+    static const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {  \
+        static const ::nn::font::detail::RuntimeTypeInfo s_TypeInfo(nullptr);       \
+        return &s_TypeInfo;                                                         \
+    }                                                                               \
+    virtual const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfo() const { \
+        return GetRuntimeTypeInfoStatic();                                          \
     }
 
-#define NN_FONT_RUNTIME_TYPEINFO(base)                                                   \
-    static const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {       \
-        static const ::nn::font::detail::RuntimeTypeInfo s_TypeInfo(                     \
-            base::GetRuntimeTypeInfoStatic());                                           \
-        return &s_TypeInfo;                                                              \
-    }                                                                                    \
-    const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfo() const override {     \
-        return GetRuntimeTypeInfoStatic();                                               \
+#define NN_FONT_RUNTIME_TYPEINFO(base)                                               \
+    static const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfoStatic() {   \
+        static const ::nn::font::detail::RuntimeTypeInfo s_TypeInfo(                 \
+            base::GetRuntimeTypeInfoStatic());                                       \
+        return &s_TypeInfo;                                                          \
+    }                                                                                \
+    const ::nn::font::detail::RuntimeTypeInfo* GetRuntimeTypeInfo() const override { \
+        return GetRuntimeTypeInfoStatic();                                           \
     }
