@@ -26,7 +26,10 @@ static bool CheckPhase(s32 phase) {
     return now == phase;
 }
 
-/** Makes the next unit wait before it acts. Guess: from the name. */
+/**
+ * Makes the next unit wait before it acts. Guess: from the name; the flag it sets is the one that ends a
+ * lesson of a special move.
+ */
 static void ForceWaitNextUnitAction() {
     g_BattleWork->m_BattleFlags |= wld::btl::BATTLEFLAG_LECTURE_SAC_END;
     as::Context::current()->done();
@@ -61,7 +64,7 @@ static bool IsSelectRingCommand() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     s32 state = command->m_State;
-    return static_cast<u32>(state) < 6;
+    return static_cast<u32>(state) < COMMAND_STATE_WEAPON_OPEN;
 }
 
 /** Whether the player is choosing an attack or item. */
@@ -69,7 +72,7 @@ static bool IsSelectWeapon() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     s32 state = command->m_State;
-    return state >= 6 && state < 12;
+    return state >= COMMAND_STATE_WEAPON_OPEN && state < COMMAND_STATE_TARGET_OPEN;
 }
 
 /** Whether the player is choosing the target of an attack or item. */
@@ -77,7 +80,7 @@ static bool IsSelectWeaponTarget() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     s32 state = command->m_State;
-    return state >= 12 && state < 14;
+    return state >= COMMAND_STATE_TARGET_OPEN && state < COMMAND_STATE_MULTI_ITEM_CANCEL_OPEN;
 }
 
 /** Whether the player is choosing a tactic such as Appeal or running away. */
@@ -85,7 +88,7 @@ static bool IsSelectOperation() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     s32 state = command->m_State;
-    return state >= 22 && state < 28;
+    return state >= COMMAND_STATE_OPERATION_OPEN && state < COMMAND_STATE_PARTY_OPEN;
 }
 
 /** Whether the player is choosing a partner to switch to. */
@@ -93,7 +96,7 @@ static bool IsSelectChangeParty() {
     CommandWork* command = g_BattleWork->m_Command;
     as::Context::current()->done();
     s32 state = command->m_State;
-    return state >= 28 && state < 31;
+    return state >= COMMAND_STATE_PARTY_OPEN && state < COMMAND_STATE_MONOSIRI_LIST;
 }
 
 /** Puts the cursor of Mario's command ring back on the first entry. */
@@ -345,8 +348,6 @@ static void _lvup_object_decide_bound() {
 
 /** The message for the rank Mario gets at his present level. */
 static as::string _get_rank_up_msg() {
-    // The entry is re-addressed from its index each step (an index and a pointer stepping
-    // together keep the loop rotated, with the first entry tested before it).
     s32 i = 0;
     const ::ui::hud::WinMarioRank* rank = ::ui::hud::g_WinMarioRanks;
     while (rank->level != pouch::g_PouchData->level) {
@@ -465,15 +466,16 @@ static void _set_effect_luck() {
                 break;
             }
         }
-        BattleSetStatusDamageFromWeapon(system, unit, parts, lucky, 0x100);
+        BattleSetStatusDamageFromWeapon(system, unit, parts, lucky, BTL_CODE_FLAG_LASTATTACK);
         math::Vec3 pos = unit->m_Position;
-        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(10, pos.get_x(), pos.get_y(), pos.get_z());
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(BTL_PRIZELV_LUCKY, pos.get_x(), pos.get_y(),
+                                                                           pos.get_z());
     }
     as::Context::current()->done();
 }
 
 /** The messages of CommandWork::m_CmdError, from 1. */
-// FAKE: `used`; otherwise the link turns the table into one of relative offsets.
+// FAKE: `used`, so that the table stays one of pointers.
 __attribute__((used)) static const char* const s_CmdErrorMsgs[] = {
     "btl_msg_cmderror_no_fp",
     "btl_msg_cmderror_no_ap",
@@ -489,7 +491,7 @@ static as::string _get_msg() {
     const char* msg = "btl_msg_cmderror_no_select_now";
     if (error < 6) {
         s32 index = error;
-        // FAKE: keeps the index signed after the range test.
+        // FAKE: hides the number from the compiler, which keeps it signed.
         FAKE_VALUE(index);
         msg = s_CmdErrorMsgs[index];
     }
@@ -500,8 +502,8 @@ static as::string _get_msg() {
 /** Whether the battle is waiting for the player's command. */
 static bool IsSeqCommand() {
     as::Context::current()->done();
-    // The two act steps of the command input (0x6000001 and 0x6000002).
-    return (u32)(g_BattleWork->m_SeqAct - 0x6000001) < 2;
+    // The camera's wait before the command input and the input itself.
+    return (u32)(g_BattleWork->m_SeqAct - wld::btl::BTLSEQ_ACT_CAMERA_WAIT) < 2;
 }
 
 /** How many entries the list of attacks or items has; 0 when no list is open. */

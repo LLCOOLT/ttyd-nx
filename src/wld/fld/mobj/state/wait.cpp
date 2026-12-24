@@ -7,7 +7,7 @@ namespace fld {
 namespace mobj {
 namespace state {
 
-Wait::Wait(const char* name, s32 id) : State(name, id) {}
+Wait::Wait(const char* name, s32 id) : MobjState(name, id) {}
 
 void Wait::enter(Mobj* mobj) {}
 

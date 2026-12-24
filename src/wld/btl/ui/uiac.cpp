@@ -62,21 +62,6 @@ static inline s32 FindFreeTextIndex(UIAC* ui, s32 first, s32 count) {
     return -1;
 }
 
-/** The attack grades: the frame of Txt_AttackJudge_Type, the pane drawn, the message and the sound. */
-static const f32 s_AttackTypeFrames[7] = {6.0f, 5.0f, 0.0f, 1.0f, 2.0f, 3.0f, 4.0f};
-static const char* const s_AttackPanes[7] = {
-    "Txt_AttackJudge_7", "Txt_AttackJudge_6", "Txt_AttackJudge_1", "Txt_AttackJudge_2",
-    "Txt_AttackJudge_3", "Txt_AttackJudge_4", "Txt_AttackJudge_5",
-};
-static const char* const s_AttackMessages[7] = {
-    "Battle_AttackJudge_01", "Battle_AttackJudge_01", "Battle_AttackJudge_01", "Battle_AttackJudge_02",
-    "Battle_AttackJudge_03", "Battle_AttackJudge_04", "Battle_AttackJudge_05",
-};
-static const char* const s_AttackSounds[7] = {
-    "SE_BTL_SYS_Nice_25Percent", "SE_BTL_SYS_Nice_50Percent", "SE_BTL_SYS_Nice", "SE_BTL_SYS_Good",
-    "SE_BTL_SYS_Great", "SE_BTL_SYS_Wonderful", "SE_BTL_SYS_Excellent",
-};
-
 UIAC::UIAC(Manager* manager) : UIBase(manager) {}
 
 UIAC::~UIAC() {}

@@ -1,7 +1,7 @@
 #pragma once
 
-// The sound signal target of a model fade: sounds follow the model being faded. The class name
-// comes from the RTTI; method names follow snd::SoundSignalTarget (snd/sound_signal_target.h).
+// fade::SoundSignalTarget: what the sounds of a model fade follow. The class name comes from the RTTI; the
+// methods answer the questions of snd::SoundSignalTarget (snd/sound_signal_target.h).
 
 #include "snd/sound_signal_target.h"
 #include "types.h"
@@ -14,8 +14,10 @@ class DefaultObj;
 
 namespace fade {
 
+/** A fade's model as the target of a sound signal. */
 class SoundSignalTarget : public snd::SoundSignalTarget {
 public:
+    /** The target for the sounds of `model`. */
     explicit SoundSignalTarget(gfx::models::DefaultObj* model) : m_Model(model) {}
     ~SoundSignalTarget() override;
     bool isAlive() override;
@@ -33,7 +35,7 @@ public:
     void updateBones() override;
     void update() override;
 
-    gfx::models::DefaultObj* m_Model;  // the model being faded
+    gfx::models::DefaultObj* m_Model;  // 0x08: the model the fade is drawn with
 };
 
 }  // namespace fade

@@ -45,9 +45,11 @@ void winTabNext(WinWork* wp);
 /** Shows the tabs' buttons with tab `menu` selected (src/ui/hud/win_main.cpp). */
 void winTabSelect(WinWork* wp, s32 menu);
 /**
- * The Mario menu's cursor places from the first special move on (WinWork + 0x1dc; one per move, Lct_Sp_Skill1
- * to 8).
+ * The Mario menu's cursor places (WinWork::marioCursor) of the hammer, the boots and the first special move; the
+ * other seven moves follow it (Lct_Sp_Skill1 to 8).
  */
+const s32 WIN_MARIO_CURSOR_HAMMER = 2;
+const s32 WIN_MARIO_CURSOR_BOOTS = 3;
 const s32 WIN_MARIO_CURSOR_SKILL = 0x12;
 const s32 WIN_MARIO_SKILL_COUNT = 8;
 /**
@@ -76,6 +78,12 @@ void winPartyAcImgOut();
  * entry `entry` (inlined into winPartyMain).
  */
 s32 winPartyMain(WinWork* wp);
+/** The party menu's states (WinWork::partyState). */
+const s32 WIN_PARTY_STATE_WHEEL = 0;     // choosing a partner on the wheel
+const s32 WIN_PARTY_STATE_SKILL = 1;     // choosing one of the partner's moves
+const s32 WIN_PARTY_STATE_IMG_IN = 2;    // the window with the move's picture opens
+const s32 WIN_PARTY_STATE_IMG = 3;       // it is open
+const s32 WIN_PARTY_STATE_IMG_OUT = 4;   // it closes
 void winPartyDisp(s32 camera, WinWork* wp, s32 sheet);
 void party_skill_guide_disp(s32 entry, s32 skill);
 
@@ -265,8 +273,9 @@ const u32 WIN_KEY_A = 0x100;
 const u32 WIN_KEY_B = 0x200;
 const u32 WIN_KEY_X = 0x400;
 const u32 WIN_KEY_Y = 0x800;
-const u32 WIN_KEY_L = 0x5000;
-const u32 WIN_KEY_R = 0xa000;
+const u32 WIN_KEY_L = 0x5000;  // L or ZL
+const u32 WIN_KEY_R = 0xa000;  // R or ZR
+const u32 WIN_KEY_L_ONLY = 0x1000;
 const u32 WIN_KEY_STICK_UP = 0x10000;
 const u32 WIN_KEY_STICK_DOWN = 0x20000;
 const u32 WIN_KEY_STICK_LEFT = 0x40000;
@@ -280,8 +289,17 @@ struct WinSortData {
     const char* msg;                // the explanation: "msg_menu_sort_aiueo", ...; null ends a list
     void (*func)(WinWork* wp);
 };
-/** The sort window's buttons of each kind of list (GC win_root.c sort_data). */
+/** The lists the sort window sorts (WinWork::sortKind). */
+const s32 WIN_SORT_KIND_ITEM = 0;
+const s32 WIN_SORT_KIND_KEY = 1;         // the important things
+const s32 WIN_SORT_KIND_BADGE = 2;       // the badge menu's list
+const s32 WIN_SORT_KIND_BADGE_LIST = 3;  // and its window of the badges worn
+const s32 WIN_SORT_KIND_LOG_BADGE = 4;
+const s32 WIN_SORT_KIND_LOG_FOOD = 5;
+const s32 WIN_SORT_KIND_LOG_ENEMY = 6;
+const s32 WIN_SORT_KIND_MAIL = 7;
 const s32 WIN_SORT_KIND_COUNT = 8;
+/** The sort window's buttons of each kind of list (GC win_root.c sort_data). */
 extern const WinSortData* const g_WinSortData[WIN_SORT_KIND_COUNT];
 
 /**
@@ -299,17 +317,15 @@ void winMarioCursorMove(WinWork* wp, s32 from, s32 to);
 void winMarioExit(WinWork* wp);
 s32 winMarioMain(WinWork* wp);
 void winMarioDisp(s32 camera, WinWork* wp, s32 sheet);
-/**
- * A cursor place of the Mario menu (0x48 bytes each): the frame of the selection frame's animation
- * (MainMenu_MAR_Select) that shows it.
- */
+/** A cursor place of the Mario menu. */
 struct WinMarioCursor {
-    s32 selectFrame;
+    s32 selectFrame;      // the frame of the selection's animation (MainMenu_MAR_Select) that shows it
     const char* part;     // 0x8: the part the cursor finger points at ("Txt_Lv", ...)
     u8 pad_10[0x30 - 0x10];
     const char* reqItem;  // 0x30: the item the place needs, if any
     const char* explain;  // 0x38: its explanation (winExplainSet)
-    u8 next[4];           // 0x40: the place up, down, left and right of it
+    // The place up, down, left and right of it, plus 0x80 where only a new press of the stick goes on.
+    u8 next[4];           // 0x40
     u8 pad_44[0x48 - 0x44];
 };
 static_assert(sizeof(WinMarioCursor) == 0x48, "WinMarioCursor layout");
@@ -357,6 +373,14 @@ const s32 WIN_LOG_STATE_LIST_SORT = 9;    // the sort window over the badge or r
 const s32 WIN_LOG_STATE_ENEMY_SORT = 10;  // the sort window over the tattle log's list
 const s32 WIN_LOG_STATE_PUSH = 11;        // the chosen page's button is pressed
 const s32 WIN_LOG_STATE_CLOSING = 12;     // the page's window closes
+/** The map page's states (WinWork::logMapState). */
+const s32 WIN_LOG_MAP_STATE_MOVE = 0;  // the cursor moves over the map
+const s32 WIN_LOG_MAP_STATE_ZOOM = 1;  // it zooms in or out
+/** The plate with the name of the map's place (WinWork::logMapPlateState). */
+const s32 WIN_LOG_MAP_PLATE_OUT = 0;
+const s32 WIN_LOG_MAP_PLATE_COMING_IN = 1;
+const s32 WIN_LOG_MAP_PLATE_IN = 2;
+const s32 WIN_LOG_MAP_PLATE_GOING_OUT = 3;
 /** The memo page's states (WinWork::memoState). */
 const s32 WIN_MEMO_STATE_PAGE = 0;    // turning its pages
 const s32 WIN_MEMO_STATE_LIST = 1;    // in the list of star pieces or shine sprites
@@ -388,6 +412,12 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
 // winGetLocatorPos is in ui/hud/win_model.h.
 
 // ---- The settings page and the log's pages (src/ui/hud/select_window.cpp).
+
+/** The settings page's states (WinWork::settingState): choosing a button, or the button's window is open. */
+const s32 WIN_SETTING_STATE_PAGE = 0;
+const s32 WIN_SETTING_STATE_VIBE = 1;
+const s32 WIN_SETTING_STATE_BRIGHT = 2;
+const s32 WIN_SETTING_STATE_TITLEBACK = 3;
 
 /**
  * The settings page: its vibration text; the vibration, brightness and title-back windows opened; its frame

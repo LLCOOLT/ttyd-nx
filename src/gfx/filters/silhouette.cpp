@@ -199,10 +199,11 @@ struct Constants {
 
 Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFlag maskFlag,
                        SpecialMaskFlag hiddenMaskFlag, s32 stencilMask, bool drawsFill)
-    : ScreenSpaceObj(manager, MakeStencilInitArg(1, true, 0x03, 0x07, 0x07, true)), m_DrawsFill(drawsFill),
+    : ScreenSpaceObj(manager, MakeStencilInitArg(util::BLEND_MODE_ALPHA, true, 0x03, 0x07, 0x07, true)),
+      m_DrawsFill(drawsFill),
       m_Color(), m_Alpha(0.0f), m_FadeAlpha(1.0f), m_FadeTime(1.0f), m_FadeElapsed(1.0f), m_FadeRate(1.0f),
       m_FadeState(0), m_CollectType(collectType), m_MaskFlag(maskFlag), m_HiddenMaskFlag(hiddenMaskFlag),
-      m_StencilMask(stencilMask), m_SamplerSlot(), m_FixMode(0), m_LinkedObj(nullptr), m_IsInBattle(false),
+      m_StencilMask(stencilMask), m_SamplerSlot(), m_FixMode(FIX_NONE), m_LinkedObj(nullptr), m_IsInBattle(false),
       m_SavedIsVisible(false), m_SavedFixMode(0), m_SavedThresholdBegin(0.0f), m_SavedThresholdEnd(0.01f) {
 
     m_Shaders[0] = std::make_shared<Shader>("filter", "silhouette");
@@ -225,7 +226,7 @@ Silhouette::Silhouette(Manager& manager, CollectType collectType, SpecialMaskFla
     m_ThresholdEnd = 0.01f;
     m_FadeRate = 0.2f;
 
-    util::InitializeBlendState(&m_Blend2, 0, 1, 0xf, false);
+    util::InitializeBlendState(&m_Blend2, util::BLEND_MODE_OPAQUE, 1, 0xf, false);
     {
         // The fill: alpha blending into the red channel only.
         nn::gfx::BlendStateInfo info = {};
@@ -345,9 +346,9 @@ void Silhouette::calc() {
     }
     ScreenSpaceObj::calc();
     m_Uniform.m_Current ^= 1;
-    if (m_FixMode == 1 || m_FixMode == 2) {
+    if (m_FixMode == FIX_RELEASED - 1 || m_FixMode == FIX_RELEASED) {
         m_FixMode = m_FixMode - 1;
-    } else if (m_FixMode == 0) {
+    } else if (m_FixMode == FIX_NONE) {
         if (!m_DrawsFill) {
             m_FadeElapsed = 1.0f;
         } else {
@@ -405,14 +406,14 @@ void Silhouette::addMaskId(s32 id) {
     m_MaskIds.push_back(id);
 }
 
-/** Event 1 (a scene change) releases the fix and resets the threshold. */
+/** EVENT_RESET_SCRIPT_SETTINGS releases the fix and resets the threshold. */
 bool Silhouette::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
-        m_FixMode = 0;
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
+        m_FixMode = FIX_NONE;
         setHiddenByScript(!m_IsVisible);
         setThreshold(0.0f);
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 }  // namespace filters

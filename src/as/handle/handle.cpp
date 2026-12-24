@@ -9,6 +9,7 @@
 
 namespace as {
 
+/** Copies the slot and serial; the cached pointer is looked up again. */
 template <class T>
 Handle<T>& Handle<T>::operator=(const Handle& handle) {
     m_Serial = handle.m_Serial;
@@ -17,16 +18,17 @@ Handle<T>& Handle<T>::operator=(const Handle& handle) {
     return *this;
 }
 
+/** Whether both name the same live object (or none). */
 template <class T>
 bool Handle<T>::operator==(const Handle& handle) const {
     return get() == handle.get();
 }
 
-// Kept (possibly original): the game has the code of both instances in this file.
+// Kept (possibly original): the original has the code of both instances in this file.
 template class Handle<Script>;
 template class Handle<Context>;
 
-/** ScriptHandle(script), for the loop of Manager::destroyScripts (see as/handle.h). */
+/** A handle to `script`, for the loop of Manager::destroyScripts (see as/handle.h). */
 ScriptHandle ScriptHandle::Make(Script* script) {
     return ScriptHandle(script);
 }

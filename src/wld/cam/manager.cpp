@@ -261,34 +261,42 @@ void Manager::pushState(f32 frames, f32 pow, math::bezier::EasingParam& easing, 
     endChange(wasChanging, frames);
 }
 
+/** Goes back to the camera state below over `frames` frames, eased by `moveType` with the strength `pow`. */
 void Manager::popState(f32 frames, f32 pow, u32 moveType) {
     popTo(frames, pow, moveType);
 }
 
+/** Goes back to the camera state below; the turn is eased by a type of its own, `moveTypeRot`. */
 void Manager::popState(f32 frames, f32 pow, u32 moveType, u32 moveTypeRot) {
     popTo(frames, pow, moveType, moveTypeRot);
 }
 
+/** Goes back to the camera state below, eased by the spline `rns`; `pow` is not used. */
 void Manager::popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns) {
     popTo(frames, rns);
 }
 
+/** Goes back to the camera state below, eased by one spline for the place and one for the turn; `pow` is not used. */
 void Manager::popState(f32 frames, f32 pow, math::RoundedNonuniformSpline& rns, math::RoundedNonuniformSpline& rnsRot) {
     popTo(frames, rns, rnsRot);
 }
 
+/** Goes back to the camera state below, eased by the points of a script array; `pow` is not used. */
 void Manager::popState(f32 frames, f32 pow, CScriptArray& easing) {
     popTo(frames, easing);
 }
 
+/** Goes back to the camera state below, eased by one script array for the place and one for the turn. */
 void Manager::popState(f32 frames, f32 pow, CScriptArray& easing, CScriptArray& easingRot) {
     popTo(frames, easing, easingRot);
 }
 
+/** Goes back to the camera state below, eased by a Bezier curve; `pow` is not used. */
 void Manager::popState(f32 frames, f32 pow, math::bezier::EasingParam& easing) {
     popTo(frames, easing);
 }
 
+/** Goes back to the camera state below, eased by one Bezier curve for the place and one for the turn. */
 void Manager::popState(f32 frames, f32 pow, math::bezier::EasingParam& easing, math::bezier::EasingParam& easingRot) {
     popTo(frames, easing, easingRot);
 }
@@ -543,7 +551,7 @@ void Manager::update(f32 step) {
         // left (the rotation by its own move when m_UseMoveRot).
         prev->update(step);
         // A move type with a power blends its curve with a straight line (by the main move's power,
-        // for the rotation too); the swinging move type (0x1011) decays with a swing.
+        // for the rotation too); MOVE_TYPE_SWING decays with a swing.
         switch (m_Move.m_Kind) {
         case ChangeMove::KIND_MOVE_TYPE:
             if (m_Move.m_MoveType == MOVE_TYPE_SWING) {
@@ -733,6 +741,7 @@ static f32 CalcSwingRate(f32 count, f32 frames) {
     return (((frames - count) * ((frames - count) * cosine)) / (frames * frames)) * 0.5f + 0.0f;
 }
 
+/** Puts the ear of camera state `level`, and with it the point sounds are heard from, at a place at once. */
 void SetListenerPos(wld::Manager* world, s32 level, f32 x, f32 y, f32 z) {
     MainCamera* state = world->m_CamManager->m_States[level];
     state->m_Listener.m_SmoothMove = false;

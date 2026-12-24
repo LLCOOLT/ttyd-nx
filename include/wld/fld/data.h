@@ -114,7 +114,7 @@ struct ModelFile {
     const char* m_Name;
     const char* m_Texture;
     // 0 for a paper model (the battle's map objects and unit models give those a back face;
-    // a unit model of kind 1 is drawn with Direction::setPeraType(5)).
+    // a unit model of kind 1 is drawn with Direction::setPeraType(chr::PeraType_3D)).
     s32 m_Kind;  // 0x18
     // The slit model the file belongs to (chr::SlitModelCtrl::initialize: 1 the front, 2 the back).
     s32 m_SlitPart;  // 0x1c
@@ -159,7 +159,7 @@ struct ModelSet {
     f32 m_HitHeight;  // 0x0c
     f32 m_HitDepth;   // 0x10
     s16 m_Weight;     // 0x14
-    s16 m_HitObjType;  // 0x16: the hit object kind, -1 for the default
+    s16 m_HitShapeKind;  // 0x16: collision::hit::SHAPE_KIND_*, SHAPE_KIND_NONE for the default
     s16 m_HitCorrect;  // 0x18
     u8 pad_1a[0x1c - 0x1a];
     nn::util::Float3 m_HitOffset;  // 0x1c
@@ -226,7 +226,7 @@ struct DisposMobj {
     // none; the first id is null for none.
     mobj::MobjItemSet itemSets[mobj::MOBJ_ITEM_SET_NUM];  // 0x60
     // The character the object follows, the locator it follows at and whether it keeps its
-    // placement relative to it (Mobj::updateVisibility), or null.
+    // placement relative to it (Mobj::update), or null.
     const char* followName;     // 0x90
     const char* followLocator;  // 0x98
     bool followKeepRelative;    // 0xa0
@@ -241,7 +241,7 @@ struct DisposMobj {
     // The locator items come out of (mobj::CheckItemAppearLct).
     const char* itemAppearLct;  // 0xc0
     u8 pad_c8[0xc9 - 0xc8];
-    // The object is erased by the house the camera is in (Mobj::updateVisibility).
+    // The object is erased by the house the camera is in (Mobj::update).
     bool distErase;  // 0xc9
     u8 pad_ca[0xd0 - 0xca];
     // Chr::m_DistEraseParent, or null.

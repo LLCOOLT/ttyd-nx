@@ -274,13 +274,12 @@ void Npc::exitChild() {
 }  // namespace fld
 }  // namespace wld
 
-// Npc overrides of wld::chr::Chr.
 
 namespace wld {
 namespace fld {
 namespace npc {
 
-void* Npc::getDefaultParam() {
+void* Npc::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 
@@ -294,9 +293,9 @@ void Npc::updateBefore() {
 }
 
 /** The character's steps while the NPC is updated. */
-void Npc::updateChildren() {
+void Npc::updateModel() {
     if (m_UpdateEnabled) {
-        Chr::updateChildren();
+        Chr::updateModel();
     }
 }
 
@@ -381,7 +380,6 @@ bool Npc::isCheckToHitMapSide() {
 }  // namespace fld
 }  // namespace wld
 
-// Npc: construction, the steps of each frame, the actions and the battle sets.
 
 namespace wld {
 namespace fld {
@@ -600,10 +598,10 @@ static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
     }
 }
 
-/** DefaultObj::startFade with the step given. */
+/** DefaultObj::startFade with the step given; `type` is FADE_OUT with `hide`, else FADE_IN. */
 static inline void StartModelFade(gfx::models::DefaultObj* obj, bool hide, s32 type, f32 step) {
     s32 prev = obj->m_FadeType;
-    if (prev == 3) {
+    if (prev == gfx::models::DefaultObj::FADE_LOCKED) {
         return;
     }
     gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(obj);
@@ -614,10 +612,10 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, bool hide, s32 t
     obj->m_FadeType = type;
     fade->m_Length = step;
     if (!hide) {
-        if (prev == 0) {
+        if (prev == gfx::models::DefaultObj::FADE_NONE) {
             fade->m_Time = 0.0f;
         }
-    } else if (prev == 0) {
+    } else if (prev == gfx::models::DefaultObj::FADE_NONE) {
         NotifyFadeOutStart(fade);
         fade->m_Time = fade->m_Length;
         fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
@@ -632,7 +630,7 @@ void UpdateDistErase(Npc* npc) {
     if (!npc->m_Dispos.useCameraFade || npc->m_DisableUseDistErase) {
         return;
     }
-    if (npc->m_ModelLoads.m_Model->getObj()->m_FadeType == 3) {
+    if (npc->m_ModelLoads.m_Model->getObj()->m_FadeType == gfx::models::DefaultObj::FADE_LOCKED) {
         return;
     }
     cam::Manager* camMgr = cam::GetManager();
@@ -659,7 +657,7 @@ void UpdateDistErase(Npc* npc) {
                         gfx::models::DefaultObj* parentObj = mobj->m_ModelLoads.m_Model->getObj();
                         if (parentObj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE) {
                             parentMobj = mobj;
-                            hide = parentObj->m_FadeType != 1;
+                            hide = parentObj->m_FadeType != gfx::models::DefaultObj::FADE_IN;
                         }
                         goto after_house_check;
                     }
@@ -672,7 +670,7 @@ void UpdateDistErase(Npc* npc) {
     }
 after_house_check:
     if (npc->m_DistErased != hide) {
-        s32 type = hide ? 2 : 1;
+        s32 type = hide ? gfx::models::DefaultObj::FADE_OUT : gfx::models::DefaultObj::FADE_IN;
         if (parentMobj == nullptr) {
             StartModelFade(npc->m_ModelLoads.m_Model->getObj(), hide, type, 0.12f);
         } else {
@@ -688,11 +686,11 @@ after_house_check:
     }
 }
 
-void Npc::updateVisibility() {
+void Npc::update() {
     if (!m_UpdateEnabled) {
         return;
     }
-    Chr::updateVisibility();
+    Chr::update();
     if (npc::g_Manager->m_HideDisabled) {
         m_DistanceHidden = false;
     } else {
@@ -721,11 +719,11 @@ void Npc::updateVisibility() {
         (actionFlags & NPC_ACTION_TALK) != 0 &&
         actionType != ACTION_TYPE_REACTION) {
         if (access != nullptr) {
-            access->state &= ~(1 << ACCESS_TYPE_TALK);
+            access->disabledTypes &= ~(1 << ACCESS_TYPE_TALK);
         }
     } else {
         if (access != nullptr) {
-            access->state |= 1 << ACCESS_TYPE_TALK;
+            access->disabledTypes |= 1 << ACCESS_TYPE_TALK;
         }
     }
     player::g_Manager->find("mario");
@@ -841,11 +839,11 @@ void Npc::updateHit() {
         (actionFlags & NPC_ACTION_TALK) != 0 &&
         actionType != ACTION_TYPE_REACTION) {
         if (access != nullptr) {
-            access->state &= ~(1 << ACCESS_TYPE_TALK);
+            access->disabledTypes &= ~(1 << ACCESS_TYPE_TALK);
         }
     } else {
         if (access != nullptr) {
-            access->state |= 1 << ACCESS_TYPE_TALK;
+            access->disabledTypes |= 1 << ACCESS_TYPE_TALK;
         }
     }
     if (m_CorrectOverlapPlayer) {
@@ -1044,7 +1042,7 @@ static inline gfx::models::PeraChara* CastPeraChara(base::ModelUnit* unit) {
 
 void Npc::entry(const EntryData* data) {
     const DisposNpc* dispos = data->dispos;
-    m_AttributeFlags |= 0xc0;
+    m_AttributeFlags |= 1 << 6 | 1 << 7;  // Unknown: what these two bits are
     SetName(this, data->name);
     m_Data = const_cast<NpcData*>(data::FindNpcData(dispos->npcId));
     const data::ModelSet* modelData = data::FindModelNpc(m_Data->model);
@@ -1176,7 +1174,7 @@ void Npc::entry(const EntryData* data) {
     m_StatusFlags = (m_StatusFlags & ~chr::STATUS_NO_HIT_SIZE) | (noHit ? chr::STATUS_NO_HIT_SIZE : 0u);
 
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y, modelData->m_HitOffset.z);
-    m_HitShapeKind = modelData->m_HitObjType;
+    m_HitShapeKind = modelData->m_HitShapeKind;
     m_HitObject = GetHitObject(
         m_HitShapeKind != collision::hit::SHAPE_KIND_NONE ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                              : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
@@ -1431,7 +1429,7 @@ void Npc::entry(const EntryData* data) {
         if (m_Data->fixPera) {
             m_Direction.setPeraType(chr::PeraType_Normal);
         } else {
-            if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
+            if (m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && m_ModelLoads.hasBackModel()) {
                 m_Direction.setPeraType(chr::PeraType_HaveBackModel);
             } else {
                 m_Direction.setPeraType(chr::PeraType_Normal);
@@ -1989,7 +1987,7 @@ __attribute__((noinline)) void Npc::resetSwitch(s32 actionType) {
                       s_ActionTypeNames[actionType].suffix, as::ScriptHandle(npcScript.get()));
 }
 
-/** setTalkEvent's body. */
+/** Npc::setTalkEvent; the balloon for talking shows unless the NPC has one already. */
 template <class HandleType>
 static inline void SetTalkEvent(Npc* npc, const char* name, as::Script* script) {
     HandleType handle(script);
@@ -2049,10 +2047,12 @@ private:
     as::Handle<as::HandlePtr> m_Handle;
 };
 
+/**
+ * For every action type but init, looks for "void <nameSpace>::<category>(void)" in the running script: a missing one
+ * gets its default (switchDefault), a found one is set by type. The main action starts at once if the states are ready,
+ * the talk action also sets the balloon.
+ */
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
-// For every action type but init, looks for "void <nameSpace>::<category>(void)" in the running
-// script: a missing one gets its default (switchDefault); a found one is set by type (the main
-// action starts at once if the states are ready, the talk action also sets the balloon).
 __attribute__((noinline)) void Npc::switchAll(const char* nameSpace) {
     // A namespace given with its "::" is used as it is.
     const char* separator = "::";
@@ -2169,7 +2169,7 @@ __attribute__((always_inline)) inline T* CastInline(chr::Chr* chr) {
     if (chr == nullptr) {
         return nullptr;
     }
-    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
     const chr::ChrType* target = T::GetStaticType();
     if (type != target) {
         do {
@@ -2206,27 +2206,33 @@ const u32 PLACES_HAMMER_RANGE = HIT_PLACE_FLAG_HAMMER_IMPACT_RANGE | HIT_PLACE_F
 __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     player::Player* mario = player::g_Manager->find("mario");
     bool isYoshiRideFall = mario->isYoshiRideFall();
-    const collision::hit::HitInfo* hit1 = m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+    // What the NPC met at one of the places: Mario himself, an attack, or Yoshi while Mario falls on him.
+    const collision::hit::HitInfo* playerHit =
+        m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+        // FAKE: only the low byte of the group is read.
         bool match = info.m_Other != nullptr && info.m_Other->m_Owner != nullptr &&
-                     (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) & collision::hit::SHAPE_GROUP_PLAYER) != 0;  // FAKE: only the low byte is read.
-        asm volatile("" ::: "memory");  // FAKE: keeps the flag/group loads after the owner checks
+                     (*reinterpret_cast<const u8*>(&info.m_Other->m_Owner->m_Group) &
+                      collision::hit::SHAPE_GROUP_PLAYER) != 0;
+        // FAKE: an empty barrier: the place is read after the tests of the owner.
+        asm volatile("" ::: "memory");
         bool hit = ((flags >> info.m_Place) & 1) != 0;
         return hit & match;
     });
-    const collision::hit::HitInfo* hit2 = m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
-        u32 group = info.m_Place;
+    const collision::hit::HitInfo* attackHit =
+        m_HitShape->m_HitInfos.find([flags](const collision::hit::HitInfo& info) {
+        u32 place = info.m_Place;
         bool match = info.m_Other != nullptr && info.m_Other->m_Group == collision::hit::SHAPE_GROUP_ATTACK;
-        bool hit = ((flags >> group) & 1) != 0;
+        bool hit = ((flags >> place) & 1) != 0;
         return hit && match;
     });
-    const collision::hit::HitInfo* hit3 =
+    const collision::hit::HitInfo* yoshiHit =
         m_HitShape->m_HitInfos.find([flags, isYoshiRideFall](const collision::hit::HitInfo& info) {
             if (info.m_Other == nullptr) {
                 return false;
             }
-            u32 group = info.m_Place;
+            u32 place = info.m_Place;
             u32 kind = info.m_Other->m_Group;
-            u32 hit = flags & (1u << group);
+            u32 hit = flags & (1u << place);
             if (kind == collision::hit::SHAPE_GROUP_PARTY && hit != 0) {
                 return isYoshiRideFall;
             }
@@ -2244,7 +2250,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         if (m_ReactionCooldown > 0.0f) {
             return false;
         }
-        if (m_IsChild && hit2 != nullptr) {
+        if (m_IsChild && attackHit != nullptr) {
             return false;
         }
     }
@@ -2253,10 +2259,10 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         if ((m_ActionFlags & NPC_ACTION_MUTEKI_NO_HIT) != 0) {
             return false;
         }
-        if (hit1 == nullptr) {
-            if ((hit2 == nullptr || (flags & PLACES_PARTY_ATTACK) == 0) &&
-                (hit3 == nullptr || (flags & PLACES_BODY) == 0)) {
-                if (hit2 == nullptr || (flags & static_cast<u64>(HIT_PLACE_FLAG_WINDHIT)) == 0) {
+        if (playerHit == nullptr) {
+            if ((attackHit == nullptr || (flags & PLACES_PARTY_ATTACK) == 0) &&
+                (yoshiHit == nullptr || (flags & PLACES_BODY) == 0)) {
+                if (attackHit == nullptr || (flags & static_cast<u64>(HIT_PLACE_FLAG_WINDHIT)) == 0) {
                     return false;
                 }
             }
@@ -2264,7 +2270,8 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
             if ((flags & static_cast<u64>(HIT_PLACE_FLAG_STAMP)) != 0 && (flags & PLACES_SIDE) != 0) {
                 return false;
             }
-            if (((flags & static_cast<u64>(HIT_PLACE_FLAG_HAMMER)) == 0 || (m_ActionFlags & NPC_ACTION_HAMMER_TOLERANCE) != 0) &&
+            if (((flags & static_cast<u64>(HIT_PLACE_FLAG_HAMMER)) == 0 ||
+                 (m_ActionFlags & NPC_ACTION_HAMMER_TOLERANCE) != 0) &&
                 (flags & PLACES_STRONG_ATTACK) == 0 && (flags & PLACES_KOOPA_ATTACK) == 0) {
                 return false;
             }
@@ -2275,8 +2282,8 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
         pouch::g_PouchData->level >= m_FirstStrikeLevel && !m_IsEnemyItem) {
         if (pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_TOUCH") == 0) {
             pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_YATTUKE_ATTACK");
-        } else if ((hit1 == nullptr || (flags & PLACES_STRONG_ATTACK) == 0) &&
-                   (hit2 == nullptr || (flags & PLACES_PARTY_ATTACK) == 0) && (flags & PLACES_TOUCH) != 0) {
+        } else if ((playerHit == nullptr || (flags & PLACES_STRONG_ATTACK) == 0) &&
+                   (attackHit == nullptr || (flags & PLACES_PARTY_ATTACK) == 0) && (flags & PLACES_TOUCH) != 0) {
             std::vector<chr::ChrHandle> hitChrs = m_HitChrs;
             for (chr::ChrHandle handle : hitChrs) {
                 chr::Chr* c = handle.get();
@@ -2284,7 +2291,8 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
                     continue;
                 }
                 if (CastInline<player::Player>(c) == nullptr &&
-                    (CastInline<party::Party>(c) == nullptr || (mario->m_Flags->action & (player::ACTION_KOURA_ATTACK | player::ACTION_KOURA_ATTACK_HOLD)) == 0)) {
+                    (CastInline<party::Party>(c) == nullptr ||
+                     (mario->m_Flags->action & (player::ACTION_KOURA_ATTACK | player::ACTION_KOURA_ATTACK_HOLD)) == 0)) {
                     continue;
                 }
                 m_HitPlaceFlags = flags;
@@ -2321,7 +2329,7 @@ __attribute__((noinline)) bool Npc::access(u32 flags, Npc* other) {
     if ((m_ReactionFlags & flags) == 0) {
         return false;
     }
-    if (hit1 != nullptr || hit2 != nullptr) {
+    if (playerHit != nullptr || attackHit != nullptr) {
         changeState(NPC_STATE_REACTION, false);
         if (other != nullptr) {
             npc::g_Manager->m_ReactionNpc = this;
@@ -2520,6 +2528,7 @@ void AddHammerHitPart(HammerHitSrc<T> src, HammerHitOwner owner) {
     AddHammerHitPartImpl<T>((*owner.m_Npc)->m_HitShape, "hammerhit", *src.m_Shape);
 }
 
+/** Adds the part `name` with a map mesh to a character's collision, from the pieces of the mesh's record. */
 static inline void AddHammerHitPartSMesh(collision::object::ObjRoot* root, std::string_view name,
                                           std::weak_ptr<collision::mesh::MeshData> data, math::Vec3 offset,
                                           const u8* rad, const u8* ctr) {

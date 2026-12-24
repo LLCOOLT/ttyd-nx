@@ -35,9 +35,6 @@ typedef std::vector<Manager::Entry> Entries;
 struct Range {
     Range(Entries& entries, s32 begin, s32 num) {
         s32 index = begin < 0 ? 0 : std::min(begin, static_cast<s32>(entries.size()));
-        // The index is taken before the count's test (ternary): the size it is limited to and the
-        // end test's are computed apart. The end is an int sum widened once (the sign test of num
-        // stays a tst on bit 31 and the begin index is sign-extended again).
         s32 stop = index + num;
         if (num < 0) {
             last = entries.end();
@@ -67,6 +64,7 @@ inline bool IsPriorityLevel(s32 priority_level) {
 
 }  // namespace
 
+/** Takes a reference of its own to the callback of `other`. */
 Manager::Entry::Entry(const Entry& other) {
     func = other.func;
     func->AddRef();
@@ -74,6 +72,7 @@ Manager::Entry::Entry(const Entry& other) {
     priority = other.priority;
 }
 
+/** Takes over the callback of `other`. */
 Manager::Entry& Manager::Entry::operator=(const Entry& other) {
     if (func != nullptr) {
         func->Release();
@@ -85,8 +84,10 @@ Manager::Entry& Manager::Entry::operator=(const Entry& other) {
     return *this;
 }
 
+/** Lets go of the callback. */
 Manager::Entry::~Entry() { func->Release(); }
 
+/** Makes a manager without callbacks for up to 256 types of notice. */
 Manager::Manager()
     : TypeMax(0x100),
       m_CounterMask(0x00FFFFFF),
@@ -95,11 +96,13 @@ Manager::Manager()
       m_TypeShift(24),
       m_NoticeType(nullptr) {}
 
+/** Lets go of all callbacks. */
 Manager::~Manager() {}
 
 /** Script constructor and destructor (asCALL_CDECL_OBJLAST). */
 void Manager::Construct(Manager* self) { new (self) Manager(); }
 
+/** The script destructor. */
 void Manager::Destruct(Manager* self) { self->~Manager(); }
 
 /**
@@ -382,6 +385,7 @@ u32 Manager::GetID(s32 type, s32 index) {
     return it->id;
 }
 
+/** How many types have a list of callbacks. */
 s32 Manager::Size() { return static_cast<s32>(m_Types.size()); }
 
 /** The number of callbacks of `type`. */
@@ -512,7 +516,7 @@ bool Manager::NoticeInOrder(s32 type, NoticeOrder order, s32 begin_index, s32 nu
                 run->m_InheritWork[0].setVariable(source->m_InheritWork[0]);
                 run->m_InheritWork[1].setVariable(source->m_InheritWork[1]);
                 run->m_InheritData = source->m_InheritData;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is written out for every round, as in the original.
 #pragma clang loop unroll(full)
                 for (s32 i = 0; i < as::LOCAL_WORK_COUNT; i++) {
                     m_NoticeContext.get()->m_LocalWork[i].setVariable(as::Context::current()->m_LocalWork[i]);
@@ -554,7 +558,7 @@ done:
 }  // namespace util
 }  // namespace as
 
-/** The script API (util::notice), in the order of the records in .bss. */
+/** The script API (util::notice). */
 static as::RegisterGlobalProperty s_PriorityLevel_Lowest("util::notice", "const as_s32 PriorityLevel_Lowest", &as::util::notice::PriorityLevel_Lowest);
 static as::RegisterGlobalProperty s_PriorityLevel_Low("util::notice", "const as_s32 PriorityLevel_Low", &as::util::notice::PriorityLevel_Low);
 static as::RegisterGlobalProperty s_PriorityLevel_Normal("util::notice", "const as_s32 PriorityLevel_Normal", &as::util::notice::PriorityLevel_Normal);

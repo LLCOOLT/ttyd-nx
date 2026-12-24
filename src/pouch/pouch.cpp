@@ -1,3 +1,5 @@
+// The pouch: Mario's status, items, badges, mail and partners, and everything else a save file keeps.
+
 #include "pouch/pouch.h"
 
 #include <algorithm>
@@ -31,7 +33,7 @@ using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::str
 
 }  // namespace pouch
 
-// Kept (possibly original): instantiated in src/pouch/switch.cpp, where the game has them.
+// Kept (possibly original): instantiated in src/pouch/switch.cpp, where the original has them.
 extern template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
 
@@ -229,10 +231,9 @@ inline const wld::fld::data::UIMailData* FindMailData(const char* name) {
 
 }  // namespace
 
-/**
- * The comparisons of the item and important thing sorts (qqsort, on std::strings): by place in
- * the sort table, by name and by kind, first to last and last to first.
- */
+// The comparisons sortItems gives to qqsort; `a` and `b` are the std::strings of two items.
+
+/** Sorts items by the place of their names in the language's sort table. */
 s32 CompareSortIndex(const void* a, const void* b) {
     u32 indexA = GetSortIndex(*static_cast<const std::string*>(a));
     u32 indexB = GetSortIndex(*static_cast<const std::string*>(b));
@@ -242,7 +243,7 @@ s32 CompareSortIndex(const void* a, const void* b) {
     return -(indexA < indexB);
 }
 
-/** Sorts items by their place in the item list, the last first. */
+/** Sorts items by the place of their names in the language's sort table, backwards. */
 s32 CompareSortIndexReverse(const void* a, const void* b) {
     u32 indexA = GetSortIndex(*static_cast<const std::string*>(a));
     u32 indexB = GetSortIndex(*static_cast<const std::string*>(b));
@@ -364,7 +365,10 @@ inline void CopyBadgeName(char* name, const ItemData* data) {
     CopyLabelUtf8(msg::g_Manager, name, data->labelName);
 }
 
-/** Sorts the items, the important things or the badges (POUCH_SORT_*). */
+/**
+ * Sorts the items, the important things or the badges by name, kind or (badges) BP, `type` is a POUCH_SORT_* number.
+ * Empty slots go to the end; a badge keeps its equipped state and its new mark.
+ */
 void PouchData::sortItems(s32 type) {
     PouchData* pouch = g_PouchData;
     bool sortTable = IsSortTableLanguage();
@@ -679,7 +683,7 @@ bool PouchData::canGetItem(const char* id) {
     return HasItemRoom(id);
 }
 
-/** Remove item `id` from the items; NoEq leaves badges equipped; Index removes the one in slot `index`. */
+/** Takes the first `id` out of its list and closes the gap. False when Mario has none. */
 bool PouchData::removeItem(const char* id) {
     ItemList list;
     if (!GetItemList(id, list)) {
@@ -716,7 +720,7 @@ bool PouchData::removeItem(const char* id) {
     return true;
 }
 
-/** Takes one `id` away, one that is not worn if it can. False when Mario has none. */
+/** Takes one `id` out of its list and closes the gap; a badge that is not worn goes first. False when there is none. */
 bool PouchData::removeItemNoEq(const char* id) {
     ItemList list;
     if (!GetItemList(id, list)) {
@@ -777,7 +781,7 @@ bool PouchData::removeItemNoEq(const char* id) {
     return true;
 }
 
-/** Takes `id` away from place `index`. False when something else is there. */
+/** Takes the item in slot `index` out of its list and closes the gap. False when that isn't `id`. */
 bool PouchData::removeItemIndex(const char* id, s32 index) {
     ItemList list;
     if (!GetItemList(id, list)) {
@@ -815,7 +819,7 @@ bool PouchData::removeItemIndex(const char* id, s32 index) {
     return removed;
 }
 
-/** The same for the items left in storage. */
+/** Takes the item in slot `index` out of the storage and closes the gap. False when that isn't `id`. */
 bool PouchData::removeKeepItemIndex(const char* id, s32 index) {
     if (keepItems[index] != id) {
         return false;
@@ -850,7 +854,7 @@ bool PouchData::removeKeepItem(const char* id) {
     return false;
 }
 
-/** The slot of mail `id`, or -1. */
+/** The slot of mail `id` among the letters received, or -1. */
 s32 PouchData::findMail(const std::string& id) {
     for (s32 i = 0; i < MAIL_COUNT; i++) {
         if (mails[i] == id) {
@@ -912,7 +916,7 @@ s32 PouchData::equipCheckBadge(const char* id) {
     return count;
 }
 
-/** Equips the badge in slot `index` of haveBadges, or takes it off; false when the slot is empty. */
+/** Equips the badge in slot `index` of haveBadges; false when the slot is empty. */
 bool PouchData::equipBadgeIndex(s32 index) {
     if (haveBadges[index] == ITEM_NULL) {
         return false;
@@ -930,7 +934,7 @@ bool PouchData::unequipBadgeIndex(s32 index) {
     return true;
 }
 
-/** Equips the first badge `id`, or takes off the first equipped one; false when there is none. */
+/** Equips the first badge `id`; false when Mario has none. */
 bool PouchData::equipBadge(const char* id) {
     for (s32 i = 0; i < BADGE_COUNT; i++) {
         if (haveBadges[i] == id) {
@@ -941,7 +945,7 @@ bool PouchData::equipBadge(const char* id) {
     return false;
 }
 
-/** Takes off the badge `id`. False when it is not worn. */
+/** Takes off the first badge `id` that is worn. False when there is none. */
 bool PouchData::unequipBadge(const char* id) {
     for (s32 i = 0; i < BADGE_COUNT; i++) {
         if (equipBadges[i] == id) {
@@ -952,12 +956,12 @@ bool PouchData::unequipBadge(const char* id) {
     return false;
 }
 
-// FAKE: the game also has getHammerLv as a function of its own; this use of its address makes the compiler write it.
+// FAKE: the original also has getHammerLv as a function of its own; this use of its address makes the compiler write it.
 __attribute__((used)) static s32 (PouchData::*const sKeepGetHammerLv)() = &PouchData::getHammerLv;
 
 /**
- * Works out Mario's largest HP and FP from the badges he wears (5 for each HP Plus and FP Plus), and
- * lowers HP and FP to them.
+ * Works out what follows from the badges Mario wears: his largest HP and FP (5 more for each HP Plus and FP Plus), to
+ * which HP and FP are lowered, and the badge points left.
  */
 void PouchData::reviseMarioParam() {
     maxHp = maxHpBase;
@@ -999,7 +1003,7 @@ void PouchData::revisePartyParam() {
         s32 base = s_PartyMaxHp[id][member.lv];
         member.maxHpBase = base;
         s32 newMaxHp = count * 5 + base;
-        // FAKE: only changes how the comparison below is worked out.
+        // FAKE: an empty asm without effect, so that the compiler doesn't work out the comparison below ahead.
         FAKE_VALUE(newMaxHp);
         member.maxHp = newMaxHp;
         if (member.hp > static_cast<s16>(newMaxHp)) {
@@ -1019,7 +1023,7 @@ s32 PouchData::getHaveBadgeCount() {
     return count;
 }
 
-/** The partner id (0 to 7) and the extra partner id (8 to 20) of a partner's name. */
+/** The number (PARTY_*) of the partner called `name`, 0 when there is none. */
 s32 GetPartyId(const char* name) {
     for (s32 i = 0; i < PARTY_COUNT; i++) {
         if (std::strcmp(s_PartyNames[i], name) == 0) {
@@ -1029,7 +1033,7 @@ s32 GetPartyId(const char* name) {
     return 0;
 }
 
-/** The number of the guest partner `name`, 0 when there is none. */
+/** The number (8 to 20) of the guest `name`, who follows Mario for a while (a script's EXPARTY_*); 0 when unknown. */
 s32 GetExPartyId(const char* name) {
     for (s32 i = 0; i < EX_PARTY_COUNT; i++) {
         if (std::strcmp(s_ExPartyNames[i], name) == 0) {
@@ -1040,7 +1044,7 @@ s32 GetExPartyId(const char* name) {
 }
 
 /** The message label of partner `id`'s name (the Yoshi's from getYoshiName). */
-// FAKE: noinline: party::GetPartyNameLabel calls it.
+// FAKE: noinline: the original's party::GetPartyNameLabel calls it.
 __attribute__((noinline)) const char* PouchData::getPartyName(s32 id) {
     if ((u32)id >= PARTY_COUNT) {
         return "不明";
@@ -1052,7 +1056,7 @@ __attribute__((noinline)) const char* PouchData::getPartyName(s32 id) {
 }
 
 /** The message label of the Yoshi's name: the one it was given when it can be shown, else the default. */
-// FAKE: noinline: pouch::GetYoshiName calls it.
+// FAKE: noinline: the original's pouch::GetYoshiName calls it.
 __attribute__((noinline)) const char* PouchData::getYoshiName() {
     return YoshiNameLabel(*this);
 }
@@ -1134,11 +1138,7 @@ bool PouchData::isGalleryArtAllOpen(s32 group) {
     return true;
 }
 
-/**
- * The settings record builds itself first (its own constructor merges its zero stores), and
- * koopaWork's constructor is out of line (script/koopa.cpp), so the follower and koopa fields are
- * zeroed together only at link time.
- */
+/** Only the followers, the settings and the blink time get values here; initGame sets the rest. */
 PouchData::PouchData() : followingParty(0), exParty(0), followerPartyId(0) {
     statusBlinkTime = 60;
 }
@@ -1234,18 +1234,18 @@ PouchData& PouchData::operator=(const PouchData& other) {
     return *this;
 }
 
-// FAKE: noinline: PouchData's destructor calls it.
+// FAKE: noinline: the original's PouchData destructor calls it.
 __attribute__((noinline)) PouchStatus::~PouchStatus() = default;
 
-// FAKE: noinline: PouchData::operator= calls it.
+// FAKE: noinline: the original's PouchData::operator= calls it.
 __attribute__((noinline)) PouchStatus& PouchStatus::operator=(const PouchStatus& other) = default;
 
 PouchData::YuugijouWork::~YuugijouWork() = default;
 
-// FAKE: noinline: PouchData::operator= calls it.
+// FAKE: noinline: the original's PouchData::operator= calls it.
 __attribute__((noinline)) PouchData::YuugijouWork& PouchData::YuugijouWork::operator=(const YuugijouWork& other) = default;
 
-/** Clears the records. */
+/** Clears the Pianta tokens (the "monte" fields) and the records of the four minigames. */
 void PouchData::YuugijouWork::init() {
     flag = 0;
     monteKeep = 0;
@@ -1264,7 +1264,10 @@ void PouchData::YuugijouWork::init() {
     }
 }
 
-/** Resets the map, battle and minigame work after the status. */
+/**
+ * Resets everything but the status and the clocks: the map, who follows, the battle being entered, the minigames, the
+ * count-down and the story event.
+ */
 void PouchData::initWork() {
     version = 1;
     stageName = "";
@@ -1311,7 +1314,8 @@ void PouchData::initWork() {
     u8* yearPtr = reinterpret_cast<u8*>(&year);
     std::memset(yearPtr, 0, 4);
     s64 smOff = offsetof(PouchData, startMode);
-    // FAKE: an empty asm that only chooses registers.
+    // FAKE: an empty asm, so that the offset of startMode stays a value of its own; with FAKE_BARRIER below it fixes
+    // where startMode is set.
     asm("" : "+r"(smOff) : "r"(yearPtr));
     std::memset(yearPtr + 3, 0, 4);
     gobjItemCount = 0;
@@ -1325,15 +1329,16 @@ void PouchData::initWork() {
     countDown.minAngle = 0.0f;
     countDown.lastTick = 0;
     reinterpret_cast<u8*>(this)[smOff] = START_LOAD_GAME;
-    // FAKE: an empty asm that keeps the code before and after it apart.
+    // FAKE: an empty asm: startMode is set before the story event (see above).
     FAKE_BARRIER();
     std::strcpy(gswEvent, "STG0_00");
 }
 
 /**
  * Brings a loaded pouch up to date: a version 0 pouch gets its work reset and the switches cleared, and HP is at
- * least 1. 1.0.1 also repairs older saves: a save in gra_02 without the item for rolling starts at a fixed position, and flags of the chapter 2 maps mri_08 and mri_09
- * are set again: the key's at STG2_18, STG2_19 and STG2_19_01, all three from STG2_20 on.
+ * least 1. Version 1.0.1 of the game also repairs older saves: one made in gra_02 without ITEM_KEY_ROLL starts at a
+ * fixed position, and flags of the chapter 2 maps mri_08 and mri_09 are set again, the key's at STG2_18, STG2_19 and
+ * STG2_19_01, all three from STG2_20 on.
  */
 void PouchData::upgrade() {
     if (version == 0) {
@@ -1363,7 +1368,7 @@ void PouchData::upgrade() {
 #endif
 }
 
-/** Resets Mario's status and belongings and the partners, and names the Yoshi. */
+/** Resets Mario's status and belongings and the partners, and gives Yoshi his default name. */
 void PouchData::initStatus() {
     starRank = 0;
     audienceCount = 0.0f;
@@ -1472,8 +1477,8 @@ void PouchData::initStatus() {
 }
 
 #if TTYD_VERSION < 101
-// FAKE: an invented function that nothing calls and the link drops. 1.0.0 has GswEvent's destructor
-// behind initStatus, but no use of it is left in this unit; in 1.0.1 upgrade has one.
+// FAKE: an invented function that nothing calls. It only makes the compiler write GswEvent's destructor here, where
+// 1.0.0 has it; in 1.0.1 upgrade uses it.
 bool IsGswEventReached(const as::string& name) {
     GswEvent event;
     return event.CompareLE(name);
@@ -1481,9 +1486,8 @@ bool IsGswEventReached(const as::string& name) {
 #endif
 
 /**
- * Resets the pouch for a new game: the
- * switches, Mario's status and belongings, the work and the clocks, then the boots, the hammer and the
- * stats (both parameters are unused).
+ * Resets the pouch for a new game: the switches, Mario's status and belongings, the clocks and the work. Mario starts
+ * at level 1 with 10 HP, 5 FP, 3 BP, 100 coins, the first boots and the first hammer. Both parameters are unused.
  */
 void PouchData::initGame(const char* gswEvent, bool flag) {
     Switch* sw = g_Switch;

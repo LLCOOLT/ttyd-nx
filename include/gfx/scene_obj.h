@@ -30,11 +30,17 @@ class Renderer;
 class UpdateObj;
 
 
+/**
+ * A set of models that are updated together and drawn as one step of the frame, seen through one camera. Each
+ * frame calc updates the models, prepareDraw collects their draw elements and drawMain picks, sorts and draws
+ * them. A scene can also draw the models of another scene again (m_ModelScene): that is how the passes after
+ * the first are made.
+ */
 class SceneObj : public RenderObj {
 public:
     /**
-     * Inlined into the subclasses' constructors (CombineAlbedoScene's) and into wld::GfxObj::initialize. Bit
-     * 0 of `flags` makes the element managers parallel.
+     * Makes a scene without models (see _setup). Bit 0 of `flags` has its element managers draw on threads of
+     * their own.
      */
     explicit SceneObj(Manager& manager, u32 flags = 0);
     ~SceneObj() override;
@@ -77,17 +83,17 @@ public:
         renderer->m_Views[pass] = m_Camera->m_RenderView;
     }
     /**
-     * Whether the scene draws its depth before its colours: the renderer asks for it (bit 0 docked, bit 1
-     * handheld), and the scene has a second element manager, its own frame buffer and its own models.
+     * Whether the scene draws its depth before its colours: the optimization settings ask for it, and the
+     * scene has a second element manager, its own frame buffer and its own models.
      */
     bool drawsDepthFirst() const {
         bool docked = m_Manager->m_IsDocked;
-        u64 flags = m_Renderer->m_DepthPrepassFlags;
+        u64 flags = m_Renderer->m_OptimizationFlags;
         if (docked) {
-            if ((flags & 1) == 0) {
+            if ((flags & Renderer::OPTIMIZATION_DEPTH_FIRST_DOCKED) == 0) {
                 return false;
             }
-        } else if ((flags & 2) == 0) {
+        } else if ((flags & Renderer::OPTIMIZATION_DEPTH_FIRST_HANDHELD) == 0) {
             return false;
         }
         return m_SubElementManager != nullptr && !m_UsesSharedTarget && m_ModelScene == nullptr;
@@ -156,8 +162,7 @@ public:
     std::vector<ModelObj*> m_Models;  // 0x5d0: the models the scene draws
     std::vector<UpdateObj*> m_UpdateObjs;  // 0x5e8: deleted with the scene
     std::unique_ptr<element::List> m_Elements;  // 0x600: what _pickupCore picked
-    // Unknown: nothing in the game sets it.
-    std::string m_Label;  // 0x608
+    std::string reserved_608;  // 0x608: always empty
     // The point and spot lights of the scene (eft::Emitter makes and destroys its lights in it).
     LightGroup* m_LightGroup = nullptr;  // 0x620
     // The draw elements of the scene (prepareDraw passes them to _pickupCore); other render
@@ -165,23 +170,24 @@ public:
     std::unique_ptr<element::Manager> m_ElementManager;  // 0x628
     // A second element manager given the same view.
     std::unique_ptr<element::Manager> m_SubElementManager;  // 0x630
-    // The collect types (element::Element::m_CollectType bits) the scene picks.
-    u32 m_CollectMask = 1;  // 0x638
-    // The pass the scene draws: its renderer view and what its models collect.
-    size_t m_Pass = 9;  // 0x640
+    // The kinds of elements the scene picks: element::COLLECT_* bits.
+    u32 m_CollectMask = element::COLLECT_DEFAULT;  // 0x638
+    // What the models collect elements for, a CollectType; also the index of the scene's view in the renderer.
+    size_t m_Pass = 9;  // 0x640: COLLECT_TYPE_DEFAULT
     // The scene draws into the manager's shared buffers rather than its own frame buffer; such a scene (and
     // one drawing another scene's models) has no parameters of its own unless m_HasOwnParams is set.
     bool m_UsesSharedTarget = false;  // 0x648
     // Among the shared targets, the scene draws into Manager::m_SharedFrameBuffer and the whole screen rather
     // than into m_SceneFrameBuffer.
     bool m_DrawsAlone = false;  // 0x649
-    s32 m_DrawOption = 0;  // 0x64c: zero in every scene traced
-    // The states drawMain leaves as they are (element::Manager::applyStates).
+    s32 reserved_64c = 0;  // 0x64c
+    // The states drawMain leaves as they are (element::KEEP_*).
     s32 m_StateMask = 0;  // 0x650
     // The distances where the models switch to their level-of-detail models 1-3 ("start_lod1"...).
     std::vector<f32> m_LodStarts;  // 0x658
-    // The step of drawMain: 1 while the depth is drawn first, 2 after it, else 0.
-    s32 m_DrawStep = 0;  // 0x670
+    // The part of drawMain in progress: SUB_RENDER_PASS_DEPTH while the depth is drawn first,
+    // SUB_RENDER_PASS_COLOR after it, else SUB_RENDER_PASS_ALL.
+    s32 m_DrawStep = SUB_RENDER_PASS_ALL;  // 0x670
     // The GPU memory of the scene's render objects (wld::GfxObj::createMemoryPoolSet).
     MemoryPoolSet* m_MemoryPoolSet = nullptr;  // 0x678
     bool m_HasCustomSize = false;  // 0x680
@@ -195,22 +201,26 @@ public:
     static const s32 ANISO_KINDS = 7;
     static const s32 ANISO_EXCHANGED_KINDS = 6;
     s32 m_AnisoLevels[ANISO_ROWS][ANISO_KINDS];  // 0x690
-    u8 m_PassBits = 0x3f;  // 0x6e4: six bits set in every scene traced
+    u8 reserved_6e4 = 0x3f;  // 0x6e4
 };
 static_assert(sizeof(SceneObj) == 0x6f0, "SceneObj layout");
 static_assert(offsetof(SceneObj, m_Renderer) == 0x598, "SceneObj layout");
-static_assert(offsetof(SceneObj, m_Label) == 0x608, "SceneObj layout");
+static_assert(offsetof(SceneObj, reserved_608) == 0x608, "SceneObj layout");
 static_assert(offsetof(SceneObj, m_DrawStep) == 0x670, "SceneObj layout");
-static_assert(offsetof(SceneObj, m_PassBits) == 0x6e4, "SceneObj layout");
+static_assert(offsetof(SceneObj, reserved_6e4) == 0x6e4, "SceneObj layout");
 
+/** A forward pass over the lit scene that draws only its opaque elements ("fldForwardOpaque"). */
 class SceneObjForwardOpaque : public SceneObj {
 public:
-    /** Inlined into wld::GfxObj::initialize. */
     explicit SceneObjForwardOpaque(Manager& manager) : SceneObj(manager) {}
     ~SceneObjForwardOpaque() override;
     s32 _pickupCore(const element::Manager* manager) override;
 };
 
+/**
+ * The 2D scene of an orthographic camera: its elements are ordered by z alone and only those between two depths
+ * are drawn. The planar shadow receivers can be drawn into the depth first, to hide what lies behind them.
+ */
 class SceneObjOrthoClipZ : public SceneObj {
 public:
     explicit SceneObjOrthoClipZ(Manager& manager);
@@ -232,6 +242,10 @@ static_assert(sizeof(SceneObjOrthoClipZ) == 0x700, "SceneObjOrthoClipZ layout");
 static_assert(offsetof(SceneObjOrthoClipZ, m_ClipElements) == 0x6e8, "SceneObjOrthoClipZ layout");
 static_assert(offsetof(SceneObjOrthoClipZ, m_ClipDepthMin) == 0x6f8, "SceneObjOrthoClipZ layout");
 
+/**
+ * A scene drawn after the post effects, so that they leave its models alone ("fldAfterPP", "fldLdr"). It lights
+ * the player's silhouette itself, with the lights of the map that reach him.
+ */
 class SceneObjAfterPP : public SceneObj {
 public:
     explicit SceneObjAfterPP(Manager& manager);
@@ -247,7 +261,7 @@ public:
     std::function<void(CommandBuffer&)> m_DrawHook;  // 0x6f0
     // The constants and their buffer are set up; calc fills them only then.
     bool m_IsReady = false;  // 0x720
-    // What calc accumulates and writes into m_Uniform.
+    // The light on the player from four directions, which calc sums up and writes into m_Uniform.
     static const s32 CONSTANT_COUNT = 4;
     nn::util::Vector3fType m_Constants[CONSTANT_COUNT];  // 0x730
     UniformBuffer m_Uniform;  // 0x770: bound to constant buffer slot 10 by drawMain
@@ -258,9 +272,12 @@ static_assert(sizeof(SceneObjAfterPP) == 0x820, "SceneObjAfterPP layout");
 static_assert(offsetof(SceneObjAfterPP, m_DrawHook) == 0x6f0, "SceneObjAfterPP layout");
 static_assert(offsetof(SceneObjAfterPP, m_UsesSharedDepth) == 0x810, "SceneObjAfterPP layout");
 
+/**
+ * The 2D scene drawn after the post effects ("fld2DAfterPP"), left out where the 3D scene has elements that
+ * belong in front of the interface (RENDER_CATEGORY_AFTER_UI).
+ */
 class SceneObjAfterPP2D : public SceneObjAfterPP, private UtilMixin {
 public:
-    /** Inlined into wld::GfxObj::initialize ("fld2DAfterPP"). */
     explicit SceneObjAfterPP2D(Manager& manager) : SceneObjAfterPP(manager), m_SourceScene(nullptr) { _setup(); }
     ~SceneObjAfterPP2D() override;
     void calc() override;
@@ -273,23 +290,23 @@ public:
     /** Builds the stencil states and the draw hook. */
     void _setup();
 
+    // Draws only outside the stencil mask, and clears it where it is met.
     nn::gfx::DepthStencilState m_MaskClear;  // 0x830
+    // Sets the mask's bit where an element is visible.
     nn::gfx::DepthStencilState m_MaskWrite;  // 0x84c
     // The scene whose elements of RENDER_CATEGORY_AFTER_UI are drawn into the stencil before this scene.
     SceneObj* m_SourceScene;  // 0x868
-    // Unknown: only freed by the destructor.
-    std::vector<u32> m_Work;  // 0x870
+    std::vector<u32> reserved_870;  // 0x870: always empty
 };
 static_assert(sizeof(SceneObjAfterPP2D) == 0x890, "SceneObjAfterPP2D layout");
 static_assert(offsetof(SceneObjAfterPP2D, m_MaskClear) == 0x830, "SceneObjAfterPP2D layout");
-static_assert(offsetof(SceneObjAfterPP2D, m_Work) == 0x870, "SceneObjAfterPP2D layout");
+static_assert(offsetof(SceneObjAfterPP2D, reserved_870) == 0x870, "SceneObjAfterPP2D layout");
 
 /**
  * The scene of the shapes drawn after the reflections (their elements are element::COLLECT_AFTER_REFLECTION).
  */
 class SceneObjAfterReflection : public SceneObj {
 public:
-    /** Inlined into wld::GfxObj::initialize ("AfterReflection"). */
     explicit SceneObjAfterReflection(Manager& manager) : SceneObj(manager) {}
     ~SceneObjAfterReflection() override;
     void draw(CommandBuffer& buffer) override;

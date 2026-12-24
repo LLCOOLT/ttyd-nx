@@ -29,7 +29,7 @@ class Check_HitObjTrigger : public ObjCheck {
 public:
     struct Param {
         Param() : m_Flags(0) {}
-        /** Cleared as one halfword by the constructor. */
+        // The two flags, also as one number: the constructor clears them together.
         union {
             u16 m_Flags;
             struct {
@@ -74,7 +74,7 @@ class Check_HitObjRelease : public ObjCheck {
 public:
     struct Param {
         Param() : m_Flags(0) {}
-        /** Cleared as one halfword by the constructor. */
+        // The two flags, also as one number: the constructor clears them together.
         union {
             u16 m_Flags;
             struct {
@@ -154,7 +154,7 @@ public:
     /** The hit object's area: a box or a sphere, the other one null. */
     struct Param {
         Param() : m_Hit(nullptr), m_Box(nullptr), m_Sphere(nullptr), m_Inside(false) {}
-        void* m_Hit;                 // 0x00: cleared when the case is set up
+        void* m_Hit;                 // 0x00: cleared when the case is set up; nothing else uses it
         const AreaBox* m_Box;        // 0x08
         const AreaSphere* m_Sphere;  // 0x10
         bool m_Inside;               // 0x18: inside last frame

@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::fx::FxCpuReverb: the reverb computed on the CPU (class name from RTTI); snd::target::FxCpuReverbNX is its back-end version.
+// snd::fx::FxCpuReverb: the reverb computed on the CPU (class name from RTTI); snd::target::FxCpuReverbNX is its
+// back-end version.
 
 #include "snd/fx/fx_base.h"
 #include "snd/fx/fx_reverb.h"

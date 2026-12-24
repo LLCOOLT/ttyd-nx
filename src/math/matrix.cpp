@@ -10,15 +10,24 @@
 
 namespace math {
 
+/** The first row: where the x axis goes. */
 Vec3 Mtx43::get_axis_x() const { return Vec3(_m.val[0]); }
+/** The second row: where the y axis goes. */
 Vec3 Mtx43::get_axis_y() const { return Vec3(_m.val[1]); }
+/** The third row: where the z axis goes. */
 Vec3 Mtx43::get_axis_z() const { return Vec3(_m.val[2]); }
+/** The fourth row: the translation. */
 Vec3 Mtx43::get_axis_w() const { return Vec3(_m.val[3]); }
+/** Sets the first row: where the x axis goes. */
 void Mtx43::set_axis_x(const Vec3& v) { _m.val[0] = v._v; }
+/** Sets the second row: where the y axis goes. */
 void Mtx43::set_axis_y(const Vec3& v) { _m.val[1] = v._v; }
+/** Sets the third row: where the z axis goes. */
 void Mtx43::set_axis_z(const Vec3& v) { _m.val[2] = v._v; }
+/** Sets the fourth row: the translation. */
 void Mtx43::set_axis_w(const Vec3& v) { _m.val[3] = v._v; }
 
+/** Sets the four rows. */
 void Mtx43::Set(const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& w) {
     float32x4x4_t m = {{x._v, y._v, z._v, w._v}};
     _m = m;
@@ -35,6 +44,7 @@ void Mtx43::SetScale(const Vec3& v) {
     _m.val[2] = vreinterpretq_f32_u32(vandq_u32(scale, maskZ));
 }
 
+/** Sets the translation; the rest stays. */
 void Mtx43::SetTranslate(const Vec3& v) { _m.val[3] = v._v; }
 
 namespace {
@@ -170,7 +180,8 @@ void Mtx43::SetRotate(const Vec3& v) {
     _m.val[2] = row2;
 }
 
-// FAKE: noinline: the game calls it.
+/** The rotation by the angles `radian` about x, then y, then z. */
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) Mtx43 Mtx43::MakeRotation(const Vec3& radian) {
     Mtx43 m;
     m._m.val[3] = nn::util::neon::VectorZero();
@@ -239,6 +250,7 @@ Vec3 Mtx43::Transform(const Vec3& v) const { return Vec3(nn::util::neon::VectorT
 /** The direction `v` transformed (no translation). */
 Vec3 Mtx43::TransformNormal(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransformNormal(v._v, _m)); }
 
+/** Copies `m`. */
 Mtx43& Mtx43::operator=(const Mtx43& m) {
     _m.val[0] = m._m.val[0];
     _m.val[1] = m._m.val[1];
@@ -247,13 +259,19 @@ Mtx43& Mtx43::operator=(const Mtx43& m) {
     return *this;
 }
 
+/** Whether all elements are equal. */
 bool Mtx43::operator==(const Mtx43& m) const {
     return get_axis_x() == m.get_axis_x() && get_axis_y() == m.get_axis_y() && get_axis_z() == m.get_axis_z() &&
            get_axis_w() == m.get_axis_w();
 }
 
+/** This matrix followed by `m`. */
 Mtx44 Mtx43::operator*(const Mtx44& m) const { return Mtx44(nn::util::neon::MatrixMultiply4x3(_m, m._m)); }
 
+/**
+ * The view matrix of a camera at `position` that looks at `target`, with `upward` as its up
+ * direction.
+ */
 Mtx43 Mtx43::LookAtRightHanded(const Vec3& position, const Vec3& target, const Vec3& upward) {
     using namespace nn::util::neon;
     float32x4_t eye = position._v;
@@ -270,24 +288,38 @@ Mtx43 Mtx43::LookAtRightHanded(const Vec3& position, const Vec3& target, const V
     return m;
 }
 
+/**
+ * The view matrix of a camera at `position` that looks along `direction`, with `upward` as its up
+ * direction.
+ */
 Mtx43 Mtx43::LookToRightHanded(const Vec3& position, const Vec3& direction, const Vec3& upward) {
     return LookAtRightHanded(position, -direction + position, upward);
 }
 
+/** The first row: where the x axis goes. */
 Vec4 Mtx44::get_axis_x() const { return Vec4(_m.val[0]); }
+/** The second row: where the y axis goes. */
 Vec4 Mtx44::get_axis_y() const { return Vec4(_m.val[1]); }
+/** The third row: where the z axis goes. */
 Vec4 Mtx44::get_axis_z() const { return Vec4(_m.val[2]); }
+/** The fourth row: the translation. */
 Vec4 Mtx44::get_axis_w() const { return Vec4(_m.val[3]); }
+/** Sets the first row: where the x axis goes. */
 void Mtx44::set_axis_x(const Vec4& v) { _m.val[0] = v._v; }
+/** Sets the second row: where the y axis goes. */
 void Mtx44::set_axis_y(const Vec4& v) { _m.val[1] = v._v; }
+/** Sets the third row: where the z axis goes. */
 void Mtx44::set_axis_z(const Vec4& v) { _m.val[2] = v._v; }
+/** Sets the fourth row: the translation. */
 void Mtx44::set_axis_w(const Vec4& v) { _m.val[3] = v._v; }
 
+/** Sets the four rows. */
 void Mtx44::Set(const Vec4& x, const Vec4& y, const Vec4& z, const Vec4& w) {
     float32x4x4_t m = {{x._v, y._v, z._v, w._v}};
     _m = m;
 }
 
+/** This matrix followed by `m`. */
 Mtx44 Mtx44::operator*(const Mtx43& m) const {
     float32x4x4_t self = _m;
     float32x4x4_t other = m._m;
@@ -297,17 +329,23 @@ Mtx44 Mtx44::operator*(const Mtx43& m) const {
     return Mtx44(nn::util::neon::MatrixMultiply4x4(self, other));
 }
 
+/**
+ * The projection of a camera with the vertical angle `fieldOfView` in radians and the
+ * width-to-height ratio `aspectRatio`.
+ */
 Mtx44 Mtx44::PerspectiveFieldOfViewRightHanded(f32 fieldOfView, f32 aspectRatio, f32 nearClip, f32 farClip) {
     float32x4x4_t m;
     nn::util::neon::MatrixPerspectiveFieldOfViewRightHanded(&m, fieldOfView, aspectRatio, nearClip, farClip);
     return Mtx44(m);
 }
 
+/** The vector `v` times the matrix. */
 Vec4 Mtx44::Transform(const Vec4& v) const { return Vec4(nn::util::neon::Vector4Transform(v._v, _m)); }
 
 /** The point `v` transformed and divided by the resulting w. */
 Vec3 Mtx44::TransformCoord(const Vec3& v) const { return Vec3(nn::util::neon::VectorTransformCoord(v._v, _m)); }
 
+/** Copies `m`. */
 Mtx44& Mtx44::operator=(const Mtx44& m) {
     _m.val[0] = m._m.val[0];
     _m.val[1] = m._m.val[1];
@@ -316,6 +354,7 @@ Mtx44& Mtx44::operator=(const Mtx44& m) {
     return *this;
 }
 
+/** Whether all elements are equal. */
 bool Mtx44::operator==(const Mtx44& m) const {
     return get_axis_x() == m.get_axis_x() && get_axis_y() == m.get_axis_y() && get_axis_z() == m.get_axis_z() &&
            get_axis_w() == m.get_axis_w();
@@ -323,10 +362,8 @@ bool Mtx44::operator==(const Mtx44& m) const {
 
 }  // namespace math
 
-// FAKE: the registration reaches Mtx43::operator*(const Mtx43&) through the GOT although the
-// operator is emitted next to it: in `main` another unit refers to the inline operator too, which
-// makes ThinLTO export it from the registration's unit. Which unit is not known; this reference
-// stands in for it.
+// FAKE: in the original another file, which is not known, uses this inline operator too. This pointer stands in for
+// that use; without it the script registration would refer to the operator in another way.
 namespace {
 __attribute__((used)) math::Mtx43 (math::Mtx43::*const sMultiply)(const math::Mtx43&) const =
     &math::Mtx43::operator*;

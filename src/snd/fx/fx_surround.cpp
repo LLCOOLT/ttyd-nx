@@ -15,6 +15,7 @@ namespace fx {
 FxSurround::FxSurround(Manager* owner, const char* name, s32 type, s32 option)
     : FxBase(owner, name, type, nn::atk::FxSurround::CHANNEL_COUNT) {}
 
+/** Gives the effect back to its manager. */
 void FxSurround::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -23,6 +24,10 @@ void FxSurround::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/**
+ * Starts switched off, with the shortest delays, and makes the two peaking equalisers, at 1000 and
+ * 4000 Hz.
+ */
 FxSurround::FxSurround()
     : m_IsActive(false), m_FrontDelay(1), m_FrontGain(20), m_SideGain(GAIN_MAX), m_MidGain(20), m_RearDelay(1),
       m_RearGain(10), m_CenterDelay(1), m_Delay(), m_Frequency{1000, 4000}, m_Q{0.1f, 0.1f}, m_Gain{10.0f, 10.0f} {
@@ -39,6 +44,7 @@ FxSurround::FxSurround()
     m_Delay = Delay();
 }
 
+/** Frees the filters. */
 FxSurround::~FxSurround() { m_Filters.reset(nullptr); }
 
 /** Runs one sample through a biquad section and its history. */
@@ -156,6 +162,7 @@ void FxSurround::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     m_Mutex.Unlock();
 }
 
+/** Makes a filter for each band and gives it the renderer's sample rate. */
 FxSurround::BiQuad4::BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
@@ -163,6 +170,7 @@ FxSurround::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
+/** Frees the filters of the bands. */
 FxSurround::BiQuad4::~BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(nullptr);
@@ -178,6 +186,7 @@ static inline int ClampDelay(uint32_t delay) { return std::max<int>(std::min<uin
 /** A gain kept within 0 and the largest one. */
 static inline int ClampGain(int gain) { return std::max(std::min(gain, static_cast<int>(FxSurround::GAIN_MAX)), 0); }
 
+/** Sets the delay of the front channels, in samples. */
 void FxSurround::SetFrontDelay(uint32_t delay) {
     m_Mutex.Lock();
     m_FrontDelay = ClampDelay(delay);
@@ -228,10 +237,7 @@ inline void FxSurround::UpdateFilter(int index) {
     filter->Calc();
 }
 
-/**
- * Set the Q (0.1 - 100), frequency (100 - 23999 Hz) and gain (-10 - 10 dB) of equaliser
- * `index`.
- */
+/** Sets the Q of equaliser `index`, from 0.1 to 100. */
 void FxSurround::SetQ(int index, float q) {
     m_Mutex.Lock();
     m_Q[index] = std::max(std::min(q, 100.0f), 0.1f);
@@ -239,7 +245,7 @@ void FxSurround::SetQ(int index, float q) {
     m_Mutex.Unlock();
 }
 
-/** Sets the frequency of one filter. */
+/** Sets the frequency of equaliser `index`, from 100 to 23999 Hz. */
 void FxSurround::SetFrequency(int index, uint16_t frequency) {
     m_Mutex.Lock();
     m_Frequency[index] = std::max<uint16_t>(std::min<uint16_t>(frequency, 23999), 100);
@@ -247,7 +253,7 @@ void FxSurround::SetFrequency(int index, uint16_t frequency) {
     m_Mutex.Unlock();
 }
 
-/** Sets the gain of one filter. */
+/** Sets the gain of equaliser `index`, from -10 to 10 dB. */
 void FxSurround::SetGain(int index, float gain) {
     m_Mutex.Lock();
     m_Gain[index] = std::max(std::min(gain, 10.0f), -10.0f);

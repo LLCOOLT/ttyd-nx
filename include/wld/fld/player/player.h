@@ -170,12 +170,27 @@ const u64 ATTRIBUTE_JABARA_GRAB_SOLID = 1ull << 52;
 const u32 STATUS_STOP_MASK = 0x10000000 | chr::STATUS_NO_CTRL | chr::STATUS_NO_HIT_MAP | chr::STATUS_NO_TOUCH |
                              chr::STATUS_CHECK_MOBJ;
 
-// The groups of the player's "." hit shape (m_Group, m_CollideMask): its own, and
-// while it hides in Vivian's shadow (beginVivianHide).
-const u32 PLAYER_GROUP = 1;
-const u32 PLAYER_COLLIDE_MASK = 0x8d5a;
-const u32 VIVIAN_HIDE_GROUP = 4;
-const u32 VIVIAN_HIDE_COLLIDE_MASK = 0x108;
+// The group of the player's "." hit shape and the groups it meets (m_Group, m_CollideMask): Mario's own, and those
+// while he hides in Vivian's shadow (Player::beginVivianHide).
+const u32 PLAYER_GROUP = collision::hit::SHAPE_GROUP_PLAYER;
+const u32 PLAYER_COLLIDE_MASK =
+    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_MOBJ_MESH | collision::hit::SHAPE_GROUP_ITEM |
+    collision::hit::SHAPE_GROUP_PARTY | collision::hit::SHAPE_GROUP_MAP | collision::hit::SHAPE_GROUP_EX_PARTY |
+    collision::hit::SHAPE_GROUP_MOBJ | collision::hit::SHAPE_GROUP_NPC_BODY;
+const u32 VIVIAN_HIDE_GROUP = 1 << 2;
+const u32 VIVIAN_HIDE_COLLIDE_MASK = collision::hit::SHAPE_GROUP_MOBJ_MESH | collision::hit::SHAPE_GROUP_MAP;
+
+// Player::damage: what hurts Mario (player::DamageType_*).
+const s32 DAMAGE_TYPE_YOKO = 1;             // a blow from the side
+const s32 DAMAGE_TYPE_ENEMY_TOGE = 2;       // an enemy's spikes
+const s32 DAMAGE_TYPE_ENEMY_YOKO_TOGE = 3;  // the same from the side
+const s32 DAMAGE_TYPE_TOGE = 4;             // spikes on the map
+const s32 DAMAGE_TYPE_YOKO_TOGE = 5;        // the same from the side
+const s32 DAMAGE_TYPE_FIRE = 6;
+const s32 DAMAGE_TYPE_WATER = 7;  // takes no HP
+const s32 DAMAGE_TYPE_FALL = 8;   // takes no HP
+const s32 DAMAGE_TYPE_ELECTRIC = 9;
+const s32 DAMAGE_TYPE_ENEMY_FIRE = 10;
 
 // SystemCtrl::type values.
 const s32 SYSTEM_CTRL_NONE = 0;
@@ -201,8 +216,11 @@ const u32 STOP_KEEP_HAMMER = 0x400;  // player::HammerKeep
 const u32 STOP_KEEP_FALL = 0x1;  // set by player::Fall until Mario lands
 const u32 STOP_KEEP_HAMMER_SWING = 0x40;  // set by player::Hammer, which waits until it is cleared
 
-// StopRestart::mode once player::AutoRestart names the stop.
-const s32 STOP_RESTART_AUTO = 1;
+// StopRestart::mode: what restarts the stop. The names are invented.
+const s32 STOP_RESTART_DONE = 0;          // it was restarted
+const s32 STOP_RESTART_AUTO = 1;          // the end of its script (player::AutoRestart)
+const s32 STOP_RESTART_BY_SCRIPT = 2;     // its script, which still runs
+const s32 STOP_RESTART_SCRIPT_ENDED = 3;  // nothing: its script ended without restarting it
 
 // Bits of Flags::action: what the player is doing (the script's ACTION_* constants, unless noted).
 const u32 ACTION_JUMP = 0x1;
@@ -249,6 +267,7 @@ const u32 TOUCH_GROUND = collision::hit::HIT_PLACE_FLAG_ONGROUND;
 const u32 TOUCH_WALL = collision::hit::HIT_PLACE_FLAG_ONWALL;
 
 // Bits of Flags::outside.
+const u32 OUTSIDE_CAMERA_KEEP_Y = 0x20;  // the camera does not follow the height (the name is invented)
 const u32 OUTSIDE_NO_ENCOUNT = 0x80;
 const u32 OUTSIDE_NO_TOUCH_ITEM = 0x100;
 
@@ -325,12 +344,12 @@ struct MoveWork {
     f32 kaitenCameraRate = 0.08f;                         // 0x60
     f32 kaitenCameraEndStep = 0.08f;                      // 0x64
     // The spin hammer's swing (state::HammerKaitenSwing::update): its length in
-    // milliseconds and its turns at charge levels 1 to 3, then the waits after it, at levels 1
-    // and 2 and at level 3.
+    // milliseconds and its turns at charge levels 1 to 3, then the wait after it (none after level
+    // 3) and the one after a hit that stopped it.
     f32 kaitenSwingTime[3] = {700.0f, 500.0f, 1000.0f};   // 0x68
     f32 kaitenSwingTurns[3] = {1.0f, 1.0f, 5.0f};         // 0x74
     f32 kaitenEndWait = 150.0f;                           // 0x80
-    f32 kaitenLv3EndWait = 500.0f;                        // 0x84
+    f32 kaitenHitWait = 500.0f;                        // 0x84
     f32 reserved_88 = 0.01f;
     u32 hammerLevel = 0;  // 0x8c: the hammer's level when set; 0 takes it from the pouch
     bool hammerStop25 = true;  // 0x90: the hammer's stop has a step between 2 and 3, "停止25"
@@ -354,7 +373,7 @@ struct MoveWork {
     math::Vec3 fallStartPos = math::Vec3(0.0f, 0.0f, 0.0f);  // 0xc0
     f32 waterBaseY = 0.0f;     // 0xd0
     f32 waterRange = 0.0f;     // 0xd4: cleared when the rising state ends
-    // The slit mode in a gap (Player::updateVisibility). Going in, the ground move slows down to
+    // The slit mode in a gap (Player::update). Going in, the ground move slows down to
     // slitInMoveScale at full depth. Coming out, it is scaled by slitOutRate * slitOutMoveScale and
     // falls back to 1 within slitOutDuration milliseconds.
     f32 slitInMoveScale = 0.02f;   // 0xd8
@@ -385,7 +404,7 @@ struct MoveWork {
     f32 heightDamping = 0.0f;  // 0x110: slows the height's move to the ground (PlayerStateManager::updateHeight)
     // 0x114: Guess: a debug switch against falling off the map. While set the player also collides
     // with the meshes of attribute bit 40, no edge stops him (Player::getCollisionMask,
-    // updateVisibility), and he is not put back from far under the map.
+    // Player::update), and he is not put back from far under the map.
     bool fallProof = false;
     s32 slitCameraOn = 0;      // 0x118: 1 while the camera blend of the slit mode is on
     // 0x11c: milliseconds left of the push out of a gap. Until it is 0 the player passes through the
@@ -464,7 +483,7 @@ struct MoveWork {
     // The ground move's speed scale and, below 1, the share of the run speed its move is held
     // to (PlayerStateManager::updateGroundMove).
     f32 groundSpeedScale = 1.0f;  // 0x1f8
-    // The edge probes of Player::updateVisibility: the side probes'
+    // The edge probes of Player::update: the side probes'
     // angle off the facing, how far ahead the probes start (ahead, sideways), how far out they
     // look down (near and far, ahead and sideways), the drop that makes an edge and the rate
     // whose inverse sets the edge wait.
@@ -610,10 +629,12 @@ struct SystemCtrl {
     bool staying = false;  // 0x60: cleared when the stay state ends
     // 0x61: a jump asked for while staying, started the next frame (checkModeChange).
     bool jumpQueued = false;
-    bool shipModeEnded = false;  // 0x62: set when the ship mode's end state is left
+    // 0x62: the partner, sent away for a paper mode, a jump or an ability, comes back the next time the player
+    // stands (state::Stay::enter).
+    bool partyHelloPending = false;
     // 0x63: set while player::ToNormalModeImmediateEx ends the plane mode at once.
     bool immediateEnd = false;
-    u32 hammerHitAttribute = 0;  // 0x64: the attribute of the mesh the hammer hit
+    u32 hammerHitMaterial = 0;  // 0x64: the material of the face the hammer hit (COL_MATERIAL_*)
     std::string hammerHitModel;  // 0x68: the model the hammer hit (Player::playHammerHitEffect)
     s32 type = 0;  // SYSTEM_CTRL_*
     u8 pad_84[0x90 - 0x84];
@@ -887,17 +908,13 @@ static_assert(sizeof(PlayerStateManager) == 0xb0, "PlayerStateManager layout");
 static_assert(offsetof(PlayerStateManager, m_Player) == 0x40, "PlayerStateManager layout");
 static_assert(offsetof(PlayerStateManager, m_StickSpin) == 0x9c, "PlayerStateManager layout");
 
-/** The state of the style change (state 0xf), which knows the state it leads to. */
-class StyleChangeState : public State {
+/**
+ * What the states of the player derive from (RTTI wld::fld::player::PlayerState; it has no vtable of its own).
+ */
+class PlayerState : public State {
 public:
-    StyleChangeState(const char* name, s32 id) : State(name, id) {}
-    /** The state the change goes to. */
-    const s32& getNextId() const { return m_NextId; }
-
-    s32 m_NextId;  // 0x50
+    PlayerState(const char* name, s32 id) : State(name, id) {}
 };
-static_assert(sizeof(StyleChangeState) == 0x58, "StyleChangeState layout");
-static_assert(offsetof(StyleChangeState, m_NextId) == 0x50, "StyleChangeState layout");
 
 /**
  * The field keys every player shares. The first player's constructor makes them (chr::g_KeyFieldHolder);
@@ -970,20 +987,20 @@ public:
      * and its effects.
      */
     void init(const char* id, const char* model);
-    void updateVisibility() override;  // The frame's input and actions
+    void update() override;  // The frame's input and actions
     void updateBefore() override;
     void updateMove() override;
     void updateHit() override;
-    void updateChildren() override;
+    void updateModel() override;
     /** A badge colour change replays the sub model's animations. */
     void onEvent(const chr::ChrEvent& event) override;
-    /** Slot 42: the base's, then the sub model's four models. */
-    void notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) override;
+    /** The base's, then the sub model's four models. */
+    void forEachModelLoads(const std::function<void(chr::ModelCtrl&)>& func) override;
     /** The hits of Bowser's 2D stages (blocks, coins and enemies from below and above). */
     void updateKoopa2DHit();
     /** Free to act: no stop, no damage event or system control script, alive, and no party change. */
     bool isFree();
-    void* getDefaultParam() override;  // The type node (GetStaticType)
+    void* getChrType() override;  // The type node (GetStaticType)
     void onUpdateBegin() override;  // empty
     f32 getPosX() override;
     f32 getPosY() override;
@@ -1009,14 +1026,14 @@ public:
     bool isCheckToHitMapSide() override;
     math::Vec3 getPos() override;
     f32 getFaceAngle() override;
-    void updateModelSrt() override;
-    void updateModelAnime() override;
-    void updateDispModel(bool on) override;  // Also the landing's sound and smoke
+    void updateFootstepSE() override;
+    void updateSignalEffect() override;
+    void playLanding(bool checkGround) override;  // Bowser's own in the 2D stages
     void playInSE() override;              // Bowser's splash in the 2D stages too
     void playOutSE() override;
     u64 getCollisionMask() override;
     void onAnimeEvent(s32 event) override;
-    bool isDrawn() override;
+    bool isGrounded() override;
     bool isFalling() override;
 
     /** The hammer's hit sound and effect at `mtx` (the second label when `alt`). */
@@ -1122,7 +1139,7 @@ public:
     bool canAct();
     /**
      * The partner's ability can start now: the player is free and on the ground and every partner is (or
-     * Mario rides Yoshi). With the menu closed only the partner of type 5 may, and not while
+     * Mario rides Yoshi). With the menu closed only Flurrie's may, and not while
      * ACTION_CLOUDA_WIND is set.
      */
     bool isEnablePartyAbility();
@@ -1138,7 +1155,7 @@ public:
                const as::ScriptHandle* script, bool direct, bool hpLimit1, const math::Vec3& pos,
                f32 recoverHeight, f32 knockBackDir);
     /** Ends the damage event (player::ExitDamageEvent). */
-    void exitDamageEvent();  // player::ExitDamageEvent
+    void exitDamageEvent();
     /** Blinks for `frame` frames, invincible meanwhile (player::StartBlink). */
     void startBlink(u32 frame) {
         m_StatusFlags |= chr::STATUS_MUTEKI;
@@ -1184,22 +1201,22 @@ public:
     void startPartyBye();
     void startPartyByeImmediate();
     /**
-     * The partner's ability starts: it can (isEnablePartyAbility, and for the partners of type 1 and 7
-     * isEnableCallPartyHint), the partner's script does not run, and button 0x80 is pressed alone (button
-     * 0x80000 while Mario rides Yoshi).
+     * The partner's ability starts: it can (isEnablePartyAbility, and for Goombella and Ms. Mowz
+     * isEnableCallPartyHint), the partner's script does not run, and KEY_PARTY_ABILITY is pressed alone
+     * (KEY_MODE_END while Mario rides Yoshi).
      */
     bool isStartPartyAbility();
     /**
-     * The shortcut of button 0x1000, 0x2000, 0x4000, 0x8000 can open now (isEnableShortcut with its switch
-     * and button).
+     * The shortcut of KEY_SHORTCUT_1 to KEY_SHORTCUT_4 can open now (isEnableShortcut with its switch and
+     * button).
      */
     bool isEnableShortcut1();
     bool isEnableShortcut2();
     bool isEnableShortcut3();
     bool isEnableShortcut4();
-    /** The same for the menu (button 0x40), which Bowser's 2D stages open in the air. */
+    /** The same for the menu (its button is KEY_MENU), which Bowser's 2D stages open in the air. */
     bool isEnableMenu();
-    /** The same for button 0x100, which m_DisableShortcut closes too. */
+    /** The same for the quick menu, which m_DisableShortcut closes too. */
     bool isEnableQuickMenu();
     bool isEnableShortcut(bool force, u32 button, bool withKoopa2D, bool quick);
     /** The script behind `handle` runs. */
@@ -1462,7 +1479,7 @@ public:
     bool m_NoLandSlide = false;     // 0x1250: the hip attack's landing keeps no slide on ice
     u8 pad_1251[0x1258 - 0x1251];
     // 0x1258: the stick of each of the last frames; the slide goes on with the stick held when it
-    // now points against the oldest (updateVisibility).
+    // now points against the oldest (Player::update).
     std::deque<math::Vec3> m_StickHistory;
     // 0x1288: the slide's friction is taken with the stick held too (postCollisionCommon).
     bool m_SlideWithStick = false;
@@ -1478,15 +1495,15 @@ public:
     bool m_Koopa2D = false;         // 0x12f8: Bowser's 2D stages (setKoopa2DMode)
     u8 pad_12f9[0x12fc - 0x12f9];
     // 0x12fc: the height the fall started at (five above the position from the ground); Bowser's
-    // big landings in the 2D stages are those from 4.8 higher (updateDispModel).
+    // big landings in the 2D stages are those from 4.8 higher (playLanding).
     f32 m_FallStartY = 0.0f;
     f32 m_KeepPosZ = 0.0f;          // 0x1300: the depth in the background and the 2D stages, put back every frame
     bool m_UsePushAnime = false;    // 0x1304
     u8 pad_1305[0x1308 - 0x1305];
-    snd::Handle m_ShipSe;           // 0x1308: the ship mode's loop sound (updateDispModel)
-    bool m_InWaterSe = false;       // 0x1318: the water sound was played (updateDispModel)
+    snd::Handle m_ShipSe;           // 0x1308: the ship mode's loop sound (playLanding)
+    bool m_InWaterSe = false;       // 0x1318: the water sound was played (playLanding)
     u8 pad_1319[0x131c - 0x1319];
-    f32 m_LastShipY = 0.0f;         // 0x131c: the height while out of the water (updateDispModel)
+    f32 m_LastShipY = 0.0f;         // 0x131c: the height while out of the water (playLanding)
     eft::Handle m_ShipEffect;       // 0x1320: killed by player::EraseEffectForShipModeGame
     bool m_ShipEffectShown = false;  // 0x1338: cleared with it
     bool m_EraseEffectForPlaceShip = false;  // 0x1339
@@ -1516,7 +1533,7 @@ public:
     u8 pad_13e4[0x13e8 - 0x13e4];
     math::RoundedNonuniformSpline m_AutoDisposPath;           // 0x13e8
     std::string m_AutoDisposSpot = "__AutoDisposItem__Spot";  // 0x1400
-    // The vibration while the map object the player stands on moves (updateVisibility): its sound,
+    // The vibration while the map object the player stands on moves (Player::update): its sound,
     // the object, and the object's position, rotation and "Evt_Vibration" bone last frame.
     snd::Handle m_StandVibSe;        // 0x1418
     chr::ChrHandle m_StandVibChr;    // 0x1428

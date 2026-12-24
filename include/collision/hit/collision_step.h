@@ -20,9 +20,9 @@
  * Moves `chr` from where it stood to its new position against the map: out of the walls, under the ceiling and onto
  * the floor, and enters what it hit in `results` (src/collision/collision_world.cpp; the name is invented).
  * `checkUpper`, `checkLower` and `checkSide` choose the tests for the ceiling, the floor and the walls, `mask` the
- * kinds of faces that are left out. A partner gets more rays than an NPC or an item. `wideRays`: the floor rays start at the
- * full half width. `noStep`: only floors up to 0.1 units above the feet count. `checkWaterSurface`: also looks for the
- * water around the character. No caller sets `snapToGround`, which looks for a floor in every case.
+ * kinds of faces that are left out. A partner gets more rays than an NPC or an item. `wideRays`: the floor rays start
+ * at the full half width. `noStep`: only floors up to 0.1 units above the feet count. `checkWaterSurface`: also looks
+ * for the water around the character. No caller sets `snapToGround`, which looks for a floor in every case.
  */
 void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool checkSide, u64 mask, bool isPartner,
                      bool snapToGround, bool isItem, bool wideRays, bool checkWaterSurface, bool noStep,

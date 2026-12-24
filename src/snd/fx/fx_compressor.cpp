@@ -9,8 +9,12 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A compressor called `name` for `type` channels; the back end's class adds the toolkit's effect.
+ */
 FxCompressor::FxCompressor(Manager* owner, const char* name, s32 type) : FxBase(owner, name, type, 6) {}
 
+/** Gives the effect back to its manager. */
 void FxCompressor::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -21,10 +25,12 @@ namespace atk {
 
 namespace {
 
+/** The mutex that guards the renderer's settings. */
 inline nn::os::MutexType* GetAudioMutex() { return &snd::target::AudioSystem::GetInstance()->m_Mutex; }
 
 }  // namespace
 
+/** A compressor for six channels that changes nothing yet: ratio 1, threshold and gain 0. */
 EffectCompressor::EffectCompressor()
     : EffectBase(), m_AttackTime(TimeSpan::FromNanoSeconds(20000)), m_ReleaseTime(TimeSpan::FromMilliSeconds(300)),
       m_Threshold(0.0f), m_Ratio(1.0f), m_OutGain(0.0f), m_IsMakeupGainEnabled(false), m_IsEnabled(false),
@@ -34,6 +40,7 @@ EffectCompressor::EffectCompressor()
     }
 }
 
+/** Has nothing to free. */
 EffectCompressor::~EffectCompressor() {}
 
 /** The bytes of work memory the effect needs. */
@@ -53,6 +60,10 @@ size_t EffectCompressor::GetRequiredMemSize() const {
     return static_cast<size_t>(sampleRate * channels) * sizeof(int32_t);
 }
 
+/**
+ * Puts the effect into the renderer, on a sub mix or on the final mix. Returns false if it is on
+ * one already or the renderer has no room.
+ */
 bool EffectCompressor::AddEffect(void* config, void* mixer) {
     if (m_IsActive) {
         return false;
@@ -104,6 +115,7 @@ void EffectCompressor::SetEffectInputOutput(const int8_t* input, const int8_t* o
     nn::os::UnlockMutex(GetAudioMutex());
 }
 
+/** Takes the effect out of the renderer. */
 void EffectCompressor::RemoveEffect(void* config, void* mixer) {
     if (!m_IsActive) {
         return;
@@ -124,6 +136,10 @@ void EffectCompressor::RemoveEffect(void* config, void* mixer) {
     m_IsActive = false;
 }
 
+/**
+ * Whether the renderer has let go of the effect. That is never so in the frame in which it was
+ * added.
+ */
 bool EffectCompressor::IsRemovable() const {
     if (!m_IsActive || m_AddedFrame >= snd::target::AudioSystem::GetInstance()->GetFrameCount()) {
         return false;
@@ -137,7 +153,7 @@ bool EffectCompressor::IsRemovable() const {
     return removable;
 }
 
-/** Fails (false) while the effect is on a bus. */
+/** Sets for how many channels the effect works. False, and nothing changes, while the effect is on a bus. */
 bool EffectCompressor::SetChannelMode(ChannelMode mode) {
     unsigned int channels[6];
     channels[0] = 0;
@@ -166,10 +182,7 @@ void EffectCompressor::GetChannelIndices(int* out) const {
     }
 }
 
-/**
- * Each setter clamps its value, keeps it, and passes it to the renderer if the effect is on a
- * bus.
- */
+/** Sets how long the compressor takes to act, up to a second. */
 void EffectCompressor::SetAttackTime(TimeSpan time) {
     int64_t ns = time.GetNanoSeconds();
     if (ns < 0) {
@@ -186,7 +199,7 @@ void EffectCompressor::SetAttackTime(TimeSpan time) {
     }
 }
 
-/** Sets how long the compressor takes to let go. */
+/** Sets how long the compressor takes to let go, up to 5 seconds. */
 void EffectCompressor::SetReleaseTime(TimeSpan time) {
     int64_t ns = time.GetNanoSeconds();
     if (ns < 0) {
@@ -203,6 +216,7 @@ void EffectCompressor::SetReleaseTime(TimeSpan time) {
     }
 }
 
+/** Sets the level, from -50 to 0, above which the sound is pressed. */
 void EffectCompressor::SetThreshold(float threshold) {
     m_Threshold = threshold > 0.0f ? 0.0f : (threshold < -50.0f ? -50.0f : threshold);
     if (m_IsActive) {
@@ -212,7 +226,7 @@ void EffectCompressor::SetThreshold(float threshold) {
     }
 }
 
-/** Sets how strongly the sound above the threshold is pressed. */
+/** Sets how strongly the sound above the threshold is pressed, from 1 (not at all) to 30. */
 void EffectCompressor::SetRatio(float ratio) {
     m_Ratio = ratio > 30.0f ? 30.0f : (ratio < 1.0f ? 1.0f : ratio);
     if (m_IsActive) {
@@ -222,7 +236,7 @@ void EffectCompressor::SetRatio(float ratio) {
     }
 }
 
-/** Sets the gain of the output. */
+/** Sets the gain of the output, from -30 to 10. */
 void EffectCompressor::SetOutGain(float gain) {
     m_OutGain = gain > 10.0f ? 10.0f : (gain < -30.0f ? -30.0f : gain);
     if (m_IsActive) {
@@ -232,7 +246,8 @@ void EffectCompressor::SetOutGain(float gain) {
     }
 }
 
-/** As in the game, `enabled` is not kept: the renderer gets the stored flag. */
+/** Would switch the automatic gain. */
+// BUG: `enabled` is not kept, and the renderer gets the old value.
 void EffectCompressor::SetMakeupGainEnabled(bool enabled) {
     if (m_IsActive) {
         nn::os::LockMutex(GetAudioMutex());
@@ -241,6 +256,7 @@ void EffectCompressor::SetMakeupGainEnabled(bool enabled) {
     }
 }
 
+/** Whether the effect is switched on. */
 bool EffectCompressor::IsEnabled() const { return m_IsEnabled; }
 
 /** Turns the effect on or off. */
@@ -253,6 +269,7 @@ void EffectCompressor::SetEnabled(bool enabled) {
     }
 }
 
+/** The toolkit's number for a compressor. */
 int EffectCompressor::GetEffectType() const { return 6; }
 
 }  // namespace atk

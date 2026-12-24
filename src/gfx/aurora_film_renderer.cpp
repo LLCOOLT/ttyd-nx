@@ -27,7 +27,7 @@ AuroraFilmRenderer::AuroraFilmRenderer(Manager& manager) : RenderObj(manager) {
     m_Constants.initialize(m_Manager->m_BufferMemory, sizeof(Constants));
     m_Constants.clear<Constants>();
     m_Finalizer += &m_Constants;
-    util::InitializeBlendState(&m_Blend, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_ALPHA, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     m_IsVisible = false;
     m_Params.m_BubbleBlowerAnmScale = 0.02f;
     m_Params.m_BubbleBlowerRepeat = 0.3f;
@@ -87,13 +87,13 @@ void AuroraFilmRenderer::calc() {
 
     element::Manager* elements = m_ElementManager.get();
     Camera* camera = m_Camera;
-    elements->m_ViewMode = 0;
+    elements->m_ViewMode = element::Manager::VIEW_MODE_MATRIX;
     if (camera != nullptr) {
         nn::util::MatrixRowMajor4x4fType viewProj;
         viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
         nn::util::MatrixStore(&elements->m_ViewProjMtx, viewProj);
     }
-    m_ElementManager->m_ViewMode = 2;
+    m_ElementManager->m_ViewMode = element::Manager::VIEW_MODE_ORTHOGRAPHIC;
 }
 
 /** Draws the elements of RENDER_CATEGORY_BUBBLE_BLOWER. */
@@ -120,12 +120,12 @@ bool AuroraFilmRenderer::destroy() {
     return true;
 }
 
-/** Handles no event. */
+/** Takes no events. */
 bool AuroraFilmRenderer::onEvent(s32 event, const void* arg) {
     return false;
 }
 
-/** The "aurora_film" parameters. */
+/** Exchanges the "aurora_film" parameters with `archive`. */
 void AuroraFilmRenderer::exchangeParams(ParamArchive& archive) {
     archive.pushPrefix("aurora_film");
     if (exchangeVisible(archive)) {

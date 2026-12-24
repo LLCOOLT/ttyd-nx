@@ -12,6 +12,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's limiter for `type` channels, gives it its memory and the settings `param`
+ * and switches it on.
+ */
 FxCpuLimiterNX::FxCpuLimiterNX(Manager* owner, const char* name, s32 type, const fx::LimiterParam* param, s32 option)
     : fx::FxCpuLimiter(owner, name, type, param, option), m_BufferSize(0), m_Buffer(nullptr) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -31,6 +35,7 @@ FxCpuLimiterNX::FxCpuLimiterNX(Manager* owner, const char* name, s32 type, const
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxCpuLimiterNX::~FxCpuLimiterNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -44,6 +49,7 @@ FxCpuLimiterNX::~FxCpuLimiterNX() {
     }
 }
 
+/** Hands the settings `param` to the effect. The rate is not used. */
 void FxCpuLimiterNX::SetParam(f32 rate, const fx::LimiterParam* param) {
     nn::atk::FxCpuLimiter* aux = static_cast<nn::atk::FxCpuLimiter*>(m_Target->m_Aux.get());
     aux->m_Param.attackTime = nn::TimeSpan::FromMilliSeconds(param->attackTime);
@@ -52,18 +58,21 @@ void FxCpuLimiterNX::SetParam(f32 rate, const fx::LimiterParam* param) {
     static_cast<nn::atk::FxCpuLimiter*>(m_Target->m_Aux.get())->ApplyParam();
 }
 
+/** Switches the effect on if it is off. */
 void FxCpuLimiterNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxCpuLimiterNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxCpuLimiterNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

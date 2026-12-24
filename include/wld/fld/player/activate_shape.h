@@ -17,18 +17,22 @@ namespace wld {
 namespace fld {
 namespace player {
 
-/** Dispatches hit-shape creation to `addCylinder` or `addSphere` for `ActivateHammerShape`. */
+/** Adds the cylinder `cyl` to `hitShape` as the part `name` in the group `group`; it touches nothing by itself. */
 static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::ObjRoot* hitShape, std::string_view name,
                                                       const collision::shape::AACylinder& cyl, u32 group) {
     return hitShape->addCylinder(name, cyl, group, 0);
 }
 
+/** The same for a sphere. */
 static inline collision::hit::ShapeObj* AddHammerShapePart(collision::object::ObjRoot* hitShape, std::string_view name,
                                                       const collision::shape::Sphere& sphere, u32 group) {
     return hitShape->addSphere(name, sphere, group, 0);
 }
 
-/** Re-equips an existing hammer hit-shape part in place or adds a new one when inactive. */
+/**
+ * Gives the player's hit part `name` the shape `value`, of the kind `kind`, and turns it on; adds the part to the group
+ * `group` when there is none.
+ */
 template <typename T>
 static inline void ActivateHammerShape(Player* player, std::string_view name, const T& value,
                                        collision::hit::ShapeKind kind, u32 group) {

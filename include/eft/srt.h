@@ -18,13 +18,17 @@ namespace eft {
 
 class Srt;
 
+/** The step of an emitter's transform that follows a bone of a model or of a character. */
 class SrtBind : public gfx::SrtOrderModelObjBind {
 public:
-    /** An order for `owner` that follows nothing yet. */
+    /** A step of `owner` that follows nothing yet. */
     explicit SrtBind(Srt* owner);
     ~SrtBind() override;
     void apply() override;
-    /** Follows the bound model or character; false once it is gone. */
+    /**
+     * Reads the matrix of the bone once a frame and shows or hides the emitter with the model; false once the
+     * model or character is gone.
+     */
     bool update();
     virtual void finalize();
 
@@ -67,8 +71,7 @@ static_assert(offsetof(SrtBind, m_Chr) == 0x70, "SrtBind layout");
 static_assert(offsetof(SrtBind, m_KeepsMatrix) == 0x161, "SrtBind layout");
 
 /**
- * Set one component of an order's vector (a translation, a scale); the owner is marked dirty only when the
- * value changes.
+ * Sets the x of a translation or scale step; the transform counts as changed only when the value is another.
  */
 inline void SetOrderX(gfx::SrtOrderVec3* order, f32 x) {
     if (order->m_Vec[0] != x) {
@@ -77,6 +80,9 @@ inline void SetOrderX(gfx::SrtOrderVec3* order, f32 x) {
     }
 }
 
+/**
+ * Sets the y of a translation or scale step; the transform counts as changed only when the value is another.
+ */
 inline void SetOrderY(gfx::SrtOrderVec3* order, f32 y) {
     if (order->m_Vec[1] != y) {
         order->m_Vec[1] = y;
@@ -84,6 +90,9 @@ inline void SetOrderY(gfx::SrtOrderVec3* order, f32 y) {
     }
 }
 
+/**
+ * Sets the z of a translation or scale step; the transform counts as changed only when the value is another.
+ */
 inline void SetOrderZ(gfx::SrtOrderVec3* order, f32 z) {
     if (order->m_Vec[2] != z) {
         float32x4_t v = order->m_Vec;
@@ -94,6 +103,7 @@ inline void SetOrderZ(gfx::SrtOrderVec3* order, f32 z) {
     }
 }
 
+/** The transform of an emitter: a scale, a rotation, a translation, a matrix and a bone to follow. */
 class Srt : public gfx::Srt {
 public:
     // The orders are built in m_BindWork: the bind order first, then the matrix order, then the
@@ -114,7 +124,8 @@ public:
                       const nn::util::Vector3fType& rotate, const nn::util::Vector3fType& scale);
     virtual void updateBind() {}
     /**
-     * Makes the transform follow a bone of a character's model or of a model; `flags` are the bind order's.
+     * Makes the transform follow a bone of a character's model or of a model; `flags` tells which parts it
+     * takes: bit 0 the translation, bit 1 the rotation, bit 2 the scale.
      */
     void bind(const wld::chr::ChrHandle& chr, const char* bone, u8 flags);
     void bind(const gfx::Handle<gfx::models::DefaultObj>& model, const char* bone, u8 flags);

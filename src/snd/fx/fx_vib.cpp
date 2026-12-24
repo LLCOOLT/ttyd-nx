@@ -10,8 +10,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A vibration analyser called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxVib::FxVib(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxVib::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -20,6 +25,7 @@ void FxVib::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Makes the two filters, for the bands around 500 and 2000 Hz. */
 FxVib::FxVib()
     : m_HighGain(1.0f), m_TargetHighGain(1.0f), m_LowGain(1.0f), m_TargetLowGain(1.0f), m_Levels(),
       m_CallbackUser(nullptr), m_Callback(nullptr) {
@@ -28,6 +34,7 @@ FxVib::FxVib()
     InitFilter(1, 2000);
 }
 
+/** Frees the filters. */
 FxVib::~FxVib() { m_Filters.reset(nullptr); }
 
 /** Moves `value` half way to `target`, or onto it once the step is below 0.1. */
@@ -97,7 +104,7 @@ static const float LEVEL_LOG_FULL = 4.516f;
  * Runs `first` (plus `second` when given) through filter `index` with channel `channel`'s
  * history and moves `level` halfway to the result's level (0 - 1).
  */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void FxVib::MeasureLevel(int channel, int index, const int32_t* first,
                                                              const int32_t* second, int count, float& level) {
     if (second != nullptr) {
@@ -152,6 +159,7 @@ void FxVib::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     m_Mutex.Unlock();
 }
 
+/** Makes a filter for each band and gives it the renderer's sample rate. */
 FxVib::BiQuad4::BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
@@ -159,6 +167,7 @@ FxVib::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
+/** Frees the filters of the bands. */
 FxVib::BiQuad4::~BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(nullptr);
@@ -175,10 +184,15 @@ void FxVib::SetFilterParam(int index, uint16_t frequency, float q) {
     m_Mutex.Unlock();
 }
 
+/** The middle frequency of band `index`. */
 uint16_t FxVib::GetFrequency(int index) const {
     return static_cast<snd::coef::Bpf*>(m_Filters->m_Coefs[index]->GetFilter())->m_Frequency;
 }
 
+/**
+ * Sets the function that gets the measured levels after each block, and the `user` pointer it is
+ * called with.
+ */
 void FxVib::SetCallback(void* user, Callback callback) {
     m_Mutex.Lock();
     m_CallbackUser = user;

@@ -77,7 +77,7 @@ struct NewsEntry {
 };
 static_assert(sizeof(NewsEntry) == 0x20, "NewsEntry layout");
 
-/** Keti's news table. */
+/** The table of Ishnail's news ("keti" in the game's names). */
 extern NewsEntry g_KetiNews[];
 
 /** The table of the perfect news. */

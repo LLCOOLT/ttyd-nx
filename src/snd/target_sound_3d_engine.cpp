@@ -5,6 +5,7 @@
 
 namespace snd {
 
+/** Destroys the toolkit's engine. */
 TargetSound3DEngine::~TargetSound3DEngine() {
     nn::atk::Sound3DEngine* engine = m_Engine;
     if (engine != nullptr) {

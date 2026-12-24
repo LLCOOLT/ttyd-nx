@@ -27,7 +27,7 @@ public:
         STEP_INIT = 0,
         STEP_START = 1,
         STEP_PLAY = 2,
-        STEP_END = 1000,       // the fade out is done: end the battle
+        STEP_END = 1000,       // waits for the fade out, then ends a battle that still runs
         STEP_EXIT_MAP = 1001,  // the scripts are built: leave the map
         STEP_NEXT = 1002,      // pick the next scene
         STEP_RESTART = 1003,   // nothing to go to: stay

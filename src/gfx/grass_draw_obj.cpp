@@ -107,8 +107,8 @@ GrassDrawObj::GrassDrawObj(Manager& manager) : RenderObj(manager), m_CurrentMap(
     m_CurrentMap = 0;
 
     // The deferred grass draws opaque into one target, the forward grass blends alpha into two.
-    util::InitializeBlendState(&m_DeferredBlendState, 0, 1, nn::gfx::ChannelMask_All, false);
-    util::InitializeBlendState(&m_ForwardBlendState, 1, 2, nn::gfx::ChannelMask_All, false);
+    util::InitializeBlendState(&m_DeferredBlendState, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false);
+    util::InitializeBlendState(&m_ForwardBlendState, util::BLEND_MODE_ALPHA, 2, nn::gfx::ChannelMask_All, false);
 
     // The influence map's fill pass multiplies what is there by its colour and alpha; each
     // influencer's disc is added.
@@ -338,7 +338,8 @@ void GrassDrawObj::calc() {
 
 /** Draws the influencers into the influence map, then the deferred grass. */
 void GrassDrawObj::draw(CommandBuffer& buffer) {
-    // The influence maps. Event 1 (or a pass that does not keep the maps) clears both of them.
+    // The influence maps. EVENT_RESET_SCRIPT_SETTINGS (or a pass that does not keep the maps) clears both of
+    // them.
     if (m_EventFlag || !m_UpdatesInfluence) {
         {
             s32 current = buffer.m_Current;
@@ -500,7 +501,7 @@ void GrassDrawObj::drawGrass(CommandBuffer& buffer, s32 pass) {
     }
 
     GobjManager* gobj = m_Manager->m_GobjManager;
-    gobj->m_DrawPass = 0;
+    gobj->m_DrawPass = GobjManager::DRAW_PASS_SCENE;
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
         if (entry.m_Model->isHidden() || entry.m_Model->m_Scene != m_Scene) {
             continue;
@@ -534,7 +535,7 @@ bool GrassDrawObj::drawShadowCaster(CommandBuffer& buffer, s32 shadowMap) {
     m_GrassBuffer.getGpuAddress(&grass);
     buffer.current().SetConstantBuffer(0xb, nn::gfx::ShaderStage_Vertex, grass, m_GrassBuffer.m_Size);
     GobjManager* gobj = m_Manager->m_GobjManager;
-    gobj->m_DrawPass = 1;
+    gobj->m_DrawPass = GobjManager::DRAW_PASS_SHADOW;
     bool drawn = false;
     for (GobjManager::ModelEntry& entry : gobj->m_Models) {
         if (entry.m_Model->isHidden() || entry.m_Model->m_Scene != m_Scene) {
@@ -564,12 +565,12 @@ void GrassDrawObj::addInfluencer(const nn::util::Float3& position, f32 radius, s
     m_Influencers.emplace_back(influencer);
 }
 
-/** Event 1 sets m_EventFlag; true when handled. */
+/** EVENT_RESET_SCRIPT_SETTINGS has the influence maps cleared at the next draw; true for that event. */
 bool GrassDrawObj::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_EventFlag = true;
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 

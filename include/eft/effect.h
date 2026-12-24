@@ -30,6 +30,7 @@ class Emitter;
 struct EffectData;
 class SoundSignalTarget;
 
+/** One running effect and its emitters. */
 class Effect : public nn::util::IntrusiveListBaseNode<Effect> {
 public:
     static const s32 EMITTER_MAX = 4;
@@ -41,7 +42,9 @@ public:
     /** The manager's pool of effects is allocated from the memory manager (defined in eft/manager.cpp). */
     static void* operator new[](size_t size);
 
+    /** Picks the constructor that sets only what a reused effect needs. */
     struct Fresh {};
+    /** Clears the flags, the name and the emitters of an effect taken from the pool. */
     explicit Effect(Fresh) {
         m_KeepEmpty = false;
         m_IsEmpty = false;
@@ -54,10 +57,7 @@ public:
         m_Name[0] = '\0';
     }
 
-    /**
-     * The state of a new or reused effect: its flags, name and an empty group id. The manager has set m_Id,
-     * m_Category and m_Data before, and initialize gives it its sound signal target.
-     */
+    /** An unused effect, as the pool holds it. */
     Effect()
         : m_Id(0),
           m_Data(nullptr),
@@ -77,17 +77,23 @@ public:
         }
     }
 
-    /** Resets the effect and creates its emitters with `drawObj`, at the origin or at `pos`. */
+    /** Resets the effect and creates its emitters in the scene `drawObj`, at the origin. */
     void initialize(void* drawObj);
+    /** Creates the emitters at `pos`, turned by `rot` and scaled by `scale`; without a sound with `noSound`. */
     void initialize(void* drawObj, const nn::util::Vector3fType& pos,
                     const nn::util::Vector3fType& rot, f32 scale, bool noSound);
-    /** The same on the bone `bone` of a model or of a character's model, offset by `offset`. */
+    /**
+     * Resets the effect and creates its emitters on the bone `bone` of a model, or of a character's model,
+     * offset by `offset` and scaled by `scale`. `bindFlags` tells what they follow (EffectData::m_BindFlags);
+     * with none they are only placed there.
+     */
     void initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model, const char* bone,
                     const nn::util::Vector3fType& offset, f32 scale);
     void initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
                     const nn::util::Vector3fType& offset, f32 scale);
-    /** Creates the effect's vfx or model emitter and its second emitter with `drawObj`. */
+    /** Creates the effect's first emitter in the scene `drawObj`: a vfx emitter set, or a model without one. */
     Emitter* createEmitter(void* drawObj);
+    /** Creates the model an effect with an emitter set shows as well; null when it has none. */
     Emitter* createSubEmitter(void* drawObj);
 
     /** Places a new emitter in the next slot (createEmitter, createSubEmitter). */
@@ -120,21 +126,19 @@ public:
     }
     /** Shown by its script and by its group. Both flags are read before either is tested. */
     bool isShown() const { return m_IsVisible && m_IsGroupVisible; }
-    /**
-     * Set the scale of every emitter, its x alone or the y of their rotation (wld::chr::Chr::updateHit turns
-     * effects with these).
-     */
+    /** Sets the scale of every emitter. */
     void setScale(f32 x, f32 y, f32 z);
+    /** Sets the x scale of every emitter. */
     void setScaleX(f32 x);
+    /** Sets the rotation of every emitter about the y axis. */
     void setRotateY(f32 y);
-    /** Set the translation, the scale or the rotation of every emitter. */
+    /** These set the translation, the scale or the rotation of every emitter. */
     void setTranslate(const nn::util::Vector3fType& translate);
     void setScale(const nn::util::Vector3fType& scale);
     void setRotate(const nn::util::Vector3fType& rotate);
 
     // 0x00: the node in its category's list of effects
-    // m_Id changes each time the slot is reused; an eft::Handle holds a copy (0 once killed).
-
+    // Changes each time the effect is reused, 0 while it is free; an eft::Handle holds a copy.
     s32 m_Id;  // 0x10
     u32 m_Category;  // 0x14
     const EffectData* m_Data;  // 0x18: the effect's entry in the data tables
@@ -145,7 +149,7 @@ public:
     u8 m_IsVisible;  // 0x22 (script eft::SetVisible)
     u8 m_IsGroupVisible;  // 0x23 (script eft::ShowGroup, HideGroup)
     bool m_IsSuspended;  // 0x24: its category is suspended
-    bool m_IsSkip;  // 0x25
+    bool m_IsSkip;  // 0x25: the script's eft::KillSkip ends it
     u8 pad_26[0x28 - 0x26];
     s32 m_EmitterCount;  // 0x28
     u32 m_PauseFlags;  // 0x2c: the system flags that pause it

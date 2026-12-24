@@ -50,7 +50,7 @@ void CopyRow(float32x4_t& to, const float32x4_t& from) {
     destination[0] = source[0];
 }
 
-/** The same with both halves loaded first. */
+/** Copies a row as two 8-byte halves, reading both before it writes them. */
 void CopyRowLoadedFirst(float32x4_t& to, const float32x4_t& from) {
     u64* destination = reinterpret_cast<u64*>(&to);
     const u64* source = reinterpret_cast<const u64*>(&from);
@@ -105,7 +105,8 @@ void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& row1, float32x4
     const uint8x8_t row2High = {8, 9, 10, 11, 12, 13, 14, 15};
     row0 = Lookup(diagonal, mixed, row0Low, row0High);
     row1 = Lookup(diagonal, mixed, row1Low, row1High);
-    FAKE_VALUE_FP(row1);  // FAKE: no effect; it keeps the order of the steps
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the order of the steps.
+    FAKE_VALUE_FP(row1);
     row2 = Lookup(diagonal, last, row2Low, row2High);
 }
 
@@ -124,7 +125,7 @@ inline nn::gfx::DescriptorSlot InitializeSampler(nn::gfx::Sampler* sampler,
 }  // namespace
 
 ExponentialFog::ExponentialFog(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(2)),
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_ADD)),
       m_Params{
           0.0f,
           100.0f,
@@ -158,7 +159,7 @@ ExponentialFog::ExponentialFog(Manager& manager)
         info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
     });
 
-    util::InitializeBlendState(&m_BlendState, 1, 1, 0xf, false);
+    util::InitializeBlendState(&m_BlendState, util::BLEND_MODE_ALPHA, 1, 0xf, false);
     m_DistFogEnable = false;
     m_HeightFogEnable = false;
 }
@@ -232,7 +233,8 @@ void ExponentialFog::draw(CommandBuffer& buffer) {
         program = m_DistFogEnable | 2;
     }
     nn::g3d::ResShaderProgram* prog = m_Shaders[program]->m_Program;
-    FAKE_VALUE_VOLATILE(prog);  // FAKE: no effect; it keeps the order of the two reads
+    // FAKE: FAKE_VALUE_VOLATILE has no effect; it keeps the order of the two reads.
+    FAKE_VALUE_VOLATILE(prog);
     prog->Load(&buffer.current());
 
     nn::gfx::GpuAddress address;
@@ -256,7 +258,7 @@ void ExponentialFog::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-/** Handles no event. */
+/** Takes no events. */
 bool ExponentialFog::onEvent(s32 event, const void* arg) {
     return false;
 }
@@ -304,12 +306,12 @@ void ExponentialFog::writeParams(const float32x4_t& dist, const float32x4_t& hei
 
 EventFog::~EventFog() {}
 
-/** Event 1 hides the fog as a script would. */
+/** EVENT_RESET_SCRIPT_SETTINGS hides the fog as a script would. */
 bool EventFog::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_HideFlags |= HIDE_BY_SCRIPT;
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 /** Has no parameters of its own in the render parameter files. */

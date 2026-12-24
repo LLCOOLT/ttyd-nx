@@ -70,7 +70,7 @@ class TriggerManager;
 
 class Manager;
 
-/** The bus and effect set-ups (RTTI class names). Only the parts the API uses are declared. */
+/** The buses' set-ups: which effects the sub mixes' buses carry (RTTI class name). */
 class Bus {
 public:
     static const s32 MODE_COUNT = 4;
@@ -200,12 +200,11 @@ static_assert(sizeof(Effect) == 0x398, "Effect layout");
 static_assert(offsetof(Effect, m_FFT) == 0x388, "Effect layout");
 
 /**
- * How a voice is to be played: its fade-in, delay and volume, the three play parameters of the
- * snd::se functions (`mode`, `flags`, `id`) and whether it is only prepared. The fade is copied
- * member by member (the plain assignment), not with Fade::Assign.
+ * How a voice is to be played: its fade-in, delay and volume, how many milliseconds into the sound it
+ * starts, the listener that hears it and whether it is only prepared.
  */
 struct PlayParam {
-    /** Not user-provided: PlayParam() zeroes the whole object before the member initialisers run. */
+    /** The defaults below; everything else is 0. */
     PlayParam() = default;
     PlayParam(f32 fade, f32 delay, f32 volume, bool loadData, s32 skipTime, u32 flags, s32 listenerIndex)
         : m_Fade(0.0f), m_Delay(0.0f), m_Volume(1.0f), m_LoadData(false), m_SkipTime(0), m_Flags(0x10001), m_ListenerIndex(0),
@@ -237,6 +236,7 @@ struct PlayParam {
     f32 m_Volume = 1.0f;
     bool m_LoadData = false;
     s32 m_SkipTime = 0;
+    // Only kept, and always this value; a vibration takes it for the controller, which it does not look at.
     u32 m_Flags = 0x10001;
     s32 m_ListenerIndex = 0;
     bool m_NoSlot = false;
@@ -435,7 +435,10 @@ public:
     data::SurroundData GetDummySurround();
     SurroundCenter GetSurroundCenter(s32 index = -1);
     void SetSurroundCenter(const SurroundCenter& center, s32 index);
-    /** `name`, or its replacement under the badge (type 0) or moon (type 1) mode. */
+    /**
+     * What plays in place of the sound `name`: under a music badge (`type` 0) or for the moon (1).
+     * `name` itself if nothing does.
+     */
     const char* ReplaceName(const char* name, s32 type);
     /** Move a signal between the lists of playing, idle and stopped signals. */
     void StopSoundSignal(SoundSignal* signal);
@@ -596,7 +599,7 @@ public:
     // Which of the two listeners the listener functions use when given -1.
     s32 m_ListenerIndex;  // 0xd88
     // Which battle music the badge selects (1: the original game's) and whether the moon
-    // variants of the music play (1); set by the snd natives. ReplaceName indexes them by type.
+    // variants of the music play (1); set by the script functions. ReplaceName indexes them by type.
     s32 m_BadgeBGMMode;  // 0xd8c
     s32 m_MoonMode;      // 0xd90
     fnd::Vec3 m_ListenerOffset;  // 0xd98

@@ -2,19 +2,21 @@
 
 #include "wld/fld/gmap/state.h"
 
+#include "wld/fld/constants.h"
+
 namespace wld {
 namespace fld {
 namespace gmap {
 namespace state {
 
-Init::Init(const char* name, GmapStateId id) : State(name, id) {}
+Init::Init(const char* name, GmapStateId id) : GmapState(name, id) {}
 
 void Init::postCollision(Gmap* gmap) {}
 
 void Init::exit(Gmap* gmap) {}
 
 void Init::enter(Gmap* gmap) {
-    gmap->m_ActionScripts.run(1, 0x10);
+    gmap->m_ActionScripts.run(GMAP_ACTION_START, RUN_CTRL_FIELD_ENV);
 }
 
 void Init::update(Gmap* gmap) {

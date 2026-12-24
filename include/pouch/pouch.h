@@ -82,7 +82,6 @@ const s32 PARTY_COLOR_PINK = 4;
 const s32 PARTY_COLOR_BLACK = 5;
 const s32 PARTY_COLOR_WHITE = 6;
 
-
 // The value of an empty item slot.
 constexpr const char* ITEM_NULL = "ITEM_NULL";
 
@@ -379,7 +378,7 @@ struct PouchData : PouchEventName, PouchStatus {
     struct FollowerWork;
     /**
      * The koopa minigame's coins and score (koopa::GetCoin, GetScore). Its constructor is in
-     * script/koopa.cpp, so the pouch's constructor calls it until link time.
+     * script/koopa.cpp.
      */
     struct KoopaWork {
         KoopaWork();
@@ -391,7 +390,7 @@ struct PouchData : PouchEventName, PouchStatus {
     };
     /**
      * The settings record (save:/cf.bin, save::data::Config): the save slots, the settings menu
-     * and the starting event. Built by its own constructor, before the pouch's later fields.
+     * and the progress over all save slots (the furthest story event, who has joined, Yoshi's color).
      */
     struct SaveConfig {
         /** The starting event of a new game. */
@@ -455,7 +454,7 @@ struct PouchData : PouchEventName, PouchStatus {
     };
 
     PouchData();
-    // Kept (possibly original): hidden visibility: gsw_event.cpp reaches it directly.
+    // Kept (possibly original): hidden visibility, so that gsw_event.cpp reaches it directly.
     __attribute__((visibility("hidden"))) ~PouchData();
     PouchData& operator=(const PouchData& other);
 
@@ -494,11 +493,11 @@ struct PouchData : PouchEventName, PouchStatus {
     s32 getMailState(const std::string& id);
     /** How many of badge `id` are equipped. */
     s32 equipCheckBadge(const char* id);
-    /** Equips the badge in slot `index` of haveBadges, or takes it off; false when the slot is empty. */
+    /** Equips the badge in slot `index` of haveBadges; false when the slot is empty. */
     bool equipBadgeIndex(s32 index);
     /** Takes off the badge in slot `index`; false when none is worn there. */
     bool unequipBadgeIndex(s32 index);
-    /** Equips the first badge `id`, or takes off the first equipped one; false when there is none. */
+    /** Equips the first badge `id`; false when Mario has none. */
     bool equipBadge(const char* id);
     /** Takes off badge `id`; false when it is not worn. */
     bool unequipBadge(const char* id);
@@ -515,7 +514,7 @@ struct PouchData : PouchEventName, PouchStatus {
     s32 getHaveBadgeCount();
     /** Whether the W Emblem is equipped. */
     bool isWEmblemEquipped();
-    /** Whether both the L and the W Emblem are. */
+    /** Whether both the L and the W Emblem are equipped. */
     bool isLWEmblemEquipped();
     /**
      * Whether Mario walks slowly: the Slow Go badge is equipped, Mario is playing and no lecture or
@@ -536,7 +535,7 @@ struct PouchData : PouchEventName, PouchStatus {
     void initGame(const char* gswEvent, bool flag);
     /** Resets Mario's status and belongings and the partners, and names the Yoshi. */
     void initStatus();
-    /** Resets the map, battle and minigame work after the status. */
+    /** Resets everything but the status and the clocks. */
     void initWork();
     /**
      * Brings a loaded pouch up to date: a version 0 pouch gets its work reset and the switches
@@ -545,7 +544,7 @@ struct PouchData : PouchEventName, PouchStatus {
     void upgrade();
     /** Whether every picture of gallery group `group` is open. */
     bool isGalleryArtAllOpen(s32 group);
-    /** Works out Mario's largest HP and FP from the badges he wears, and lowers HP and FP to them. */
+    /** Works out Mario's largest HP and FP and his free badge points from the badges he wears. */
     void reviseMarioParam();
     /** Works out the largest HP of every partner from its rank and the badges, and lowers its HP to it. */
     void revisePartyParam();
@@ -553,7 +552,7 @@ struct PouchData : PouchEventName, PouchStatus {
     void sortItems(s32 type);
 
     /** The hammer level from the hammers held, also stored in hammerLv. */
-    // FAKE: always_inline: the game has a copy at every use.
+    // FAKE: always_inline: the original has a copy at every use.
     __attribute__((always_inline)) s32 getHammerLv() {
         if (checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
             hammerLv = 3;
@@ -565,6 +564,7 @@ struct PouchData : PouchEventName, PouchStatus {
         return hammerLv;
     }
 
+    /** The boots' level from the boots held (3 with ITEM_KEY_BELLOWS), also stored in bootsLv. */
     u8 getBootsLv() {
         if (checkItem("ITEM_KEY_BELLOWS") != 0) {
             bootsLv = 3;
@@ -591,6 +591,7 @@ struct PouchData : PouchEventName, PouchStatus {
     }
 
     PouchParty party[PARTY_COUNT];
+    // Who walks behind Mario: the partner (PARTY_*), the guest (GetExPartyId), and the partner before ("partyID_prev").
     s32 followingParty;
     s32 exParty;
     s32 followerPartyId;
@@ -601,7 +602,9 @@ struct PouchData : PouchEventName, PouchStatus {
     std::string beroName;
     u8 side;           // 0x4860: the side being played (SIDE_*)
     u8 requestSide;    // 0x4861: the side to play next (player::Request*Side)
-    u8 entryMode;      // 0x4862: player::RequestEntryNormalMode clears it
+    // 0x4862: how Mario enters the next map: 0 normally; fld::maplink::Manager sets 1 to 3.
+    // player::RequestEntryNormalMode clears it.
+    u8 entryMode;
     bool kagemarioMode;
     u8 pad_4864[0x4868 - 0x4864];
     CountDown countDown;
@@ -634,6 +637,7 @@ struct PouchData : PouchEventName, PouchStatus {
     // Set by initGame. Unknown: what reads it.
     bool newGame;  // 0x49b8
     u8 pad_49b9[0x4a34 - 0x49b9];
+    // How the game was started (StartMode).
     u8 startMode;
     BoundingShapePositions boundingShapes;
     s64 playTime;
@@ -735,8 +739,9 @@ bool AddItem(const char* id);
 /** Whether the list of item `id` in the pouch in use has an empty slot. */
 bool HasItemRoom(const char* id);
 
-/** The partner id (0 to 7) and the extra partner id (8 to 20) of a partner's name. */
+/** The number (PARTY_*) of the partner called `name`, 0 when there is none. */
 s32 GetPartyId(const char* name);
+/** The number (8 to 20) of the guest `name`, who follows Mario for a while; 0 when unknown. */
 s32 GetExPartyId(const char* name);
 
 }  // namespace pouch

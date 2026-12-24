@@ -1,7 +1,7 @@
 #pragma once
 
 // The Atomic Boo's swarm of small Boos (the unit enemy/atomic_teresa), drawn as the large crowd's
-// poses (fld::nannpc::SetupWithCount, started by the native teresa_entry). The names follow the
+// poses (fld::nannpc::SetupWithCount, started by the script function teresa_entry). The names follow the
 // GameCube release's unit_atmic_teresa.c.
 
 #include "math/vector.h"
@@ -97,8 +97,8 @@ extern __attribute__((visibility("hidden"))) f32 atmic_teresa_scale;
 void TeresaExtInit();
 void TeresaExtMain();
 /**
- * The bodies of the natives teresa_wait_breath and teresa_wait_breath2: 2 once all 30 Boos reached the end of the
- * breath's stream, or are back from it, and were sent on; else 0.
+ * The bodies of the script functions teresa_wait_breath and teresa_wait_breath2: 2 once all 30 Boos reached the end
+ * of the breath's stream, or are back from it, and were sent on; else 0.
  */
 s32 TeresaWaitBreath();
 s32 TeresaWaitBreath2();

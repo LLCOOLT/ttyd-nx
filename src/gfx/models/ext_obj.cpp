@@ -45,7 +45,15 @@ static_assert(offsetof(ExtObj, m_InstanceSets) == 0xa28, "");
 /** Whether a shape of draw pass `drawPass` (Shape::m_DrawPass) is left to a pass of its own. */
 static bool IsExtraDrawPass(u32 drawPass) {
     switch (drawPass) {
-    case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10: case 11:
+    case Shape::DRAW_PASS_STENCIL_ELLIPSE:
+    case Shape::DRAW_PASS_STENCIL_BOX:
+    case Shape::DRAW_PASS_STENCIL_CIRCLE:
+    case Shape::DRAW_PASS_STENCIL_RICH_BOX:
+    case Shape::DRAW_PASS_POINT_SHADOW:
+    case Shape::DRAW_PASS_SUN_POINT_SHADOW:
+    case Shape::DRAW_PASS_SHADOWS:
+    case Shape::DRAW_PASS_SHADOW_10:
+    case Shape::DRAW_PASS_SHADOW_11:
         return true;
     default:
         return false;
@@ -55,7 +63,10 @@ static bool IsExtraDrawPass(u32 drawPass) {
 /** Whether a shape of draw pass `drawPass` casts a shadow. */
 static bool IsShadowDrawPass(u32 drawPass) {
     switch (drawPass) {
-    case 1: case 7: case 8: case 9:
+    case Shape::DRAW_PASS_SCENE_AND_SUN_SPOT:
+    case Shape::DRAW_PASS_SUN_POINT_SHADOW:
+    case Shape::DRAW_PASS_SCENE_AND_SHADOWS:
+    case Shape::DRAW_PASS_SHADOWS:
         return true;
     default:
         return false;
@@ -96,8 +107,8 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
             element::ElementArg arg;
             arg.m_Name = m_Name;
             arg.m_CollectType = element::COLLECT_DEFAULT;
-            arg.m_CullMode = 0;
-            arg.m_RenderFlags = 0x40;
+            arg.m_CullMode = ModelMaterial::CULL_NONE;
+            arg.m_RenderFlags = element::RENDER_FLAG_CHARA;
             arg.m_Flags = m_ReflectionFlags;
             arg.m_Depth = m_ElementDepth;
             manager.add(std::move(draw), arg);
@@ -233,7 +244,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         arg.m_Name = m_Name;
         arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_Depth = m_ElementDepth;
-        arg.m_CullMode = 0;
+        arg.m_CullMode = ModelMaterial::CULL_NONE;
         manager.add(std::move(draw), arg);
     } else if (type == COLLECT_TYPE_PERA_SHADOW) {
         element::DrawFunc draw = [this](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -243,7 +254,7 @@ bool ExtObj::collect(element::Manager& manager, CollectType type) const {
         arg.m_Name = m_Name;
         arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_Depth = m_ElementDepth;
-        arg.m_CullMode = 0;
+        arg.m_CullMode = ModelMaterial::CULL_NONE;
         manager.add(std::move(draw), arg);
     }
     return true;
@@ -260,7 +271,7 @@ void ExtObj::calc() {
 void ExtObj::calcView(const void* view) {
     const CalcViewArg* arg = static_cast<const CalcViewArg*>(view);
     s32 type = arg->m_Type;
-    if (type == CalcViewArg::TYPE_CASTER_BOUNDS_1 ||
+    if (type == CalcViewArg::TYPE_CASTER_BOUNDS ||
         (type >= CalcViewArg::TYPE_CASTER_BOUNDS_7 && type <= CalcViewArg::TYPE_CASTER_BOUNDS_9)) {
         // A paper shadow that casts is drawn by its own pass.
         if (g_Manager->m_Renderer->m_HasPeraShadow) {
@@ -272,7 +283,7 @@ void ExtObj::calcView(const void* view) {
     } else if (type != CalcViewArg::TYPE_PERA_SHADOW) {
         return;
     }
-    if (type == CalcViewArg::TYPE_CASTER_BOUNDS_1 ||
+    if (type == CalcViewArg::TYPE_CASTER_BOUNDS ||
         (type >= CalcViewArg::TYPE_CASTER_BOUNDS_7 && type <= CalcViewArg::TYPE_CASTER_BOUNDS_9)) {
         if (!m_CastShadow) {
             return;
@@ -850,7 +861,15 @@ void ExtObj::drawInstances(CommandBuffer& buffer, u32 shaderType) {
         s32 shapeCount = m_G3dModel.GetShapeCount();
         for (s32 shapeIndex = 0; shapeIndex < shapeCount; shapeIndex++) {
             switch (m_Shapes[shapeIndex]->m_DrawPass) {
-            case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10: case 11:
+            case Shape::DRAW_PASS_STENCIL_ELLIPSE:
+            case Shape::DRAW_PASS_STENCIL_BOX:
+            case Shape::DRAW_PASS_STENCIL_CIRCLE:
+            case Shape::DRAW_PASS_STENCIL_RICH_BOX:
+            case Shape::DRAW_PASS_POINT_SHADOW:
+            case Shape::DRAW_PASS_SUN_POINT_SHADOW:
+            case Shape::DRAW_PASS_SHADOWS:
+            case Shape::DRAW_PASS_SHADOW_10:
+            case Shape::DRAW_PASS_SHADOW_11:
                 continue;
             }
             if (!set.m_ShapeVisible[shapeIndex]) {

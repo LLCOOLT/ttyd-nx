@@ -10,12 +10,14 @@
 #include "gfx/camera.h"
 #include "wld/cam/manager.h"
 #include "wld/fld/data.h"
+#include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
 #include "wld/fld/mobj/mobj.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/fld/manager.h"
 #include "wld/gfx_obj.h"
 #include "wld/res/manager.h"
+#include "wld/system.h"
 
 /** Builds the story event tables (src/pouch/script.cpp). */
 void SetupDataCounts();
@@ -45,20 +47,9 @@ Manager::~Manager() {
     m_NodeAlloc.Finalize();
 }
 
-// Not declared in a header yet: their files belong to other areas.
-namespace base {
-/** Allocates the two 2 MB buffers of the node heaps. */
-void InitializeNodeHeaps();
-}  // namespace base
-namespace fld {
-namespace data {
-/** Reads the tables of "wld::fld::data::s_Data" after loadData. */
-void SetupData();
-}  // namespace data
-}  // namespace fld
 namespace btl {
 namespace data {
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_ResourceDataRes;  // src/wld/btl/data/data.cpp
 }  // namespace data
 }  // namespace btl
@@ -171,6 +162,7 @@ void Manager::main() {
     m_FldManager->updateLate();
 }
 
+/** The debug step of a frame; empty in the released game. */
 void Manager::debugMain() {}
 
 /**
@@ -215,7 +207,7 @@ void Manager::startStaffCredit() {
     m_InGame = true;
 }
 
-// FAKE: out of line, so that the vtable is emitted here (see include/wld/res/res.h).
+// FAKE: defined here, not in the class, so that this file holds the class's table of virtual functions, as in the original.
 res::ResHandle::~ResHandle() {}
 res::ResHandle::ResHandle(NoInit fields) : Handle<Res>(fields) {}
 res::ResHandle::ResHandle() {}

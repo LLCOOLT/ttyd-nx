@@ -12,15 +12,17 @@ namespace fld {
 namespace party {
 namespace state {
 
-Fall::Fall(const char* name, s32 id) : State(name, id), m_Time(0.0f), m_AnimeTime(0.0f), m_ChangeAnime(false) {}
+Fall::Fall(const char* name, s32 id) : PartyState(name, id), m_Time(0.0f), m_AnimeTime(0.0f), m_ChangeAnime(false) {}
 
+/** On the ground again it stands; only a partner called "P_KPAO" plays the landing first. */
 void Fall::postCollision(Party* party) {
-    if (!party->isDrawn()) {
+    if (!party->isGrounded()) {
         return;
     }
     party->changeState(std::strcmp(party->m_Name, "P_KPAO") == 0 ? STATE_LANDING : STATE_STAY);
 }
 
+/** Starts to fall. The falling animation only starts now when no jump came before. */
 void Fall::enter(Party* party) {
     // The copy of the collision object is reset, not the object.
     chr::HitObj hitObj(*party->m_HitObj);
@@ -51,6 +53,7 @@ void Fall::enter(Party* party) {
                            chr::STATUS_JUMP | chr::STATUS_FALL;
 }
 
+/** Falls with the falling animation; after 320 frames the partner goes back to its target. */
 void Fall::update(Party* party) {
     player::Player* mario = player::GetMario();
     bool stopped = mario->m_StopWait->isStop();
@@ -80,9 +83,10 @@ void Fall::update(Party* party) {
     ApplyMoonAnimeSpeed(party);
 }
 
+/** Shows the model again after a fall of some length, unless it stays hidden or the partner is stopped. */
 void Fall::exit(Party* party) {
     if (!party->m_KeepHidden && m_AnimeTime > 4.0f && !party->m_StopRequest.get()) {
-        party->updateDispModel(true);
+        party->playLanding(true);
     }
 }
 

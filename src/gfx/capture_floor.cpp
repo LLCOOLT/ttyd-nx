@@ -44,24 +44,24 @@ CaptureFloor::CaptureFloor(Manager& manager) : RenderObj(manager) {
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         m_Textures[TEXTURE_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-            arg.m_MemoryIndex = 1;
+            arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
         }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_COLOR][i];
         m_Textures[TEXTURE_MASK][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_Unorm, nullptr, [](TextureInitArg& arg) {
             arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-            arg.m_MemoryIndex = 1;
+            arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
         }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_MASK][i];
         m_Textures[TEXTURE_SECOND_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
                                      [](TextureInitArg& arg) {
                                          arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-                                         arg.m_MemoryIndex = 1;
+                                         arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
                                      }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_SECOND_COLOR][i];
         m_Textures[TEXTURE_THIRD_COLOR][i].initialize(128, 128, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr,
                                     [](TextureInitArg& arg) {
                                         arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
-                                        arg.m_MemoryIndex = 1;
+                                        arg.m_MemoryIndex = TextureInitArg::MEMORY_CACHED;
                                     }, nullptr);
         m_Finalizer += &m_Textures[TEXTURE_THIRD_COLOR][i];
     }
@@ -83,6 +83,14 @@ __attribute__((always_inline)) static inline void HideTrainNode(const std::strin
     }
 }
 
+/** What GSW_RSH_TIME_ZONE says; the last one is only used here, for the moamoa scene. */
+enum TrainTime {
+    TRAIN_TIME_NOON = 0,
+    TRAIN_TIME_EVENING = 1,
+    TRAIN_TIME_NIGHT = 2,
+    TRAIN_TIME_MOAMOA = 3,
+};
+
 /**
  * Shows the train's time of day (GSW_RSH_TIME_ZONE: noon, evening, night, or from STG6_46 to just before
  * STG6_48 the moamoa scene) by hiding the other nodes. On rsh_00 there is no moamoa node and the moamoa zone
@@ -94,21 +102,21 @@ static void applyTrainEnvironment() {
     pouch::GswEvent event;
     if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
         if (event.CompareBW(as::string("STG6_46"), pouch::GetGswEventNo("STG6_48", -1))) {
-            zone = 3;
+            zone = TRAIN_TIME_MOAMOA;
         }
     }
     if (map == "rsh_00") {
         switch (zone) {
-        case 0:
-        case 3:
+        case TRAIN_TIME_NOON:
+        case TRAIN_TIME_MOAMOA:
             HideTrainNode(std::string("Evt_evening"));
             HideTrainNode(std::string("Evt_night"));
             break;
-        case 1:
+        case TRAIN_TIME_EVENING:
             HideTrainNode(std::string("Evt_noon"));
             HideTrainNode(std::string("Evt_night"));
             break;
-        case 2:
+        case TRAIN_TIME_NIGHT:
             HideTrainNode(std::string("Evt_noon"));
             HideTrainNode(std::string("Evt_evening"));
             break;
@@ -117,22 +125,22 @@ static void applyTrainEnvironment() {
         }
     } else {
         switch (zone) {
-        case 0:
+        case TRAIN_TIME_NOON:
             HideTrainNode(std::string("Evt_evening"));
             HideTrainNode(std::string("Evt_night"));
             HideTrainNode(std::string("Evt_moamoa"));
             break;
-        case 1:
+        case TRAIN_TIME_EVENING:
             HideTrainNode(std::string("Evt_noon"));
             HideTrainNode(std::string("Evt_night"));
             HideTrainNode(std::string("Evt_moamoa"));
             break;
-        case 2:
+        case TRAIN_TIME_NIGHT:
             HideTrainNode(std::string("Evt_noon"));
             HideTrainNode(std::string("Evt_evening"));
             HideTrainNode(std::string("Evt_moamoa"));
             break;
-        case 3:
+        case TRAIN_TIME_MOAMOA:
             HideTrainNode(std::string("Evt_noon"));
             HideTrainNode(std::string("Evt_evening"));
             HideTrainNode(std::string("Evt_night"));
@@ -244,7 +252,10 @@ static void ShowTrain00() {
     applyTrainEnvironment();
 }
 
-/** The same for rsh_02, whose moamoa scene plays from STG6_46 to just before STG6_48. */
+/**
+ * Dresses the train of rsh_02 for the time of day (GSW_RSH_TIME_ZONE). At noon it plays the "C4_moamoa"
+ * animation from STG6_46 to just before STG6_48.
+ */
 static void ShowTrain02() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
     if (zone == 0) {
@@ -266,7 +277,10 @@ static void ShowTrain02() {
     applyTrainEnvironment();
 }
 
-/** The same for rsh_07, which has no evening and only two nodes. */
+/**
+ * Dresses the train of rsh_07, which has only two nodes, for the time of day; it stays as it is in the
+ * evening.
+ */
 static void ShowTrain07() {
     s32 zone = pouch::g_Switch->getGsw("GSW_RSH_TIME_ZONE");
     if (zone != 1) {
@@ -281,14 +295,14 @@ static void ShowTrain07() {
 }
 
 /**
- * The capture steps: 1 points the camera down at the current floor, 2 waits for the camera to get there, 3
- * lets draw copy the frame, 4 brings the camera back and moves on to the next floor.
+ * Takes the next step of the capture: points the camera down at the current floor, waits for it to get there,
+ * lets draw copy the frame, then brings the camera back and moves on to the next floor.
  */
 void CaptureFloor::calc() {
     wld::cam::Manager* camera = wld::cam::GetManager();
-    s32 next = 4;
+    s32 next = STATE_NEXT;
     switch (m_State) {
-    case 1: {
+    case STATE_LOOK_DOWN: {
         // Look straight down at the floor from high enough for a 160 degree view to cover it.
         f32 halfSize = m_FloorSize._v[2] * 0.5f;
         f32 distance = halfSize / tanf(nn::util::DegreeToRadian(160.0f) * 0.5f);
@@ -326,21 +340,21 @@ void CaptureFloor::calc() {
         if (strcmp(pouch::g_PouchData->mapName.c_str(), "rsh_07") == 0) {
             ShowTrain07();
         }
-        next = 2;
+        next = STATE_WAIT_CAMERA;
         break;
     }
-    case 2:
+    case STATE_WAIT_CAMERA:
         if (camera->m_ChangeCount < camera->m_ChangeFrames) {
             return;
         }
-        next = 3;
+        next = STATE_COPY;
         break;
-    case 4:
+    case STATE_NEXT:
         camera->popState(0.0f, 1.0f, ::math::MOVE_TYPE_SIN);
         m_BufferIndex++;
-        next = m_BufferIndex < m_FloorCount ? 1 : 0;
+        next = m_BufferIndex < m_FloorCount ? STATE_LOOK_DOWN : STATE_IDLE;
         break;
-    case 3:
+    case STATE_COPY:
         break;
     default:
         return;
@@ -348,9 +362,9 @@ void CaptureFloor::calc() {
     m_State = next;
 }
 
-/** Once the floor is drawn (state 3), copies the G-buffer's colours into the current pair. */
+/** Once the floor is drawn (STATE_COPY), copies the G-buffer's colours into the current pair. */
 void CaptureFloor::draw(CommandBuffer& buffer) {
-    if (m_State != 3) {
+    if (m_State != STATE_COPY) {
         return;
     }
     nn::gfx::TextureSubresource subresource;

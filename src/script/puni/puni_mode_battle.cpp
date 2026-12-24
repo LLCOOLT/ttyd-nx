@@ -1,4 +1,4 @@
-// The battle modes of the Punies and jabbis: the attack on the nearest opponent (PUNI_MODE_ATTACK),
+// The battle modes of the Punies and Jabbies: the attack on the nearest opponent (PUNI_MODE_ATTACK),
 // the rebound from a hit (PUNI_MODE_DAMAGE), the fall of a burst bubble (PUNI_MODE_DAMAGE_POSE),
 // the dizzy spell (PUNI_MODE_PIYORI), the flight and recovery of the weak (PUNI_MODE_ESCAPE,
 // PUNI_MODE_RECOVER) and the defeat (PUNI_MODE_DEAD).

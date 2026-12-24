@@ -1,5 +1,5 @@
-// FAKE: this file is not part of the game. A second place that makes a CTreeWiiU has the linker reach its vtable
-// through a pointer everywhere, as in the game.
+// FAKE: this file is not part of the game. It is a second place that makes a CTreeWiiU; without it the table of the
+// class's virtual functions would be reached in another way than in the original.
 
 #include "global/c_tree_wii_u.h"
 

@@ -88,10 +88,10 @@ public:
     /** A map of `manager`. */
     Map(Manager* manager, BattleWork* work);
     ~Map() override;
-    void updateVisibility() override;
+    void update() override;
     void updateBefore() override;
-    void* getDefaultParam() override;  // the type node (GetStaticType)
-    void updateChildren() override;
+    void* getChrType() override;  // the type node (GetStaticType)
+    void updateModel() override;
     void show() override;
     void hide() override;
 

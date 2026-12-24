@@ -265,7 +265,7 @@ void ZakogunExtMain2() {
             zako.timerMax = 8.0f;
             zako.target.set_y(zako.pos.get_y() - 2.0f);
         }
-            // fallthrough
+            // fall through
         case ZAKO2_STATE_SWING:
             MoveHop(zako);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
@@ -302,7 +302,7 @@ void ZakogunExtMain2() {
                 snd::se::PlayPos(name, signal.c_str(), x, y, z, snd::Fade(0.0f), 0.0f, 1.0f);
             }
         }
-            // fallthrough
+            // fall through
         case ZAKO2_STATE_FALL:
             Fall(zako);
             if (zako.pos.get_y() < zako.target.get_y()) {
@@ -379,7 +379,7 @@ void ZakogunExtMain2() {
             zako.target.set_y(zako.pos.get_y() - 2.0f);
             g_BattleWork->m_Camera->setMode(camera::BTLCAM_PRI_NORMAL, camera::BTL_CAMERA_MODE_DEFAULT);
         }
-            // fallthrough
+            // fall through
         case ZAKO2_STATE_RETURN_SWING:
             MoveHop(zako);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
@@ -402,7 +402,7 @@ void ZakogunExtMain2() {
             SetPose(zako, ZAKO_POSE_HANG_SHAKE, 3, 6);
             zako.state = ZAKO2_STATE_SHAKE_WAIT;
             zako.timer = 120.0f;
-            // fallthrough
+            // fall through
         case ZAKO2_STATE_SHAKE_WAIT:
             zako.pos.set_x(body->m_Position.get_x() - 250.0f + i * 20.0f);
             zako.pos.set_y(body->m_Position.get_y() - 35.0f);
@@ -416,7 +416,7 @@ void ZakogunExtMain2() {
         case ZAKO_STATE_DEAD:
             zako.timer = RandInt(9);
             zako.state = ZAKO2_STATE_DEAD_WAIT;
-            // fallthrough
+            // fall through
         case ZAKO2_STATE_DEAD_WAIT:
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
@@ -448,7 +448,7 @@ void ZakogunExtMain2() {
             zako.timer = 20.0f;
             zako.timerMax = 20.0f;
             zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 200.0f) / 40.0f);
-            // fallthrough
+            // fall through
         case ZAKO2_STATE_DEAD_BOUNCE_JUMP:
             MoveJump(zako);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
@@ -465,7 +465,7 @@ void ZakogunExtMain2() {
             zako.timer = 10.0f;
             zako.timerMax = 10.0f;
             zako.vel.set_y(((zako.target.get_y() - zako.start.get_y()) * 2.0f + 50.0f) / 20.0f);
-            // fallthrough
+            // fall through
         case ZAKO2_STATE_DEAD_BOUNCE2_JUMP:
             MoveJump(zako);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;

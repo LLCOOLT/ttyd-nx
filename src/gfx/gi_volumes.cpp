@@ -39,10 +39,10 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
         arg.m_Height = 1;
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
-        arg.m_MemoryIndex = 2;
-        arg.m_TileMode = 3;
+        arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
+        arg.m_StorageDimension = nn::gfx::ImageStorageDimension_3d;
         arg.m_Format = nn::gfx::ImageFormat_R16_G16_B16_A16_Float;
-        arg.m_GpuAccessFlags = 0x20;
+        arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
         for (std::unique_ptr<Texture>& volume : m_Volumes) {
             Manager* manager = m_Manager;
             volume.reset(new Texture(manager));
@@ -50,7 +50,7 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
         }
         GpuMemory* memory = m_Manager->m_BufferMemory;
         for (s32 i = 0; i < VOLUME_COUNT; i++) {
-            m_VolumeBuffers[i].initialize(memory, sizeof(u64), 1);
+            m_VolumeBuffers[i].initialize(memory, sizeof(u64), nn::gfx::GpuAccess_Read);
             m_VolumeBuffers[i].clear<u64>();
         }
     }
@@ -62,14 +62,14 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
         arg.m_Height = 1;
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
-        arg.m_MemoryIndex = 2;
-        arg.m_TileMode = 2;
+        arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
+        arg.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
         arg.m_MultisampleCount = 1;
         arg.m_Format = nn::gfx::ImageFormat_R16_Float;
-        arg.m_GpuAccessFlags = 0x20;
+        arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
         m_Weight.reset(new Texture(manager));
         m_Weight->initialize(arg);
-        m_WeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16), 1);
+        m_WeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16), nn::gfx::GpuAccess_Read);
         m_WeightBuffer.clear<u16>();
     }
 
@@ -81,13 +81,13 @@ GIVolumes::GIVolumes(Manager& manager) : RenderObj(manager) {
         arg.m_Depth = 1;
         arg.m_MultisampleCount = 1;
         arg.m_ArrayLength = 1;
-        arg.m_MemoryIndex = 2;
-        arg.m_TileMode = 3;
+        arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
+        arg.m_StorageDimension = nn::gfx::ImageStorageDimension_3d;
         arg.m_Format = nn::gfx::ImageFormat_R16_Float;
-        arg.m_GpuAccessFlags = 0x20;
+        arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture;
         m_DefaultWeight.reset(new Texture(manager));
         m_DefaultWeight->initialize(arg);
-        m_DefaultWeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16), 1);
+        m_DefaultWeightBuffer.initialize(m_Manager->m_BufferMemory, sizeof(u16), nn::gfx::GpuAccess_Read);
         m_DefaultWeightBuffer.fill<u16>([](u16* weight) { *weight = 0x3c00; });
     }
 
@@ -252,11 +252,11 @@ void GIVolumes::draw(CommandBuffer& buffer) {
     std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes);
 }
 
-/** Events 1 and 2 ask for the volumes to be cleared. */
+/** EVENT_RESET_SCRIPT_SETTINGS and EVENT_LIGHT_PROBES_LOADED ask for the volumes to be cleared. */
 bool GIVolumes::onEvent(s32 event, const void* arg) {
     switch (event) {
-    case 1:
-    case 2:
+    case Renderer::EVENT_RESET_SCRIPT_SETTINGS:
+    case Renderer::EVENT_LIGHT_PROBES_LOADED:
         m_ResetRequest = 2;
         return true;
     }

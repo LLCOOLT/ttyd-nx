@@ -13,7 +13,7 @@ UIACEffect::~UIACEffect() {}
 
 /** Loads the effects. */
 void UIACEffect::entry() {
-    m_State = 0;
+    m_State = UI_STATE_NONE;
 // Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
@@ -35,7 +35,7 @@ void UIACEffect::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State != 1) {
+    if (m_State != UI_STATE_READY) {
         return;
     }
     for (s32 i = 0; i < AC_EFFECT_MAX; i++) {
@@ -49,7 +49,7 @@ void UIACEffect::update() {
                 effect.m_State = AC_EFFECT_STATE_LOOP;
             }
         } else if (effect.m_State == AC_EFFECT_STATE_LOOP) {
-            effect.m_Timer -= sys::time::g_TimeManager->m_Timers[1].m_Rate;
+            effect.m_Timer -= sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
             if (effect.m_Timer <= 0.0f) {
                 effect.m_Layer->changeAnime("Effect_AC_Out", 1, 0, 0.0f);
                 effect.m_State = AC_EFFECT_STATE_OUT;
@@ -246,7 +246,7 @@ void UIACEffect::setup() {
     }
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Ready = true;
-    m_State = 1;
+    m_State = UI_STATE_READY;
 }
 
 /** The object's kind, by which Manager::getUI finds it. */

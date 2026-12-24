@@ -11,9 +11,10 @@
 
 namespace gfx {
 
+/** A render object that calls functions its owner sets, to draw at a place of its own in the order. */
 class TransferObj : public RenderObj {
 public:
-    /** Inlined into wld::GfxObj::initialize. */
+    /** Makes an object without functions, paused. */
     explicit TransferObj(Manager& manager);
     ~TransferObj() override;
     /** Nothing to wait for: the caller may delete the object at once. */

@@ -26,6 +26,10 @@ class Movie;
 /** `offset` aligned for a texture of `width` x `height` in `format`, plus the memory it needs. */
 size_t AddTextureSize(size_t offset, s32 width, s32 height, nn::gfx::ImageFormat format);
 
+/**
+ * Draws a movie: takes the decoded frames from the movie's event thread and draws the current one over the
+ * screen, or into a texture that materials of characters or of a layout then show.
+ */
 class MovieDrawObj : public gfx::ScreenSpaceObj {
 public:
     /** A decoded frame waiting to be drawn. */
@@ -33,11 +37,16 @@ public:
         s32 m_Index;  // 0x00: of the decoder's buffer that holds it
         u8 pad_04[0x08 - 0x04];
         s64 m_Time;   // 0x08: the presentation time
-        s32 m_Status;  // 0x10: 4 for the last frame
+        s32 m_Flags;  // 0x10: movie::BufferFlag_EndOfStream for the last frame
     };
 
     // The planes are double-buffered.
     static const s32 PLANE_COUNT = 2;
+    // The shaders in m_Shaders: one for each sum of SHADER_MASK (the chromakey mask) and SHADER_GAMMA, which
+    // draw to the screen, and the one that draws into the colour textures.
+    static const s32 SHADER_MASK = 1;
+    static const s32 SHADER_GAMMA = 2;
+    static const s32 SHADER_TARGET = 4;
     static const s32 SHADER_COUNT = 5;
 
     /**
@@ -45,6 +54,7 @@ public:
      * copied into and the two pairs of planes (luma, chroma) and colour textures.
      */
     MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height);
+    /** Frees the textures and the buffer. */
     ~MovieDrawObj() override;
     /** Follows the manager's screen size. */
     void calc() override;
@@ -90,6 +100,6 @@ static_assert(offsetof(MovieDrawObj, m_Movie) == 0x618, "MovieDrawObj layout");
 static_assert(offsetof(MovieDrawObj, m_ChromaTextures) == 0x808, "MovieDrawObj layout");
 static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "MovieDrawObj layout");
 static_assert(sizeof(MovieDrawObj::Frame) == 0x18, "MovieDrawObj::Frame layout");
-static_assert(offsetof(MovieDrawObj::Frame, m_Status) == 0x10, "MovieDrawObj::Frame layout");
+static_assert(offsetof(MovieDrawObj::Frame, m_Flags) == 0x10, "MovieDrawObj::Frame layout");
 
 }  // namespace mov

@@ -374,7 +374,7 @@ s32 GetFlag(const Flags* flags, s16 no) {
     return static_cast<u16>((mask & reinterpret_cast<const u8*>(flags)[no / 8]) >> shift);
 }
 
-/** The `labelIndex`th of Keti's news not read yet: its label, title and price. */
+/** The `labelIndex`th of Ishnail's news not read yet: its label, title and price. */
 bool MakeKetiNewjohoLabel(s32 labelIndex, as::string& retLabel, as::string& retTitle, s32& retCostCoin) {
     s32 n = 0;
     for (s32 i = 0; i < g_Data.m_Count; i++) {
@@ -513,8 +513,8 @@ inline bool IsEventReached(const char* name) {
     return static_cast<u32>(reinterpret_cast<const pouch::GswEvent*>(s)->CompareNo(s)) < 2;
 }
 
-// The save variable of the Bottakuru's shelf slot `slot` (0 to 3): the index of its goods in
-// his shop, or BOTTAKURU_SOLD.
+// The save variable of Charlieton's shelf slot `slot` (0 to 3): the index of its goods in his shop, or
+// BOTTAKURU_SOLD.
 const char* const BOTTAKURU_SLOT = "GSW_GOR_BOTAKURU0_%d";
 const s32 BOTTAKURU_SLOTS = 4;
 const s32 BOTTAKURU_SOLD = 0x1f;
@@ -537,7 +537,7 @@ inline size_t FindItemIndex(const char* name) {
     return static_cast<size_t>(reinterpret_cast<const u8*>(*found) - first) / sizeof(Table::SearchData);
 }
 
-/** A badge of the Bottakuru's stock with the random rank UpdateBottakuruTable sorts by. */
+/** A badge of Charlieton's stock with the random rank UpdateBottakuruTable sorts by. */
 struct BottakuruPick {
     s32 item;
     s32 rank;
@@ -618,7 +618,8 @@ static inline void DecScriptKind(u8* bits, s32 index) {
 static inline bool IsFlagSet(const char* name) { return pouch::g_Switch->getGswf(name); }
 
 /** Puts badge `id` on offer when the shop has it and the player has not picked it up yet. */
-__attribute__((always_inline)) /* FAKE: main inlines every call */ static inline void OfferUnlessCollected(const char* id) {
+// FAKE: always_inline: the game has every call inlined.
+__attribute__((always_inline)) static inline void OfferUnlessCollected(const char* id) {
     s32 index = GetItemIndex(id);
     if (IsFlagSet(wld::fld::item::GetCollectedFlag(id).c_str())) {
         return;
@@ -803,7 +804,7 @@ static s32 CompareRank(const void* a, const void* b) {
     return left->rank > right->rank;
 }
 
-/** Puts four of the Bottakuru's badges, drawn at random from his stock, on his shelf. */
+/** Puts four of Charlieton's badges, drawn at random from his stock, on his shelf. */
 void UpdateBottakuruTable() {
     BottakuruPick picks[BOTTAKURU_PICKS];
     for (s32 i = 0; i < BOTTAKURU_PICKS; i++) {
@@ -898,10 +899,10 @@ void StarmaniacInc(const ItemKey& item) { IncKind(g_Data->badgeTableStarmaniac, 
 /** Takes a badge off the stock of Dazzle. */
 void StarmaniacDec(const ItemKey& item) { DecKind(g_Data->badgeTableStarmaniac, ItemIndex(item)); }
 
-/** Adds a badge to the stock of the overpriced shop. */
+/** Adds a badge to the stock of Charlieton. */
 void BottakuruInc(const ItemKey& item) { IncKind(g_Data->badgeItemTableBottakuru, ItemIndex(item)); }
 
-/** One less in the Bottakuru's stock; a slot of his shelf that showed the badge is sold. */
+/** One less in Charlieton's stock; a slot of his shelf that showed the badge is sold. */
 void BottakuruDec(const ItemKey& item) {
     DecKind(g_Data->badgeItemTableBottakuru, ItemIndex(item));
     const wld::fld::data::UIShopData* items;
@@ -925,7 +926,7 @@ void BunnyTeresaInc(const ItemKey& item) { IncKind(g_Data->badgeItemTableBteresa
 /** Takes a badge off the stock of the bunny Boo. */
 void BunnyTeresaDec(const ItemKey& item) { DecKind(g_Data->badgeItemTableBteresa, ItemIndex(item)); }
 
-/** The Bottakuru's shelf slots that hold goods. */
+/** Charlieton's shelf slots that hold goods. */
 s32 GetBottakuruKinds() {
     s32 itemCount = wld::fld::data::GetShopItemCount("badge_bottakuru_table");
     char name[0x40];

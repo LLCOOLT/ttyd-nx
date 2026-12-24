@@ -13,6 +13,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's waveform recorder for `type` channels, gives it its memory and switches it
+ * on.
+ */
 FxWaveformNX::FxWaveformNX(Manager* owner, const char* name, s32 type, s32 option) : fx::FxWaveform(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxWaveform), 0x20)) nn::atk::FxWaveform());
@@ -24,6 +28,7 @@ FxWaveformNX::FxWaveformNX(Manager* owner, const char* name, s32 type, s32 optio
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxWaveformNX::~FxWaveformNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -34,8 +39,13 @@ FxWaveformNX::~FxWaveformNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxWaveformNX::Update() {}
 
+/**
+ * Moves the samples collected since the last call into `buffers`, one buffer for each channel.
+ * Returns how many there were.
+ */
 s32 FxWaveformNX::ReadSamples(s32** buffers) {
     static_cast<nn::atk::FxWaveform*>(m_Target->m_Aux.get())->m_Mutex.Lock();
     s32 count = static_cast<nn::atk::FxWaveform*>(m_Target->m_Aux.get())->m_Count;
@@ -48,18 +58,21 @@ s32 FxWaveformNX::ReadSamples(s32** buffers) {
     return count;
 }
 
+/** Switches the effect on if it is off. */
 void FxWaveformNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxWaveformNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxWaveformNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

@@ -15,7 +15,7 @@
 
 namespace sys {
 /** The language the game runs in (see include/script/game.h). */
-// Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
+// Hidden visibility, here and below, decides how the other files reach it; the original may have had it too.
 extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 extern __attribute__((visibility("hidden"))) nn::settings::LanguageCode g_LanguageCode;
 }  // namespace sys
@@ -315,7 +315,7 @@ void SetRenderTargets(CommandBuffer& buffer, ColorBuffer* color, DepthBuffer* de
     cmd.SetRenderTargets(count, views, depthView);
     if (setViewport) {
         Texture* target = color;
-        // Kept (possibly original): branch hint.
+        // The branch hint, which the original may have too, only decides the order of the code.
         if (__builtin_expect(color == nullptr, 0)) {
             target = depth;
         }

@@ -30,6 +30,7 @@ namespace gfx {
 class SceneObj;
 class Camera;
 
+/** Darkens the screen outside the lit circles and draws the shadows of the darkness events over it. */
 class DarknessFilter : public ScreenSpaceObj, private UtilMixin {
 public:
     /** A scrolling shadow layer of the filter or of the decal ("filterLayer_*", "decalLayer0_*"). */
@@ -66,17 +67,17 @@ public:
     static const s32 LAYER_COUNT = 3;
     static const s32 FILTER_SHADOW_COUNT = 2;
 
-    /**
-     * The filter's settings; the constructor fills two copies, the requested and the applied ones. The
-     * members are named after the "darkness_filter" parameters exchangeParams reads them from.
-     *
-     * Three components as a vector.
-     */
+    /** Three components as a vector. */
     static nn::util::Vector3fType MakeColor(f32 r, f32 g, f32 b) {
         nn::util::Vector3fType color;
         color._v = nn::util::neon::VectorSet(r, g, b);
         return color;
     }
+
+    /**
+     * The filter's settings; the constructor fills two copies, the requested and the applied ones. The
+     * members are named after the "darkness_filter" parameters exchangeParams reads them from.
+     */
     struct Params {
         s32 m_Mode = 0;                               // 0x00
         bool m_EnableKeepTexAspect = true;            // 0x04
@@ -98,8 +99,8 @@ public:
         f32 m_DecalVShadowAngleDeg = 0.0f;            // 0x84: the vertical decal shadow's turn about z (not exchanged)
         f32 m_DecalVShadowTexScaleX = 28.0f;          // 0x88
         f32 m_DecalVShadowTexScaleY = 56.0f;          // 0x8c
-        s32 m_DecalShadowTexAnimFrameOffset = 15;     // 0x90: 15 (the decal's twin of m_FilterShadowTexAnimFrameOffset)
-        f32 m_DecalYNoiseIntensity = 0.0f;            // 0x94: 0 (the decal's twin of m_FilterYNoiseIntensity)
+        s32 m_DecalShadowTexAnimFrameOffset = 15;     // 0x90: as m_FilterShadowTexAnimFrameOffset
+        f32 m_DecalYNoiseIntensity = 0.0f;            // 0x94: as m_FilterYNoiseIntensity
         f32 m_DecalShadowWaveParam[3] = {8.0f, 0.0f, 0.0f};  // 0x98
         FilterShadow m_FilterShadows[FILTER_SHADOW_COUNT];  // 0xa4
         s32 m_FilterShadowTexAnimFrameOffset = 15;    // 0xbc
@@ -113,7 +114,7 @@ public:
         Wave m_DecalWave;                             // 0x154
         MulVelocity m_FilterMulVelocity;              // 0x170
         MulVelocity m_DecalMulVelocity;               // 0x178
-        s32 m_ShadowCount = 2;  // 0x180: 2
+        s32 m_ShadowCount = 2;  // 0x180
     };
 
     /** A value an event animates between two times ("<name>_useLock", "_s", "_e", "_id"). */
@@ -226,7 +227,6 @@ public:
         /** Whether `index` lies within `count` textures. The count itself passes too. */
         static bool isInRange(size_t count, size_t index);
     };
-
 
     /**
      * What the darkness shaders read from m_ParamBuffer (slot 4, 0x260 bytes), named after the
@@ -399,7 +399,7 @@ public:
     ColorBuffer* m_R10G10B10A2Buffer = nullptr;          // 0xb90: "full_r10g10b10a2"
     nn::gfx::DepthStencilState m_DepthTest;              // 0xb98: tests, does not write
     nn::gfx::DepthStencilState m_NoDepth;                // 0xbb4
-    nn::gfx::BlendState m_Blend;                         // 0xbd0: blend mode 10
+    nn::gfx::BlendState m_Blend;                         // 0xbd0: BLEND_MODE_MIN
     u8 pad_bf8[0xc00 - 0xbf8];
     Params m_Applied;                                    // 0xc00
     EventState m_ParamState;                             // 0xd90: the state the parameters hold

@@ -28,14 +28,14 @@ namespace fld {
 namespace party {
 namespace state {
 
-Stay::Stay(const char* name, s32 id) : State(name, id) {}
+Stay::Stay(const char* name, s32 id) : PartyState(name, id) {}
 
 /** The steps all partner states share after the collision. */
 void Stay::postCollision(Party* party) {
     party->postCollisionCommon();
 }
 
-/** Mario rides Yoshi (his style "MarioYoshiRide"): the partner keeps its animation. */
+/** Whether Mario rides Yoshi; the partner then keeps its animation. */
 static inline bool IsYoshiRide(player::Player* mario) {
     return mario != nullptr && mario->isYoshiRide();
 }
@@ -63,8 +63,7 @@ void Stay::enter(Party* party) {
     }
     party->m_StayCount = 0;
     party->m_Tired = IsTired(party);
-    // The squash of arriving: from a fall, a walk or a dash. The frame is reset just before the
-    // time (the walk arm has no frame store, so only the time and speed stores are shared).
+    // Coming from a fall, a walk or a dash the model is squashed; after a walk its frame is not reset.
     base::State<Party>* prev = party->m_StateManager->m_Prev;
     if (prev != nullptr) {
         player::MoveWork& work = player::g_MoveWork;
@@ -114,7 +113,7 @@ static bool HitsToMario(Party* party, player::Player* mario, const math::Vec3& o
     return g_CollisionScene->checkSegment(&result, seg, nullptr, FOLLOW_COLLISION_MASK);
 }
 
-/** The same test for the two sideways offsets. */
+/** HitsToMario for an offset to the side; the vectors' unused fourth part is cleared. */
 static bool HitsToMarioSide(Party* party, player::Player* mario, const math::Vec3& offset) {
     CollisionSegment seg;
     seg.m_Start = math::Vec3(nn::util::neon::VectorZeroW((party->m_Position + offset)._v));
@@ -134,8 +133,7 @@ static inline void FollowWhenFar(Party*& party, bool canFollow) {
             if (distance >= radius + 1.5f) {
                 party->changeState(STATE_DASH, false);
             } else if (distance >= FollowRadius(party) + 1.0f) {
-                // FAKE: FAKE_BARRIER: keeps this arm a block of its own, which sets the scale of the
-                // block frequencies MachineCSE compares above ("静止" shared by the tired look's arms).
+                // FAKE: keeps this case apart; it decides where Stay::update reads the name "静止".
                 FAKE_BARRIER();
                 party->changeState(STATE_WALK, false);
             }
@@ -155,7 +153,7 @@ void Stay::update(Party* party) {
         noMario = mario == nullptr;
         yoshiRide = IsYoshiRide(mario);
     } else {
-        // In the menu or through a map exit only while Mario's event flag 0x4 is set.
+        // In the menu or through a map exit only while Mario has the event flag EVENT_EXIT.
         if (!(flags & sys::SYSTEM_FLAG_BERO) || mario == nullptr || !(mario->m_Flags->event & player::EVENT_EXIT)) {
             return;
         }

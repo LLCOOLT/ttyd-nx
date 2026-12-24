@@ -1,7 +1,7 @@
 #pragma once
 
 // util::TypeDispatcher<R, Args...>: a table of functions on pairs of types, filled with addfunc_both and
-// addfunc_single and looked up by the std::type_info of both arguments. The names are the game's. Every
+// addfunc_single and looked up by the std::type_info of both arguments. The names are the original ones. Every
 // instance belongs to the collision shapes, so the template lives with them.
 
 #include <algorithm>

@@ -30,7 +30,7 @@ void ExtDispOn();
 void ExtDispOff();
 }  // namespace mri
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 NANNPC_WORK0 = 0;
 static const s32 NANNPC_WORK1 = 1;
 static const s32 NANNPC_WORK2 = 2;
@@ -614,21 +614,21 @@ static f32 CameraYaw() {
     return yaw;
 }
 
-/** Turns the crowd NPC `index` to `codeLook` (0 and 2 are left, 1 and 3 right); `direct` turns its paper at once. */
+/** Turns the crowd NPC `index` to the side `codeLook` of the screen (chr::LOOK_* of the scripts); `direct` turns its paper at once. */
 static void Look(s32 index, s32 codeLook, bool direct) {
     f32 camRy = CameraView()->m_RotDeg.GetY();
     f32 base;
     switch (codeLook) {
-    case 0:
+    case 0:  // LOOK_LEFT
         base = -90.0f;
         break;
-    case 1:
+    case 1:  // LOOK_RIGHT
         base = 90.0f;
         break;
-    case 2:
+    case 2:  // LOOK_LEFT_BACK
         base = -90.0f;
         break;
-    case 3:
+    case 3:  // LOOK_RIGHT_BACK
         base = 90.0f;
         break;
     default:
@@ -675,16 +675,16 @@ static void ArrayLook(s32 start_index, s32 num, s32 codeLook) {
     f32 camRy = (gfx->m_SceneIndex == 0 ? gfx->m_Scenes[0].m_Camera3d : gfx->m_Scenes[1].m_Camera3d)->m_View->m_RotDeg.GetY();
     f32 base;
     switch (codeLook) {
-    case 0:
+    case 0:  // LOOK_LEFT
         base = -90.0f;
         break;
-    case 1:
+    case 1:  // LOOK_RIGHT
         base = 90.0f;
         break;
-    case 2:
+    case 2:  // LOOK_LEFT_BACK
         base = -90.0f;
         break;
-    case 3:
+    case 3:  // LOOK_RIGHT_BACK
         base = 90.0f;
         break;
     default:

@@ -68,9 +68,9 @@ public:
     void setupModel();
 
     ~Item() override = default;
-    void updateVisibility() override;  // and the state's postCollision
+    void update() override;  // and the state's postCollision
     void updateBefore() override;      // and the model's reflection off
-    void* getDefaultParam() override;  // the type node
+    void* getChrType() override;  // the type node
 
     BattleWork* m_BattleWork;  // 0xf20: the manager's
     Manager* m_Manager;  // 0xf28
@@ -113,7 +113,7 @@ public:
     // As BTLUNIT::m_JumpStep (the same place in the move block, 0x980 bytes later).
     math::Vec3 m_JumpStep;  // 0x1030
     u8 pad_1040[0x1050 - 0x1040];
-    // 1 once a move native has started (BTLUNIT's MOVEMODE_MOVE).
+    // 1 once a move script function has started (BTLUNIT's MOVEMODE_MOVE).
     s32 m_MoveMode;  // 0x1050
     u8 pad_1054[0x1060 - 0x1054];
 };

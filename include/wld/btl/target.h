@@ -27,7 +27,7 @@ struct WeaponTarget {
     // Whether the aim position is not behind z -30 (SamplingEnemy); a part is only dropped for
     // a nearer part of the same depth class.
     s32 m_InFront;  // 0x28
-    // -1 from SamplingEnemy; UNKNOWN: its reader.
+    // Unknown: SamplingEnemy sets -1 and nothing reads it.
     s32 m_Reserved;  // 0x2c
 };
 static_assert(sizeof(WeaponTarget) == 0x30, "WeaponTarget layout");
@@ -64,7 +64,8 @@ static_assert(sizeof(WeaponTargetWork) == 0xf30, "WeaponTargetWork layout");
 static_assert(offsetof(WeaponTargetWork, m_Dir) == 0xf2c, "WeaponTargetWork layout");
 
 // The table of the targets of the weapon in use.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) WeaponTargetWork g_WeaponTargetWork;
 
 /**

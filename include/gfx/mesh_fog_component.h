@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Gives chosen shapes of a model a fog range of their own. */
 class MeshFogComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

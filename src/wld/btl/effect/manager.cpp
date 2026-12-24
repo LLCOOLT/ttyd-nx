@@ -50,7 +50,7 @@ EffectHandle Finish(Manager* owner, Effect* effect) {
     return EffectHandle(effect);
 }
 
-/** Finish, for the Entry with a scale. */
+/** Puts a new effect in the manager's list, or gives its slot back, as Finish does; for the Entry with a scale. */
 // FAKE: written another way: the original reads the id through the address of the handle here.
 EffectHandle FinishSplit(Manager* owner, Effect* effect) {
     eft::Handle* handle = &effect->m_Handle;

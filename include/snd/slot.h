@@ -80,10 +80,7 @@ public:
         return &s_DefaultData;
     }
     static const data::SlotData* DefaultData() { return nullptr; }
-    /**
-     * The values sent to the back end: the slot's own, plus its parent's and its action sets' (the
-     * Param vtable reaches them through thunks).
-     */
+    /** The values sent to the back end: the slot's own, plus its parent's and its action sets'. */
     f32 CalcVolume() const override;
     f32 CalcPan() const override;
     f32 CalcSpan() const override;

@@ -1,3 +1,6 @@
+// scene::scenes::A_Boot: the scene the game starts with, and returns to from the debug menus. It ends a game that still
+// runs, waits for the start-up data and goes on to the logos.
+
 #include "scene/scenes/a_boot.h"
 
 #include <functional>
@@ -32,17 +35,17 @@ extern bool g_IsStartupDone;
 
 namespace scene {
 
-// Kept (possibly original): hidden: main reaches the start-up data directly from the boot scene.
+// Kept (possibly original): hidden, so that the boot scene reaches the start-up data directly.
 extern __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
-// The boot scene has seen that start-up has finished. Defined in a unit; the name is invented.
+// The boot scene has seen that start-up has finished; the name is invented.
 extern bool g_IsBootStarted;
 
 namespace scenes {
 
 namespace {
 
-// A string the unit constructs but never uses.
+// A string this file constructs but never uses.
 std::string s_Unused;
 
 // The debug menu: label, scene to go to.
@@ -86,6 +89,7 @@ static bool IsAllLoaded(gfx::TextureLibrary* library) {
     return true;
 }
 
+/** Ends a running game and puts the save data and the scripts back to the start. */
 A_Boot::A_Boot(Manager* manager) : Scene(manager, NoStep()) {
     m_Step = STEP_WAIT_SCRIPTS;
     m_IsLibraryEmpty = false;
@@ -104,6 +108,7 @@ A_Boot::A_Boot(Manager* manager) : Scene(manager, NoStep()) {
     as::g_Manager->destroyScripts();
 }
 
+/** Has nothing to free. */
 A_Boot::~A_Boot() {}
 
 /** Waits for the scripts, the start-up data and the sound to load, then asks for A_Logo. */
@@ -158,12 +163,12 @@ bool A_Boot::exec() {
         gfx::Manager* manager = gfx::g_Manager;
         // FAKE: a relaxed atomic read, so that m_Renderer is loaded again for startup() below.
         gfx::Renderer* renderer = __atomic_load_n(&manager->m_Renderer, __ATOMIC_RELAXED);
-        manager->m_StartupMask = 0xf;
+        manager->m_DrawMask = gfx::Manager::DRAW_MASK_ALL;
         manager->m_UpdateFlags |= gfx::UPDATE_ALL;
         if (renderer != nullptr) {
-            renderer->m_StartupSwitches[0] = true;
-            renderer->m_StartupSwitches[1] = true;
-            renderer->m_StartupMode = 2;
+            renderer->m_EnablesLights = true;
+            renderer->m_EnablesPostEffects = true;
+            renderer->m_LocalShadowMode = gfx::Renderer::LOCAL_SHADOW_MODE_VSM;
         }
         manager->m_Renderer->startup();
         nn::oe::SetCpuBoostMode(nn::oe::CpuBoostMode_Normal);

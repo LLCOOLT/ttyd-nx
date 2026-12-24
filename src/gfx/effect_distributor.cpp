@@ -16,13 +16,13 @@ namespace {
 
 /** True when `emitter` goes back to the distributed view without a new request. */
 inline bool IsRestored(const EffectDistributor* distributor, const nn::vfx::Emitter& emitter) {
-    return distributor->m_RestorePending || emitter.m_DrawViewFlag == 10;
+    return distributor->m_RestorePending || emitter.m_DrawViewFlag == EffectDistributor::DRAW_VIEW_RESTORED;
 }
 
 /**
  * Moves `emitter` into its draw view if it is of the distributed kind: DRAW_VIEW_FIXED when `fix` (the
  * renderer's setting) or the distributor forces it, else DRAW_VIEW_DISTRIBUTED when there was a request, a
- * pending restore, or the emitter is in view 10.
+ * pending restore, or the emitter is in DRAW_VIEW_RESTORED.
  */
 inline void DistributeEmitter(const EffectDistributor* distributor, nn::vfx::Emitter* emitter, bool fix) {
     if (emitter->m_pEmitterResource->m_DrawPath != EffectDistributor::DISTRIBUTED_DRAW_PATH) {
@@ -107,12 +107,12 @@ void EffectDistributor::calc() {
 /** Draws nothing itself: it only hands effects out. */
 void EffectDistributor::draw(CommandBuffer& buffer) {}
 
-/** EVENT_DISTRIBUTE sets m_DistributeRequested. */
+/** Renderer::EVENT_DISTRIBUTE_EFFECTS sets m_DistributeRequested. */
 bool EffectDistributor::onEvent(s32 event, const void* arg) {
-    if (event == EVENT_DISTRIBUTE) {
+    if (event == Renderer::EVENT_DISTRIBUTE_EFFECTS) {
         m_DistributeRequested = true;
     }
-    return event == EVENT_DISTRIBUTE;
+    return event == Renderer::EVENT_DISTRIBUTE_EFFECTS;
 }
 
 }  // namespace gfx

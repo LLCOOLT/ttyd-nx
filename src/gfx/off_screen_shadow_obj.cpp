@@ -84,7 +84,7 @@ f32 FindPlayDepth(SceneObj* scene) {
     f32 depth = 0.0f;
     for (ModelObj* model : scene->m_Models) {
         OffscreenComponent* component = FindComponent<OffscreenComponent>(model);
-        if (component != nullptr && component->m_RenderType == 0) {
+        if (component != nullptr && component->m_RenderType == OffscreenComponent::RENDER_TYPE_ALL) {
             depth = GetLocatorPos(component, "Lct_Play").get_z();
         }
     }
@@ -258,7 +258,7 @@ void OffScreenShadowObj::draw(CommandBuffer& buffer) {
 }
 
 /** Makes the shadow view and the blur targets, the shaders, samplers and states, and the filter. */
-OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manager, InitArg(0)) {
+OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_OPAQUE)) {
     m_IsEnabled = true;
     m_OverwritesParams = false;
     m_TightClipsFar = false;
@@ -267,7 +267,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
 
     m_ShadowSampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
-            info.SetFilterMode(static_cast<nn::gfx::FilterMode>(0x2a));
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
             info.SetBorderColorType(nn::gfx::TextureBorderColorType_OpaqueBlack);
@@ -276,27 +276,28 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
     m_ShadowSampler2.initialize(
         [](nn::gfx::SamplerInfo& info) {
             info.SetBorderColorType(nn::gfx::TextureBorderColorType_White);
-            info.SetFilterMode(static_cast<nn::gfx::FilterMode>(0x2a));
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToBorder);
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
         },
         &m_Finalizer);
     m_BlurSampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
-            info.SetFilterMode(static_cast<nn::gfx::FilterMode>(0x2a));
+            info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
         },
         &m_Finalizer);
     m_ImageSampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
-            info.SetFilterMode(static_cast<nn::gfx::FilterMode>(0x15));
+            info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint);
             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
             info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_ReceiverBlend, 3, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_ReceiverBlend, util::BLEND_MODE_MULTIPLY, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
     util::InitializeDepthStencilState(&m_CasterDepthStencil, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(true);
@@ -339,10 +340,10 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
         // The shadow view and the blur target: depth in colour 0, coverage in colour 1.
         // FAKE: the formats are written again below.
         FrameBuffer::Info info = MakeFrameBufferInfo(size, size, nn::gfx::ImageFormat_R16_G16_Float,
-                                                     nn::gfx::ImageFormat_D24_Unorm_S8_Uint, true, 2);
+                                                     nn::gfx::ImageFormat_D32_Float, true, 2);
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R16_G16_Float;
         info.m_ColorFormats[1] = nn::gfx::ImageFormat_R8_Unorm;
-        info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0xa07);  // D16
+        info.m_DepthFormat = nn::gfx::ImageFormat_D16_Unorm;
         m_ShadowBuffers[i] = CreateFrameBuffer(m_Manager);
         m_ShadowBuffers[i]->initialize(info, nullptr);
         std::memset(m_ShadowBuffers[i]->m_ClearColor, 0, sizeof(m_ShadowBuffers[i]->m_ClearColor));
@@ -354,7 +355,7 @@ OffScreenShadowObj::OffScreenShadowObj(Manager& manager) : ScreenSpaceObj(manage
 
         // The compute blur's images: one row.
         FrameBuffer::Info imageInfo = MakeFrameBufferInfo(size, 1, nn::gfx::ImageFormat_R16_G16_Float,
-                                                          nn::gfx::ImageFormat_D24_Unorm_S8_Uint, false, 1);
+                                                          nn::gfx::ImageFormat_D32_Float, false, 1);
         m_BlurImagesA[i] = CreateFrameBuffer(m_Manager);
         m_BlurImagesA[i]->initialize(imageInfo, nullptr);
         FrameBuffer* imageA = m_BlurImagesA[i].get();
@@ -559,7 +560,7 @@ void OffScreenShadowObj::calc() {
     f32 translateY = 0.0f;
     for (ModelObj* model : m_Scene->m_Models) {
         OffscreenComponent* component = FindComponent<OffscreenComponent>(model);
-        if (component != nullptr && component->m_RenderType == 0) {
+        if (component != nullptr && component->m_RenderType == OffscreenComponent::RENDER_TYPE_ALL) {
             translateX = component->m_TranslateRate.x;
             translateY = component->m_TranslateRate.y;
             break;
@@ -572,12 +573,12 @@ void OffScreenShadowObj::calc() {
     m_Constants.unmap();
 }
 
-/** Event 0 ends the overwrite of the parameters. */
+/** EVENT_RESIZE ends the overwriting of the parameters. */
 bool OffScreenShadowObj::onEvent(s32 event, const void* arg) {
-    if (event == 0) {
+    if (event == Renderer::EVENT_RESIZE) {
         m_OverwritesParams = false;
     }
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 /**

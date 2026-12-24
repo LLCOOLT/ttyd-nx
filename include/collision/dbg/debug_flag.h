@@ -11,18 +11,7 @@
 #include "math/vector.h"
 #include "nn/util/util_MathTypes.h"
 #include "types.h"
-
-namespace util {
-
-/** A set of values with a name and a group, for the debug menus (only the two virtual functions are known). */
-template <class T>
-class Property {
-public:
-    virtual const char* GetName() const = 0;
-    virtual const char* GetGroup() const = 0;
-};
-
-}  // namespace util
+#include "util/property.h"
 
 namespace collision {
 namespace dbg {

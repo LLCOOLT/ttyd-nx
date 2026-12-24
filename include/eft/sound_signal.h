@@ -24,6 +24,7 @@ inline snd::SoundSignal* GetSoundSignal(snd::Handle& handle) {
 class Effect;
 class Manager;
 
+/** One vfx emitter of an effect, as the sound library asks for it: its particle count and place. */
 class SoundSignalEffectEmitter : public snd::SoundSignalEffectEmitter {
 public:
     explicit SoundSignalEffectEmitter(nn::vfx::Emitter* emitter)
@@ -35,9 +36,10 @@ public:
     snd::fnd::Vec3 getPosition() override;
 
     nn::vfx::Emitter* m_Emitter;
-    snd::fnd::Vec3 m_Position;
+    snd::fnd::Vec3 m_Position;  // the last known place, kept once the emitter is gone
 };
 
+/** An effect that a sound signal follows. */
 class SoundSignalTarget : public snd::SoundSignalTarget {
 public:
     /** Creates the sound signal that follows the effect. */
@@ -64,9 +66,10 @@ public:
     Effect* m_Effect;
     snd::Handle m_Signal;  // the snd::SoundSignal that follows this effect
     snd::fnd::Vec3 m_Position;
-    bool m_IsActive;
+    bool m_IsActive;  // getPosition follows the effect
 };
 
+/** An effect that the sound library has started. */
 class EffectTarget : public snd::EffectTarget {
 public:
     explicit EffectTarget(Manager* manager) : m_Manager(manager), m_Handle(Handle::NoInit()) {}
@@ -81,6 +84,7 @@ public:
     Handle m_Handle;
 };
 
+/** Starts effects for the sound library. */
 class EffectSignal : public snd::IEffectSignal {
 public:
     ~EffectSignal() override;

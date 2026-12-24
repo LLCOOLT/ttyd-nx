@@ -60,7 +60,7 @@ public:
 
     RelayTable() : m_Count(0) {}
     /** The used points are destroyed here and again as the array's members. */
-    // FAKE: noinline: the game calls it.
+    // FAKE: noinline: the original calls it.
     __attribute__((noinline)) ~RelayTable() {
         for (size_t i = 0; m_Count > i; i++) {
             m_Points[i].~RelayPoint();

@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxI3dl2ReverbNX: the I3DL2 reverb effect on the audio renderer in the back end (class name from RTTI), an nn::atk effect of the audio renderer.
+// snd::target::FxI3dl2ReverbNX: the I3DL2 reverb effect on the audio renderer in the back end (class name from RTTI),
+// an nn::atk effect of the audio renderer.
 
 #include "snd/fx/fx_i3dl2_reverb.h"
 

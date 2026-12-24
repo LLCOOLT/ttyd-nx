@@ -1,3 +1,6 @@
+// scene::scenes::C_Load: the file select. It reads the four save slots, shows them in a window and lets the player
+// start, copy or delete one; then it loads the game or starts a new one.
+
 #include "scene/scenes/c_load.h"
 
 #include <algorithm>
@@ -52,10 +55,16 @@ SceneEntry s_Entry = {"C_Load", C_Load::Create, s_Menu, 3, 4};
 
 SceneRegistrar s_Registrar(&s_Entry);
 
-// The animation channel of a slot's arrow.
+// The animation channels of a slot's layer: the arrow that shows what is copied where, Mario's icon, the partner's
+// icon, whether the slot is empty, in play or finished, the crystal stars, the selected state and the shake of a slot
+// that can't be used.
 const s32 ARROW_CHANNEL = 1;
-// The animation channel of a slot's selected state.
+const s32 MARIO_ICON_CHANNEL = 2;
+const s32 PARTY_ICON_CHANNEL = 3;
+const s32 INFO_CHANNEL = 4;
+const s32 STAR_CHANNEL = 5;
 const s32 SLOT_STATE_CHANNEL = 6;
+const s32 PUSH_CHANNEL = 7;
 
 // The directions in pouch::PouchData::buttonTrigger and stickTrigger.
 const u32 BUTTON_LEFT_RIGHT = 0x30;
@@ -103,21 +112,6 @@ inline gfx::ModelAnim* ChannelAnim(ui::Layer& layer, s32 channel) {
     return layer.m_Model->m_Obj->m_AnimSet->m_Anims[channel].get();
 }
 
-/**
- * Stops the animation on channel `channel` and puts it at `frame` (how the slots pick the
- * frame of an icon's animation).
- */
-inline void SetChannelFrame(ui::Layer& layer, s32 channel, f32 frame) {
-    gfx::ModelAnim* anim = ChannelAnim(layer, channel);
-    if (anim != nullptr) {
-        anim->m_Speed = 0.0f;
-    }
-    anim = ChannelAnim(layer, channel);
-    if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
-        anim->setFrame(frame);
-    }
-}
-
 /** Whether the animation on channel 0 of `layer` has ended (or there is none). */
 inline bool IsAnimEnd(ui::Layer& layer) {
     gfx::ModelAnim* anim = ChannelAnim(layer, 0);
@@ -131,7 +125,7 @@ inline bool IsRunning(const ScriptThread& thread) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-/** The save thread has nothing left to do. */
+/** Whether the save thread has nothing left to do. */
 inline bool IsSaveIdle() {
     return save::g_Manager->m_Storage->m_Tasks->isIdle();
 }
@@ -152,7 +146,7 @@ inline bool IsText(const std::string& str, const char* text) {
 }
 
 /** Starts `decl` of the "load" script on a thread of its own. */
-// FAKE: always_inline, here and on PutCursor, OpenSelector and CancelDelete: the game has a copy at every use.
+// FAKE: always_inline, here and on PutCursor, OpenSelector and CancelDelete: the original has a copy at every use.
 __attribute__((always_inline)) inline void RunThread(ScriptThread& thread, const char* decl) {
     as::ContextHandle context = as::g_Manager->createNamedContext("load", as::ScriptHandle(), decl, 0, 0x8000, 2);
     thread.serial = context.m_Serial;
@@ -172,7 +166,7 @@ inline void SetSlot(save::data::Pouch* pouch, s32 slot) {
 }
 
 /** Puts the cursor on slot `slot`'s "Lct_C_". */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
     const nn::util::Vector3f& pos = LocatorPos(self.m_SlotLayers[slot], "Lct_C_");
     if (self.m_CursorLayer.m_Model != nullptr) {
@@ -184,7 +178,7 @@ __attribute__((always_inline)) inline void PutCursor(C_Load& self, s32 slot) {
  * Opens the yes/no question `label` at `pos` with the cursor on row `row`; the "play" question
  * has a decide sound of its own.
  */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char* label, const math::Vec3& pos, s32 row, bool start) {
     ui::hud::Manager* hud = ui::g_Manager;
     ui::hud::Selector* selector = new ui::hud::Selector(hud);
@@ -200,14 +194,14 @@ __attribute__((always_inline)) inline void OpenSelector(C_Load& self, const char
     // The choice the cursor tag names: the second.
     const s32 defaultChoice = 1;
     ui::hud::Selector* tagged = self.m_Selector;
-    tagged->m_NoDefault = defaultChoice >= 0;
+    tagged->m_CanCancel = defaultChoice >= 0;
     s32 choice = -1;
     for (s32 i = 0; i <= defaultChoice; i++) {
         if ((tagged->m_Choices >> i) & 1) {
             choice++;
         }
     }
-    tagged->m_DefaultChoice = choice;
+    tagged->m_CancelRow = choice;
     if (!self.m_Selector->m_Cells.empty()) {
         s32 count = static_cast<s32>(self.m_Selector->m_Cells.size());
         self.m_Selector->m_CursorRow = row < count ? row : count - 1;
@@ -231,14 +225,14 @@ inline void OpenMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
     manager->m_Messages.push_back(*message);
-    // FAKE: assigned as a HandleBase: msg::Handle's own operator= is a call (src/script/msg.cpp).
+    // FAKE: assigned as a HandleBase, because msg::Handle's own operator= would be a call.
     static_cast<util::HandleBase&>(self.m_Message) = msg::Handle<msg::Message>(message);
     self.m_Message->m_Pos.set_z(LAYER_Z);
     self.m_Message->m_OpenRequest = true;
 }
 
-/** The same for the delete question. */
-// FAKE: a copy of OpenMessage that builds the handle empty and links it, which only changes registers.
+/** Opens the question whether to delete the save, with `param`, in front of the slots. */
+// FAKE: a copy of OpenMessage that builds the handle empty and links it. Both do the same; the original has both forms.
 __attribute__((always_inline)) inline void OpenDeleteMessage(C_Load& self, const msg::MessageParam& param) {
     msg::Manager* manager = msg::g_Manager;
     msg::Message* message = new msg::Message(manager, param);
@@ -277,7 +271,7 @@ inline void CloseMessage(const msg::Handle<msg::Message>& handle) {
 }
 
 /** The delete was cancelled: the slots go back into the window. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void CancelDelete(C_Load& self) {
     self.changeMode(C_Load::MODE_SELECT);
     self.m_SlotLayers[self.m_Cursor].playAnim("SaveSlot_State_DecideToSelect", SLOT_STATE_CHANNEL, false, false,
@@ -330,12 +324,15 @@ Scene* C_Load::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<C_Load>(name, 0x32, manager);
 }
 
+/** Starts with nothing shown and an empty save slot. */
 C_Load::C_Load(Manager* manager)
     : Scene(manager, NoStep()), m_LoadStep(LOAD_STEP_CREATE), m_NextStep(0), m_Thread(), m_SlotOutPos(),
-      m_SlotInPos(), m_Mode(0), m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
+      m_SlotInPos(), m_Mode(MODE_NONE),
+      m_NextMode(0), m_Target(0), m_StartCursor(0), m_WindowText(), m_Selector(nullptr) {
     save::g_Manager->m_Pouch->initSlot();
 }
 
+/** Removes the message and the cursor. */
 C_Load::~C_Load() {
     if (msg::Message* message = m_Message.get()) {
         msg::MessageList& messages = message->m_Manager->m_Messages;
@@ -482,10 +479,10 @@ void C_Load::updateSelect() {
             m_Timer = 1.0f;
             PutSlots(*this);
             m_Mode = m_NextMode;
-            if (m_Mode == MODE_KEY_TYPE_L || m_Mode == MODE_KEY_TYPE_M) {
+            if (m_Mode == MODE_SELECT || m_Mode == MODE_COPY_SELECT) {
                 m_CursorLayer.show();
                 PutCursor(*this, m_Cursor);
-                if (m_Mode == MODE_KEY_TYPE_M) {
+                if (m_Mode == MODE_COPY_SELECT) {
                     playArrowAnim(false);
                 }
                 openKeyGuide(false);
@@ -495,8 +492,7 @@ void C_Load::updateSelect() {
     }
     case MODE_SELECT: {
         // Picking the slot to play, copy or delete.
-        // FAKE: the branch weight here and in MODE_COPY_SELECT: main lays the buttons' code out after the
-        // window texts, so its cursor test counts as taken less than half the time.
+        // FAKE: a branch weight, here and in MODE_COPY_SELECT, that only decides the order of the code.
         if ((m_TextState > TEXT_GOING_OUT || m_TextState == TEXT_SHOWN) && __builtin_expect_with_probability(!moveCursor(), true, 0.27)) {
             u32 trigger = pouch::g_PouchData->buttonTrigger;
             if ((trigger & BUTTON_DECIDE) != 0) {
@@ -507,7 +503,7 @@ void C_Load::updateSelect() {
                 snd::se::Play("", "SE_SYS_Title_SaveMenu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             } else if ((trigger & BUTTON_COPY) != 0) {
                 if (!m_SlotHasData[m_Cursor]) {
-                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
+                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", PUSH_CHANNEL, true, false, false);
                     snd::se::Play("", "SE_SYS_Title_SaveMenu_CopySlot_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                 } else {
                     // Copy: the cursor moves on to the first empty other slot, else to the
@@ -539,7 +535,7 @@ void C_Load::updateSelect() {
                     m_KeyGuideLayer.playAnim("Info_System_Key_Out", 0, false, false, false);
                     snd::se::Play("", "SE_SYS_Title_SaveMenu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
                 } else {
-                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", 7, true, false, false);
+                    m_SlotLayers[m_Cursor].playAnim("SaveSlot_Push_Disable", PUSH_CHANNEL, true, false, false);
                     snd::se::Play("", "SE_SYS_Title_SaveMenu_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             } else if ((trigger & BUTTON_CANCEL) != 0) {
@@ -790,7 +786,7 @@ void C_Load::updateSelect() {
     }
 }
 
-/** The window leaves with the slots on its Lct_Decide. */
+/** Starts the end of the screen: stops the music and the scripts, and the window goes up with the slots on it. */
 void StartOut(C_Load& self) {
     snd::bgm::Stop(snd::GetDefineFloat("SND_FADE_VERY_SLOW"));
     as::g_Manager->stopScripts(false);
@@ -871,7 +867,7 @@ bool C_Load::exec() {
             m_LoadStep = LOAD_STEP_READ_SLOT;
         } else {
             m_LoadStep = LOAD_STEP_OPENED;
-            if (m_Mode == 0) {
+            if (m_Mode == MODE_NONE) {
                 openWindow();
             } else {
                 m_Cursor = m_StartCursor;
@@ -939,7 +935,7 @@ bool C_Load::exec() {
         // With a file in any slot the new game starts with the prologue, else with the opening.
         save::data::Pouch* pouch = save::g_Manager->m_Pouch;
         if (!pouch->m_IsMissing) {
-            pouch::g_PouchData->startMode = 0;
+            pouch::g_PouchData->startMode = pouch::START_NEW_GAME;
             as::g_Manager->stopScripts(false);
             m_Manager->m_Params->set("mapId", "aaa_00");
             m_Manager->m_Params->set("linkId", "prologue_from_the_start");
@@ -957,7 +953,7 @@ bool C_Load::exec() {
             pouch->check(3, nullptr);
             m_LoadStep = LOAD_STEP_CHECK_3;
         } else {
-            pouch::g_PouchData->startMode = 0;
+            pouch::g_PouchData->startMode = pouch::START_NEW_GAME;
             as::g_Manager->stopScripts(false);
             m_Manager->m_Params->set("mapId", "dmo_00");
             m_Manager->m_Params->set("linkId", "demo_op_short");
@@ -977,7 +973,7 @@ bool C_Load::exec() {
         if (m_Cursor != save::data::Pouch::SLOT_TEMP) {
             save::g_Manager->m_Pouch->save(save::data::Pouch::SLOT_TEMP, nullptr);
         }
-        pouch::g_PouchData->startMode = 1;
+        pouch::g_PouchData->startMode = pouch::START_LOAD_GAME;
         if (!pouch::g_PouchData->nextFadeInfo.name.empty()) {
             fade::g_Manager->setNextRun(0, pouch::g_PouchData->nextFadeInfo.name.c_str(), pouch::g_PouchData->nextFadeInfo.msec);
         }
@@ -1036,10 +1032,10 @@ void C_Load::playArrowAnim(bool off) {
 
 /** Shows the key guide of the current mode, with its sound when `sound` is set. */
 void C_Load::openKeyGuide(bool sound) {
-    if (m_Mode == MODE_KEY_TYPE_M) {
+    if (m_Mode == MODE_COPY_SELECT) {
         m_KeyGuideLayer.playAnim("Info_System_Key_TypeM", 1, false, false, false);
         m_KeyGuideLayer.playAnim("Info_System_Key_In", 0, false, false, false);
-    } else if (m_Mode == MODE_KEY_TYPE_L) {
+    } else if (m_Mode == MODE_SELECT) {
         m_KeyGuideLayer.playAnim("Info_System_Key_TypeL", 1, false, false, false);
         m_KeyGuideLayer.playAnim("Info_System_Key_In", 0, false, false, false);
     }
@@ -1071,7 +1067,7 @@ bool C_Load::moveCursor() {
                 goto do_lr;
             }
         } else {
-            // FAKE: only chooses the registers of `side` and `btn`.
+            // FAKE: an empty asm without effect, which marks `side` as changed here.
             FAKE_VALUE(side);
             if (side != 0) {
                 goto do_lr;
@@ -1086,7 +1082,7 @@ bool C_Load::moveCursor() {
         m_Cursor = next;
     }
 done_move:
-    if (m_Mode == MODE_KEY_TYPE_M) {
+    if (m_Mode == MODE_COPY_SELECT) {
         // The slot being copied cannot be picked.
         if (next == m_Target) {
             next = prev;
@@ -1144,14 +1140,17 @@ void C_Load::openWindow() {
     m_SlotLayers[m_Cursor].playAnim("SaveSlot_State_Select", SLOT_STATE_CHANNEL, false, false, false);
     snd::se::Play("", "SE_SYS_Title_SaveMenu_Info", snd::Fade(0.0f), 0.0f, 1.0f);
     m_KeyGuideLayer.playAnim("Info_System_Key_In", 0, false, false, false);
-    m_Mode = 1;
-    m_NextMode = 2;
+    m_Mode = MODE_MOVE;
+    m_NextMode = MODE_SELECT;
     m_Timer = 0.0f;
     m_TimerStep = 0.05f;
     m_Target = -1;
 }
 
-/** Shows pouch `pouch` on slot `slot`'s layer. */
+/**
+ * Shows the pouch `pouchIndex` on slot `slot`'s layer: Mario's and the partner's icon, whether the story is finished,
+ * the number of crystal stars, the level, the play time and the time of the last save. An empty slot shows none.
+ */
 void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     ui::Layer& layer = m_SlotLayers[slot];
     pouch::PouchData data = m_Pouches[pouchIndex];
@@ -1164,18 +1163,18 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     layer.setText("Txt_SlotTitle", "SaveSlot_SlotTitle", slot + 1, 0, 0, 0, 0);
 
     if (!hasData) {
-        layer.playAnim("SaveSlot_IconParty_Off", 3, false, false, false);
-        layer.playAnim("SaveSlot_Info_Null", 4, false, false, false);
-        layer.playAnim("SaveSlot_StarStone_Open", 5, false, false, false);
-        layer.setAnimSpeed(5, 0.0f);
-        layer.setAnimFrame(5, 0.0f);
+        layer.playAnim("SaveSlot_IconParty_Off", PARTY_ICON_CHANNEL, false, false, false);
+        layer.playAnim("SaveSlot_Info_Null", INFO_CHANNEL, false, false, false);
+        layer.playAnim("SaveSlot_StarStone_Open", STAR_CHANNEL, false, false, false);
+        layer.setAnimSpeed(STAR_CHANNEL, 0.0f);
+        layer.setAnimFrame(STAR_CHANNEL, 0.0f);
         return;
     }
 
     // Mario's icon: frames 0-8 by the emblems equipped (L, W, both) and whether a gold emblem
     // is; 4 is Shadow Mario.
-    layer.playAnim("SaveSlot_IconMAR_Type", 2, false, false, false);
-    layer.setAnimSpeed(2, 0.0f);
+    layer.playAnim("SaveSlot_IconMAR_Type", MARIO_ICON_CHANNEL, false, false, false);
+    layer.setAnimSpeed(MARIO_ICON_CHANNEL, 0.0f);
     s32 gold = 0;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
         if (data.equipBadges[i] == "ITEM_BADGE_SUPER_EMBLEM_GOLD") {
@@ -1213,58 +1212,58 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
             }
         }
     }
-    layer.setAnimFrame(2, static_cast<f32>(marioFrame));
+    layer.setAnimFrame(MARIO_ICON_CHANNEL, static_cast<f32>(marioFrame));
 
     // The partner following Mario; the Yoshi's frame is by its colour.
     s32 party = data.followingParty;
     if (party == 0) {
-        layer.playAnim("SaveSlot_IconParty_Off", 3, false, false, false);
+        layer.playAnim("SaveSlot_IconParty_Off", PARTY_ICON_CHANNEL, false, false, false);
     } else {
-        layer.playAnim("SaveSlot_IconParty_Type", 3, false, false, false);
-        layer.setAnimSpeed(3, 0.0f);
+        layer.playAnim("SaveSlot_IconParty_Type", PARTY_ICON_CHANNEL, false, false, false);
+        layer.setAnimSpeed(PARTY_ICON_CHANNEL, 0.0f);
         switch (party) {
-        case 1:
-            layer.setAnimFrame(3, 0.0f);
+        case pouch::PARTY_CHRISTINE:
+            layer.setAnimFrame(PARTY_ICON_CHANNEL, 0.0f);
             break;
-        case 2:
-            layer.setAnimFrame(3, 1.0f);
+        case pouch::PARTY_NOKOTARO:
+            layer.setAnimFrame(PARTY_ICON_CHANNEL, 1.0f);
             break;
-        case 3:
-            layer.setAnimFrame(3, 2.0f);
+        case pouch::PARTY_BARREL:
+            layer.setAnimFrame(PARTY_ICON_CHANNEL, 2.0f);
             break;
         case pouch::PARTY_YOSHI:
             switch (data.party[pouch::PARTY_YOSHI].color) {
-            case 0:
-                layer.setAnimFrame(3, 3.0f);
+            case pouch::PARTY_COLOR_GREEN:
+                layer.setAnimFrame(PARTY_ICON_CHANNEL, 3.0f);
                 break;
-            case 1:
-                layer.setAnimFrame(3, 7.0f);
+            case pouch::PARTY_COLOR_RED:
+                layer.setAnimFrame(PARTY_ICON_CHANNEL, 7.0f);
                 break;
-            case 2:
-                layer.setAnimFrame(3, 8.0f);
+            case pouch::PARTY_COLOR_BLUE:
+                layer.setAnimFrame(PARTY_ICON_CHANNEL, 8.0f);
                 break;
-            case 3:
-                layer.setAnimFrame(3, 9.0f);
+            case pouch::PARTY_COLOR_ORANGE:
+                layer.setAnimFrame(PARTY_ICON_CHANNEL, 9.0f);
                 break;
-            case 4:
-                layer.setAnimFrame(3, 10.0f);
+            case pouch::PARTY_COLOR_PINK:
+                layer.setAnimFrame(PARTY_ICON_CHANNEL, 10.0f);
                 break;
-            case 5:
-                layer.setAnimFrame(3, 11.0f);
+            case pouch::PARTY_COLOR_BLACK:
+                layer.setAnimFrame(PARTY_ICON_CHANNEL, 11.0f);
                 break;
-            case 6:
-                layer.setAnimFrame(3, 12.0f);
+            case pouch::PARTY_COLOR_WHITE:
+                layer.setAnimFrame(PARTY_ICON_CHANNEL, 12.0f);
                 break;
             }
             break;
-        case 5:
-            layer.setAnimFrame(3, 4.0f);
+        case pouch::PARTY_CLOUD:
+            layer.setAnimFrame(PARTY_ICON_CHANNEL, 4.0f);
             break;
-        case 6:
-            layer.setAnimFrame(3, 5.0f);
+        case pouch::PARTY_VIVIAN:
+            layer.setAnimFrame(PARTY_ICON_CHANNEL, 5.0f);
             break;
-        case 7:
-            layer.setAnimFrame(3, 6.0f);
+        case pouch::PARTY_CHUCHULINA:
+            layer.setAnimFrame(PARTY_ICON_CHANNEL, 6.0f);
             break;
         }
     }
@@ -1273,11 +1272,11 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
     const char* info = pouch::GetGswEventNo(data.gswEvent, 0) >= pouch::GetGswEventNo("STG9_01", 0)
                            ? "SaveSlot_Info_Clear"
                            : "SaveSlot_Info_NoClear";
-    layer.playAnim(info, 4, false, false, false);
+    layer.playAnim(info, INFO_CHANNEL, false, false, false);
 
     // The crystal stars held.
-    layer.playAnim("SaveSlot_StarStone_Open", 5, false, false, false);
-    layer.setAnimSpeed(5, 0.0f);
+    layer.playAnim("SaveSlot_StarStone_Open", STAR_CHANNEL, false, false, false);
+    layer.setAnimSpeed(STAR_CHANNEL, 0.0f);
     {
     std::vector<std::string> stars;
     stars.push_back(std::string("ITEM_KEY_DIAMOND_STAR"));
@@ -1294,7 +1293,7 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
         }
     }
     stars.clear();
-    layer.setAnimFrame(5, starCount);
+    layer.setAnimFrame(STAR_CHANNEL, starCount);
     }
 
     layer.setText("Txt_Level_Num", "SaveSlot_Level_Num", data.level, 0, 0, 0, 0);
@@ -1313,11 +1312,11 @@ void C_Load::setupSlot(s32 slot, s32 pouchIndex) {
 }
 
 /**
- * Starts moving the slots towards mode `mode`: m_Mode becomes 1 (moving) until the timer runs out, and
+ * Starts moving the slots towards mode `mode`: m_Mode is MODE_MOVE until the timer runs out, and
  * each slot's target place is picked from the base layer's locators.
  */
 void C_Load::changeMode(s32 mode) {
-    m_Mode = 1;
+    m_Mode = MODE_MOVE;
     m_NextMode = mode;
     m_Timer = 0.0f;
     m_CursorLayer.hide();
@@ -1325,8 +1324,8 @@ void C_Load::changeMode(s32 mode) {
     s32* cursor = &m_Cursor;
     FAKE_VALUE(cursor);
     switch (m_NextMode) {
-    case MODE_KEY_TYPE_L:
-    case MODE_KEY_TYPE_M:
+    case MODE_SELECT:
+    case MODE_COPY_SELECT:
         // Back into the window.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
             std::string in = "Lct_In_";
@@ -1334,8 +1333,8 @@ void C_Load::changeMode(s32 mode) {
             m_SlotInPos[i] = LocatorPos(m_BaseLayer, in.c_str());
         }
         break;
-    case 3:
-        // The slot picked to play (3) goes to the middle, the others out.
+    case MODE_PLAY_DECIDE:
+        // The slot picked to play goes to the middle, the others out.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
             if (i == *cursor) {
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Decide");
@@ -1346,8 +1345,8 @@ void C_Load::changeMode(s32 mode) {
             }
         }
         break;
-    case 13:
-        // The slot picked to delete (13) goes to the middle, the others out.
+    case MODE_DELETE_DECIDE:
+        // The slot picked to delete goes to the middle, the others out.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
             if (i == *cursor) {
                 m_SlotInPos[i] = LocatorPos(m_BaseLayer, "Lct_Delete");
@@ -1358,7 +1357,7 @@ void C_Load::changeMode(s32 mode) {
             }
         }
         break;
-    case 8:
+    case MODE_COPY_DECIDE:
         // Copying: the slot copied to and the slot copied from.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
             if (i == *cursor) {
@@ -1372,7 +1371,7 @@ void C_Load::changeMode(s32 mode) {
             }
         }
         break;
-    case 24:
+    case MODE_BACK:
         // The window closes: every slot out.
         for (s32 i = 0; i < SAVE_SLOT_COUNT; i++) {
             std::string out = "Lct_Out_";

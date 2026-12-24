@@ -89,6 +89,7 @@ struct CausticsParams {
     f32 m_TimeScale;          // 0xe0
     f32 reserved_e4[3];        // 0xe4
 };
+/** The light matrices and the caustics' settings, as the shader reads them. */
 struct LmtxCaustics {
     nn::util::FloatColumnMajor4x3 m_LightMatrices[4];  // 0x00
     CausticsParams m_Caustics;               // 0xc0
@@ -104,8 +105,6 @@ const size_t LIGHT_INDEX_BYTES = 0xff0000;  // the tiles' lists (m_LightIndexBuf
 
 /** The SDK's logic operation that ors the source into the target; gfx_Enum.h has no name for it. */
 const s32 LogicOperation_Or = 7;
-const s32 GpuAccess_UnorderedAccessBuffer = 1 << 6;  // the storage buffers' access flag
-const nn::gfx::ImageFormat ImageFormat_R32_Uint = static_cast<nn::gfx::ImageFormat>(0x1403);
 
 /** One lamp of m_LightListBuffer, as calcPost writes it. */
 struct LightRecord {
@@ -122,7 +121,7 @@ struct LightRecord {
     // light scale / reference for lamps in scene units), zero when m_DiffuseOff is set; w the outer
     // radius.
     nn::util::Float4 m_Color;         // 0x30
-    // The same colour where the lamp lights back surfaces (m_ApplyBackSurface), else 0; w is
+    // m_Color where the lamp lights back surfaces (m_ApplyBackSurface), else 0; w is
     // m_BackFlag.
     nn::util::Float4 m_BackColor;     // 0x40
     // The shadow the lamp takes: LightInfo::m_ShadowSlot + 1 for 0 and 1, else
@@ -188,9 +187,9 @@ TileBasedObj::TileBasedObj(Manager& manager) : RenderObj(manager) {
         params->m_Caustics.m_Direction.z = 0.0f;
         params->m_Caustics.m_LightDist = 0.0f;
     });
-    m_LightListBuffer.initialize(memory, sizeof(LightList), GpuAccess_UnorderedAccessBuffer);
+    m_LightListBuffer.initialize(memory, sizeof(LightList), nn::gfx::GpuAccess_UnorderedAccessBuffer);
     m_LightListBuffer.clear<LightList>();
-    m_LightIndexBuffer.initialize(memory, LIGHT_INDEX_BYTES, GpuAccess_UnorderedAccessBuffer);
+    m_LightIndexBuffer.initialize(memory, LIGHT_INDEX_BYTES, nn::gfx::GpuAccess_UnorderedAccessBuffer);
     m_LightIndexBuffer.fill<OutLightIndices>(
         [](OutLightIndices* indices) { std::memset(indices, 0xff, LIGHT_INDEX_BYTES); });
 
@@ -251,7 +250,7 @@ void TileBasedObj::_initializeLightPrimitive() {
     m_PrimitiveBuffer.initialize(memory, sizeof(PrimitiveMatrices));
     m_PrimitiveBuffer.clear<PrimitiveMatrices>();
     m_TileTexture.initialize(
-        100, 57, ImageFormat_R32_Uint, nullptr,
+        100, 57, nn::gfx::ImageFormat_R32_Uint, nullptr,
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
 
     {
@@ -318,7 +317,8 @@ void TileBasedObj::_initializeLightPrimitive() {
 /** Makes the state the cones are drawn with after the reflection. */
 void TileBasedObj::_initializeAfterReflection() {
     // FAKE: a comma expression, which decides when the finalizer's address is taken.
-    m_Finalizer += (util::InitializeBlendState(&m_PrimitiveBlend, 0, 1, 0xf, false), &m_PrimitiveBlend);
+    m_Finalizer += (util::InitializeBlendState(&m_PrimitiveBlend, util::BLEND_MODE_OPAQUE, 1, 0xf, false),
+                                               &m_PrimitiveBlend);
     util::InitializeDepthStencilState(
         &m_PrimitiveDepthStencil,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -420,7 +420,8 @@ void TileBasedObj::calc() {
     } else {
         m_HasAsymmetricFrustum = true;
     }
-    m_DrawsDepthFirst = (m_Manager->m_Renderer->m_DepthPrepassFlags >> 2) & 1;
+    // Renderer::OPTIMIZATION_LIGHTS_AFTER_DEPTH.
+    m_DrawsDepthFirst = (m_Manager->m_Renderer->m_OptimizationFlags >> 2) & 1;
     if (!m_Manager->m_Renderer->m_EnablesDepthPrepass) {
         m_DrawsDepthFirst = false;
     }
@@ -531,7 +532,8 @@ static inline void RotationRows(float32x4_t q, float32x4_t& row0, float32x4_t& r
     squaresB = vaddq_f32(squaresB, squaresB);
     const float32x4_t ones = {1.0f, 1.0f, 1.0f, 0.0f};
     float32x4_t diagonal = vsubq_f32(ones, vaddq_f32(squaresB, squaresA));
-    FAKE_VALUE_FP(diagonal);  // FAKE: no effect; it keeps the order of the calculation
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the order of the calculation.
+    FAKE_VALUE_FP(diagonal);
     float32x4_t yzx = VectorSwizzle(xyz, detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t products = vmulq_f32(yzx, xyz);
     float32x4_t zxy = VectorSwizzle(xyz, detail::SwizzleZX, detail::SwizzleYW);
@@ -570,7 +572,7 @@ void TileBasedObj::calcPost() {
     bool hasProbes =
         std::shared_ptr<LightProbeManager>(m_Manager->m_LightProbes)->getLightScale(lightScale, lightReference);
 
-    if (m_Manager->m_Renderer->m_StartupSwitches[0]) {
+    if (m_Manager->m_Renderer->m_EnablesLights) {
         LightRecord* records = static_cast<LightRecord*>(
             m_LightListBuffer.m_Buffers[m_LightListBuffer.m_Current].m_Buffer.Map());
         LmtxCaustics* matrices = static_cast<LmtxCaustics*>(
@@ -713,7 +715,7 @@ void TileBasedObj::calcPost() {
 
     if (m_UsesLightPrimitive) {
         m_PrimitiveCount = 0;
-        if (m_Manager->m_Renderer->m_StartupSwitches[0]) {
+        if (m_Manager->m_Renderer->m_EnablesLights) {
             PrimitiveMatrices* primitives = static_cast<PrimitiveMatrices*>(
                 m_PrimitiveBuffer.m_Buffers[m_PrimitiveBuffer.m_Current].m_Buffer.Map());
             f32 degToRad = nn::util::detail::FloatPi / nn::util::detail::FloatDegree180;
@@ -991,9 +993,9 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
     {
         Renderer* target = m_Manager->m_Renderer;
         SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
-        ev.m_Arg = 1;
+        ev.m_ParamCount = 1;
         ev.m_Width = 12.0f;
-        target->sendEvent(13, &ev);
+        target->sendEvent(Renderer::EVENT_BIND_LIGHT_COOKIE, &ev);
     }
 
     {
@@ -1024,16 +1026,16 @@ __attribute__((noinline)) void TileBasedObj::drawEx(CommandBuffer& buffer, bool 
 }
 
 /**
- * Event 0 resizes the tile texture; 11 and 15 set flags for the next draw; 12 binds the light buffers for a
- * scene.
+ * EVENT_RESIZE resizes the tile texture and EVENT_BIND_TILE_LIGHTS binds the light buffers for a scene;
+ * EVENT_SKIP_TILE_LIGHTS and EVENT_REFLECTION only set flags.
  */
 bool TileBasedObj::onEvent(s32 event, const void* arg) {
     bool ret = false;
     switch (event) {
-    case 11:
+    case Renderer::EVENT_SKIP_TILE_LIGHTS:
         m_SkipsDraw = true;
         break;
-    case 12: {
+    case Renderer::EVENT_BIND_TILE_LIGHTS: {
         CommandBuffer& buffer = *static_cast<const SceneDrawEvent*>(arg)->m_Buffer;
         s32 current = buffer.m_Current;
         nvnCommandBufferBarrier(buffer.m_NvnBuffers[current], NVN_BARRIER_ORDER_PRIMITIVES_BIT | 0x20);
@@ -1048,14 +1050,14 @@ bool TileBasedObj::onEvent(s32 event, const void* arg) {
         ret = true;
         break;
     }
-    case 15:
+    case Renderer::EVENT_REFLECTION:
         m_HasReflection = true;
         if (*static_cast<const f32*>(arg) == 1.0f) {
             m_HasReflectionLight = true;
         }
         ret = true;
         break;
-    case 0: {
+    case Renderer::EVENT_RESIZE: {
         s32 width = (m_Manager->m_Width + 15) / 16;
         s32 height = (m_Manager->m_Height + 15) / 16;
         m_TileTexture.m_Texture->resize(width, height);

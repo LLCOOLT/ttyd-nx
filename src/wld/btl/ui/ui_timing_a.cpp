@@ -80,14 +80,14 @@ void UITimingA::update() {
     if (m_State == UITIMINGA_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
         switch (ac->m_Timer) {
-        case 99:
+        case AC_STEP_READY:
             m_ResultCount = ac->m_ResultCountAC;
             break;
-        case 100:
+        case AC_STEP_START:
             if (!(ac->m_TimingFlags & ac::AC_TIMING_FLAG_PUSH_END) && m_GlowTimer > 0.0f) {
                 m_GlowTimer -= pouch::g_PouchData->fieldTimeStep;
             }
-            if (ac->m_ResultAC == 3 && m_ResultCount != ac->m_ResultCountAC) {
+            if (ac->m_ResultAC == ac::ACRESULT_SUCCESS && m_ResultCount != ac->m_ResultCountAC) {
                 m_GlowTimer = g_BattleWork->m_BattleFlags & (BATTLEFLAG_LECTURE_JUMP | BATTLEFLAG_LECTURE_FREE)
                                   ? 32.0f
                                   : 16.0f;
@@ -108,7 +108,7 @@ void UITimingA::draw() {
     if (m_State == UITIMINGA_STATE_SHOWN || m_State == UITIMINGA_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-            if (ac->m_DispFlags & AC_DISP_FLAG_OFF) {
+            if (ac->m_DispFlags & ac::ACCOMMONFLAG_AC_DISP_OFF) {
                 m_Position = math::Vec3(0.0f, -10000.0f, 0.0f);
             } else {
                 m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -166,7 +166,8 @@ void UITimingA::start() {
         m_Button->changeAnime("AC_Parts_Key_Type", 0, 0, 0.0f);
         m_Button->setAnimeFrame(0.0f, 0);
         m_Button->setAnimeSpeed(0.0f, 0);
-        if ((g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) && g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
+        if ((g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) &&
+            g_BattleWork->m_ACMasterMode == unit::lecture::BTLLECTURE_AC_MASTER_MODE_COUNTER) {
             m_Button->setAnimeFrame(1.0f, 0);
         }
         m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);

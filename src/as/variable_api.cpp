@@ -36,6 +36,7 @@ static void DestructScriptHandle(ScriptHandle* self) { self->~ScriptHandle(); }
 static void ConstructContextHandle(ContextHandle* self) { new (self) ContextHandle(); }
 static void DestructContextHandle(ContextHandle* self) { self->~ContextHandle(); }
 
+/** The same for Variable: empty, with each kind of value it can hold, and as a copy. */
 static void ConstructVariable(Variable* self) { new (self) Variable(); }
 static void ConstructVariableS8(s8 value, Variable* self) { new (self) Variable(static_cast<s32>(value)); }
 static void ConstructVariableU8(u8 value, Variable* self) { new (self) Variable(static_cast<u32>(value)); }

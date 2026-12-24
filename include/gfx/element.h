@@ -29,9 +29,11 @@ namespace gfx {
 class CommandBuffer;
 enum ModelShaderType : u64;
 
-/** A step of a render pass. Only the value the hooks compare is named. */
+/** What a scene draws of its elements at once: everything, or their depth first and then their colours. */
 enum SubRenderPass : s32 {
+    SUB_RENDER_PASS_ALL = 0,
     SUB_RENDER_PASS_DEPTH = 1,
+    SUB_RENDER_PASS_COLOR = 2,  // where the depth is the one SUB_RENDER_PASS_DEPTH left
 };
 
 namespace element {
@@ -55,13 +57,23 @@ static_assert(offsetof(Owner, m_Type) == 0x8, "Owner layout");
 typedef std::function<void(CommandBuffer&, ModelShaderType)> DrawFunc;
 
 /**
- * What an element was collected for (Element::m_CollectType), picked by the scenes' m_CollectMask beside the
- * render passes.
+ * Which scenes draw an element (one bit in Element::m_CollectType): a scene picks the elements whose bit is in
+ * its m_CollectMask. A layer model chooses the bit itself (models::DefaultObj::RenderPass). The names follow
+ * the scenes wld::GfxObj::initialize makes.
  */
-static const s32 COLLECT_DEFAULT = 1;
-static const s32 COLLECT_LAYER = 2;
-static const s32 COLLECT_AFTER_REFLECTION = 0x100;
-static const s32 COLLECT_COMBINE_ALBEDO = 0x400;
+static const s32 COLLECT_DEFAULT = 1;                 // the 3D scenes, which fill the G-buffer
+static const s32 COLLECT_LAYER = 2;                   // the forward scenes
+static const s32 COLLECT_AFTER_PP = 4;                // "fldAfterPP", "btlAfterPP": after the post effects
+static const s32 COLLECT_PERSPECTIVE_2D = 8;          // "fldPerspective2d", "btlPerspective2d"
+static const s32 COLLECT_AFTER_2D = 0x10;             // "btl3dAfter2d"
+static const s32 COLLECT_LDR = 0x20;                  // "fldLdr", "btlLdr"
+static const s32 COLLECT_AFTER_PP_2D = 0x40;          // "fld2DAfterPP"
+static const s32 COLLECT_CAPTURE_UI = 0x80;           // drawn into the captures by gfx::CaptureImageUI
+static const s32 COLLECT_AFTER_REFLECTION = 0x100;    // "AfterReflection"
+static const s32 COLLECT_AFTER_PP_LATE = 0x200;       // "AfterPPLate"
+static const s32 COLLECT_COMBINE_ALBEDO = 0x400;      // gfx::TracingPaperObj
+// Every kind but COLLECT_COMBINE_ALBEDO: the mask of the 2D and off-screen scenes.
+static const s32 COLLECT_ALL = 0x3ff;
 
 /** What a draw of elements leaves as it is (the state masks of Manager::drawPicked and List::draw). */
 enum StateMask : s32 {
@@ -85,6 +97,29 @@ enum BlendType : s32 {
     BLEND_TYPE_G_TRANS = 6,
 };
 
+/**
+ * What an element writes into the stencil where it is drawn (Element::m_RenderFlags); later passes tell by it
+ * what a pixel belongs to. models::DefaultObj::collect sets most of them.
+ */
+enum RenderFlag : s32 {
+    RENDER_FLAG_AFTER_REFLECTION = 0x08,  // the element is COLLECT_AFTER_REFLECTION
+    RENDER_FLAG_STENCIL_SHADOW = 0x10,    // casts a stencil shadow, or takes none
+    RENDER_FLAG_OMNI_SHADOW = 0x20,       // casts shadows from the point and spot lights
+    RENDER_FLAG_CHARA = 0x40,             // a paper character
+    RENDER_FLAG_SCENERY = 0x80,           // the map or a battle stage
+    // The elements of RENDER_CATEGORY_IGNORE_PAPER_WATER_FILTER and AFTER_UI, which are drawn last.
+    RENDER_FLAGS_LAST = 2,
+};
+
+/** How the depth test and write of an element are forced (chr::SetDepthRWType). The names are invented. */
+enum DepthMode : s32 {
+    DEPTH_MODE_BY_BLEND = 0,  // as the element's kind and blend type ask
+    DEPTH_MODE_NO_TEST = 1,
+    DEPTH_MODE_READ = 2,  // tested, not written
+    DEPTH_MODE_READ_WRITE = 3,
+};
+
+/** One thing to draw this frame: a shape of a model, with the states it needs and its place in the order. */
 class Element {
 public:
     /**
@@ -106,18 +141,14 @@ public:
     // and BLEND_TYPE_ADD_MUL with the opaque ones.
     s32 m_BlendType = BLEND_TYPE_OPAQUE;  // 0x0c
     DrawFunc m_Draw;    // 0x10: draws the element's model
-    s32 m_CullMode = 2;  // 0x40: the face the rasterizer state culls, an NVNface (2: the back)
-    // The scenes read the word as render flags (only elements with none but 0x08, 0x40 and one of
-    // 0x20 or 0x80 are sorted by their blend type, the others after every such element);
-    // gfx::DepthShadowObj reads its low byte as a signed layer, negative for the elements it
-    // always skips.
+    s32 m_CullMode = 2;  // 0x40: a models::ModelMaterial::CullMode, here CULL_BACK
+    // RENDER_FLAG_* bits. gfx::DepthShadowObj reads the low byte as a signed layer, negative for the elements
+    // it always skips.
     union {
         u32 m_RenderFlags = 0;  // 0x44
         s8 m_Layer;         // 0x44
     };
-    // How the depth test and write are forced (chr::SetDepthRWType): 0 as the blend type asks, 1 no test,
-    // 2 test without write, 3 test and write.
-    s32 m_DepthMode = 0;  // 0x48
+    s32 m_DepthMode = DEPTH_MODE_BY_BLEND;  // 0x48: a DEPTH_MODE_*
     s32 m_RenderCategory = RENDER_CATEGORY_DEFAULT;  // 0x4c: a RENDER_CATEGORY_* value (render_category.h)
     // The shape's special mask (Shape::SPECIAL_MASK_*); gfx::GlowFilter reads its second byte.
     union {
@@ -128,7 +159,8 @@ public:
         };
     };
     f32 m_Depth = 0.0f;  // 0x54: the sort key
-    bool m_IsSorted = true;  // 0x58: ElementArg::m_IsSorted; draw step 1 skips the others
+    // Drawn in the depth pass too (SUB_RENDER_PASS_DEPTH), so that the colour pass only has to match its depth.
+    bool m_IsSorted = true;  // 0x58
     s32 m_SortOrder = -1;  // 0x5c: the forward scenes draw the higher orders first
     s32 m_Priority = 0;    // 0x60: the default scene draws the lower priorities first
     u8 pad_64[0x68 - 0x64];
@@ -150,7 +182,7 @@ struct ElementArgHead {
     const char* m_Name;   // 0x00: the model's render object name; Element 0x00
     s32 m_CollectType;    // 0x08: Element::m_CollectType
     s32 m_BlendType;      // 0x0c: these six are copied to the Element's members of the same name
-    s32 m_CullMode;       // 0x10
+    s32 m_CullMode;       // 0x10: a models::ModelMaterial::CullMode
     s32 m_RenderFlags;    // 0x14
     s32 m_DepthMode;      // 0x18
     s32 m_RenderCategory;  // 0x1c
@@ -197,8 +229,18 @@ auto MakeCompare(F&& compare) {
 
 class List;
 
+/** The elements the models of a scene collected this frame, and the part of them picked to be drawn next. */
 class Manager {
 public:
+    /** What the depth of an element with a position is (m_ViewMode). The names are invented. */
+    enum ViewMode : s32 {
+        VIEW_MODE_MATRIX = 0,       // the depth m_ViewProjMtx projects the position to
+        VIEW_MODE_EYE = 1,          // the square of its distance from m_Eye
+        VIEW_MODE_ORTHOGRAPHIC = 2,  // its z
+    };
+    // Bit of pickup's `mode`: the picked elements are sorted, farthest first.
+    static const s32 PICKUP_SORTED = 1 << 0;
+
     /** Adds an element drawn by `draw`. */
     void add(DrawFunc&& draw, const ElementArg& arg);
     /** How a manager is built (passed to the constructor). */
@@ -213,7 +255,10 @@ public:
     explicit Manager(const InitArg& arg);
     ~Manager();
 
-    /** Gathers the elements `filter` accepts into the picked list and returns their number. */
+    /**
+     * Gathers the elements `filter` accepts into the picked list, farthest first with PICKUP_SORTED in `mode`,
+     * and returns their number.
+     */
     s32 pickup(const Filter& filter, s32 mode);
     /**
      * Gathers the elements `filter` accepts into the picked list, sorts it with `compare` and returns their
@@ -236,8 +281,9 @@ public:
      */
     s32 drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType);
     /**
-     * Draws the picked elements as drawPicked does, split between two worker threads when the manager is
-     * parallel.
+     * Draws the picked elements. A parallel manager has its two worker threads record half of them each (or of
+     * m_List's elements when that is set) and plays both halves into `buffer`; any other one leaves it to
+     * drawPicked.
      */
     void drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shaderType);
     /**
@@ -245,11 +291,16 @@ public:
      * into its own command buffer when drawPickedParallel starts it (the argument is a TaskArg).
      */
     static void drawTask(void* arg);
+    /** Sets what is drawn next, a SUB_RENDER_PASS_*. */
     void setDrawStep(s32 step) { m_DrawStep = step; }
     /** Sets the blend state of `element` in state set `variant`. */
     // FAKE: always_inline; the index is read before the choice.
     __attribute__((always_inline)) inline void setBlendState(CommandBuffer& buffer, const Element* element,
                                                              s32 variant) const;
+    /**
+     * Sets the blend, rasterizer and depth-stencil states `element` needs, only those that differ from the
+     * `previous` element's, and none that `stateMask` names (KEEP_*).
+     */
     void applyStates(CommandBuffer& buffer, const Element* element, const Element* previous, s32 stateMask,
                      s32 drawStep, s32 variant) const;
 
@@ -260,9 +311,10 @@ public:
     // A list drawPickedParallel draws in place of the picked elements, if set.
     const List* m_List;   // 0x40
     s32 m_ElementCount;   // 0x48
-    // The camera's view times its projection, for view mode 0 (set by SceneObj::_update).
+    // The camera's view times its projection, for VIEW_MODE_MATRIX (set by SceneObj::_update).
     nn::util::FloatRowMajor4x4 m_ViewProjMtx;  // 0x4c
-    bool m_DrawsAll;  // 0x8c: drawPicked draws every element; cleared by each pickup
+    // drawPicked draws every element. Each pickup clears it and nothing sets it.
+    bool m_DrawsAll;  // 0x8c
     u8 pad_8d[0x90 - 0x8d];
     // The states of a draw, one set per variant (List::draw chooses it).
     static const s32 VARIANT_COUNT = 3;
@@ -278,13 +330,11 @@ public:
     // Changed in place for each element: the cull mode, the depth and stencil tests.
     mutable nn::gfx::RasterizerState m_RasterizerStates[VARIANT_COUNT];      // 0x798
     mutable nn::gfx::DepthStencilState m_DepthStencilStates[VARIANT_COUNT];  // 0x828
-    // How the elements are viewed: 0 with the camera's matrices, 1 from the camera's eye, 2 for an
-    // orthographic scene (set by the scenes' calc).
-    s32 m_ViewMode;  // 0x87c
-    // The camera's eye, for view mode 1 (set by SceneObj::_update).
+    s32 m_ViewMode;  // 0x87c: a VIEW_MODE_*, set by the scenes' calc
+    // The camera's eye, for VIEW_MODE_EYE (set by SceneObj::_update).
     nn::util::Vector3fType m_Eye;  // 0x880
-    // The step of the scene's drawing in progress (SceneObj::drawMain sets 1, then 2); copied into the lists
-    // picked from the manager.
+    // The part of the scene's drawing in progress, a SUB_RENDER_PASS_*; copied into the lists picked from the
+    // manager.
     s32 m_DrawStep;  // 0x890
     // What drawPickedParallel hands the worker threads: the state mask and the model shader.
     s32 m_TaskStateMask;   // 0x894
@@ -337,6 +387,7 @@ public:
      * many were drawn.
      */
     s32 draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType) const;
+    /** Sets what is drawn next, a SUB_RENDER_PASS_*. */
     void setDrawStep(s32 step) { m_DrawStep = step; }
 
     // FAKE: the global operator new written out as one of the class.

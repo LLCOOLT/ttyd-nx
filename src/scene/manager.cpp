@@ -17,6 +17,7 @@ Manager::Manager()
       m_CurrentEntry(nullptr), m_PrevEntry(nullptr), m_Scene(nullptr), m_NextLabel(nullptr), m_LabelSet(false),
       m_Tick(0), m_Params(new Params) {}
 
+/** Frees the parameters. */
 Manager::~Manager() { m_Params.reset(); }
 
 /** A label and the scene it names, as the menus pair them. */

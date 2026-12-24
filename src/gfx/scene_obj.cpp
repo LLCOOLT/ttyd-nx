@@ -36,7 +36,10 @@
 
 namespace gfx {
 
-/** Reads `*value` from the text of `entry`, or writes it there. */
+/**
+ * Reads a number from the text of `entry` ("0x..." is taken as the bits of the float) or writes it there, as
+ * bits and readably; without a text the value is `defaultValue`.
+ */
 void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, f32* value, f32 defaultValue) {
     if (m_IsReading) {
         const char* text = entry->m_Text.get();
@@ -90,7 +93,7 @@ void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, bool* value
     }
 }
 
-/** Reads a number from the text of `entry` or writes it there; without a text the value is `defaultValue`. */
+/** Reads a whole number from the text of `entry` or writes it there; without a text it is `defaultValue`. */
 void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, s32* value, s32 defaultValue) {
     if (m_IsReading) {
         const char* text = entry->m_Text.get();
@@ -127,10 +130,7 @@ void ParamArchive::exchangeText(fs::ArchiveProperties::Value* entry, nn::util::V
     }
 }
 
-/**
- * Reads `*value` (keeping it when the name is missing) or writes it; `defaultValue` is what a table write
- * stores.
- */
+/** Reads the number `name` of the present property, or writes it; `defaultValue` when it is not there. */
 void ParamArchive::exchange(const char* name, f32* value, f32 defaultValue) {
     fs::ArchiveProperties::Property* property = m_Property;
     if (property != nullptr) {
@@ -246,7 +246,7 @@ void ParamArchive::exchange(const char* name, bool* value, bool defaultValue) {
     }
 }
 
-/** Reads the number `name` of the present property, or writes it; `defaultValue` when it is not there. */
+/** Reads the whole number `name` of the present property, or writes it; `defaultValue` when it is not there. */
 void ParamArchive::exchange(const char* name, s32* value, s32 defaultValue) {
     fs::ArchiveProperties::Property* property = m_Property;
     if (property != nullptr) {
@@ -333,7 +333,7 @@ const u32 DEPTH_WRITE_FLAGS = Shape::SPECIAL_MASK_DEPTH_WRITE_PASS | Shape::SPEC
 
 /**
  * Whether the scenes draw elements of this render category themselves; the others are left to the render
- * objects that pick them. The numbered categories are never given to a shape.
+ * objects that pick them.
  */
 bool IsDrawnWithScene(s32 category) {
     switch (category) {
@@ -344,14 +344,14 @@ bool IsDrawnWithScene(s32 category) {
     case RENDER_CATEGORY_ANISO_COATING:
     case RENDER_CATEGORY_SPARKLY_COATING:
     case RENDER_CATEGORY_HIGHLIGHT_COATING:
-    case 20:
-    case 21:
-    case 27:
+    case RENDER_CATEGORY_UNUSED_20:
+    case RENDER_CATEGORY_UNUSED_21:
+    case RENDER_CATEGORY_UNUSED_27:
     case RENDER_CATEGORY_INSIDE_SHADOW:
-    case 36:
+    case RENDER_CATEGORY_UNUSED_36:
     case RENDER_CATEGORY_AFTER_UI:
     case RENDER_CATEGORY_AURORA_COATING:
-    case 42:
+    case RENDER_CATEGORY_UNUSED_42:
         return true;
     default:
         return false;
@@ -381,10 +381,10 @@ nn::gfx::GpuAddress GetGpuAddress(const UniformBuffer& buffer) {
     return address;
 }
 
-/** Hands `camera`'s view to `manager`: its view and projection matrices (mode 0), or its eye (mode 1). */
+/** Has `manager` measure depths by `camera`'s view and projection matrices, or by the distance from its eye. */
 void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
     if (usesMatrices) {
-        manager->m_ViewMode = 0;
+        manager->m_ViewMode = element::Manager::VIEW_MODE_MATRIX;
         if (camera != nullptr) {
             nn::util::MatrixRowMajor4x4fType viewProj;
             viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
@@ -392,7 +392,7 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
         }
     } else {
         const auto* view = camera->m_View;
-        manager->m_ViewMode = 1;
+        manager->m_ViewMode = element::Manager::VIEW_MODE_EYE;
         manager->m_Eye = view->m_Eye;
     }
 }
@@ -469,7 +469,8 @@ bool SceneObj::destroy() {
 
 /** Takes `model` out of the scene and queues it for deletion. */
 void SceneObj::removeModel(ModelObj* model) {
-    // FAKE: a functor rather than a lambda, which would renumber the later lambdas of the file.
+    // FAKE: a functor rather than a lambda: the compiler numbers the lambdas of a file, and the ones below
+    // have to keep the original's numbers.
     struct IsModel {
         ModelObj* model;
         bool operator()(ModelObj* m) const { return m == model; }
@@ -546,7 +547,7 @@ void SceneObj::_update(bool serial) {
         }
         bool parallel = false;
         bool parallelWorld = false;
-        // Kept (possibly original): branch hint.
+        // The branch hint, which the original may have too, only decides the order of the code.
         if (__builtin_expect((flags & UPDATE_AS_TASKS) == 0, 0)) {
             parallel = parallelBit;
             parallelWorld = parallelWorldBit;
@@ -707,7 +708,7 @@ void SceneObj::prepareDraw() {
     }
 }
 
-/** Draws nothing more: for the derived scenes. */
+/** Does nothing; the derived scenes override it. */
 void SceneObj::drawPost(CommandBuffer& buffer) {}
 
 /**
@@ -1042,8 +1043,8 @@ SceneObjAfterPP::~SceneObjAfterPP() {
 
 /**
  * Draws the elements _pickupCore picks into the scene's frame buffer (or the shared one). When the scene asks
- * for it (drawsDepthFirst) their depth is drawn first, then the colours. The renderer's event 12 and the
- * extra material table come before the passes that use them (collect types 2 and 4).
+ * for it (drawsDepthFirst) their depth is drawn first, then the colours. The forward scenes and those
+ * after the post effects get the light lists (EVENT_BIND_TILE_LIGHTS) and the extra material table first.
  */
 bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     // The elements are drawn as one list, rather than by the element manager's tasks.
@@ -1059,10 +1060,10 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
         FAKE_BARRIER();
         drawsList = true;
     }
-    if ((m_CollectMask & 6) != 0) {
+    if ((m_CollectMask & (element::COLLECT_LAYER | element::COLLECT_AFTER_PP)) != 0) {
         {
             SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
-            renderer->sendEvent(12, &event);
+            renderer->sendEvent(Renderer::EVENT_BIND_TILE_LIGHTS, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
@@ -1104,7 +1105,7 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     _pickupCore(manager);
     if (drawsDepthFirst()) {
         setDepthTarget(buffer);
-        m_DrawStep = 1;
+        m_DrawStep = SUB_RENDER_PASS_DEPTH;
         m_Renderer->clearDrawCache();
         m_SubElementManager->setDrawStep(m_DrawStep);
         m_Elements->setDrawStep(m_DrawStep);
@@ -1117,7 +1118,7 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
             sub->m_List = nullptr;
         }
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-        m_DrawStep = 2;
+        m_DrawStep = SUB_RENDER_PASS_COLOR;
         setRenderTargets(buffer);
     }
     m_Renderer->clearDrawCache();
@@ -1131,8 +1132,8 @@ bool SceneObj::drawMain(CommandBuffer& buffer, int taskIndex) {
     } else {
         m_Elements->draw(buffer, variant, m_StateMask, MODEL_SHADER_AUTO);
     }
-    if (m_DrawStep == 2) {
-        m_DrawStep = 0;
+    if (m_DrawStep == SUB_RENDER_PASS_COLOR) {
+        m_DrawStep = SUB_RENDER_PASS_ALL;
     }
     return true;
 }
@@ -1217,7 +1218,7 @@ void SceneObjAfterPP2D::_setup() {
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_NotEqual);
             back.SetStencilRef(2);
         });
-    m_StateMask = 4;
+    m_StateMask = element::KEEP_DEPTH_STENCIL;
     const std::function<void(CommandBuffer&)> hook = [this](CommandBuffer& buffer) {
         buffer.current().SetDepthStencilState(&m_MaskClear);
     };
@@ -1292,7 +1293,7 @@ SceneObjOrthoClipZ::~SceneObjOrthoClipZ() {}
 /** Updates the scene as SceneObj does, then has the elements sorted by their z alone. */
 void SceneObjOrthoClipZ::calc() {
     SceneObj::calc();
-    m_ElementManager->m_ViewMode = 2;
+    m_ElementManager->m_ViewMode = element::Manager::VIEW_MODE_ORTHOGRAPHIC;
 }
 
 /** Collects the draw elements of the models without handing the camera's view to the renderer. */
@@ -1330,10 +1331,10 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
         bool task = taskIndex >= 0;
         drawsList = (m_Manager->m_UpdateFlags & UPDATE_PARALLEL_ELEMENTS) == 0 || task;
     }
-    if ((m_CollectMask & 6) != 0) {
+    if ((m_CollectMask & (element::COLLECT_LAYER | element::COLLECT_AFTER_PP)) != 0) {
         {
             SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
-            m_Renderer->sendEvent(12, &event);
+            m_Renderer->sendEvent(Renderer::EVENT_BIND_TILE_LIGHTS, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
@@ -1390,13 +1391,13 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
             if (count > 0) {
                 // The receivers are drawn into the depth alone; then the colours follow.
                 setDepthTarget(buffer);
-                m_DrawStep = 1;
+                m_DrawStep = SUB_RENDER_PASS_DEPTH;
                 m_Renderer->clearDrawCache();
                 m_ClipElements->setDrawStep(m_DrawStep);
                 m_Elements->setDrawStep(m_DrawStep);
                 m_ClipElements->draw(buffer, variant, 0, MODEL_SHADER_AUTO);
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-                m_DrawStep = 2;
+                m_DrawStep = SUB_RENDER_PASS_COLOR;
                 setRenderTargets(buffer);
             }
         } else {
@@ -1410,7 +1411,7 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
                                     return a->m_Depth > b->m_Depth;
                                 }));
             if (count > 0) {
-                m_DrawStep = 2;
+                m_DrawStep = SUB_RENDER_PASS_COLOR;
             }
         }
     }
@@ -1429,8 +1430,8 @@ bool SceneObjOrthoClipZ::drawMain(CommandBuffer& buffer, int taskIndex) {
     } else {
         drawPicked();
     }
-    if (m_DrawStep == 2) {
-        m_DrawStep = 0;
+    if (m_DrawStep == SUB_RENDER_PASS_COLOR) {
+        m_DrawStep = SUB_RENDER_PASS_ALL;
     }
     return true;
 }
@@ -1454,7 +1455,7 @@ SceneObjOffscreen::SceneObjOffscreen(Manager& manager)
  */
 void SceneObjOffscreen::_setup() {
     // FAKE: the states are added to the finalizer here, and two members are reached through member pointers,
-    // so that their addresses are computed again as in the original.
+    // which makes the compiler work out their addresses again.
     m_Finalizer += util::InitializeDepthStencilState(
         &m_MaskWrite,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -1887,7 +1888,7 @@ void SceneObjOffscreen::draw(CommandBuffer& buffer) {
     }
     CaptureImage* capture = m_Renderer->find<CaptureImage>("CaptureImage");
     if (m_CapturesAfterDraw) {
-        RequestCaptureAfterDraw(capture, 2);
+        RequestCaptureAfterDraw(capture, CaptureImage::COPY_TYPE_FULL);
         capture->draw(buffer);
         m_CapturesAfterDraw = false;
     }
@@ -2026,7 +2027,7 @@ void SceneObjAfterPP::calc() {
         m_Constants[i]._v = nn::util::neon::VectorZero();
     }
     Renderer* renderer = m_Manager->m_Renderer;
-    if (!renderer->m_StartupSwitches[0] || !m_IsReady) {
+    if (!renderer->m_EnablesLights || !m_IsReady) {
         // Nothing is lit before the renderer has started: the buffer is cleared.
         std::memset(m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Map(), 0, m_Uniform.m_Size);
         m_Uniform.m_Buffers[m_Uniform.m_Current].m_Buffer.Unmap();
@@ -2079,7 +2080,8 @@ void SceneObjAfterPP::calc() {
             case LightInfo::TYPE_SPOT: {
                 f32 inner = GetLightInnerRadius(*light);
                 f32 inverseInner = GetInverseRadius(inner);
-                f32 innerSquared = inner * inner;  // FAKE: written before the near term
+                // FAKE: written before the near term only for the order of the code.
+                f32 innerSquared = inner * inner;
                 f32 nearTerm = 1.0f / (distance / inner + 1.0f);
                 ambient = nearTerm * nearTerm;
                 f32 outer = GetLightOuterRadius(*light);
@@ -2329,7 +2331,7 @@ void OwnedLight<T>::create(const char* name) {
     m_Handle.m_Light = data.get();
 }
 
-// Kept (possibly original): instantiated here, the file that has the code in the original.
+// Instantiated here, in the file that has their code in the original.
 template struct OwnedLight<DirectionalLight>;
 template struct OwnedLight<AmbientLight>;
 
@@ -2376,15 +2378,15 @@ void Renderer::initialize() {
 
     m_ManualSunEnable = true;
     m_DynamicShadowEnable = true;
-    m_StartupFlags[0] = false;
-    m_StartupFlags[1] = false;
-    m_StartupFlags[2] = false;
+    reserved_24a[0] = false;
+    reserved_24a[1] = false;
+    reserved_24a[2] = false;
     m_EnablesDepthShadow = true;
     reserved_24f = false;
     m_EventShadowLightEnable = false;
-    m_StartupSwitches[0] = true;
-    m_StartupSwitches[1] = true;
-    m_StartupMode = 2;
+    m_EnablesLights = true;
+    m_EnablesPostEffects = true;
+    m_LocalShadowMode = LOCAL_SHADOW_MODE_VSM;
     // The sun's specular and diffuse scales and the character lighting defaults.
     m_SunSpecularScale = 1.74f;
     m_SunDiffuseScale = 150.0f;
@@ -2415,7 +2417,7 @@ void Renderer::initialize() {
     m_EventTarget = std::make_unique<Env2dObj>(*m_Manager);
 
     reinterpret_cast<util::TextureSet*>(&m_DummyTarget)
-        ->initialize(8, 8, static_cast<nn::gfx::ImageFormat>(0x201), nullptr,
+        ->initialize(8, 8, nn::gfx::ImageFormat_R8_Unorm, nullptr,
                      std::function<void(nn::gfx::SamplerInfo&)>());
     // The dummy sampler and its slot have the layout of a util::Sampler, whose function registers it.
     reinterpret_cast<util::Sampler*>(&m_DummySampler)
@@ -2427,16 +2429,16 @@ void Renderer::initialize() {
 s32 GetAfterReflectionCategory(std::string_view kind) {
     if (kind == "player") {
         FAKE_BARRIER_VOLATILE();
-        return 0;
+        return Renderer::AFTER_REFLECTION_PLAYER;
     }
     if (kind == "npc") {
         FAKE_BARRIER_VOLATILE();
-        return 1;
+        return Renderer::AFTER_REFLECTION_NPC;
     }
     if (kind == "item") {
-        return 2;
+        return Renderer::AFTER_REFLECTION_ITEM;
     }
-    return 3;
+    return Renderer::AFTER_REFLECTION_OTHER;
 }
 
 }  // namespace gfx

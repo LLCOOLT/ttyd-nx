@@ -42,7 +42,7 @@ using wld::fld::npc::EntryData;
 using wld::fld::npc::Npc;
 using wld::fld::npc::NpcHandle;
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 ACTION_TALK = 1 << 0;
 static const s32 ACTION_SEARCH = 1 << 1;
 static const s32 ACTION_STAMP_TOLERANCE = 1 << 2;
@@ -85,6 +85,7 @@ static const s32 ActionType_Fall = 16;
 static const s32 ActionType_Damage = 17;
 static const s32 ActionType_Encount = 18;
 
+/** What scripts run to make and destroy the setup record of an NPC. */
 static void ConstructDisposData(DisposData* self) {
     new (self) DisposData();
 }
@@ -93,6 +94,8 @@ static void DestructDisposData(DisposData* self) {
     self->~DisposData();
 }
 
+// The texts of the setup record as the scripts read and write them: `x.m_name` calls get_m_name, and
+// `x.m_name = ...` calls set_m_name.
 static as::string get_m_name(const DisposData* self) {
     return self->name;
 }
@@ -266,7 +269,7 @@ static void SwitchExit(NpcHandle handle, const as::string& func_name) {
                                               CurrentScript(), true, false, nullptr);
 }
 
-/** The same for an NPC beaten by the star. */
+/** Sets the script function an NPC runs when the star beats it. */
 static void SwitchExitByStar(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
@@ -274,7 +277,7 @@ static void SwitchExitByStar(NpcHandle handle, const as::string& func_name) {
                                               CurrentScript(), true, false, nullptr);
 }
 
-/** The same for an NPC beaten by a first strike. */
+/** Sets the script function an NPC runs when a first strike beats it. */
 static void SwitchExitByFirstAttack(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
@@ -282,7 +285,7 @@ static void SwitchExitByFirstAttack(NpcHandle handle, const as::string& func_nam
                                               CurrentScript(), true, false, nullptr);
 }
 
-/** The same for an NPC beaten by a dash. */
+/** Sets the script function an NPC runs when a dash beats it. */
 static void SwitchExitByDashAttack(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
@@ -290,7 +293,7 @@ static void SwitchExitByDashAttack(NpcHandle handle, const as::string& func_name
                                               CurrentScript(), true, false, nullptr);
 }
 
-/** The same for an NPC beaten by something on the map. */
+/** Sets the script function an NPC runs when something on the map beats it. */
 static void SwitchExitByGimmick(NpcHandle handle, const as::string& func_name) {
     as::Context::current()->done();
     Npc* npc = handle.get();
@@ -311,7 +314,7 @@ static void ResetSwitch(NpcHandle handle) {
     handle->resetSwitch();
 }
 
-/** The same for the function of `action_type` only. */
+/** Gives an NPC its first script function for `action_type` back. */
 static void ResetSwitch(NpcHandle handle, s32 action_type) {
     as::Context::current()->done();
     handle->resetSwitch(action_type);
@@ -323,7 +326,7 @@ static void SwitchAll(NpcHandle handle) {
     handle->switchAll();
 }
 
-/** The same with functions of the namespace `name_space`. */
+/** Sets all script functions of an NPC by their usual names, in the namespace `name_space`. */
 static void SwitchAll(NpcHandle handle, const as::string& name_space) {
     as::Context::current()->done();
     handle.get()->switchAll(name_space.c_str());
@@ -445,7 +448,7 @@ static void SetEnableCollision_Fly(NpcHandle handle) {
     as::Context::current()->done();
 }
 
-/** The same for something that is thrown. */
+/** Lets an NPC be hit as something that is thrown. */
 static void SetEnableCollision_FlyWeapon(NpcHandle handle) {
     handle->m_HitCheckFlags |= wld::chr::CHECK_FLG_COLLISION_FLY;
     as::Context::current()->done();
@@ -720,14 +723,14 @@ static const math::Vec3& GetOriginalPos(NpcHandle handle) {
     return handle.get()->m_FirstPos;
 }
 
-/** The same into a vector. */
+/** Gives the first place of an NPC as a vector. */
 static void GetOriginalPos(NpcHandle handle, math::Vec3& pos) {
     math::Vec3 first = handle->m_FirstPos;
     pos = first;
     as::Context::current()->done();
 }
 
-/** The same into three numbers. */
+/** Gives the first place of an NPC as three numbers. */
 static void GetOriginalPos(NpcHandle handle, f32& x, f32& y, f32& z) {
     math::Vec3 pos = handle->m_FirstPos;
     x = pos.get_x();
@@ -823,7 +826,7 @@ static void SetViewParam(NpcHandle handle, f32 angle, f32 dist) {
     as::Context::current()->done();
 }
 
-/** The same; `useDir` sets whether the way it faces counts. */
+/** Sets how wide and how far an NPC sees; `useDir` sets whether the way it faces counts. */
 static void SetViewParamEx(NpcHandle handle, f32 angle, f32 dist, bool useDir) {
     Npc* npc = handle.operator->();
     npc->m_View.angle = angle;
@@ -1152,7 +1155,7 @@ static void SetBattleSetID(NpcHandle handle, const as::string& battle_set_id) {
     as::Context::current()->done();
 }
 
-/** The same without a choice between battles. */
+/** Sets the battle an NPC starts, without a choice between battles. */
 static void SetBattleSetID_Direct(NpcHandle handle, const as::string& battle_set_id) {
     handle.get()->setBattleSetIdDirect(battle_set_id.c_str());
     as::Context::current()->done();
@@ -1254,7 +1257,7 @@ static bool IsAlive(NpcHandle handle) {
     return true;
 }
 
-/** The same, and not marked as beaten for good. */
+/** Whether an NPC is on the map, not beaten, and not marked as beaten for good. */
 static bool IsAliveNoDefeat(NpcHandle handle) {
     as::Context::current()->done();
     Npc* npc = handle.get();
@@ -1517,13 +1520,13 @@ static NpcHandle Entry(as::string& dispos_id, bool force_invisible) {
     return EntryDispos(FindDispos(dispos_id), force_invisible, false, math::Vec3::Zero(), false, 0.0f);
 }
 
-/** The same at another place. */
+/** Puts the NPC `dispos_id` of the map's list on the map at the place `force_pos`. */
 static NpcHandle Entry(as::string& dispos_id, bool force_invisible, const math::Vec3& force_pos) {
     as::Context::current()->done();
     return EntryRecord(dispos_id, force_invisible, true, force_pos, false, 0.0f);
 }
 
-/** The same at another place and in another direction. */
+/** Puts the NPC `dispos_id` of the map's list on the map at the place `force_pos`, facing `force_dir`. */
 static NpcHandle Entry(as::string& dispos_id, bool force_invisible, const math::Vec3& force_pos,
                        f32 force_dir) {
     as::Context::current()->done();
@@ -1607,13 +1610,13 @@ static NpcHandle EntryGenerate(DisposData& dispos) {
     return EntryDispos(dispos, false, math::Vec3::Zero(), false, 0.0f);
 }
 
-/** The same at another place. */
+/** Puts an NPC with the script's own record on the map at the place `force_pos`. */
 static NpcHandle EntryGenerate(DisposData& dispos, const math::Vec3& force_pos) {
     as::Context::current()->done();
     return EntryDispos(dispos, true, force_pos, false, 0.0f);
 }
 
-/** The same at another place and in another direction. */
+/** Puts an NPC with the script's own record on the map at the place `force_pos`, facing `force_dir`. */
 static NpcHandle EntryGenerate(DisposData& dispos, const math::Vec3& force_pos, f32 force_dir) {
     as::Context::current()->done();
     return EntryDispos(dispos, true, force_pos, true, force_dir);
@@ -1738,7 +1741,7 @@ static bool IsStatusFind(NpcHandle handle) {
     return handle->isState(wld::fld::npc::NPC_STATE_FIND_PLAYER);
 }
 
-/** The same test as IsStatusFind. */
+/** Whether an NPC has seen Mario: the same test as IsStatusFind, in spite of the name. */
 static bool IsCanceledFind(NpcHandle handle) {
     as::Context::current()->done();
     return handle->isState(wld::fld::npc::NPC_STATE_FIND_PLAYER);
@@ -1805,7 +1808,7 @@ static void ChangeStateLost(NpcHandle handle) {
     as::Context::current()->done();
 }
 
-/** Inline in the game: the bool is converted where it is stored. */
+/** Sets whether an NPC keeps waiting even when Mario can move freely again. */
 static inline void SetEventWaitKeep(Npc* npc, bool keep) {
     npc->m_EventWaitKeep = keep;
 }
@@ -1925,7 +1928,7 @@ static void EntryDefeatedEffect(NpcHandle handle) {
         u64 slotSerial = slot.serial;
         u64 serial = handle.m_Serial;
         Npc* npc1 = slotSerial == serial ? static_cast<Npc*>(obj) : nullptr;
-        // FAKE: an empty asm hides `npc1` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `npc1`.
         FAKE_VALUE(npc1);
         effect = npc1->m_Data->defeatedEffect;
         if (effect != nullptr) {
@@ -2169,7 +2172,7 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
             }
         }
         Npc* hit = handle.get();
-        // FAKE: an empty asm hides `hit` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `hit`.
         FAKE_VALUE(hit);
         if (hit->m_Dispos.traceHitOff) {
             collision::object::ObjRoot* shape = hit->m_HitShape;
@@ -2206,7 +2209,7 @@ static void ReturnTraceWalk(NpcHandle handle, bool in_prowl_end) {
     pos.set_y(walker->m_Position.get_y());
     walker->m_Position = pos;
     Npc* turner = handle.get();
-    // FAKE: an empty asm hides `turner` from the optimiser.
+    // FAKE: no code; from here on the compiler may not use what it knew about `turner`.
     FAKE_VALUE(turner);
     turner->m_Dir = math::CalcDir(dir.get_x(), dir.get_z());
     handle.get()->m_NoHitMapSide = true;

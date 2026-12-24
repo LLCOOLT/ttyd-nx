@@ -1,4 +1,4 @@
-// as::ContextHandle: the script's access to a context's local work variables, and whether a context runs.
+// as::ContextHandle: the scripts' access to a context's local work variables, and whether a context runs.
 
 #include "as/context.h"
 #include "as/handle.h"

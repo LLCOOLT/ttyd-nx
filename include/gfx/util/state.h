@@ -15,15 +15,34 @@
 namespace gfx {
 namespace util {
 
+/** How a draw is mixed with what its colour targets hold (the names are invented). */
+enum BlendMode : s32 {
+    BLEND_MODE_OPAQUE = 0,    // no blending
+    BLEND_MODE_ALPHA = 1,     // by the source's alpha; the alpha itself is replaced
+    BLEND_MODE_ADD = 2,       // the source times its alpha is added; the alpha itself is replaced
+    BLEND_MODE_MULTIPLY = 3,  // the target's colour times the source's; the alpha itself is replaced
+    BLEND_MODE_BLACK = 4,     // the source factor is a constant black
+    BLEND_MODE_SET_BITS = 5,  // every bit that the channel mask allows is set
+    BLEND_MODE_ALPHA_TARGETS_0_2 = 6,       // by alpha into the targets 0 and 2; the others are not blended
+    BLEND_MODE_ALPHA_TARGET_0 = 7,          // by alpha into the target 0; the others are not blended
+    BLEND_MODE_MIN_ALPHA = 8,               // target 0: the colour is kept, the smaller alpha
+    BLEND_MODE_MIN_ALPHA_MAX_COLOR = 9,     // as BLEND_MODE_MIN_ALPHA, and the larger colour in target 2
+    BLEND_MODE_MIN = 10,                    // the smaller of both, in every channel
+    BLEND_MODE_MAX_COLOR = 11,              // the larger colour
+    BLEND_MODE_SUM = 12,                    // the sum, without the alpha as a factor
+    BLEND_MODE_ALPHA_MULTIPLY = 13,         // the source times its alpha plus the target times the source
+    BLEND_MODE_ALPHA_KEEP_ALPHA = 14,       // by alpha, only the colour is written
+};
+
 /**
- * Builds `state` (one target description per render target, allocated from the manager's heap) for blend mode
- * `mode`, then lets `setup` change each target.
+ * Builds `state` (one target description per render target, allocated from the manager's heap) for the
+ * BlendMode `mode`, then lets `setup` change each target.
  */
 void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount, u8 channelMask,
                           bool independentBlend,
                           const std::function<void(nn::gfx::BlendTargetStateInfo&, int)>& setup = nullptr);
 
-/** The same, then hands the state to `finalizer`. */
+/** Builds `state` for the BlendMode `mode`, changed by `setup`, and hands it to `finalizer`. */
 inline void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount, u8 channelMask,
                                  bool independentBlend, Finalizer* finalizer,
                                  const std::function<void(nn::gfx::BlendTargetStateInfo&, int)>& setup = nullptr) {
@@ -34,6 +53,7 @@ inline void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targe
 /** A vertex layout: attributes in order, each after the last, and the vertex state built from them. */
 class VertexLayout {
 public:
+    /** One value of a vertex. */
     struct Attribute {
         s32 m_Location;                    // 0x00: the shader's attribute slot
         nn::gfx::AttributeFormat m_Format;  // 0x04

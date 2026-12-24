@@ -52,11 +52,12 @@ static_assert(offsetof(Resource, m_IsOpened) == 0x2a, "Resource layout");
 typedef nn::util::IntrusiveList<Resource, nn::util::IntrusiveListBaseNodeTraits<Resource> >
     ResourceList;
 
+/** Loads and releases the resource files of the effects, one pair of files per category of the effect data. */
 class ResourceManager {
 public:
     /** Makes resource `index` loaded and kept, and releases the releasable others. */
     void request(s32 index);
-    /** Loads the start-up effect resources. */
+    /** Destroys all effects and loads the effect data and the loaded resources anew. */
     void loadStartup();
 
     /** The loaded resource `index`, or null. */

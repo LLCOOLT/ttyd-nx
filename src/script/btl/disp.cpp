@@ -45,9 +45,9 @@ static void ConvertFromDispPosition(math::Vec3& pos) {
 }
 
 /**
- * An object that is set up and not being removed (read through a reference, so both fields are loaded before
- * the test).
+ * Whether `object` is set up and not being removed.
  */
+// Takes a reference, because the game reads both fields before it tests them.
 template <class T>
 static bool IsLive(const T& object) {
     return object.m_ExistState != wld::chr::EXIST_STATE_REMOVED && object.m_StateReady;
@@ -79,7 +79,7 @@ static void DispItemIcon(f32 x, f32 y, f32 z, const as::string& itemId, f32 fram
         if (IsLive(*object) &&
             std::strcmp(object->m_Name, "DispItemIcon") == 0) {
             // Slot 2: the item's owner takes it off.
-            object->attach();
+            object->remove();
             break;
         }
     }

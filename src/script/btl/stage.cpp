@@ -862,7 +862,10 @@ static void WaitObjectAnime(s32 index) {
     as::Context::current()->done();
 }
 
-/** The same for channel `ch`. */
+/**
+ * Waits while the animation on channel `ch` of stage object `index` plays (one that does not loop and has
+ * frames).
+ */
 static void WaitObjectAnime(s32 index, s32 ch) {
     mobj::Mobj* object = GetMobj(index);
     if (object != nullptr) {
@@ -1055,7 +1058,7 @@ static void SetObjectDrawTranslucent(s32 index) {
         for (s32 i = 0; i < count; i++) {
             gfx::models::ModelMaterial* material = obj->m_Materials[i];
             if (material->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER ||
-                (obj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER && obj->m_RenderPass == 2)) {
+                (obj->m_DisplayType == gfx::models::DefaultObj::DISPLAY_TYPE_LAYER && obj->m_RenderPass == gfx::models::DefaultObj::RENDER_PASS_LAYER)) {
                 material->m_DrawType = gfx::models::ModelMaterial::DRAW_TYPE_DEPTH_WRITE_TRANSLUCENT;
             }
         }
@@ -1600,8 +1603,8 @@ static bool _object_fall_choice_targe(s32 kind, s32& type, s32& unit, s32& membe
     type = BTLFALLOBJ_TARGETTYPE_PLAYER;
     bool audience;
     while (true) {
-        if (kind == 9) {
-            kind = 0;
+        if (kind == BTLFALLOBJECT_KIND_COIN) {
+            kind = BTLFALLOBJECT_KIND_TARAI;  // the coins take the washtub's weights
         }
         const s32* rates = fall->m_TargetRates[0];
         s32 idx = kind * 3;
@@ -1892,11 +1895,13 @@ static inline as::Context* FindContext(const as::ContextHandle& handle) {
 }
 
 /**
- * The falling object's attack with weapon `name` on part `partsId` of unit `unitId` (or the audience for
- * `targetType` BTLFALLOBJ_TARGETTYPE_AUDIENCE), from the system unit.
+ * The falling object of kind `kind` strikes with the weapon `name`, as an attack of the system unit: at part
+ * `partsId` of unit `unitId`, or at everybody the weapon reaches when it is not a weapon for one target. For
+ * one target `preCheckCode` is what the check before the fall said (BTL_CODE_PROPHECY_*): a hit does the
+ * damage, a lucky dodge only shows its sign.
  */
 static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s32 partsId, bool ignoreGuard,
-                                s32 targetType) {
+                                s32 preCheckCode) {
     data::WEAPON* weapon = data::g_WeaponTable.Find(name.c_str());
     unit::BTLUNIT* target = g_BattleWork->getUnit(unitId);
     unit::UNITPARTS* parts = nullptr;
@@ -1905,7 +1910,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     }
 
     // The enemies' reaction to a hit Mario or partner.
-    // FAKE: always_inline, on this and the next one.
+    // FAKE: always_inline: the game has these two lambdas inlined wherever they are used.
     auto triggerReactions = [](unit::BTLUNIT* hitTarget) __attribute__((always_inline)) {
         if (static_cast<u32>(hitTarget->m_KindId - UNITKIND_MARIO) >= 3) {
             return;
@@ -1932,7 +1937,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
             if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                 continue;
             }
-            unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
+            unit::UnitWork data = unit::FindUnitData(enemy, BATTLEDATAINDEX_EVT_REACTION);
             if (data.getInt() == 0) {
                 continue;
             }
@@ -1949,10 +1954,10 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
         }
     };
 
-    // A guard: the success mark over the target (higher when the other of the pair stands in front)
-    // and its guard event.
+    // A lucky dodge: its sign over the target (higher when the other of the pair stands in front) and the
+    // target's event for it.
     // FAKE: always_inline, so that it is inlined at every use, as in the game.
-    auto handleGuardSuccess = [](unit::BTLUNIT* guardTarget) __attribute__((always_inline)) {
+    auto handleLuckyDodge = [](unit::BTLUNIT* guardTarget) __attribute__((always_inline)) {
         math::Vec3 pos;
         pos = guardTarget->m_Position;
         pos.set_y(pos.get_y() + 40.0f);
@@ -1963,7 +1968,8 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
                 pos.set_y(pos.get_y() + 20.0f);
             }
         }
-        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(10, pos.get_x(), pos.get_y(), pos.get_z());
+        g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(BTL_PRIZELV_LUCKY, pos.get_x(),
+                                                                                 pos.get_y(), pos.get_z());
         guardTarget->m_DamagePattern = 0;
         if (guardTarget->m_DamageEvent.m_Func.getInt() != 0) {
             unit::UnitWork func(guardTarget->m_DamageEvent.m_Func);
@@ -1974,7 +1980,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
     auto canGuard = [](unit::BTLUNIT* u) {
         return u->m_Belong == unit::BTL_BELONG_PLAYER && u->m_Kind != "UNITKIND_MARIO_KOURA" &&
                u->m_Status.m_SleepTurn == 0 && u->m_Status.m_StopTurn == 0 && u->m_Status.m_FreezeTurn == 0 &&
-               u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & 1) && u->m_Hp > 0 &&
+               u->m_Status.m_KoTurn == 0 && !(u->m_StatusFlags & wld::btl::unit::STATUSFLAG_TURN) && u->m_Hp > 0 &&
                !(u->m_Attribute & wld::btl::unit::UNITATTR_KouraGuardEnable);
     };
 
@@ -2012,7 +2018,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
                 s32 pre = BattlePreCheckDamage(attacker, curTarget, FindParts(entry.m_UnitId, entry.m_PartsId),
                                                weapon, BTL_CODE_FLAG_LASTATTACK);
                 if (pre == BTL_CODE_PROPHECY_LUCKY) {
-                    handleGuardSuccess(curTarget);
+                    handleLuckyDodge(curTarget);
                 } else if (pre == BTL_CODE_PROPHECY_HIT) {
                     if (canGuard(curTarget) && guarded <= 0) {
                         BattleActionCommandCheckDefence(g_BattleWork->m_AC, curTarget, weapon);
@@ -2021,7 +2027,7 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
                     s32 dmg = BattleCheckDamage(FindSystemUnit(), curTarget,
                                                 FindParts(entry.m_UnitId, entry.m_PartsId), weapon,
                                                 BTL_CODE_FLAG_LASTATTACK);
-                    if (dmg == 0x13) {
+                    if (dmg == BTL_CODE_HIT) {
                         triggerReactions(curTarget);
                     }
                 } else if (pre == BTL_CODE_PROPHECY_DODGE) {
@@ -2035,19 +2041,20 @@ static void _object_fall_attack(const as::string& name, s32 kind, s32 unitId, s3
         }
     } else {
         u32 flags = ignoreGuard ? BTL_CODE_FLAG_LASTATTACK : 0;
-        switch (targetType) {
-        case 3:
-            handleGuardSuccess(target);
+        switch (preCheckCode) {
+        case BTL_CODE_PROPHECY_LUCKY:
+            handleLuckyDodge(target);
             break;
-        case 1:
-            if (kind != 9) {
+        case BTL_CODE_PROPHECY_HIT:
+            if (kind != wld::btl::stage::BTLFALLOBJECT_KIND_COIN) {
                 if (canGuard(target)) {
                     BattleActionCommandCheckDefence(g_BattleWork->m_AC, target, weapon);
                 }
                 s32 result = BattleCheckDamage(FindSystemUnit(), target, parts, weapon, flags);
                 if (result == BTL_CODE_HIT && static_cast<u32>(target->m_KindId - UNITKIND_MARIO) < 3) {
-                    if (kind == 5) {
-                        for (s32 i = 0; i < 64; i++) {
+                    if (kind == wld::btl::stage::BTLFALLOBJECT_KIND_WATER) {
+                        // Water sets off no reaction; this loop does nothing with what it reads.
+                        for (s32 i = 0; i < UNIT_MAX; i++) {
                             unit::BTLUNIT* enemy = g_BattleWork->getUnit(i);
                             if (enemy != nullptr && enemy->m_KindId == UNITKIND_ENEMY) {
                                 s32 turn;
@@ -2227,7 +2234,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                     s32 pre = BattlePreCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId),
                                                    weapon, BTL_CODE_FLAG_LASTATTACK);
                     switch (pre) {
-                    case 1: {
+                    case BTL_CODE_PROPHECY_HIT: {
                         if (target->m_Belong == unit::BTL_BELONG_PLAYER &&
                             target->m_Kind != "UNITKIND_MARIO_KOURA" && target->canAct() && target->m_Hp > 0 &&
                             !(target->m_Attribute & unit::UNITATTR_KouraGuardEnable) && guarded <= 0) {
@@ -2264,7 +2271,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                                 // pointer's (see GetReactionInt).
                                 s32 intType = __builtin_annotation(unit::UNITWORK_INT, "fake");
                                 s32 floatType = __builtin_annotation(unit::UNITWORK_FLOAT, "fake");
-                                unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
+                                unit::UnitWork data = unit::FindUnitData(enemy, BATTLEDATAINDEX_EVT_REACTION);
                                 if (GetReactionInt(data, intType, floatType) == 0) {
                                     continue;
                                 }
@@ -2282,15 +2289,15 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                         }
                         break;
                     }
-                    case 2: {
+                    case BTL_CODE_PROPHECY_MISS: {
                         target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
                         break;
                     }
-                    case 4: {
+                    case BTL_CODE_PROPHECY_TRANS: {
                         target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
                         break;
                     }
-                    case 3: {
+                    case BTL_CODE_PROPHECY_LUCKY: {
                         math::Vec3 pos;
                         pos = target->m_Position;
                         pos.set_y(pos.get_y() + 40.0f);
@@ -2303,7 +2310,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                             }
                         }
                         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
-                            10, pos.get_x(), pos.get_y(), pos.get_z());
+                            BTL_PRIZELV_LUCKY, pos.get_x(), pos.get_y(), pos.get_z());
                         target->m_DamagePattern = 0;
                         // Kept (possibly original): branch hint: the event is unlikely.
                         if (__builtin_expect(target->m_DamageEvent.m_Func.getInt() != 0, 0)) {
@@ -2312,7 +2319,7 @@ static void _object_fall_attack_statue(const as::string& name, s32 unitId, bool 
                         }
                         break;
                     }
-                    case 6:
+                    case BTL_CODE_PROPHECY_DODGE:
                         target->m_DamagePattern = 0;
                         // Kept (possibly original): branch hint: the event is unlikely.
                         if (__builtin_expect(target->m_DamageEvent.m_Func.getInt() != 0, 0)) {
@@ -2426,7 +2433,7 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                     s32 pre = BattlePreCheckDamage(FindSystemUnit(), target, FindParts(info.m_UnitId, info.m_PartsId),
                                                    weapon, BTL_CODE_FLAG_LASTATTACK);
                     switch (pre) {
-                    case 1: {
+                    case BTL_CODE_PROPHECY_HIT: {
                         if (target->m_Belong == unit::BTL_BELONG_PLAYER &&
                             target->m_Kind != "UNITKIND_MARIO_KOURA" && target->canAct() && target->m_Hp > 0 &&
                             !(target->m_Attribute & unit::UNITATTR_KouraGuardEnable) && guarded <= 0) {
@@ -2459,7 +2466,7 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                                 if (damage != nullptr && damage->m_State == as::Context::STATE_RUNNING) {
                                     continue;
                                 }
-                                unit::UnitWork data = unit::FindUnitData(enemy, 0x3e);
+                                unit::UnitWork data = unit::FindUnitData(enemy, BATTLEDATAINDEX_EVT_REACTION);
                                 if (data.getInt() == 0) {
                                     continue;
                                 }
@@ -2477,15 +2484,15 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                         }
                         break;
                     }
-                    case 2: {
+                    case BTL_CODE_PROPHECY_MISS: {
                         target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
                         break;
                     }
-                    case 4: {
+                    case BTL_CODE_PROPHECY_TRANS: {
                         target->getBodyParts()->playSe("SE_BTL_CMN_Miss", 0.0f, 1.0f, 0.0f);
                         break;
                     }
-                    case 3: {
+                    case BTL_CODE_PROPHECY_LUCKY: {
                         math::Vec3 pos;
                         pos = target->m_Position;
                         pos.set_y(pos.get_y() + 40.0f);
@@ -2498,7 +2505,7 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                             }
                         }
                         g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>()->showSuccess(
-                            10, pos.get_x(), pos.get_y(), pos.get_z());
+                            BTL_PRIZELV_LUCKY, pos.get_x(), pos.get_y(), pos.get_z());
                         target->m_DamagePattern = 0;
                         if (target->m_DamageEvent.m_Func.getInt() != 0) {
                             target->runDamageEvent(BTL_CODE_FLAG_LASTATTACK | BTL_CODE_AVOID_LUCKY,
@@ -2506,7 +2513,7 @@ static void _object_fall_attack_meteo(const as::string& name, s32 unitId, bool i
                         }
                         break;
                     }
-                    case 6:
+                    case BTL_CODE_PROPHECY_DODGE:
                         target->m_DamagePattern = 0;
                         if (target->m_DamageEvent.m_Func.getInt() != 0) {
                             target->runDamageEvent(BTL_CODE_FLAG_LASTATTACK | BTL_CODE_AVOID_DODGE,

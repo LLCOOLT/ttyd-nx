@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::models::ScissorObj (RTTI; derived from gfx::ModelObj): an object that, when drawn, sets the viewport
-// to the whole scene and the scissor to a rectangle given in 1920x1080 screen units, scaled to the scene's
-// size. Member names are invented.
+// gfx::models::ScissorObj: an object that, when drawn, sets the viewport to the whole scene and the scissor
+// to a rectangle given in 1920x1080 screen units, scaled to the scene's size. Member names are invented.
 
 #include "gfx/model_obj.h"
 #include "nn/gfx/gfx_State.h"
@@ -11,6 +10,7 @@
 namespace gfx {
 namespace models {
 
+/** Limits what is drawn after it to a rectangle of the screen. */
 class ScissorObj : public ModelObj {
 public:
     /** What a scissor object is created from. */
@@ -24,7 +24,7 @@ public:
     ScissorObj(Manager* manager, SceneObj* scene, const InitArg& arg);
     ~ScissorObj() override;
 
-    /** Empty. */
+    /** Has nothing to update. */
     void calc() override;
     /** Sets the viewport and scissor. */
     void draw(CommandBuffer& buffer) override;

@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Draw::Draw(const char* name, s32 id) : State(name, id) {}
+Draw::Draw(const char* name, s32 id) : NpcState(name, id) {}
 
 void Draw::postCollision(Npc* npc) {}
 

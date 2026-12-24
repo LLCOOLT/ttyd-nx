@@ -2,7 +2,7 @@
 
 // The Smorg's swarm (the unit boss/moamoa): 750 small moamoa drawn as the large crowd's poses
 // (fld::nannpc::SetupWithCount, started by MoamoaOn) along the bone chains of the body, the
-// tentacles and the mouth. Only what the boss natives use is mapped; the names follow the
+// tentacles and the mouth. Only what the boss script functions use is mapped; the names follow the
 // GameCube release's unit_boss_moamoa.c.
 
 #include <random>
@@ -165,7 +165,7 @@ static_assert(offsetof(ExtMoamoaWork, stage) == 0x974, "ExtMoamoaWork layout");
 // The swarm's work.
 // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) ExtMoamoaWork* moamoa_work;
-// The random numbers of the natives, seeded from a random device.
+// The random numbers of the script functions, seeded from a random device.
 extern __attribute__((visibility("hidden"))) std::mt19937 moamoa_random_engine;
 
 /**
@@ -179,7 +179,7 @@ extern const char* g_MoamoaRootBone;
 /** Moves the swarm onto the tentacles (moamoa1_on) or the mouth (moamoa2_on). */
 void Moamoa1On();
 void Moamoa2On();
-/** Creates the swarm for the unit `unitId` (moamoa_on; the native evt_moamoa). */
+/** Creates the swarm for the unit `unitId` (moamoa_on; the script function evt_moamoa). */
 void MoamoaOn(s32 unitId);
 /** The large crowd's init and main hooks of the swarm (ext_moamoa_init, ext_moamoa_main). */
 void MoamoaExtInit();

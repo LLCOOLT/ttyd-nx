@@ -30,7 +30,7 @@
 
 namespace gmap {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 LeftPull = 0;
 const s32 LeftPush = 1;
 const s32 RightPull = 2;
@@ -656,18 +656,17 @@ static bool LinkCheckSameGroup() {
     if (events & wld::fld::player::EVENT_EXIT) {
         wld::fld::maplink::Manager* links = wld::fld::g_Manager->m_MaplinkManager;
         const char* next;
-        // A switch (bit tests 0x32 and 0xc, the default unlikely), not the hand-written masks.
         switch (links->m_ArriveSide) {
-        case 1:
-        case 4:
-        case 5:
+        case wld::fld::maplink::Manager::ARRIVE_LINK:
+        case wld::fld::maplink::Manager::ARRIVE_SAVE:
+        case wld::fld::maplink::Manager::ARRIVE_NONE:
             if (links->m_EnterName.c_str_or_null() != nullptr) {
                 next = links->m_EnterName.c_str_or_null();
                 break;
             }
             [[fallthrough]];
-        case 2:
-        case 3:
+        case wld::fld::maplink::Manager::SIDE_FRONT:
+        case wld::fld::maplink::Manager::SIDE_BACK:
             next = links->m_ExitLink.m_NextMap.c_str();
             if (*next == '\0') {
                 return false;

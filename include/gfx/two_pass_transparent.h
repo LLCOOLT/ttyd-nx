@@ -15,6 +15,7 @@ namespace gfx {
 class Camera;
 class SceneObj;
 
+/** Draws transparent models in two passes: their depth, then their nearest surface. */
 class TwoPassTransparent : public RenderObj {
 public:
 
@@ -30,8 +31,8 @@ public:
 
     SceneObj* m_Scene = nullptr;              // 0x598: whose elements are drawn
     Camera* m_Camera = nullptr;               // 0x5a0
-    nn::gfx::BlendState m_DepthPassBlend;     // 0x5a8: blend mode 0
-    nn::gfx::BlendState m_ColorPassBlend;     // 0x5d0: blend mode 1
+    nn::gfx::BlendState m_DepthPassBlend;     // 0x5a8: BLEND_MODE_OPAQUE
+    nn::gfx::BlendState m_ColorPassBlend;     // 0x5d0: BLEND_MODE_ALPHA
     nn::gfx::DepthStencilState m_DepthWrite;  // 0x5f8: tests less, writes
     nn::gfx::DepthStencilState m_DepthEqual;  // 0x614: tests equal, does not write
     UniformBuffer m_Constants;                // 0x630: 0x40 bytes, slot 10 of the pixel stage

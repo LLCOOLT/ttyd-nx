@@ -9,6 +9,7 @@
 
 namespace eft {
 
+/** The memory of the vfx library. */
 class VfxHeap : public nn::vfx::Heap {
 public:
     ~VfxHeap() override;

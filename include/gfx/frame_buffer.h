@@ -1,7 +1,6 @@
 #pragma once
 
-// gfx::FrameBuffer (from std::shared_ptr<gfx::FrameBuffer>): up to eight color buffers and a depth
-// buffer, owned. Member names are invented.
+// gfx::FrameBuffer: up to eight color buffers and a depth buffer, owned. Member names are invented.
 
 #include <memory>
 
@@ -14,14 +13,12 @@ namespace gfx {
 class CommandBuffer;
 class Manager;
 
+/** Up to eight colour buffers and a depth buffer that are drawn into together. */
 class FrameBuffer {
 public:
     static const s32 COLOR_COUNT_MAX = 8;
 
-    /**
-     * What initialize builds (gfx::shadow::Shadow::initialize fills one on the stack; field names are
-     * invented).
-     */
+    /** What initialize builds. */
     struct Info {
         s32 m_Width;                                        // 0x00
         s32 m_Height;                                       // 0x04
@@ -30,8 +27,7 @@ public:
         bool m_HasColor;                                    // 0x2c: builds the colour buffers
         bool m_HasDepth;                                    // 0x2d: builds the depth buffer
         s32 m_ColorCount;                                   // 0x30
-        // Passed on to every buffer's view setup.
-        s32 m_ViewKind;                                     // 0x34
+        s32 m_ArrayLength;                                  // 0x34: the layers of every buffer
         // Per colour buffer; below 2 counts as 1.
         s32 m_MipCounts[COLOR_COUNT_MAX];                   // 0x38
     };
@@ -91,10 +87,7 @@ public:
     }
     /** The descriptor slot of colour buffer `index`. */
     nn::gfx::DescriptorSlot getColorSlot(s32 index) const;
-    /**
-     * The same without getColorSlot's branch weight, for the callers whose block layout does not have it
-     * (filters::Silhouette::draw).
-     */
+    /** The descriptor slot of colour buffer `index`: getColorSlot without its branch weight. */
     nn::gfx::DescriptorSlot getColorTextureSlot(s32 index) const;
     /** The slot colour buffer `index` is bound as an image with. */
     nn::gfx::DescriptorSlot getColorImageSlot(s32 index) const;
@@ -112,8 +105,7 @@ public:
     s32 m_ColorCount = 0;  // 0x10
     f32 m_ClearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};  // 0x14: what clearColors clears the first colour buffer to
     u8 pad_24[0x28 - 0x24];
-    // FAKE: every element spelled out: a default-constructed array is cleared through a loop, which moves a
-    // make_unique temporary's stores.
+    // FAKE: every element is spelled out, which decides how the array is cleared.
     std::unique_ptr<ColorBuffer> m_Colors[COLOR_COUNT_MAX] = {nullptr, nullptr, nullptr, nullptr,
                                                               nullptr, nullptr, nullptr, nullptr};  // 0x28
     std::unique_ptr<DepthBuffer> m_Depth;                    // 0x68

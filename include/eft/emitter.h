@@ -67,8 +67,8 @@ static_assert(sizeof(EmitterLight) == 0x60, "EmitterLight layout");
 static_assert(offsetof(EmitterLight, m_Name) == 0x48, "EmitterLight layout");
 
 /**
- * The custom action parameters of an emitter that makes a light (type 100: a point light, 101: a spot light);
- * read by eft's light callbacks.
+ * The custom action parameters of an emitter that makes a light, read by the light callbacks of emitter.cpp.
+ * Which callback the emitter has decides between a point and a spot light.
  */
 struct EmitterLightParam {
     /** The bits of m_Flags. */
@@ -79,7 +79,10 @@ struct EmitterLightParam {
         FLAG_CAST_SHADOW = 1 << 3,        // a point light casts shadows
     };
 
-    s32 m_Type;                  // 0x00: 100 for a light
+    // m_Type of the parameters of a light.
+    static const s32 TYPE_LIGHT = 100;
+
+    s32 m_Type;                  // 0x00
     u32 m_Flags;                 // 0x04
     f32 m_Intensity;             // 0x08
     nn::util::Float3 m_Color;    // 0x0c
@@ -131,19 +134,24 @@ struct EmitterTimer {
 static_assert(sizeof(EmitterTimer) == 0x20, "EmitterTimer layout");
 static_assert(offsetof(EmitterTimer, m_Parent) == 0x18, "EmitterTimer layout");
 
+/**
+ * The base of the emitters: a transform in a scene with a clock of its own. calc steps it once a frame and
+ * returns false when it is done.
+ */
 class Emitter : public Srt, public nn::util::IntrusiveListBaseNode<Emitter> {
 public:
+    /** An emitter called `name` in `scene`, with the delay and culling of `data`. */
     // FAKE: always_inline, so that it is inlined into both derived constructors.
     __attribute__((always_inline))
     Emitter(u32 category, gfx::SceneObj* scene, const char* name, const EffectData* data)
         : m_Effect(nullptr), m_Scene(scene), m_Category(category), m_IsSuspended(false),
-          m_IsFinished(true), m_IsSkip(false), m_Index(-1), m_Name(name),
+          m_IsShown(true), m_IsSkip(false), m_Index(-1), m_Name(name),
           m_Color{vdupq_n_f32(1.0f)}, m_ScreenViewproj(nullptr),
           m_Timer(wld::fld::g_Manager->isBattle()
                       ? &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE]
                       : &sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD]),
           m_Delay(data->m_Delay), m_ForceCalcFrames(data->m_ForceCalcFrames), m_Velocity(),
-          m_ScreenPosToggle(false), m_ScreenPosHeld(false), m_PauseFlags(0), m_LightCount(0),
+          m_ScreenPosToggle(false), reserved_131(false), m_PauseFlags(0), m_LightCount(0),
           m_CullsNear(data->m_CullDepth != 0.0f), m_CullDepth(data->m_CullDepth) {
         setBillboard(scene->m_Camera);
     }
@@ -173,8 +181,10 @@ public:
     gfx::SceneObj* m_Scene;  // 0xc0: the scene it is drawn in (its category's draw object)
     u32 m_Category;  // 0xc8
     bool m_IsSuspended;  // 0xcc: its category is suspended (kept when it resumes)
-    bool m_IsFinished;  // 0xcd
-    bool m_IsSkip;  // 0xce
+    // The effect and what it is bound to are shown, as of the last calc; the particles or the model show with
+    // it.
+    bool m_IsShown;  // 0xcd
+    bool m_IsSkip;  // 0xce: the effect's
     u8 pad_cf[0xd0 - 0xcf];
     s16 m_Index;  // 0xd0: the slot in the effect's m_Emitters, -1 once detached
     u8 pad_d2[0xd8 - 0xd2];
@@ -188,7 +198,7 @@ public:
     s32 m_ForceCalcFrames;  // 0x11c: calculated ahead on its first frame, then 0
     nn::util::Float4 m_Velocity;  // 0x120: added to the position every frame
     bool m_ScreenPosToggle;  // 0x130: flipped once the particles are placed on the screen
-    bool m_ScreenPosHeld;  // 0x131: cleared by the constructor
+    bool reserved_131;     // 0x131
     u8 pad_132[0x134 - 0x132];
     u32 m_PauseFlags;  // 0x134: the effect's (the system flags that pause it)
     u32 m_LightCount;  // 0x138: lights made so far (the next light's id)
@@ -211,6 +221,7 @@ static_assert(offsetof(Emitter, m_CullDepth) == 0x15c, "Emitter layout");
 /** A copy of the emitter's light `id`, or an empty light. */
 EmitterLight FindLight(const Emitter* emitter, u64 id);
 
+/** An emitter that plays an emitter set of the vfx library. */
 class EffectEmitter : public Emitter {
 public:
     /**
@@ -234,18 +245,19 @@ static_assert(offsetof(EffectEmitter, m_Handle) == 0x160, "EffectEmitter layout"
 static_assert(offsetof(EffectEmitter, m_HasCustomShader) == 0x170, "EffectEmitter layout");
 
 /**
- * The work buffer a vfx emitter of calculation type 7 gets (nn::vfx::Emitter::m_pUserData; read by the custom
- * field callback). Only its size is known here.
+ * The work buffer of a vfx emitter drawn with custom shader 8 (nn::vfx::Emitter::m_pUserData): six values
+ * that scroll as the camera moves. The shader gets it as a uniform block.
  */
 struct EmitterWork {
-    f32 m_Wrap[6];
+    f32 m_Followed[6];              // 0x00: follow m_Offset smoothly
     u8 pad_18[0x20 - 0x18];
-    f32 m_Offset[6];
+    f32 m_Offset[6];                // 0x20: how far each has scrolled, kept between 0 and 1
     u8 pad_38[0x40 - 0x38];
-    nn::util::Float3 m_PrevCamPos;
+    nn::util::Float3 m_PrevCamPos;  // 0x40
 };
 static_assert(sizeof(EmitterWork) == 0x4c, "EmitterWork layout");
 
+/** The effect emitter the game uses. */
 class NormalEmitter : public EffectEmitter {
 public:
     NormalEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId, const char* name,
@@ -275,6 +287,7 @@ static_assert(sizeof(NormalEmitter) == 0x180, "NormalEmitter layout");
 static_assert(offsetof(NormalEmitter, m_IsVisible) == 0x171, "NormalEmitter layout");
 static_assert(offsetof(NormalEmitter, m_IsStopCalc) == 0x172, "NormalEmitter layout");
 
+/** An emitter that shows a model and plays its animations. */
 class ModelEmitter : public Emitter {
 public:
     /** Shows the model `name` of the resource file `file`. */
@@ -292,7 +305,7 @@ public:
     /** The part of calc that moves and places the model once its delay is over. */
     inline void updateTransform();
 
-    bool m_IsKilled;  // 0x160
+    bool m_IsKilled;  // 0x160: it ends at the next calc
     gfx::models::EffectModelObj* m_Model;  // 0x168
 };
 static_assert(sizeof(ModelEmitter) == 0x170, "ModelEmitter layout");

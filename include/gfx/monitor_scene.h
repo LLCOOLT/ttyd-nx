@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::MonitorScene (RTTI: derived from gfx::SceneObj): a scene drawn at 1280x720 into a texture of its own,
-// which the scene m_SourceScene's models then show in place of their albedo (their ReplaceAlbedoComponent).
-// Method names with an underscore and `update` come from the lambdas' RTTI; member names are invented.
+// gfx::MonitorScene: a scene drawn at 1280x720 into a texture of its own, which the scene m_SourceScene's
+// models then show in place of their albedo (their ReplaceAlbedoComponent). Member names are invented.
 
 #include "gfx/scene_obj.h"
 #include "gfx/uniform_buffer.h"
@@ -10,21 +9,22 @@
 
 namespace gfx {
 
+/** Draws a scene into a texture, which monitors in the scene show. */
 class MonitorScene : public SceneObj {
 public:
-    /** Inlined into wld::GfxObj::initialize ("monitorScene"). */
+    /** Made by wld::GfxObj::initialize ("monitorScene"). */
     explicit MonitorScene(Manager& manager) : SceneObj(manager) { m_UpdateMode = UPDATE_MODE_NONE; }
     ~MonitorScene() override;
 
     /** Finalizes the texture, then the scene; false. */
     bool destroy() override;
-    /** update(). */
+    /** Updates the scene and the models that show it. */
     void calc() override;
-    /** Empty. */
+    /** Has nothing to prepare. */
     void prepareDraw() override;
     /** Draws the scene's elements into m_Target. */
     void draw(CommandBuffer& buffer) override;
-    /** The monitor's fixed size. */
+    /** The width of the picture. */
     f32 getWidth() const override;
     f32 getHeight() const override;
 

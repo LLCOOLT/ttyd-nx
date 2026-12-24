@@ -24,14 +24,14 @@ namespace kpa {
 /**
  * An order of a character model's transform that scrolls a background with the field's camera: the character
  * follows the camera along X (with m_IsFollowX), and its model's animation frame is the camera's X times
- * m_AnimSpeed, wrapped to the animation's length (RTTI kpa::SortOrderCameraBind; SetupScrollBg).
+ * m_AnimSpeed, wrapped to the animation's length. SetupScrollBg makes it.
  */
 class SortOrderCameraBind : public gfx::SrtOrder {
 public:
     explicit SortOrderCameraBind(gfx::Srt* owner) : gfx::SrtOrder(owner, "<?>") {}
     ~SortOrderCameraBind() override;
 
-    /** Through a setter: the bool is widened at the store, not at entry. */
+    /** Sets whether the background's character follows the camera along X. */
     void setFollowX(bool isFollowX) { m_IsFollowX = isFollowX; }
 
     /** Moves the background along with the camera, each frame. */

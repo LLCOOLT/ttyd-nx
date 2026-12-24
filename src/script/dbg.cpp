@@ -270,6 +270,7 @@ void CallWindowFunc(asIScriptFunction* func, const as::ScriptHandle& script, Deb
     }
 }
 
+/** The entry of a window that opens inside `window`; `func` is the script function that fills it. */
 ChildWindow::ChildWindow(asIScriptFunction* func, CScriptAny* arg, asIScriptFunction* destructorCallback,
                          ui::ColorType displayColorType, DebugWindow* window, u32 windowId) {
     m_Func = func;
@@ -443,6 +444,7 @@ inline void DebugWindow::AddRadioButton(const as::string& button_name, s32 index
     AddEntry(GetButtonPath(button_name).c_str());
 }
 
+/** A window without a name is the root window of a script. */
 DebugWindow::DebugWindow() : m_ParentDebugWindow(nullptr) {
     m_WindowId = ScriptRootWindowID;
     m_LastWindowId = 0;
@@ -475,6 +477,7 @@ void DebugWindow::AddRef() {
     m_RefCount++;
 }
 
+/** Gives back the script functions, the argument and the parent window. */
 ChildWindow::~ChildWindow() {
     m_Func->Release();
     if (m_Arg != nullptr) {
@@ -496,6 +499,7 @@ void DebugWindow::Release() {
 // FAKE: `used` keeps the empty member, which the game has too, though nothing refers to it.
 __attribute__((used)) void DebugWindow::Update() {}
 
+/** Deletes the windows in this one and the script functions of its rows. */
 DebugWindow::~DebugWindow() {
     for (std::list<ChildWindow*>::iterator it = m_ChildWindows.begin(); it != m_ChildWindows.end(); ++it) {
         delete *it;

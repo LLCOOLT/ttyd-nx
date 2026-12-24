@@ -190,9 +190,7 @@ public:
     /** The scene animations (a light archive's light settings) and their count. */
     const ResSceneAnim* GetSceneAnim(int index) const { return &m_pSceneAnimArray[index]; }
     /**
-     * The scene animation called `name`, or null (inlined: the dictionary search). No test of the
-     * array here: the caller's null test becomes it, and the index is computed before that test
-     * (main's `sbfx`/`madd`; with the test inside, the index joins the multiply as an `smaddl`).
+     * The scene animation called `name`, or null. The array itself is not tested for null.
      */
     const ResSceneAnim* FindSceneAnim(const char* name) const {
         if (m_pSceneAnimDic == nullptr) {

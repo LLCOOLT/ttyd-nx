@@ -1,3 +1,5 @@
+// save::Storage and save::Manager: reading and writing the encrypted files of the save data on a thread of their own.
+
 #include <string.h>
 
 #include <stddef.h>
@@ -67,6 +69,7 @@ const size_t HEADER_SIZE = 0x30;
 
 }  // namespace
 
+/** Nothing mounted yet; makes the thread that reads and writes. */
 Storage::Storage() : m_UserHandle(), m_User(), m_Tasks(new StorageTasks()), m_Current(nullptr) {
     m_Result = nn::Result();
     m_File.handle = nullptr;
@@ -173,7 +176,7 @@ nn::Result Storage::write(const void* buffer, size_t size) {
     return m_Result;
 }
 
-/** Deletes the file `path`. */
+/** Mounts the save data, deletes the file `path` and unmounts again. */
 nn::Result Storage::remove(const char* path) {
     mount();
     m_Result = nn::fs::DeleteFile(path);
@@ -190,6 +193,7 @@ nn::Result Storage::remove(const char* path) {
     return m_Result;
 }
 
+/** Starts the save thread with every slot free. */
 StorageTasks::StorageTasks() : m_Slots() {
     nn::os::MessageQueueType* queue = &m_Queue;
     memset(&m_Thread, 0, offsetof(StorageTasks, m_QueueBuffer) + sizeof(m_QueueBuffer));
@@ -221,6 +225,7 @@ void StorageTasks::ThreadFunc(void* arg) {
     }
 }
 
+/** Sets up the paths of the save data and the objects that hold it. */
 Manager::Manager() {
     Paths* paths = new Paths;
     const char* path = "save:/data00_0.bin";

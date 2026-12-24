@@ -28,8 +28,7 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
 // The effects of a damage number `num` from `pos`: one per point up to 9 (fanned over 60
 // degrees), up to 32 for two digits and 32 in a tight fan for three, each burst while the effect
 // manager has room (fewer than its capacity, read once, less 100).
-// FAKE: a macro, not an inline function: the original keeps a place on the stack for each burst's unused
-// EffectHandle.
+// FAKE: a macro, not an inline function, which gives the caller the original's code.
 #define BURST_DAMAGE_EFFECTS(label, pos, num, isPlayer)                                            \
     if (num >= 1) {                                                                                \
         s32 max = g_BattleWork->m_EffectManager->m_EffectMax;                                      \
@@ -118,7 +117,7 @@ UIDamage::~UIDamage() {}
 
 /** Loads the numbers for damage and recovery. */
 void UIDamage::entry() {
-    m_State = 0;
+    m_State = UI_STATE_NONE;
     for (s32 i = 0; i < DAMAGE_NUMBER_MAX; i++) {
         m_Numbers[i].m_Kind = DAMAGE_NUMBER_KIND_NONE;
         m_Numbers[i].m_Position = math::Vec3::Zero();
@@ -135,10 +134,7 @@ void UIDamage::entry() {
     UIBase::entry();
 }
 
-/**
- * A position with its depth replaced: x and y copied lane by lane into a zero vector. (set_z would insert
- * into the old vector instead.)
- */
+/** Replaces the depth of `position`, through a second vector as in the original. */
 static inline void SetDepth(math::Vec3& position, f32 depth) {
     math::Vec3 moved;
     moved.SetX(position.get_x());
@@ -157,14 +153,13 @@ static inline void FinishNumber(UIDamage::Number& number, UILayer* layer) {
 
 /** Keeps the numbers over the units they belong to, and frees each once its animation is over. */
 void UIDamage::draw() {
-    if (m_State == 1) {
+    if (m_State == UI_STATE_READY) {
         f32 upperLower = data::GetParamData("DAMAGE_UI_LIMIT_SCREEN_UPPER_LOWER", 0)->m_Value;
         f32 leftRight = data::GetParamData("DAMAGE_UI_LIMIT_SCREEN_LEFT_RIGHT", 0)->m_Value;
         f32 left = leftRight - 960.0f;
         f32 right = 960.0f - leftRight;
         f32 bottom = upperLower - 540.0f;
         f32 top = 540.0f - upperLower;
-        // A count beside the walking pointer, as in the original.
         Number* it = m_Numbers;
         for (s64 i = 0; i < DAMAGE_NUMBER_MAX; i++, it++) {
             Number& number = *it;
@@ -191,7 +186,6 @@ void UIDamage::draw() {
                     number.m_Damage->m_Position._v = math::Vec3(screen.get_x(), screen.get_y() - 60.0f, m_Depth)._v;
                 }
                 break;
-            // The two heal kinds as separate cases, as in the original.
             case DAMAGE_NUMBER_KIND_HEAL_HP:
                 if (number.m_Recovery->isAnimeLooped(0)) {
                     FinishNumber(number, number.m_Recovery);
@@ -242,7 +236,6 @@ void UIDamage::damageHP(f32 x, f32 y, f32 z, s32 num, bool isPlayer) {
     }
     BURST_DAMAGE_EFFECTS("Eff_CMN_GEN_Star_Hit", pos, num, isPlayer);
 }
-
 
 /** A number that is not in use, or null, placed in front of those already shown. */
 UIDamage::Number* UIDamage::getFreeNumber() {
@@ -444,7 +437,7 @@ void UIDamage::setup() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     show();
     m_Ready = true;
-    m_State = 1;
+    m_State = UI_STATE_READY;
 }
 
 /** The object's kind, by which Manager::getUI finds it. */

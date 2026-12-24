@@ -12,6 +12,7 @@
 #include "script/game.h"
 #include "sys/qqsort.h"
 #include "wld/fld/nannpc.h"
+#include "wld/fld/nannpc/constants.h"
 
 namespace wld {
 namespace fld {
@@ -19,7 +20,7 @@ namespace nannpc {
 
 Work g_Work;
 char g_NameBuffer[0x10];
-/** The unit's initialiser constructs both and registers their destructor. */
+/** The large crowd's works: the field's and the battle's. */
 MassWork g_MassWork[2];
 
 MassWork& GetMassWorkOutOfLine() {
@@ -56,9 +57,6 @@ static inline NanNpc* FindNpc(const Id& id) {
     return nullptr;
 }
 
-// The crowd NPC flags Separate reads.
-const u16 NFLAG_FIXED_PUSH = 2;  // pushes the others by a fixed 0.1 rather than by its speed
-const u16 NFLAG_SEPARATE = 4;    // takes part in the separation
 
 /** `v` in the ground plane, scaled to length 1; (1, 0, 0) for the zero vector. */
 static math::Vec3 GroundDir(const math::Vec3& v) {
@@ -87,14 +85,14 @@ void Separate() {
 
     // Each pair closer than the first's width pushes apart; one just in front steps back.
     for (NanNpc* npc = g_Work.table; npc < g_Work.table + g_Work.tableSize; npc++) {
-        if (!(npc->flags & NFLAG_SEPARATE)) {
+        if (!(npc->flags & NANNPC_FLAG_Option)) {
             continue;
         }
-        f32 strength = (npc->flags & NFLAG_FIXED_PUSH)
+        f32 strength = (npc->flags & NANNPC_FLAG_NoDisp)  // a hidden one pushes the others by a fixed 0.1
                            ? 0.1f
                            : math::Vec3Static::Distance(math::Vec3Static::Zero(), npc->velocity) * 0.44f;
         for (NanNpc* other = g_Work.table; other < g_Work.table + g_Work.tableSize; other++) {
-            if ((other->flags & NFLAG_SEPARATE) && other != npc) {
+            if ((other->flags & NANNPC_FLAG_Option) && other != npc) {
                 math::Vec3 diff = npc->pos - other->pos;
                 f32 dist = diff.XZ().Length();
                 if (dist <= npc->width) {
@@ -121,7 +119,7 @@ void Separate() {
     // The NPCs that move by themselves are drawn back toward where they were, and stepped back
     // (at most 50 times) until they stand in one of the boxes.
     for (NanNpc* npc = g_Work.table; npc < g_Work.table + g_Work.tableSize; npc++) {
-        if ((npc->flags & (NFLAG_FIXED_PUSH | NFLAG_SEPARATE)) != NFLAG_SEPARATE) {
+        if ((npc->flags & (NANNPC_FLAG_NoDisp | NANNPC_FLAG_Option)) != NANNPC_FLAG_Option) {
             continue;
         }
         math::Vec3 back = npc->prevPos - npc->pos;
@@ -148,7 +146,7 @@ void Separate() {
 
     // The push moves the NPC and dies down.
     for (NanNpc* npc = g_Work.table; npc < g_Work.table + g_Work.tableSize; npc++) {
-        if (!(npc->flags & NFLAG_SEPARATE)) {
+        if (!(npc->flags & NANNPC_FLAG_Option)) {
             continue;
         }
         math::Vec3 velocity = npc->velocity;
@@ -194,7 +192,7 @@ void UpdateWithAnime() {
         }
         npc.paper->texId = anime;
         npc.paper->dir = -npc.dir;
-        bool hidden = (npc.flags & 2) != 0;
+        bool hidden = (npc.flags & NANNPC_FLAG_NoDisp) != 0;
         MassNpc* paper = npc.paper;
         if (hidden) {
             // Hidden: out of sight below the map.
@@ -250,9 +248,9 @@ void Setup(const Entry* entries, const u16* animeIds, void (*init)(), void (*mai
     }
 }
 
-/** Sorts the crowd NPCs by their depth. */
+/** Sorts the crowd NPCs by their depth, when the crowd is drawn see-through. */
 void Sort() {
-    if (!(g_Work.flags & 1)) {
+    if (!(g_Work.flags & NANNPCWORK_FLAG_Alpha)) {
         return;
     }
     for (s32 i = GetMassWork().num - 1; i >= 0; i--) {
@@ -270,7 +268,7 @@ void InitPoses() {
     s32 num = work.num;
     MassNpc* pose = work.table.get();
     for (s32 i = num; i > 0; i--, pose++) {
-        pose->flags = 3;
+        pose->flags = EXTPOSE_FLAG_DispOn | EXTPOSE_FLAG_Pera;
         pose->dir = 0.0f;
         pose->mtx = math::Mtx43::Identity();
         pose->pos = math::Vec3(0.0f, -1000.0f, 0.0f);
@@ -289,7 +287,7 @@ void Main() {
     }
 }
 
-// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
+// FAKE: noescape: tells the compiler that the function does not keep the address.
 void AddNpc(__attribute__((noescape)) const Id& id) {
     auto* tableRef = &GetMassWork().table;
     // FAKE: keeps the choice of the crowd's table apart from the read of it.
@@ -362,7 +360,7 @@ __attribute__((noinline)) void SetSize(__attribute__((noescape)) const Id& id, f
     npc->width = width;
 }
 
-/** The table setter's body, shared by both overloads. */
+/** Gives `npc` one motion of `table`, for both SetAnimeTable. */
 static inline void SetAnimeTableCore(NanNpc* npc, const s16* table, f32 rate) {
     s32 num = 0;
     while (table[num] != -1) {
@@ -438,8 +436,7 @@ __attribute__((noinline)) void SetNFlag(__attribute__((noescape)) const Id& id, 
     if (clear == 0) {
         npc->flags |= flag;
     } else {
-        // FAKE: barrier: keeps each arm's load and store apart, so the store through the possibly
-        // null `npc` is not merged below the test and the not-found path is kept.
+        // FAKE: keeps the two ways apart; the compiler would make one store of the two.
         FAKE_BARRIER();
         npc->flags &= ~flag;
     }

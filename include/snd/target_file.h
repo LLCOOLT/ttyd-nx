@@ -4,11 +4,11 @@
 // (file access through the game's file system, derived from snd::target::File and ElfFile),
 // snd::Memory (the memory the file system loads their data into) and snd::TargetVibration
 // (controller vibration). Class names come from the RTTI; members are named after what the code
-// does (NAME_PROVENANCE.md).
+// does (docs/NAME_PROVENANCE.md).
 
+#include "fs/memory.h"
 #include "hid/joy_vibration.h"
 #include "nn/hid/hid_Vibration.h"
-#include "nn/nn_MemoryResource.h"
 #include "snd/handle_ptr.h"
 #include "snd/target/file.h"
 #include "types.h"
@@ -26,7 +26,7 @@ class ElfLoader;
 }
 
 /** Heap 1 of the game's memory manager as a memory resource. */
-class Memory : public nn::MemoryResource {
+class Memory : public fs::Memory {
 public:
     ~Memory() override {}
 
@@ -87,14 +87,14 @@ static_assert(sizeof(TargetElfFile) == 0xc8, "TargetElfFile layout");
 static_assert(offsetof(TargetElfFile, m_File) == 0xb0, "TargetElfFile layout");
 static_assert(offsetof(TargetElfFile, m_Loader) == 0xc0, "TargetElfFile layout");
 
-/** The vibration of one controller: a player per motor (left, right) fed from vibration files. */
-// FAKE: the first fields are in a polymorphic base set by its constructor, so that they are stored
-// before TargetVibration's vtable.
-class TargetVibrationBase {
+namespace target {
+
+/** What the sound library knows of a controller's vibration (class name from RTTI). */
+class Vibration {
 public:
-    TargetVibrationBase(Manager* owner, s32 npad)
+    Vibration(Manager* owner, s32 npad)
         : m_Owner(owner), m_LeftScale(1.0f), m_RightScale(1.0f), m_FrequencyRate(0.0f), m_Npad(npad) {}
-    virtual ~TargetVibrationBase() {}
+    virtual ~Vibration() {}
 
     Manager* m_Owner;      // 0x08
     f32 m_LeftScale;       // 0x10
@@ -102,10 +102,13 @@ public:
     f32 m_FrequencyRate;   // 0x18
     s32 m_Npad;            // 0x1c
 };
-static_assert(sizeof(TargetVibrationBase) == 0x20, "TargetVibrationBase layout");
-static_assert(offsetof(TargetVibrationBase, m_Npad) == 0x1c, "TargetVibrationBase layout");
+static_assert(sizeof(Vibration) == 0x20, "Vibration layout");
+static_assert(offsetof(Vibration, m_Npad) == 0x1c, "Vibration layout");
 
-class TargetVibration : public TargetVibrationBase {
+}  // namespace target
+
+/** The vibration of one controller: a player per motor (left, right) fed from vibration files. */
+class TargetVibration : public target::Vibration {
 public:
     /** Makes the two players on the motors of controller `npad`. */
     TargetVibration(Manager* owner, s32 npad);

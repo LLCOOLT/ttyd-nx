@@ -7,9 +7,10 @@
 
 namespace gfx {
 
+/** An object that a scene updates with its models but does not draw. */
 class UpdateObj {
 public:
-    /** Inlined into wld::base::Model's constructor. */
+    /** An object called `name`; it belongs to no scene yet. */
     explicit UpdateObj(const char* name = nullptr) : m_State(0) { setName(name); }
     virtual ~UpdateObj();
     /** Deletes the object (wld::base::Model::destroy ends with the deleting destructor as a tail call). */

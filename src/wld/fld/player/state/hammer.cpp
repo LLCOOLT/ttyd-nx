@@ -1,5 +1,4 @@
-// The hammer: wld::fld::player::state::Hammer, Fall and Damage, with Player's hammer members (updateHammerDir,
-// updateHammerHit, endHammer, getMoveStickAngle) and collision::object::ObjRoot::addCylinder.
+// Mario's hammer: the state of the swing, its hits and its effects. The states Fall and Damage are here too.
 
 #include "wld/chr/kind_cast.h"
 #include "wld/fld/chr_views.h"
@@ -92,28 +91,23 @@
 #include "global/c_collision_scene.h"
 #include "global/c_model_wii_u.h"
 #include "dbg/draw_manager.h"
-#include "gfx/cam/viewproj.h"
-#include "gfx/grass_draw_obj.h"
 #include "nn/util/util_Color.h"
-#include "wld/base/model.h"
 #include "gfx/lct/locator.h"
-#include "wld/fld/col/manager.h"
-#include "math/angle.h"
 #include "wld/res/manager.h"
-#include "wld/cam/manager.h"
-#include "collision/hit/relay_point.h"
-#include "math/interp.h"
-#include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
 #include "wld/fld/player/hammer.h"
 #include <limits>
-#include "../player_local.h"
 
 namespace wld {
 namespace fld {
 namespace player {
 
 namespace {
+
+// The sides a paper model shows (PeraCalculator::getSide) that only the hammer has: Mario swings into or out of the
+// screen, seen from the front or from the back.
+const s32 HAMMER_SIDE_FRONT = 4;
+const s32 HAMMER_SIDE_BACK = 5;
 
 /** The groups the NPCs' shapes are in. */
 const u32 HIT_OWNER_OBJECT_FLAGS =
@@ -140,7 +134,7 @@ static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entr
             entry.getBatch()->m_Groups[entry.getBatch()->m_Instances[idx].m_Group].m_Shape)) {
         return false;
     }
-    if (entry.getBatch()->m_Groups[entry.getBatch()->m_Instances[idx].m_Group].m_Flag) {
+    if (entry.getBatch()->m_Groups[entry.getBatch()->m_Instances[idx].m_Group].m_IsUncrushable) {
         return false;
     }
     const gfx::grass::GrassModel* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
@@ -239,7 +233,7 @@ static const HammerSwingAnime s_HammerSwingAnimes[3] = {
     {"ハンマーLv3", 15},
 };
 
-/** The swing's shape on the player's hit shape. */
+/** Adds the shape the swing hits with to the player's hit shape. */
 static void AddSwingShape(Player* player, f32 hammerDir, f32 scale) {
     collision::object::ObjRoot* root = player->m_HitShape;
     std::string name("hammer");
@@ -260,7 +254,7 @@ static void AddSwingShape(Player* player, f32 hammerDir, f32 scale) {
     added->m_Owner = root;
     root->m_Dirty = true;
     added->SetGroup(collision::hit::SHAPE_GROUP_HAMMER);
-    added->m_CollideMask = 0x4455a;
+    added->m_CollideMask = HAMMER_COLLIDE_MASK;
 }
 
 }  // namespace state
@@ -297,14 +291,13 @@ void Fall::enter(Player* player) {
             player->m_HitObj->fallFromWalk = true;
         }
         fromWalk = true;
-        // Main passes a copy of the position (ldp/stp to the stack before the call).
         if (!col::FindHitShape("BB_HIT_FALL", math::Vec3(player->m_Position), 0.0f).empty()) {
             collision::hit::RelayTable& table = collision::hit::GetRelayTable();
             collision::hit::RelayPoint* found = nullptr;
-            for (collision::hit::RelayPoint* point = table.m_Lists[1]; point != nullptr;
+            for (collision::hit::RelayPoint* point = table.m_Lists[collision::hit::HIT_PLACE_HEAD]; point != nullptr;
                  point = point->m_Next) {
                 // The last point of the group, or the first one that stays (as in AirUp).
-                if (point->m_Info->m_Place == 1) {
+                if (point->m_Info->m_Place == collision::hit::HIT_PLACE_HEAD) {
                     found = point;
                     if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                         break;
@@ -357,7 +350,7 @@ void Hammer::enter(Player* player) {
     player->updateHammerDir(&dir, true);
     player->m_SystemCtrl->stopTime = dir.stickPower;
     player->m_SystemCtrl->stickAngle = dir.stickAngle;
-    player->m_Direction.setPeraType(10);
+    player->m_Direction.setPeraType(chr::PeraType_Hammer);
     player->m_SystemCtrl->hammerDir = dir.angle;
     player->m_Dir = dir.angle;
     s32 level = g_MoveWork.hammerLevel;
@@ -393,15 +386,15 @@ void Hammer::reset() {
     m_SwingCount = 0;
     m_HitFrame = 0.0f;
     reserved_20 = -1.0f;
-    m_HitKind = -1;
+    m_HitKind = HAMMER_HIT_KIND_NONE;
     m_HitOwner.assign("");
     m_HitFlags = 0;
     reserved_44 = 0;
     reserved_48 = 0;
     m_HitNormal = math::Vec3::Zero();
     m_HitPos = math::Vec3::Zero();
-    m_HitFrom = math::Vec3::Zero();
-    m_HitTo = math::Vec3::Zero();
+    m_HitHeadPos = math::Vec3::Zero();
+    m_HitHeadDir = math::Vec3::Zero();
     reserved_90[0] = 0;
     reserved_90[1] = 0;
     m_Silent = false;
@@ -635,7 +628,8 @@ void Hammer::update(Player* player) {
         }
     }
     bool hitStop = (hammer->m_HitFlags & HAMMER_HIT) &&
-                   (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4);
+                   (hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT || hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_2 ||
+         hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_4);
     bool blocked = (player->m_StopWait->keepFlags & STOP_KEEP_HAMMER) || hammer->m_Kept ||
                    player->m_Hammer->m_State != HAMMER_STATE_NONE;
     bool onGround = player->isOnGround();
@@ -706,12 +700,12 @@ void Player::updateHammerHit() {
         hammer->m_HitNormal.set_x(result->normal.get_x());
         hammer->m_HitNormal.set_y(result->normal.get_y());
         hammer->m_HitNormal.set_z(result->normal.get_z());
-        hammer->m_HitFrom.set_x(result->from.get_x());
-        hammer->m_HitFrom.set_y(result->from.get_y());
-        hammer->m_HitFrom.set_z(result->from.get_z());
-        hammer->m_HitTo.set_x(result->to.get_x());
-        hammer->m_HitTo.set_y(result->to.get_y());
-        hammer->m_HitTo.set_z(result->to.get_z());
+        hammer->m_HitHeadPos.set_x(result->headPos.get_x());
+        hammer->m_HitHeadPos.set_y(result->headPos.get_y());
+        hammer->m_HitHeadPos.set_z(result->headPos.get_z());
+        hammer->m_HitHeadDir.set_x(result->headDir.get_x());
+        hammer->m_HitHeadDir.set_y(result->headDir.get_y());
+        hammer->m_HitHeadDir.set_z(result->headDir.get_z());
         hammer->m_HitFrame = result->frame;
         if (mesh != nullptr) {
             hammer->m_HitNode = mesh->node;
@@ -747,7 +741,7 @@ void Player::updateHammerHit() {
     }
     // FAKE: the odds keep the hit's block first.
     if (__builtin_expect_with_probability(hit & 1, 1, 0.51)) {
-        m_SystemCtrl->hammerHitAttribute = attribute;
+        m_SystemCtrl->hammerHitMaterial = attribute;
         snd::Handle& signal = m_ModelLoads.m_Model.get()->m_SoundSignal;
         if (signal.isValid()) {
             snd::SoundSignal::Stop(signal.Get<snd::SoundSignal>(), 0.0f);
@@ -791,7 +785,9 @@ void Player::updateHammerHit() {
     f32 endFrame = hammer->m_EndFrame;
     f32 frame = hammer->m_Frame;
     u32 hitFlags = hammer->m_HitFlags;
-    if ((hitFlags & HAMMER_HIT) && (hammer->m_HitKind == 1 || hammer->m_HitKind == 2 || hammer->m_HitKind == 4)) {
+    if ((hitFlags & HAMMER_HIT) && (hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT ||
+                                    hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_2 ||
+         hammer->m_HitKind == HAMMER_HIT_KIND_OBJECT_4)) {
         if (hammer->m_State < HAMMER_STATE_STOP) {
             hammer->m_State = HAMMER_STATE_STOP;
         }
@@ -861,7 +857,7 @@ void Player::updateHammerHit() {
             f32 threshMid;
             f32 threshMax;
             chr::PeraCalculator* pera = m_Direction.m_Pera.get();
-            if (pera != nullptr && (pera->getSide() == 4 || pera->getSide() == 5)) {
+            if (pera != nullptr && (pera->getSide() == HAMMER_SIDE_FRONT || pera->getSide() == HAMMER_SIDE_BACK)) {
                 threshMin = 3.0f;
                 threshMid = 3.8f;
                 threshMax = 4.8f;
@@ -960,8 +956,9 @@ void Player::updateHammerHit() {
                                   hammer->m_HitNormal.get_z() * hammer->m_HitNormal.get_z());
             f32 slope = angleABf(0.0f, 0.0f, horiz, -hammer->m_HitNormal.get_y());
             bool onSlope = slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin && slope <= collision::dbg::g_DebugFlag.m_SlopeAngleMax;
-            if (!onSlope && (m_SystemCtrl->hammerHitAttribute == 10 || m_SystemCtrl->hammerHitAttribute == 102 ||
-                             m_SystemCtrl->hammerHitAttribute == 99)) {
+            if (!onSlope && (m_SystemCtrl->hammerHitMaterial == COL_MATERIAL_WATER ||
+                             m_SystemCtrl->hammerHitMaterial == COL_MATERIAL_WATERSOAP ||
+                             m_SystemCtrl->hammerHitMaterial == COL_MATERIAL_WATERDEEP)) {
                 math::Quat rot = math::Quat::MakeVectorRotation(math::Vec3(0.0f, 0.0f, 1.0f), getDirVec());
                 math::Mtx43 mtx = RotationFrom(rot);
                 math::Vec3 offset = mtx.Transform(math::Vec3(0.0f, 0.0f, 2.5f));
@@ -976,7 +973,7 @@ void Player::updateHammerHit() {
             } else {
                 math::Quat rot = math::Quat::Zero();
                 if (onSlope) {
-                    rot = math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), -hammer->m_HitTo);
+                    rot = math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), -hammer->m_HitHeadDir);
                 } else {
                     math::Vec3 dirVec = getDirVec();
                     if (dirVec.get_z() > -0.99f) {
@@ -987,7 +984,7 @@ void Player::updateHammerHit() {
                 f32 scale = m_HammerEffectScale;
                 __builtin_assume(scale == scale);  // FAKE: keeps the plain float load, as above
                 mtx *= scale;
-                mtx.set_axis_w(hammer->m_HitFrom);
+                mtx.set_axis_w(hammer->m_HitHeadPos);
                 playHammerHitEffect(mtx, onSlope);
             }
             hammer->m_SilentStarted = true;
@@ -997,7 +994,7 @@ void Player::updateHammerHit() {
 
             {
                 collision::shape::AACylinder shake;
-                shake.center = hammer->m_HitFrom - m_Position;
+                shake.center = hammer->m_HitHeadPos - m_Position;
                 shake.radius = g_ActionParam.hammerShakeRadius;
                 shake.height = g_ActionParam.hammerShakeHeight;
                 ActivateHammerShape(this, "hammer_shake", shake, collision::hit::SHAPE_KIND_AACYLINDER,
@@ -1006,7 +1003,7 @@ void Player::updateHammerHit() {
             {
                 collision::shape::AACylinder impact;
                 math::Vec3 playerPos = m_Position;
-                impact.center = hammer->m_HitFrom - playerPos;
+                impact.center = hammer->m_HitHeadPos - playerPos;
                 impact.radius = g_ActionParam.hammerImpactRadius;
                 impact.height = g_ActionParam.hammerImpactHeight;
                 ActivateHammerShape(this, "hammer_impact", impact, collision::hit::SHAPE_KIND_AACYLINDER,
@@ -1014,7 +1011,7 @@ void Player::updateHammerHit() {
             }
             {
                 collision::shape::Sphere damage;
-                damage.center = (hammer->m_HitFrom - m_Position) - (hammer->m_HitTo * 2.0f) / 2.0f;
+                damage.center = (hammer->m_HitHeadPos - m_Position) - (hammer->m_HitHeadDir * 2.0f) / 2.0f;
                 damage.radius = collision::dbg::g_DebugFlag.m_HammerDamageDiameter * 0.5f;
                 ActivateHammerShape(this, "hammer_damage", damage, collision::hit::SHAPE_KIND_SPHERE,
                                     collision::hit::SHAPE_GROUP_HAMMER_DAMAGE);
@@ -1028,7 +1025,7 @@ void Player::updateHammerHit() {
                 gobjManager->m_Manager->m_Renderer->find<gfx::GrassDrawObj>("Grass");
             if (grass != nullptr) {
                 FAKE_USE_VOLATILE(gobjManager);  // FAKE: live on this path too.
-                grass->addInfluencer(AsFloat3(hammer->m_HitFrom), grassRadius, 4);
+                grass->addInfluencer(AsFloat3(hammer->m_HitHeadPos), grassRadius, 4);
             }
 
             for (gfx::GobjManager::ModelEntry& entry : gfx::g_Manager->m_GobjManager->m_Models) {
@@ -1045,7 +1042,7 @@ void Player::updateHammerHit() {
                         if (!CanCrushGobjInstance(entry, i)) {
                             continue;
                         }
-                        math::Vec3 hitFrom = hammer->m_HitFrom;
+                        math::Vec3 hitFrom = hammer->m_HitHeadPos;
                         f32 radius = collision::dbg::g_DebugFlag.m_HammerCrushRadius;
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
                         if (collision::shape::HitSphereAABB(hitFrom, radius, center + instPos, extent)) {
@@ -1062,7 +1059,7 @@ void Player::updateHammerHit() {
                         if (!CanCrushGobjInstance(entry, i)) {
                             continue;
                         }
-                        math::Vec3 hitFrom = hammer->m_HitFrom;
+                        math::Vec3 hitFrom = hammer->m_HitHeadPos;
                         f32 extraRadius = collision::dbg::g_DebugFlag.m_HammerCrushRadius;
                         FAKE_VALUE_FP(extraRadius);  // FAKE: lengthens the ranges here.
                         math::Vec3 instPos = GetBatchInstanceWorldPos(entry, i);
@@ -1212,9 +1209,9 @@ void Player::endHammer() {
     chr::FindPart(m_HitShape, "hammer_impact")->m_Enabled = false;
     chr::FindPart(m_HitShape, "hammer_damage")->m_Enabled = false;
     bool isLeft = m_Direction.isFrontFace();
-    bool isTurnStyle = false;
+    bool isDepthSwing = false;
     if (chr::PeraCalculator* pera = m_Direction.m_Pera.get()) {
-        isTurnStyle = pera->getSide() == 4 || pera->getSide() == 5;
+        isDepthSwing = pera->getSide() == HAMMER_SIDE_FRONT || pera->getSide() == HAMMER_SIDE_BACK;
     }
     m_Hammer->m_State = HAMMER_STATE_NONE;
     m_Hammer->m_HitFlags = 0;
@@ -1222,14 +1219,14 @@ void Player::endHammer() {
     m_SystemCtrl->stickSide = 0;
     // FAKE: the annotation keeps `this` a value of its own.
     Player* self = reinterpret_cast<Player*>(__builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake"));
-    if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
-        self->m_Direction.setPeraType(2);
+    if (m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && m_ModelLoads.hasBackModel()) {
+        self->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
     } else {
-        self->m_Direction.setPeraType(1);
+        self->m_Direction.setPeraType(chr::PeraType_Normal);
     }
     m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
     m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
-    if (isTurnStyle) {
+    if (isDepthSwing) {
         m_Direction.m_Angle = isLeft ? 180.0f : 540.0f;
     }
     if (m_Hammer->m_ShakeHeight > 0.0f) {
@@ -1312,11 +1309,11 @@ f32 Player::getMoveStickAngle(bool raw) {
 
 namespace state {
 
-Damage::Damage(const char* name, s32 id) : State(name, id) {}
+Damage::Damage(const char* name, s32 id) : PlayerState(name, id) {}
 
-Fall::Fall(const char* name, s32 id) : State(name, id) {}
+Fall::Fall(const char* name, s32 id) : PlayerState(name, id) {}
 
-Hammer::Hammer(const char* name, s32 id) : State(name, id) {}
+Hammer::Hammer(const char* name, s32 id) : PlayerState(name, id) {}
 
 /** Mario is hurt and is thrown back. */
 void Damage::enter(Player* player) {

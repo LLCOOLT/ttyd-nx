@@ -24,7 +24,7 @@ static const s32 TESSELLATION_STAGE_BITS = 6;
 
 /** Whether the model is drawn with tessellation: a paper model only while yflip bit 4 is set. */
 static bool UsesTessellation(TessellationComponent* component) {
-    if (component->m_Model->isBatched()) {
+    if (component->m_Model->isPeraChara()) {
         return static_cast<models::PeraChara*>(component->m_Model)->m_YFlipBits[4];
     }
     return true;
@@ -82,7 +82,7 @@ void TessellationComponent::calc() {
     constants->m_Position[0] = position[0];
     constants->m_Position[1] = position[1];
     constants->m_Position[2] = position[2];
-    if (m_Model->isBatched()) {
+    if (m_Model->isPeraChara()) {
         const bool* bits = static_cast<models::PeraChara*>(m_Model)->m_YFlipBits;
         u32 mask = 0;
         for (s32 i = 0; i < 10; i++) {
@@ -106,7 +106,7 @@ static void SetCameraConstants(CommandBuffer& buffer, const Camera* camera) {
  * COLLECT_TYPE_DEFAULT and COLLECT_TYPE_GFX_FILTER_MASK.
  */
 void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (!m_Enabled || (collectType & ~2ull) != 9) {
+    if (!m_Enabled || (collectType & ~2ull) != COLLECT_TYPE_DEFAULT) {
         return;
     }
     if (!UsesTessellation(this) || FindShapeProgram(this, shapeIndex) == nullptr) {
@@ -137,7 +137,7 @@ void TessellationComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Mo
 
 /** Unbinds the hull and domain shaders again. */
 void TessellationComponent::endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if (!m_Enabled || (collectType & ~2ull) != 9) {
+    if (!m_Enabled || (collectType & ~2ull) != COLLECT_TYPE_DEFAULT) {
         return;
     }
     if (!UsesTessellation(this) || FindShapeProgram(this, shapeIndex) == nullptr) {

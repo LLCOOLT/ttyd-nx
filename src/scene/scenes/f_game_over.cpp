@@ -1,3 +1,6 @@
+// scene::scenes::F_GameOver: the game over. It runs the game over's script on an empty map and lets the player go back
+// to the last save or to the title.
+
 #include "scene/scenes/f_game_over.h"
 
 #include "as/context.h"
@@ -50,7 +53,7 @@ void UseRoad(wld::cam::MainCamera* state, bool use) {
     }
 }
 
-/** The cell of offered choice `choice`: one per offered choice before it. */
+/** The cell of the choice `choice` in the window: the number of choices before it that are offered (`choices`). */
 u32 CellOf(u32 choices, s32 choice) {
     u32 cell = 0;
     for (s32 i = 0; i < choice; i++) {
@@ -60,8 +63,8 @@ u32 CellOf(u32 choices, s32 choice) {
 }
 
 /**
- * Opens the game over's choices (with their explanation window) when there is a save to go back
- * to; false when there is none.
+ * Opens the game over's choices (with their explanation window) in `object` when there is a save to go back to; false
+ * when there is none.
  */
 bool OpenSelector(void*& object) {
     msg::pm2::InsertValues values;
@@ -131,6 +134,7 @@ Scene* F_GameOver::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<F_GameOver>(name, 0x32, manager);
 }
 
+/** Removes the scene's files. */
 F_GameOver::~F_GameOver() {
     wld::res::g_ResManager->unloadCategory(RES_CATEGORY_SCENE, false);
     wld::res::g_ResManager->popCategory();
@@ -237,7 +241,7 @@ bool F_GameOver::exec() {
             return true;
         }
         ui::hud::Selector* selector = static_cast<ui::hud::Selector*>(m_Object);
-        if (selector->m_State != 4) {
+        if (selector->m_State != ui::hud::Selector::STATE_CLOSED) {
             return true;
         }
         s32 choice = selector->getChoice();

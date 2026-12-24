@@ -13,8 +13,8 @@ namespace fld {
 namespace cases {
 
 /**
- * Whether `pos` is in the box (when there is one) or else the sphere of an area. The param
- * (m_Box, m_Sphere) is passed as a pointer: its fields are read only on their own paths.
+ * Whether `pos` is in the box (when there is one) or else the sphere of an area; `param` holds the two (m_Box,
+ * m_Sphere).
  */
 template <class P>
 static inline bool IsInArea(const P* param, const math::Vec3& pos) {

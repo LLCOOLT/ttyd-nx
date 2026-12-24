@@ -9,9 +9,7 @@ namespace os {
 struct ThreadType;
 
 /**
- * A typed layout (the field names are not from main). Code that only takes its address sees no
- * difference, but a pointer
- * computed into it (a thunk's this - 24 landing on _nestCount) keeps an i32 type, as in main.
+ * The memory of a mutex. The types of the fields matter to the generated code; their names are invented.
  */
 struct MutexType {
     unsigned char _state;
@@ -36,8 +34,7 @@ void UnlockMutex(MutexType* mutex);
 class Mutex {
 public:
     explicit Mutex(bool recursive) { InitializeMutex(&m_Mutex, recursive, 0); }
-    // FAKE: internal linkage, so every unit that registers a static mutex's destructor with atexit
-    // keeps its own 4-byte copy, as main does.
+    // FAKE: internal linkage, so that every file with a static mutex has its own copy, as in the original.
     __attribute__((internal_linkage)) ~Mutex() { FinalizeMutex(&m_Mutex); }
 
     void Lock() { LockMutex(&m_Mutex); }

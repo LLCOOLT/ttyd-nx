@@ -10,7 +10,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-RangeAction::RangeAction(const char* name, s32 id) : State(name, id), m_Count(0) {}
+RangeAction::RangeAction(const char* name, s32 id) : NpcState(name, id), m_Count(0) {}
 
 /** Stops the main script and runs the script for Mario coming into range. */
 void RangeAction::enter(Npc* npc) {

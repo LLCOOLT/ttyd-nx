@@ -1,7 +1,6 @@
 #pragma once
 
-// System state shared by the sys natives (script namespace `sys`). Defined in a unit
-//  yet.
+// The state of the system that the script functions of namespace `sys` work with, defined in src/main_loop.cpp.
 
 #include "types.h"
 

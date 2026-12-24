@@ -10,7 +10,7 @@ UIScript::~UIScript() {}
 
 /** Marks the object as entered. */
 void UIScript::entry() {
-    m_State = 0;
+    m_State = UI_STATE_NONE;
     UIBase::entry();
 }
 
@@ -47,7 +47,7 @@ void UIScript::hide() {
 /** Shows the object and readies it. */
 void UIScript::setup() {
     show();
-    m_State = 1;
+    m_State = UI_STATE_READY;
     m_Ready = true;
 }
 

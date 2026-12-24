@@ -26,7 +26,7 @@
 #include "wld/fld/player/manager.h"
 #include "wld/manager.h"
 
-// Kept (possibly original): explicit instantiations of the record pool: the game has its functions in this file,
+// Kept (possibly original): explicit instantiations of the record pool: the original has its functions in this file,
 // although every use here is inlined.
 template void util::FastAllocBase<collision::hit::HitInfoUnit, 0, u8>::Pool::Initialize(u8 capacity, u32 alignment);
 template class util::FastAllocMini<collision::hit::HitInfoUnit, 0>;
@@ -34,6 +34,7 @@ template class util::FastAllocMini<collision::hit::HitInfoUnit, 0>;
 namespace collision {
 namespace hit {
 
+/** Frees the hits it holds. */
 HitInfoList::~HitInfoList() {
     for (std::vector<HitInfoUnit*>::iterator it = m_Units.begin(), end = m_Units.end(); it != end; ++it) {
         HitInfoUnit* unit = *it;

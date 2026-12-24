@@ -143,7 +143,7 @@ void EventDistortionFilter::calc() {
  * Copies the screen and draws the distortion over it while the filter is shown and the amplitude is not zero.
  */
 void EventDistortionFilter::draw(CommandBuffer& buffer) {
-    if ((m_Manager->m_StartupMask & 8) == 0) {
+    if ((m_Manager->m_DrawMask & Manager::DRAW_MASK_EVENT_FILTERS) == 0) {
         return;
     }
     if (std::fabs(m_Amplitude * m_Intensity) < FLT_EPSILON) {
@@ -192,7 +192,7 @@ void EventDistortionFilter::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-/** Takes no event. */
+/** Takes no events. */
 bool EventDistortionFilter::onEvent(s32 event, const void* arg) {
     return false;
 }

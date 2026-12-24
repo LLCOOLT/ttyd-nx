@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::fx::FxCpuLightLimiter: the light limiter computed on the CPU (class name from RTTI); snd::target::FxCpuLightLimiterNX is its back-end version.
+// snd::fx::FxCpuLightLimiter: the light limiter computed on the CPU (class name from RTTI);
+// snd::target::FxCpuLightLimiterNX is its back-end version.
 
 #include "snd/fx/fx_base.h"
 #include "snd/fx/fx_light_limiter.h"

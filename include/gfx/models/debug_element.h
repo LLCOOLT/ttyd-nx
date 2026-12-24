@@ -3,8 +3,8 @@
 namespace gfx {
 namespace models {
 
-// FAKE: whether DefaultObj::collect adds an element for debugging; always false. Out of line
-// (src/gfx/element_manager.cpp), so the element is dropped at the link only.
+// Whether DefaultObj::collect adds an element for debugging; always false.
+// FAKE: defined in src/gfx/element_manager.cpp, so that the element is only dropped at the link.
 bool IsDebugElementShown();
 
 }  // namespace models

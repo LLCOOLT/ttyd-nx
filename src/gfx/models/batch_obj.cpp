@@ -116,7 +116,7 @@ BatchObj::BatchObj(Manager& manager, ::util::PtrHolder<SceneObj> scene, const Mo
     {
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = "Pool_BatchObj";
-        memoryArg.m_PoolProperty = 0x22;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = 0x24000;
         Manager* gfxManager = m_Manager;
         GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);
@@ -301,7 +301,7 @@ void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& ma
         group.m_CullsBehind = true;
         group.m_CullsByDistance = false;
         group.m_CullDistance = 0.0f;
-        group.m_Flag = false;
+        group.m_IsUncrushable = false;
         m_Groups.emplace_back(group);
     } else {
         m_Groups.back().m_Count++;
@@ -317,6 +317,7 @@ void BatchObj::addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& ma
     m_Instances.emplace_back(instance);
 }
 
+/** Instance `index` of the batch. */
 BatchObj::Instance& BatchObj::getInstance(s32 index) {
     return m_Instances[index];
 }
@@ -345,7 +346,7 @@ void BatchObj::setCullDistance(const char* bonePrefix, f32 distance, bool scener
     }
 }
 
-/** Sets Group::m_Flag of the groups whose bone name starts with `bonePrefix`. */
+/** Sets Group::m_IsUncrushable of the groups whose bone name starts with `bonePrefix`. */
 void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
     if (m_Source == nullptr) {
         return;
@@ -353,7 +354,7 @@ void BatchObj::setGroupFlag(const char* bonePrefix, bool flag) {
     for (Group& group : m_Groups) {
         const char* bone = m_Source->getShapeBoneName(group.m_Shape);
         if (bone != nullptr && StartsWith(std::string(bone), bonePrefix)) {
-            group.m_Flag = flag;
+            group.m_IsUncrushable = flag;
         }
     }
 }

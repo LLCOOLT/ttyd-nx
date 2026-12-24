@@ -13,21 +13,20 @@ namespace as {
 // The heap the pools fall back to.
 static const s32 POOL_HEAP = 4;
 
-// The pools (0x71025451c8 onward, 0x48 bytes each); their static initialiser is 0x71003be6c0.
+// The pools, one for each size class.
 static FastAlloc<Memory32, 0> s_Pool32;
 static FastAlloc<Memory64, 0> s_Pool64;
 static FastAlloc<Memory128, 0> s_Pool128;
 static FastAlloc<Memory256, 0> s_Pool256;
 static FastAlloc<Memory384, 0> s_Pool384;
 static FastAlloc<Memory512, 0> s_Pool512;
-// Set once the pools are set up (0x7102545370).
+// Set once the pools are set up. Nothing reads it.
 static bool s_PoolsReady;
-// The blocks handed out by the pools, and by the heap when no pool took the size (0x7102545378,
-// 0x71025451c0).
+// The blocks handed out by the pools, and by the heap when no pool took the size. Nothing reads them.
 static s32 s_PoolAllocCount;
 static s32 s_HeapAllocCount;
 
-// Gives a pool `count` blocks, every one free.
+/** Gives a pool `count` blocks, every one free. */
 template <class T>
 static void CreatePool(FastAlloc<T, 0>& pool, s32 count) {
     pool.m_List.destroy();
@@ -41,14 +40,15 @@ static void CreatePool(FastAlloc<T, 0>& pool, s32 count) {
     pool.m_Initialized = true;
 }
 
+/** Frees the pool's storage. */
 template <class T>
 static void DestroyPool(FastAlloc<T, 0>& pool) {
     pool.m_List.destroy();
     pool.m_Initialized = false;
 }
 
-// Takes a free block of `pool` into `block`; false when it is full or has no storage.
-// FAKE: always_inline: main inlines the list's alloc for all six pools; clang keeps the last two calls.
+/** Takes a free block of `pool` into `block`; false when it is full or has no storage. */
+// FAKE: always_inline: the original has a copy for each of the six pools, where the compiler would call the last two.
 template <class T>
 __attribute__((always_inline)) static bool TakeBlock(FastAlloc<T, 0>& pool, void*& block) {
     if (pool.m_List.m_Used == pool.m_List.m_Capacity) {
@@ -62,9 +62,8 @@ __attribute__((always_inline)) static bool TakeBlock(FastAlloc<T, 0>& pool, void
     return true;
 }
 
-// Gives `ptr` back to `pool` if it is one of its blocks.
-// always_inline: main inlines all six pools into PoolFree; clang keeps the last one a call.
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Gives `ptr` back to `pool` if it is one of its blocks. */
+// FAKE: always_inline: the original has a copy for each of the six pools, where the compiler would call the last one.
 template <class T>
 __attribute__((always_inline)) static bool GiveBlock(FastAlloc<T, 0>& pool, void* ptr) {
     u32 index = static_cast<u32>((reinterpret_cast<uintptr_t>(ptr) -
@@ -79,7 +78,7 @@ __attribute__((always_inline)) static bool GiveBlock(FastAlloc<T, 0>& pool, void
     return true;
 }
 
-// 0x71003bd680
+/** Sets up the size-class pools (as::Manager::initialize). */
 void InitializePools() {
     CreatePool(s_Pool32, 0x30000);
     CreatePool(s_Pool64, 0x1c000);
@@ -90,7 +89,7 @@ void InitializePools() {
     s_PoolsReady = true;
 }
 
-// 0x71003bdcd0
+/** Frees the pools (as::Manager::finalize). */
 void FinalizePools() {
     DestroyPool(s_Pool32);
     DestroyPool(s_Pool64);
@@ -101,7 +100,10 @@ void FinalizePools() {
     s_PoolsReady = false;
 }
 
-// 0x71003bdfb0
+/**
+ * A block of the smallest size class that fits `size`; from the heap POOL_HEAP when none fits or the pool is full, and
+ * from the default heap while no manager exists.
+ */
 void* PoolAlloc(size_t size) {
     // Before the manager exists every block comes from the default heap.
     s32 heap = 0;
@@ -141,7 +143,7 @@ void* PoolAlloc(size_t size) {
     return mem::g_Manager->Alloc(size, 0x10, heap);
 }
 
-// 0x71003be2b0
+/** Gives a block of PoolAlloc back to the pool or the heap it came from. */
 void PoolFree(void* ptr) {
     if (!g_ManagerExists) {
         mem::g_Manager->Free(ptr);
@@ -160,16 +162,16 @@ void PoolFree(void* ptr) {
     }
 }
 
-// 0x71003be4b0
+/** PoolAlloc as the script engine's allocation function. */
 void* ScriptAlloc(size_t size) { return PoolAlloc(size); }
 
-// 0x71003be4c0
+/** PoolFree as the script engine's release function. */
 void ScriptFree(void* ptr) { PoolFree(ptr); }
 
-// 0x71003be4d0
+/** A block of the default heap, aligned to 16 bytes. */
 void* Alloc(size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
-// 0x71003be4f0
+/** Frees a block of Alloc. */
 void Free(void* ptr) { mem::g_Manager->Free(ptr); }
 
 }  // namespace as

@@ -1,3 +1,5 @@
+// snd::fnd::ElfLoader: makes a data module (an ELF file) usable in memory and finds its symbols by name.
+
 #include "snd/voice.h"
 
 #include <string.h>
@@ -6,9 +8,9 @@
 
 namespace snd {
 
-
 namespace fnd {
 
+/** Takes a module of `size` bytes and loads it. */
 ElfLoader::ElfLoader(const void* image, size_t size)
     : m_Image(nullptr), m_Sections(nullptr), m_RelaRodata(nullptr), m_Rodata(nullptr),
       m_RelaData(nullptr), m_Data(nullptr), m_Symtab(nullptr), m_Strtab(nullptr),
@@ -114,7 +116,7 @@ void ElfLoader::Load(const void* image) {
     Relocate(m_Data, m_RelaData);
 }
 
-/** The address of the global symbol `name`, or null, and the same for a qualified C++ name. */
+/** The address of the global symbol `name`, null if there is none. */
 void* ElfLoader::FindSymbol(const char* name) {
     std::map<std::string, const void*>::iterator it = m_Cache.find(name);
     if (it != m_Cache.end()) {

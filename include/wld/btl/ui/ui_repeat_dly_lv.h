@@ -1,7 +1,6 @@
 #pragma once
 
-// The gauge display of the action commands that mash a button or the stick by levels (RTTI
-// wld::btl::ui::UIRepeatDlyLv, vtable).
+// The gauge display of the action commands that mash a button or the stick by levels.
 
 #include <stddef.h>
 
@@ -32,7 +31,7 @@ public:
         return &s_Type;
     }
 
-    // draw: the keys, the gauge and their sounds of the running command (inlined).
+    // draw: the keys, the gauge and their sounds of the running command.
     void drawAC();
     // Opens the display when the command starts.
     void start();

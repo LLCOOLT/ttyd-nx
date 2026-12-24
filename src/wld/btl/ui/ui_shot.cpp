@@ -74,7 +74,7 @@ void UIShot::draw() {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             // The arrow turns while a throw is aimed.
-            if (ac->m_Timer == 1000 || ac->m_Timer == 1001) {
+            if (ac->m_Timer == AC_STEP_WAIT || ac->m_Timer == AC_STEP_HOLD) {
                 m_Arrow->show();
                 m_Arrow->setLocatorRotate(
                     "Export", 0.0f, 0.0f,
@@ -85,11 +85,11 @@ void UIShot::draw() {
             for (s32 i = 0; i < SHOT_BUTTON_COUNT; i++) {
                 if (i == ac->m_ShotIndex) {
                     switch (ac->m_Timer) {
-                    case 1000:
+                    case AC_STEP_WAIT:
                         m_Buttons[i]->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                         m_Buttons[i]->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                         break;
-                    case 1001:
+                    case AC_STEP_HOLD:
                         m_Buttons[i]->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                         m_Buttons[i]->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                         break;
@@ -165,7 +165,8 @@ void UIShot::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIShot::setup() {
-    if (m_Base->isReady() && m_Arrow->isReady() && m_InputBase->isReady() && m_Buttons[0]->isReady() && m_Buttons[1]->isReady() && m_Buttons[2]->isReady()) {
+    if (m_Base->isReady() && m_Arrow->isReady() && m_InputBase->isReady() && m_Buttons[0]->isReady() &&
+        m_Buttons[1]->isReady() && m_Buttons[2]->isReady()) {
         m_Base->createLocator("Lct_Arrow_Front");
         m_Base->createLocator("Lct_Key_Front");
         m_Base->createLocator("Lct_Arrow_Back");

@@ -28,7 +28,7 @@
 namespace snd {
 namespace fnd {
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, as in the original.
 template class StringFind<wld::btl::data::WEAPON>;
 template class StringFindSearchData<wld::btl::data::WEAPON>;
 template class StringFind<wld::btl::data::UNITDATA>;
@@ -65,7 +65,8 @@ namespace btl {
 
 namespace data {
 // The battle placements (dispos) of the area and the common ones.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposRes;
 __attribute__((visibility("hidden"))) res::ResHandle g_DisposCommonRes;
 // The unit, parts and pose modules.
@@ -126,7 +127,7 @@ namespace data {
 // The area LoadDispos last loaded.
 __attribute__((visibility("hidden"))) std::string g_DisposArea;
 
-/** The tables by name (0x20 apart). */
+/** The tables: each finds its data by name. */
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<WEAPON> g_WeaponTable(0x400);
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITDATA> g_UnitDataTable(0x200);
 __attribute__((visibility("hidden"))) snd::fnd::StringFind<UNITFIXDATA> g_UnitFixDataTable(0x100);
@@ -228,8 +229,8 @@ inline void AddModuleDefenceAttrData(const res::ResHandle& handle) {
 }  // namespace
 
 /**
- * The defences, defence attributes and resistances the unit itself holds: the variants the units switch to
- * (turned over, guarding, on the ceiling).
+ * The defences, defence attributes and resistances (REGIST_*) that some units switch to in battle: when
+ * turned over, when they guard, or on the ceiling. The enemies' usual ones are in the data modules.
  */
 static s32 s_PartyNokotarouDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyCrimsonMetDefenceTurn[unit::DEFENCE_MAX];
@@ -241,7 +242,10 @@ static s32 s_EnemyGessoDefenceAttrCeil[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
-static s32 s_EnemyTogenokoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyTogenokoDefenceAttrGuard[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+};
 static s32 s_EnemyNokonokoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemySinnosukeDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogedarumaDefenceTurn[unit::DEFENCE_MAX];
@@ -250,7 +254,10 @@ static s32 s_EnemyNokonokoFighterDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogezoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogezoDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
-static s32 s_EnemyTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+};
 static s32 s_EnemyHyperSinnosukeDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyCrimsonTogemetDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyCrimsonTogemetDefenceAttrTurn[unit::DEFENCE_MAX];
@@ -258,7 +265,10 @@ static s32 s_EnemyUraNokoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoAceDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoAceDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyTogenokoAceDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
-static s32 s_EnemyTogenokoAceDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyTogenokoAceDefenceAttrGuard[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+};
 static s32 s_EnemyIronSinemonDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyIronSinemon2DefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyHyperSinemonDefenceTurn[unit::DEFENCE_MAX];
@@ -270,19 +280,28 @@ static s32 s_EnemyGullibleNokotarouDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2UpperHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
 static s32 s_EnemyCortezDefenceAttrMode2UpperHead[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2UpperRibOpen[unit::DEFENCE_MAX];
-static s32 s_EnemyCortezDefenceAttrMode2UpperRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceAttrMode2UpperRibOpen[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+};
 static s32 s_EnemyCortezDefenceMode2UpperRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
 static s32 s_EnemyCortezDefenceAttrMode2UpperRibClose[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2MiddleHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
 static s32 s_EnemyCortezDefenceAttrMode2MiddleHead[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2MiddleRibOpen[unit::DEFENCE_MAX];
-static s32 s_EnemyCortezDefenceAttrMode2MiddleRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceAttrMode2MiddleRibOpen[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+};
 static s32 s_EnemyCortezDefenceMode2MiddleRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
 static s32 s_EnemyCortezDefenceAttrMode2MiddleRibClose[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2LowerHead[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
 static s32 s_EnemyCortezDefenceAttrMode2LowerHead[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode2LowerRibOpen[unit::DEFENCE_MAX];
-static s32 s_EnemyCortezDefenceAttrMode2LowerRibOpen[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
+static s32 s_EnemyCortezDefenceAttrMode2LowerRibOpen[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+    unit::DEFENCE_ATTR_WEAK, unit::DEFENCE_ATTR_WEAK,
+};
 static s32 s_EnemyCortezDefenceMode2LowerRibClose[unit::DEFENCE_MAX] = {3, 3, 3, 3, 3};
 static s32 s_EnemyCortezDefenceAttrMode2LowerRibClose[unit::DEFENCE_MAX];
 static s32 s_EnemyCortezDefenceMode3[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
@@ -294,12 +313,18 @@ static s32 s_EnemyMoamoaDefenceNoParts[unit::DEFENCE_MAX];
 static s32 s_EnemyMoamoaMoamoa2Defence[unit::DEFENCE_MAX] = {1, 1, 1, 1, 1};
 static s32 s_EnemySinemonDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyFakerNokotarouDefenceTurn[unit::DEFENCE_MAX];
-static s32 s_EnemyBattenLeaderDefenceAttrMuteki[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyBattenLeaderDefenceAttrMuteki[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+};
 static s32 s_EnemyYamiNokoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyHyperTogezoDefenceTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyHyperTogezoDefenceAttrTurn[unit::DEFENCE_MAX];
 static s32 s_EnemyHyperTogezoDefenceGuard[unit::DEFENCE_MAX] = {99, 99, 99, 99, 99};
-static s32 s_EnemyHyperTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {2, 2, 2, 2, 2};
+static s32 s_EnemyHyperTogezoDefenceAttrGuard[unit::DEFENCE_MAX] = {
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+    unit::DEFENCE_ATTR_IMMUNE, unit::DEFENCE_ATTR_IMMUNE,
+};
 static s32 s_EnemyYamitogedarumaDefenceTurn[unit::DEFENCE_MAX];
 static REGISTSTATUS s_EnemyGessoRegistStatusCeil;
 static REGISTSTATUS s_EnemyGessoRegistStatusTurn = {{{
@@ -568,7 +593,7 @@ void LoadData() {
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_hammer.bin");
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_normal_jump.bin");
         res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/btl/unit/player/btl_unit_player_sac_common.bin",
-                                                false, true);
+                                                   false, true);
     }
     res::g_ResManager->popCategory();
 }
@@ -940,9 +965,9 @@ extern const char* const s_AudienceStageSetSuffix[] = {
     "_大",
 };
 
-// FAKE: defined out of line in src/wld/btl/handles.cpp and inlined at link time (--lto-O2) so
-// per-unit -O3 SimpleLoopUnswitch does not unswitch SetupAudienceKindParams on `baseOnly`, and
-// noinline keeps LoadData from inlining the pre-link stub body.
+// The data of audience kind `kind`; defined in src/wld/btl/handles.cpp.
+// FAKE: a file apart, so that the compiler inlines it late, and noinline, so that LoadData calls
+// SetupAudienceKindParams.
 const AudienceData* FindAudienceKindDataFake(s64 kind, bool baseOnly);
 
 #include "fake.h"
@@ -956,7 +981,7 @@ __attribute__((noinline)) void SetupAudienceKindParams(bool baseOnly) {
         param.m_Items = data->m_Items;
         param.m_ItemOffsetX = data->m_ItemOffsetX;
         f32 offsetY = data->m_ItemOffsetY;
-        // FAKE: an empty asm hides `offsetY` from the optimiser.
+        // FAKE: hides the number from the compiler.
         FAKE_VALUE_FP(offsetY);
         param.m_ItemOffsetY = offsetY;
         param.m_Anims = data->m_Anims;
@@ -996,13 +1021,16 @@ void PreloadDispos(const char* area) {
     res::g_ResManager->popCategory();
 }
 
-/** The three model names of each Yoshi colour: his model, its back and its dot model. Names invented. */
+/**
+ * The names of the Yoshi's three models in one colour: from the front, from the back and as dots. Names
+ * invented.
+ */
 struct YoshiColorModels {
     const char* m_Model;
     const char* m_Back;
     const char* m_Dot;
 };
-/** The Yoshi's models by its colour. */
+/** The Yoshi's models by its colour (PouchParty::color). */
 static const YoshiColorModels s_YoshiColorModels[] = {
     {"YOSB", "YOSB_Back", "YOSB_Dot"},
     {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
@@ -1014,8 +1042,8 @@ static const YoshiColorModels s_YoshiColorModels[] = {
 };
 
 /**
- * Loads the resources of the group `group` (the first group when none is called that) as common resources, then
- * the models of the pouch's Yoshi colour.
+ * Loads the resources of the group `group` (the first group when none is called that) as common resources,
+ * then the models of the pouch's Yoshi colour.
  */
 void LoadResources(const char* group) {
     res::PushCategory(res::RES_CATEGORY_COMMON);
@@ -1097,8 +1125,8 @@ ParamData* GetParamData(const char* name, s32 index) {
 }
 
 /**
- * The area whose battle placements a battle setup table ("btlsetup_<area>_tbl") uses; nothing
- * for another name.
+ * Loads the battle placements of the area a battle setup table is for ("btlsetup_<area>_tbl"); nothing for
+ * another name.
  */
 void LoadDisposForSetupTable(const char* table) {
     const char* area;
@@ -1164,7 +1192,7 @@ void LoadDispos(const char* area) {
     res::g_ResManager->popCategory();
 }
 
-/** the stage called `name` of the area's placements module, else of the common one, else null. */
+/** The stage called `name` of the area's placements module, else of the common one, else null. */
 BattleStageData* GetBattleStageData(const char* name) {
     BattleStageData* stage =
         static_cast<BattleStageData*>(GetModuleSymbol(g_DisposRes, "wld::btl::data::btlstage_tbl"));
@@ -1321,9 +1349,9 @@ void AddBattleData(const char* name, BATTLEDATA* data) { g_BattleDataTable.Add(n
 void AddEntryUnit(const char* name, ENTRYUNIT* data) { g_EntryUnitTable.Add(name, data); }
 
 
-// FAKE: AudienceWork::clear's reset of its present weapon, in this unit so that it is inlined only after
-// the link. The original clears the fields one by one; the padding between them has no member in
-// unit_data.h yet, so the words are written through casts.
+/** Clears the weapon of the thrown present for AudienceWork::clear. */
+// FAKE: in this file and not in work.cpp, so that the compiler inlines it late. The words are written through
+// casts, because the bytes between the known members have no names.
 void ClearWeaponFields(WEAPON* weapon) {
     u64* words = reinterpret_cast<u64*>(weapon);
     words[1] = 0;

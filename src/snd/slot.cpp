@@ -16,10 +16,7 @@ namespace snd {
 
 namespace {
 
-/**
- * Whether `voice` counts against the limits: still playing, its envelope not ending, and started.
- * The vibration voices' data limits skip the delay test.
- */
+/** Whether `voice` counts against the limits: not stopped and not fading out. */
 inline bool IsPlaying(Voice* voice) {
     return !voice->IsStopped() && !voice->IsEnvelopeRelease() && !voice->IsEnvelopeStopped() &&
            !voice->IsEnvelopeDone();
@@ -28,17 +25,9 @@ inline bool IsPlaying(Voice* voice) {
 /** Whether the voice plays and its start delay is over. */
 inline bool IsStarted(Voice* voice) { return IsPlaying(voice) && voice->GetDelay() == 0.0f; }
 
-/** Stops `voice` to make room: with a fade of nothing if its data says so, else at once. */
-inline void StopForRoom(Voice* voice, Fade fade) {
-    if (voice->IsUseSwitch()) {
-        voice->Stop(fade, false);
-    } else {
-        voice->Kill();
-    }
-}
-
 }  // namespace
 
+/** Ends every voice of the slot and gives back what it took. */
 Slot::~Slot() {
     VibVoice* vibVoice;
     while ((vibVoice = m_VibVoices.Back()) != nullptr) {
@@ -72,9 +61,10 @@ Slot::~Slot() {
     }
 }
 
-/** Gives the slot back to the manager; nothing to do once a frame. */
+/** Gives the slot back to the manager. */
 void Slot::Release() { m_Owner->ReleaseSlot(this); }
 
+/** Has no work once a frame. */
 void Slot::Update() {}
 
 /** Moves the slot's values and the action set volumes by `frames`. */
@@ -187,7 +177,7 @@ void Slot::RequestUpdateVoices() {
     m_Mutex.Unlock();
 }
 
-/** Adds a voice to the slot and takes one out, giving it back to the manager's pool. */
+/** Adds a plain voice to the slot. */
 void Slot::AddVoice(Voice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -221,6 +211,7 @@ void Slot::RemoveVoice(Voice* voice) {
     GetManager()->m_Mutex.Unlock();
 }
 
+/** Adds a sequence to the slot. */
 void Slot::AddVoice(SeqVoice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -254,6 +245,7 @@ void Slot::RemoveVoice(SeqVoice* voice) {
     GetManager()->m_Mutex.Unlock();
 }
 
+/** Adds a vibration to the slot. */
 void Slot::AddVoice(VibVoice* voice) {
     GetManager()->m_Mutex.Lock();
     m_Mutex.Lock();
@@ -290,14 +282,6 @@ void Slot::RemoveVoice(VibVoice* voice) {
 // The plain and sequence voices compete for the same room, so the checks of both walk both lists.
 // A candidate voice is a plain or a sequence voice as its m_IsSeqVoice says.
 namespace {
-
-/** The decimated volume of `voice`'s play state. */
-inline f32& DecimationVolume(Voice* voice) {
-    if (voice->m_IsSeqVoice) {
-        return static_cast<SeqVoice*>(voice)->m_Info->m_DecimationVolume;
-    }
-    return voice->m_Info->m_DecimationVolume;
-}
 
 /**
  * Of the started voices that play data `index` and are not of `voice`'s play request: how many
@@ -421,7 +405,7 @@ inline s32 Decimate(Voice* voice, Voice* newest, f32& volume, const char* warnin
 }
 
 /** The checks of IsPlayable for a plain or a sequence voice, with the warnings of its kind. */
-// FAKE: always_inline: the game has copies in IsPlayable(Voice*) and IsPlayable(SeqVoice*).
+// FAKE: always_inline: the original has copies in IsPlayable(Voice*) and IsPlayable(SeqVoice*).
 __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, const s32& index, f32& decimationVolume,
                                                       const char* decimationWarning, const char* firstWarning,
                                                       const char* stopWarning, const char* lowStopWarning,
@@ -489,8 +473,9 @@ __attribute__((always_inline)) inline bool CheckVoice(Slot* slot, Voice* voice, 
 }  // namespace
 
 /**
- * Whether `voice` may play: checks its data's decimation and limit and the slot's voice limit,
- * stopping the voice of the lowest priority to make room.
+ * Whether the slot lets the voice `voice` play: not too soon after the last one of the same data,
+ * and not above the limits of the data and of the slot. Stops the voice of the lowest priority to
+ * make room.
  */
 bool Slot::IsPlayable(Voice* voice) {
     m_Mutex.Lock();
@@ -503,6 +488,11 @@ bool Slot::IsPlayable(Voice* voice) {
     return playable;
 }
 
+/**
+ * Whether the slot lets the sequence `voice` play: not too soon after the last one of the same
+ * data, and not above the limits of the data and of the slot. Stops the voice of the lowest
+ * priority to make room.
+ */
 bool Slot::IsPlayable(SeqVoice* voice) {
     m_Mutex.Lock();
     bool playable = CheckVoice(this, voice, voice->m_Info->m_GroupIndex, voice->m_Info->m_DecimationVolume,
@@ -514,7 +504,10 @@ bool Slot::IsPlayable(SeqVoice* voice) {
     return playable;
 }
 
-/** The vibration voices compete only with each other; their decimation only refuses. */
+/**
+ * Whether the slot lets the vibration `voice` play. Vibrations compete only with each other, and
+ * one that comes too soon after another of the same data is refused.
+ */
 bool Slot::IsPlayable(VibVoice* voice) {
     m_Mutex.Lock();
     bool playable = true;
@@ -609,7 +602,7 @@ done:
     return playable;
 }
 
-/** The voice called `name` (that `actor` plays). */
+/** The voice called `name` that `actor` plays, or null. */
 Voice* Slot::FindVoice(const char* name, Actor* actor) {
     Voice* found = nullptr;
     m_Mutex.Lock();
@@ -636,6 +629,7 @@ done:
     return found;
 }
 
+/** The voice called `name`, or null. */
 Voice* Slot::FindVoice(const char* name) {
     Voice* found = nullptr;
     m_Mutex.Lock();
@@ -662,7 +656,7 @@ done:
     return found;
 }
 
-/** Stops (over `fade`) or kills the voices (of `actor`). */
+/** Lets every sound of `actor` in the slot fade out. */
 void Slot::StopAllFrom(const Fade& fade, Actor* actor) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -683,6 +677,7 @@ void Slot::StopAllFrom(const Fade& fade, Actor* actor) {
     m_Mutex.Unlock();
 }
 
+/** Lets every sound in the slot fade out. */
 void Slot::StopAll(Fade fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -745,7 +740,7 @@ void Slot::KillAll() {
     m_Mutex.Unlock();
 }
 
-/** Mute, pause and silence the slot's voices over `fade` milliseconds. */
+/** Mutes every sound in the slot over `fade` milliseconds. */
 void Slot::Mute(f32 fade, bool force) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -766,7 +761,9 @@ void Slot::Mute(f32 fade, bool force) {
     m_Mutex.Unlock();
 }
 
-/** The sequence voices are left muted. */
+/**
+ * Takes Mute back for the plain voices and the vibrations of the slot; its sequences stay muted.
+ */
 void Slot::ResumeMute(f32 fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -782,6 +779,7 @@ void Slot::ResumeMute(f32 fade) {
     m_Mutex.Unlock();
 }
 
+/** Pauses every sound in the slot over `fade` milliseconds. */
 void Slot::Pause(f32 fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -823,6 +821,7 @@ void Slot::ResumePause(f32 fade) {
     m_Mutex.Unlock();
 }
 
+/** Turns every sound in the slot down to `rate` of its volume over `fade` milliseconds. */
 void Slot::Silent(f32 rate, f32 fade) {
     m_Mutex.Lock();
     for (Voice* voice = m_Voices.Front(); voice != nullptr;) {
@@ -843,7 +842,7 @@ void Slot::Silent(f32 rate, f32 fade) {
     m_Mutex.Unlock();
 }
 
-/** Whether a voice of `actor` plays; how many voices play the data called `name`. */
+/** Whether `actor` plays a voice in the slot. */
 bool Slot::IsActiveFrom(Actor* actor) {
     bool active = false;
     m_Mutex.Lock();
@@ -876,6 +875,7 @@ done:
     return active;
 }
 
+/** How many voices of the slot play the data called `name`. */
 s32 Slot::CountVoice(const char* name) {
     m_Mutex.Lock();
     s32 count = 0;
@@ -898,10 +898,7 @@ s32 Slot::CountVoice(const char* name) {
     return count;
 }
 
-/**
- * The values sent to the back end: the slot's own, plus its parent's and its action sets' (the
- * Param vtable reaches them through thunks).
- */
+/** The volume of the slot with those of the slots above it and its action sets. */
 f32 Slot::CalcVolume() const {
     f32 volume = Param::CalcVolume() * m_Data.m_Volume;
     if (Slot* parent = m_Parent.Get<Slot>()) {

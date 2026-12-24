@@ -475,10 +475,10 @@ static void ApplyCameraAnim(MainCamera* camera, const CameraAnimResult* result, 
     }
 }
 
-// The three ways a state runs.
-
-/** The view from a camera animation. */
-// The user data "NearFarOff" of the animation keeps the near and far planes the state has.
+/**
+ * The first of the three ways a state runs: the view comes from a camera animation. The animation's user data
+ * "NearFarOff" keeps the near and far planes the state has.
+ */
 void UpdateAnim(MainCamera* camera) {
     util::HandlePtr* handle = camera->m_AnimTarget.get();
     if (handle != nullptr && camera->m_AnimFrame <= 15) {
@@ -525,7 +525,7 @@ void UpdateAnim(MainCamera* camera) {
     }
 }
 
-/** The view from the road camera. */
+/** The view in a room with a road: the road camera follows `target`. */
 void UpdateRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
                 gfx::Camera* cam) {
     // On a road: the X shift may move the view as far as the current curve allows.
@@ -646,7 +646,7 @@ void UpdateRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
     camera->m_View->calcLookAt(true);
 }
 
-/** The view without a road. */
+/** The view in a room without a road: `target` seen from the state's own direction and distance. */
 void UpdateNoRoad(MainCamera* camera, Target* target, f32 step, f32 viewAngleY,
                   gfx::Camera* cam) {
     // No road in this room: the shifts follow the target, and the view is placed from the
@@ -753,6 +753,7 @@ void MainCamera::update(f32 step) {
 
 void MainCamera::beginAnim() {}
 
+/** Slot of the base camera for the end of a camera animation; empty for this one. */
 void MainCamera::endAnim() {}
 
 }  // namespace cam

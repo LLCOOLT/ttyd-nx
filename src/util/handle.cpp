@@ -5,10 +5,12 @@
 
 namespace util {
 
+/** Has nothing to do: a handle does not own its object. */
 HandleBase::~HandleBase() {}
 
-// FAKE: main has HandleBase::set and keeps the intermediate Handle<T> vtable store
-// before set() in wld::fld::*::GetHandle; defining setLink here defers inlining until ThinLTO.
+/** Makes the handle name `object`, or nothing when that is null or no longer owns its slot. */
+// FAKE: the same as assign(), but in another file than its callers, so that their code is joined only at the last step
+// of the build.
 void HandleBase::setLink(HandlePtr* object) {
     m_Index = HANDLE_INDEX_NONE;
     m_Type = HANDLE_TYPE_NONE;
@@ -29,8 +31,7 @@ void HandleBase::setLink(HandlePtr* object) {
 }
 
 /** True while the slot still holds the object. */
-// FAKE: main has it among the cases natives, inline in some header, but reaches it through the GOT from
-// every registration (cases, chr): defined in this file, it is outside every registration's unit.
+// FAKE: defined here. In the original it is probably an inline function of a header, which another file uses too.
 bool HandleBase::isValid() const {
     return get() != nullptr;
 }
@@ -56,9 +57,7 @@ static inline void RegisterHandle(HandlePtr* object, u32 type) {
     if (object == nullptr) {
         goto done;
     }
-    // FAKE: `start` lives three instructions longer, and the second search's test is a block of its own:
-    // where the constructor is inlined in a loop, main's register allocation takes `start` before the
-    // search's index.
+    // FAKE: `start` passes through an empty asm, which does nothing.
     FAKE_VALUE(start);
     slot = slots;
     for (index = 0; index < start; index++, slot++) {
@@ -75,14 +74,14 @@ done:
     g_HandleCounts[type]++;
 }
 
+/** Takes a slot of the table `type` for this object. */
 HandlePtr::HandlePtr(u32 type) : m_Type(type), m_Index(HANDLE_INDEX_NONE) { RegisterHandle(this, type); }
 
 /**
  * The constructor above for an object that may be null: Chr's constructor makes the handle parts of the
  * character and of its camera target with it, before the objects themselves.
  */
-// FAKE: main tests the target for null between the two searches. The function is here, because a unit that constructs a HandlePtr inline takes
-// the vtable's GOT load into the destructor below.
+// FAKE: a function of our own for what the original does in place.
 void ConstructHandlePtr(void* storage, u32 type) {
     HandlePtr* object = new (storage) HandlePtr;
     object->m_Type = type;
@@ -90,6 +89,7 @@ void ConstructHandlePtr(void* storage, u32 type) {
     RegisterHandle(object, type);
 }
 
+/** Gives the slot back, if it is still this object's. */
 HandlePtr::~HandlePtr() {
     u32 type = m_Type;
     if (m_Index != HANDLE_INDEX_NONE) {
@@ -104,7 +104,7 @@ HandlePtr::~HandlePtr() {
     g_HandleCounts[type]--;
 }
 
-/** The object `handle` names, or null. Probably the game's handle accessor of this unit. */
+/** The object `handle` names, or null. */
 HandlePtr* GetHandleObject(const HandleBase& handle) {
     return handle.get();
 }

@@ -2,7 +2,7 @@
 
 // One event case of the field (RTTI wld::fld::cases::Obj, a wld::HandlePtr; 0x1f0 bytes): a
 // script function that runs when its check (wld::fld::cases::ObjCheck) says a character meets
-// the case's condition. The cases manager owns 0x100 of them.
+// the case's condition. The cases manager owns 256 of them.
 
 #include <string.h>
 #include <string>
@@ -39,10 +39,11 @@ public:
     virtual void onEntry(Obj* obj);
     /** Whether `chr` meets the condition of `obj`. */
     virtual bool check(Obj* obj, chr::Chr* chr) = 0;
-    /** Runs the case's function for `chr`. */
+    /** The case's function is about to run: gives its context the names of the case and of its locator. */
     virtual void run(Obj* obj, chr::Chr* chr);
-    /** The case was disabled, and enabled again. */
+    /** The case `obj` was disabled. */
     virtual void onCancel(Obj* obj);
+    /** The case `obj` was enabled again. */
     virtual void onUncancel(Obj* obj);
 
     /**
@@ -136,7 +137,6 @@ struct EntryData {
           m_Callback(nullptr),
           m_Arg(nullptr),
           m_Arg2(nullptr) {
-        // The handle is cleared after the other members, its index first.
         m_Script.m_Index = as::HandlePtr::INVALID_INDEX;
         m_Script.m_Serial = 0;
         m_Script.m_Ptr = nullptr;
@@ -192,11 +192,9 @@ public:
     void reset();
     /** Fills the case in from `data`. */
     void setup(EntryData& data);
-    /**
-     * Whether the player, or another character, meets the case now; a met case keeps the character in
-     * m_Player.
-     */
+    /** Whether `player` meets the case now; a met case keeps him in m_Player. */
     bool checkPlayer(player::Player* player);
+    /** The same for a case with FLG_FORCE_EXEC and any character. */
     bool checkChr(chr::Chr* chr);
     /** Runs the case's function. */
     void run();
@@ -234,7 +232,7 @@ public:
     u8 pad_1c8[0x1d0 - 0x1c8];
     // Where the character the case's contact was with stood (Check_HitObjTrigger).
     math::Vec3 m_HitPos;  // 0x1d0
-    bool m_Done;  // 0x1e0
+    bool m_Done;  // 0x1e0: the next check meets the case whatever its condition
 };
 static_assert(sizeof(Obj) == 0x1f0, "Obj layout");
 static_assert(offsetof(Obj, m_CaseType) == 0x10, "Obj layout");

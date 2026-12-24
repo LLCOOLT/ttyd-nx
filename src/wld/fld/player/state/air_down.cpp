@@ -87,22 +87,12 @@
 #include "../player_local.h"
 #include "global/c_collision_scene.h"
 #include "dbg/draw_manager.h"
-#include "gfx/cam/viewproj.h"
-#include "gfx/grass_draw_obj.h"
 #include "nn/util/util_Color.h"
-#include "wld/base/model.h"
 #include "gfx/lct/locator.h"
-#include "wld/fld/col/manager.h"
-#include "math/angle.h"
 #include "wld/res/manager.h"
-#include "wld/cam/manager.h"
-#include "collision/hit/relay_point.h"
-#include "math/interp.h"
-#include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
 #include "wld/fld/player/hammer.h"
 #include <limits>
-#include "../player_local.h"
 
 namespace wld {
 namespace fld {
@@ -148,7 +138,7 @@ void AirDown::enter(Player* player) {
     m_Time = 0.0f;
     player->m_FallStartY = (statusFlags & chr::STATUS_AIRBORNE) ? player->m_Position.get_y() + 5.0f
                                                                 : player->m_Position.get_y();
-    m_Once = false;
+    m_Splashed = false;
 }
 
 /** The body stood on the ground `frames` frames ago; with 0, it stands there now. */
@@ -173,8 +163,8 @@ static inline bool IsFallFromWalk(const Player* player) {
 }
 
 /**
- * In the air and falling faster than MoveWork::jumpFallSpeed. Not static: a file-local helper gets
- * the speed as a value, and the compare then takes its operands the other way round.
+ * In the air and falling faster than MoveWork::jumpFallSpeed. Not static, so that the speeds are read in the
+ * original's order.
  */
 inline bool IsFallingFast(const Player& player) {
     return (player.m_StatusFlags & chr::STATUS_AIRBORNE) && player.m_Jump.params[0] < g_MoveWork.jumpFallSpeed;
@@ -286,8 +276,8 @@ void AirDown::update(Player* player) {
     } else if ((player->m_Key.keys.trigger & KEY_HIP_ATTACK) && !(disabled & KEY_HIP_ATTACK)) {
         player->m_FailedHipAttack = true;
     }
-    if (IsKoopaFeetInWater(player) && !m_Once) {
-        m_Once = true;
+    if (IsKoopaFeetInWater(player) && !m_Splashed) {
+        m_Splashed = true;
         switch (player->getKoopa2DLevel()) {
         case 0:
             player->playSE("SE_KPA_Small_DiveWater", 1.0f, 0.0f);
@@ -325,7 +315,7 @@ void AirDown::postCollision(Player* player) {
         player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
         if (player->m_Pera->m_Type != chr::PERA_DOT) {
-            player->updateDispModel(false);
+            player->playLanding(false);
         }
         // The slippery grounds keep the slide of the last frames.
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
@@ -349,7 +339,7 @@ void AirDown::postCollision(Player* player) {
             f32 speed = move.Length();
             f32 scale = 0.1f;
             if (speed > 0.1f) {
-                scale = intplGetValue(2, 0.3f, 1.0f, speed, player->getRunSpeed());
+                scale = intplGetValue(math::MOVE_TYPE_DOUBLE_ACCEL, 0.3f, 1.0f, speed, player->getRunSpeed());
             }
             player->setSlideVec(player->m_SlideVecPrev * scale);
         }
@@ -357,7 +347,7 @@ void AirDown::postCollision(Player* player) {
     player->getStateManager()->postCollisionCommon();
 }
 
-AirDown::AirDown(const char* name, s32 id) : State(name, id) {}
+AirDown::AirDown(const char* name, s32 id) : PlayerState(name, id) {}
 
 /** Forgets where the fall began. */
 void AirDown::exit(Player* player) {

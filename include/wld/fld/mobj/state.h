@@ -1,7 +1,7 @@
 #pragma once
 
 // The states of a map object's state machine (RTTI wld::fld::mobj::state::*, each derived from
-// wld::base::State<wld::fld::mobj::Mobj>). The state manager's constructor creates them.
+// wld::fld::mobj::MobjState, a wld::base::State<wld::fld::mobj::Mobj>). The state manager's constructor creates them.
 
 #include "types.h"
 #include "wld/base/state.h"
@@ -10,10 +10,18 @@
 namespace wld {
 namespace fld {
 namespace mobj {
+/**
+ * What the states of a map object derive from (RTTI wld::fld::mobj::MobjState; it has no vtable of its own).
+ */
+class MobjState : public base::State<Mobj> {
+public:
+    MobjState(const char* name, s32 id) : State(name, id) {}
+};
+
 namespace state {
 
 /** A script moves the object. */
-class OutSideControl : public base::State<Mobj> {
+class OutSideControl : public MobjState {
 public:
     OutSideControl(const char* name, s32 id);
     void enter(Mobj* mobj) override;  // empty
@@ -23,7 +31,7 @@ public:
 };
 
 /** Does nothing. */
-class Pause : public base::State<Mobj> {
+class Pause : public MobjState {
 public:
     Pause(const char* name, s32 id);
     void enter(Mobj* mobj) override;  // empty
@@ -33,7 +41,7 @@ public:
 };
 
 /** Waits for the init script. */
-class Prepare : public base::State<Mobj> {
+class Prepare : public MobjState {
 public:
     Prepare(const char* name, s32 id);
     void exit(Mobj* mobj) override;
@@ -41,7 +49,7 @@ public:
 };
 
 /** Something hit the object: starts its reaction. */
-class Reaction : public base::State<Mobj> {
+class Reaction : public MobjState {
 public:
     Reaction(const char* name, s32 id);
     void postCollision(Mobj* mobj) override;  // empty
@@ -51,7 +59,7 @@ public:
 };
 
 /** The object waits to be hit or used. */
-class Wait : public base::State<Mobj> {
+class Wait : public MobjState {
 public:
     Wait(const char* name, s32 id);
     void enter(Mobj* mobj) override;  // empty
@@ -61,7 +69,7 @@ public:
 };
 
 /** The object is over: it is removed or turns into the next kind. */
-class Zombie : public base::State<Mobj> {
+class Zombie : public MobjState {
 public:
     Zombie(const char* name, s32 id);
     void enter(Mobj* mobj) override;  // empty

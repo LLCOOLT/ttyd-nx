@@ -24,13 +24,13 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
             ColorBuffer* color = m_Colors[i].get();
             TextureInitArg arg;
             arg.m_Depth = 1;
-            arg.m_TileMode = 2;
-            arg.m_GpuAccessFlags = 0xa0;
-            arg.m_MemoryIndex = 2;
+            arg.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
+            arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
+            arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
             arg.m_Format = info.m_ColorFormats[i];
             arg.m_Width = info.m_Width;
             arg.m_Height = info.m_Height;
-            arg.m_ArrayLength = info.m_ViewKind;
+            arg.m_ArrayLength = info.m_ArrayLength;
             // The mip count goes into the field named for the sample count.
             arg.m_MultisampleCount = info.m_MipCounts[i] < 2 ? 1 : info.m_MipCounts[i];
             if (static_cast<GpuMemory*>(memory) != nullptr) {
@@ -49,15 +49,15 @@ void FrameBuffer::initialize(const Info& info, void* memory) {
         m_Depth.reset(new DepthBuffer(manager));
         DepthBuffer* depth = m_Depth.get();
         TextureInitArg arg;
-        arg.m_MemoryIndex = 2;
-        arg.m_TileMode = 2;
+        arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
+        arg.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
         arg.m_Width = info.m_Width;
         arg.m_Height = info.m_Height;
         arg.m_MultisampleCount = 1;
-        arg.m_GpuAccessFlags = 0x120;
+        arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_DepthStencil;
         arg.m_Depth = 1;
         arg.m_Format = info.m_DepthFormat;
-        arg.m_ArrayLength = info.m_ViewKind;
+        arg.m_ArrayLength = info.m_ArrayLength;
         if (static_cast<GpuMemory*>(memory) != nullptr) {
             depth->initialize(arg, static_cast<GpuMemory*>(memory));
         } else {
@@ -137,7 +137,6 @@ void FrameBuffer::setViewport(CommandBuffer& buffer) {
 
 /** The descriptor slot of colour buffer `index`. */
 nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
-    // ColorBuffer::getSlot() spelled out.
     const ColorBuffer* color = m_Colors[index].get();
     // FAKE: ColorBuffer::getSlot() written out; the branch weights only decide the order of the code.
     if (__builtin_expect_with_probability(color->m_ViewSlots.empty(), 0, 0.6) ||
@@ -147,7 +146,7 @@ nn::gfx::DescriptorSlot FrameBuffer::getColorSlot(s32 index) const {
     return color->m_ViewSlots[0];
 }
 
-/** The same as getColorSlot, without its branch weights. */
+/** The descriptor slot colour buffer `index` is read as a texture with. */
 nn::gfx::DescriptorSlot FrameBuffer::getColorTextureSlot(s32 index) const {
     return m_Colors[index]->getSlot();
 }

@@ -327,8 +327,7 @@ static inline void Capture(as::ScriptHandle& script) {
 }
 
 /** handle = ScriptHandle(script), written out (constructor and operator=). */
-// FAKE: hides the handle table's entry, so that the assignment's half reads it again.
-// FAKE_VALUE and FAKE_CLOBBER() forgets its pointer; the second serial read takes a new offset.
+// FAKE: written out with the marks below, so that the handle table's entry is read again where the game does it.
 static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& handle, as::Script* script) {
     as::Script* ptr = nullptr;
     u32 slot;
@@ -337,9 +336,9 @@ static inline __attribute__((always_inline)) void SetScript(as::ScriptHandle& ha
         slot = script->m_HandleIndex;
         if (slot != as::HandlePtr::INVALID_INDEX) {
             entry = as::g_HandleTable + slot;
-            FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
+            FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own
             as::HandlePtr* registered = entry->ptr;
-            FAKE_CLOBBER();  // FAKE: memory is read again after this (see above)
+            FAKE_CLOBBER();  // FAKE: memory is read again after this
             if (registered == script) {
                 goto found;
             }
@@ -356,7 +355,6 @@ found: {
     if (live != nullptr) {
         u64 offset = slot * sizeof(as::HandleEntry);
         FAKE_VALUE2(offset, serial);  // FAKE: the offset and the serial stay values of their own
-        // (see above)
         const u64* current =
             reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
         ptr = *current == serial ? static_cast<as::Script*>(live) : nullptr;
@@ -387,12 +385,12 @@ static inline __attribute__((always_inline)) void SetContext(as::ContextHandle& 
     goto done;
 found: {
     u64 offset = slot * sizeof(as::HandleEntry);
-    FAKE_VALUE(offset);  // FAKE: both serial reads share one offset (see above)
+    FAKE_VALUE(offset);  // FAKE: both reads of the serial share one offset
     const u64* current = reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
     u64 serial = *current;
     handle.m_Index = slot;
     handle.m_Serial = serial;
-    FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
+    FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own
     as::HandlePtr* live = *reinterpret_cast<as::HandlePtr**>(entry + offsetof(as::HandleEntry, ptr));
     if (live != nullptr) {
         ptr = *current == serial ? static_cast<as::Context*>(live) : nullptr;
@@ -426,7 +424,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
     if (as::g_Manager->findFunction(mapScript, FunctionDecl(m_ExitLink.getExitFunc()).c_str()) != nullptr) {
         m_ExitEventContext = as::g_Manager->createNamedContext(EventName(name, "exit").c_str(), mapScript,
                                                                FunctionDecl(m_ExitLink.getExitFunc()).c_str(),
-                                                               priority, 0x8000, 2);
+                                                               priority, RUN_CTRL_SYSTEM, 2);
     } else {
         as::string decl = FunctionDecl(m_ExitLink.getExitFunc());
         as::ScriptHandle script = as::FindScriptAtLink(as::g_Manager, "fld_map_mapLink");
@@ -435,7 +433,7 @@ void Manager::exitEvent(gmap::Gmap* gmap, const char* name, s32 priority) {
             script.reset();
         }
         m_ExitEventContext = as::g_Manager->createNamedContext(EventName(name, "exit").c_str(), script,
-                                                               decl.c_str(), priority, 0x8000, 2);
+                                                               decl.c_str(), priority, RUN_CTRL_SYSTEM, 2);
     }
     as::Context* context = m_ExitEventContext.get();
     if (context == nullptr) {
@@ -503,18 +501,18 @@ void Manager::enterEvent() {
         m_EnterContext = as::g_Manager->createNamedContext(
             EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(),
             gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(), FunctionDecl(func).c_str(),
-            ENTER_EVENT_PRIORITY, 0x10, 2);
+            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, 2);
     } else {
         as::string decl = FunctionDecl(func);
         m_EnterContext = as::g_Manager->createNamedContext(
             EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(), m_Script, decl.c_str(),
-            ENTER_EVENT_PRIORITY, 0x10, 2);
+            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, 2);
     }
     if (m_EnterContext.get() == nullptr) {
         as::string decl = FunctionDecl(GetDefaultEnterFunc(link->getType()));
         m_EnterContext = as::g_Manager->createNamedContext(
             EventName(m_EntryBeroName.c_str_or_null(), "entry").c_str(), m_Script, decl.c_str(),
-            ENTER_EVENT_PRIORITY, 0x10, 2);
+            ENTER_EVENT_PRIORITY, RUN_CTRL_FIELD_ENV, 2);
     }
     m_Ctrls[link->getType()]->setupEnter(as::ContextHandle(m_EnterContext.get()), link);
     m_Flags = (m_Flags & ~FLAG_EXIT_CANCEL) | FLAG_ENTER;
@@ -654,7 +652,7 @@ void Manager::setEnterLink(const char* map, const char* name) {
             case LINK_TYPE_BERO_DOOR_BG:
             case LINK_TYPE_DOKAN_BG:
             case LINK_TYPE_PITFALL_BG:
-                pouch::g_PouchData->entryMode = 0;
+                pouch::g_PouchData->entryMode = ENTRY_MODE_NONE;
                 break;
             default:
                 break;
@@ -665,11 +663,11 @@ void Manager::setEnterLink(const char* map, const char* name) {
             } else if (strcmp(kind, "クッパ") == 0 || strcmp(kind, "2Dクッパ") == 0) {
                 pouch::g_PouchData->requestSide = pouch::SIDE_KOOPA;
             } else if (strcmp(kind, "ペーパー") == 0) {
-                pouch::g_PouchData->entryMode = 1;
+                pouch::g_PouchData->entryMode = ENTRY_MODE_PAPER;
             } else if (strcmp(kind, "ロール") == 0) {
-                pouch::g_PouchData->entryMode = 2;
+                pouch::g_PouchData->entryMode = ENTRY_MODE_ROLL;
             } else if (strcmp(kind, "ボート") == 0) {
-                pouch::g_PouchData->entryMode = 3;
+                pouch::g_PouchData->entryMode = ENTRY_MODE_SHIP;
             }
             return;
         }
@@ -830,9 +828,7 @@ static inline bool IsRunning(const as::ContextHandle& handle) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-/**
- * The step the exit goes on with once the field runs.
- */
+/** The step the exit goes on with once the field runs. */
 static inline s32 GetExitStep(u32 flags) {
     s32 step = (flags & Manager::FLAG_EXIT_EVENT) != 0 ? Manager::STEP_EXIT_WAIT_EVENT : Manager::STEP_EXIT_START;
     if ((flags & Manager::FLAG_EXIT_CANCEL) != 0) {
@@ -930,7 +926,7 @@ void Manager::update() {
         m_Step = STEP_EXIT_ACTION;
         gmap::Gmap* gmap = gmap::g_Manager->getGmap();
         if (!gmap->m_ExitActionRun) {
-            gmap->m_ActionScripts.run(2, 0x10);
+            gmap->m_ActionScripts.run(gmap::GMAP_ACTION_EXIT, RUN_CTRL_FIELD_ENV);
             gmap->m_ActionScripts.releaseEnded(1);
             gmap->m_ExitActionRun = true;
         }
@@ -941,7 +937,7 @@ void Manager::update() {
         if (gmap->m_Preparing) {
             return;
         }
-        if (gmap->m_ActionScripts.isRunning(2)) {
+        if (gmap->m_ActionScripts.isRunning(gmap::GMAP_ACTION_EXIT)) {
             return;
         }
         m_Step = STEP_EXIT_END;
@@ -1035,9 +1031,9 @@ bool Manager::getPos(s32 index, f32& x, f32& y, f32& z, bool checkGround) {
         end.set_y(pos.get_y() + -100.0f);
         segment.m_End = end;
         CollisionResult result;
-        u64 mask = 0x210b6e080110b1d;
+        u64 mask = COL_FLAG_IGNORE_PLAYER_MASK;
         player::Player* mario = player::GetMario();
-        if (mario != nullptr && mario->m_Pera->m_Type == 5) {
+        if (mario != nullptr && mario->m_Pera->m_Type == chr::PERA_SHIP) {
             mask = mario->getCollisionMask();
         }
         bool hit = g_CollisionScene->checkSegment(&result, segment, nullptr, mask);
@@ -1097,7 +1093,7 @@ void Manager::disposPlayer() {
             for (party::Party* party : parties) {
                 math::Vec3 p = pos - vec * (static_cast<f32>(idx) * 2.5f);
                 party->setPos(p.get_x(), p.get_y(), p.get_z());
-                if (pouch::g_PouchData->entryMode == 1) {
+                if (pouch::g_PouchData->entryMode == ENTRY_MODE_PAPER) {
                     if (party->m_ModelLoads.m_MotionSource != nullptr &&
                         std::strcmp(party->m_ModelLoads.m_MotionName.c_str(), "ペーパーモード") != 0) {
                         party->m_ModelLoads.m_MotionName = "ペーパーモード";
@@ -1113,7 +1109,7 @@ void Manager::disposPlayer() {
         } else {
             for (party::Party* party : parties) {
                 party->setPos(px, py, pz);
-                if (pouch::g_PouchData->entryMode == 1) {
+                if (pouch::g_PouchData->entryMode == ENTRY_MODE_PAPER) {
                     if (party->m_ModelLoads.m_MotionSource != nullptr &&
                         std::strcmp(party->m_ModelLoads.m_MotionName.c_str(), "ペーパーモード") != 0) {
                         party->m_ModelLoads.m_MotionName = "ペーパーモード";
@@ -1131,7 +1127,7 @@ void Manager::disposPlayer() {
 
 void Manager::reset() {
     m_ArriveSide = 0;
-    m_Step = 0;
+    m_Step = STEP_IDLE;
     m_ExitLink.clear();
     m_EnterLink.clear();
     m_EnterName = static_cast<const char*>(nullptr);

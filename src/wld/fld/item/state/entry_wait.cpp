@@ -8,12 +8,13 @@ namespace fld {
 namespace item {
 namespace state {
 
-EntryWait::EntryWait(const char* name, s32 id) : State(name, id) {}
+EntryWait::EntryWait(const char* name, s32 id) : ItemState(name, id) {}
 
 void EntryWait::postCollision(Item* item) {}
 
 void EntryWait::exit(Item* item) {}
 
+/** Hides the item until its wait is over. */
 void EntryWait::enter(Item* item) {
     item->hide();
 }

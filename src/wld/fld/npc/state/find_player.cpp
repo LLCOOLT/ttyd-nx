@@ -12,7 +12,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-FindPlayer::FindPlayer(const char* name, s32 id) : State(name, id) {}
+FindPlayer::FindPlayer(const char* name, s32 id) : NpcState(name, id) {}
 
 /** The enemy has seen Mario and starts the chase. */
 void FindPlayer::enter(Npc* npc) {

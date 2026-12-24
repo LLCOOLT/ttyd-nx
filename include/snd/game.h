@@ -128,6 +128,7 @@ public:
     bool m_MuteAmb;                // 0x71
     bool m_MuteSE;                 // 0x72
     bool m_LowerBGM;               // 0x73
+    // In handheld mode: the filter for the console's speaker runs, unless headphones are plugged in.
     bool m_FinalMixEnabled;        // 0x74
     // The output is the headphone jack ("AudioStereoJackOutput").
     bool m_Headphone;              // 0x75
@@ -135,8 +136,7 @@ public:
     bool m_PitchCtrlBGM;           // 0x76
     bool m_PitchCtrlFF;            // 0x77
     bool m_PitchCtrlSE;            // 0x78
-    // Passed as the last argument of the sound archive's load (snd::SetupThread; provisional
-    // name).
+    // Whether the sound archives come with the game, and are not user files (BaseNX::AddArchive).
     bool m_ContentArchive;         // 0x79
     u8 pad_7a[0x80 - 0x7a];
     // The set-ups in use (the entries of "snd::data::s_effectDataList", "s_auxBusDataList",

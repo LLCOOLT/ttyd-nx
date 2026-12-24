@@ -135,7 +135,7 @@ void UIShotTarget::drawAC() {
             }
             // The stick moves only while it can be pushed.
             switch (ac->m_Timer) {
-            case 1000:
+            case AC_STEP_WAIT:
                 if (m_StickPushed) {
                     m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
                 } else {
@@ -148,12 +148,12 @@ void UIShotTarget::drawAC() {
                 m_Stick->setAnimeSpeed(0.0f, 1);
                 break;
             }
-            if (ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
                 m_Check->m_FollowOffset = math::Vec3(0.0f, 200.0f, 0.0f);
                 m_Check->show();
                 m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
-            } else if (ac->m_Result == AC_RESULT_MISS) {
+            } else if (ac->m_Result == ac::ACSTATUS_FAILED) {
                 m_Check->isShow();
                 m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
             }
@@ -205,7 +205,8 @@ void UIShotTarget::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIShotTarget::setup() {
-    if (m_Aim->isReady() && m_Target->isReady() && m_Check->isReady() && m_Base->isReady() && m_Stick->isReady()) {
+    if (m_Aim->isReady() && m_Target->isReady() && m_Check->isReady() && m_Base->isReady() &&
+        m_Stick->isReady()) {
         m_Aim->createLocator("Export");
         m_Base->createLocator("Lct_Stick");
         m_Aim->hide();

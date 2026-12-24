@@ -28,7 +28,7 @@ void StarEffectComponent::calc() {
     if (m_Time >= m_Duration) {
         m_Time = m_Duration;
         if (m_State == STATE_RUN_RESET) {
-            m_Model->m_DisplayType = 0;
+            m_Model->m_DisplayType = models::DefaultObj::DISPLAY_TYPE_DEFAULT;
         }
         m_State = STATE_NONE;
         return;

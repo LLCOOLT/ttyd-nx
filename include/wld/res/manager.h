@@ -121,7 +121,7 @@ public:
     bool isLoaded();
     /** Drops the handle's reference and frees the resource with the last one. */
     void release(const ResHandle& handle);
-    /** The same for the resource loaded from `path` in the current list. */
+    /** Drops one use of the resource loaded from `path` in the current list, and frees it with the last one. */
     void releasePath(const char* path);
     /** Releases every resource of `category`. The flag is passed but not read. */
     void unloadCategory(u32 category, bool);

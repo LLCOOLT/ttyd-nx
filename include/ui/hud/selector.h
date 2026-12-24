@@ -50,7 +50,7 @@ public:
         s32 m_State;     // 0x88: 0, 1 when the cursor comes on it while it is active, then 2
     };
 
-    // One row of choices the message offers: its text, and the coins or Monte its View button
+    // One row of choices the message offers: its text, and the coins or Pianta tokens (Monte) its View button
     // shows, 0 for none (the button reads them as "Btn_Select_Talk_View_Coin" and "_Monte").
     struct Row {
         char16_t m_Text[0x80];
@@ -127,10 +127,10 @@ public:
     bool m_Opened;  // 0x6f3: update has filled the rows and started the opening animations
     bool m_Answered;  // 0x6f4: a choice was taken or cancelled, the pad is not read any more
     // B may cancel; a cursor tag without a choice for B takes that away.
-    bool m_NoDefault = true;  // 0x6f5
+    bool m_CanCancel = true;  // 0x6f5
     bool m_AnsweredWithX = false;  // 0x6f6: the choice was taken with X (Cell::m_CanX)
     u8 pad_6f7;
-    s32 m_DefaultChoice;  // 0x6f8: the row that B picks ("No" of a yes or no), -1 for none
+    s32 m_CancelRow;  // 0x6f8: the row that B picks ("No" of a yes or no), -1 for none
     s32 m_Cursor;  // 0x6fc: the cell the cursor is on, negative off the list
     u8 reserved_700;
     bool m_Scrolls;  // 0x701: the cells move up as the cursor goes down the list
@@ -185,7 +185,7 @@ s32 FindMessageWindow(const char* speaker);
 void SetMessageVoice(s32 window, const char* voice);
 
 struct SelectWork;
-/** Opens the select window of kind `type` (selector.cpp; inlined into SelectIndex_Create at link time). */
+/** Opens the select window of kind `type`. */
 SelectWork* OpenSelectIndexWindow(s32 type, bool restoreCursor);
 
 }  // namespace hud

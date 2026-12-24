@@ -99,13 +99,16 @@ static void SetFollow(ChrHandle handle, const as::string& my_lct, ChrHandle targ
     wld::chr::FollowParam param;
     param.locator = target_lct.c_str();
     param.keepRelative = true;
-    param.ignoreVisible = only_translate;
-    param.ignoreHit = only_translate;
+    param.posRelative = only_translate;
+    param.moveOnly = only_translate;
     handle.unchecked()->setFollow(target, param);
     as::Context::current()->done();
 }
 
-/** The same with the field's map as the target. */
+/**
+ * Moves the character so its locator `my_lct` meets the locator `target_lct` of the field's map first, then
+ * follows that locator.
+ */
 static void SetFollow(ChrHandle handle, const as::string& my_lct, const as::string& target_lct, bool keep_relative,
                       bool only_translate) {
     handle.unchecked()->updateAttached();
@@ -130,8 +133,8 @@ static void SetFollow(ChrHandle handle, const as::string& my_lct, const as::stri
     wld::chr::FollowParam param;
     param.locator = target_lct.c_str();
     param.keepRelative = keep_relative;
-    param.ignoreVisible = only_translate;
-    param.ignoreHit = only_translate;
+    param.posRelative = only_translate;
+    param.moveOnly = only_translate;
     handle.get()->setFollow(ChrHandle(gmap), param);
     as::Context::current()->done();
 }

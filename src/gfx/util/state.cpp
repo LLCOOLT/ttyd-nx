@@ -22,7 +22,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
     if (targetCount != 0) {
         std::memset(targets, 0, sizeof(BlendTargetStateInfo) * targetCount);
     }
-    if (mode == 6 || mode == 9 || independentBlend) {
+    if (mode == BLEND_MODE_ALPHA_TARGETS_0_2 || mode == BLEND_MODE_MIN_ALPHA_MAX_COLOR || independentBlend) {
         info.SetIndependentBlendEnabled(true);
     }
     for (s32 i = 0; i < targetCount; i++) {
@@ -30,7 +30,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
         target.SetDefault();
         target.SetChannelMask(channelMask);
         switch (mode) {
-        case 1:  // alpha blending
+        case BLEND_MODE_ALPHA:
             target.SetBlendEnabled(true);
             target.SetColorBlendFunction(BlendFunction_Add);
             target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);
@@ -39,7 +39,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             target.SetSourceAlphaBlendFactor(BlendFactor_One);
             target.SetDestinationAlphaBlendFactor(BlendFactor_Zero);
             break;
-        case 2:  // additive
+        case BLEND_MODE_ADD:
             target.SetBlendEnabled(true);
             target.SetColorBlendFunction(BlendFunction_Add);
             target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);
@@ -48,7 +48,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             target.SetSourceAlphaBlendFactor(BlendFactor_One);
             target.SetDestinationAlphaBlendFactor(BlendFactor_Zero);
             break;
-        case 3:  // multiplicative
+        case BLEND_MODE_MULTIPLY:
             target.SetBlendEnabled(true);
             target.SetColorBlendFunction(BlendFunction_Add);
             target.SetSourceColorBlendFactor(BlendFactor_Zero);
@@ -57,16 +57,16 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             target.SetSourceAlphaBlendFactor(BlendFactor_One);
             target.SetDestinationAlphaBlendFactor(BlendFactor_Zero);
             break;
-        case 4:  // the constant colour, opaque black
+        case BLEND_MODE_BLACK:
             info.SetBlendConstant(0.0f, 0.0f, 0.0f, 1.0f);
             target.SetBlendEnabled(true);
             target.SetSourceColorBlendFactor(BlendFactor_ConstantColor);
             break;
-        case 5:  // every bit set
+        case BLEND_MODE_SET_BITS:
             info.SetLogicOperationEnabled(true);
             info.SetLogicOperation(BlendStateInfo::LogicOperation_Set);
             break;
-        case 6:  // alpha blending of targets 0 and 2
+        case BLEND_MODE_ALPHA_TARGETS_0_2:
             if (i == 0) {
                 target.SetBlendEnabled(true);
                 target.SetColorBlendFunction(BlendFunction_Add);
@@ -85,7 +85,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                 target.SetDestinationAlphaBlendFactor(BlendFactor_Zero);
             }
             break;
-        case 7:  // alpha blending of target 0
+        case BLEND_MODE_ALPHA_TARGET_0:
             if (i == 0) {
                 target.SetBlendEnabled(true);
                 target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);
@@ -96,7 +96,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                 target.SetAlphaBlendFunction(BlendFunction_Add);
             }
             break;
-        case 8:  // target 0 kept, the smaller alpha
+        case BLEND_MODE_MIN_ALPHA:
             if (i == 0) {
                 target.SetBlendEnabled(true);
                 target.SetSourceColorBlendFactor(BlendFactor_Zero);
@@ -107,7 +107,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                 target.SetAlphaBlendFunction(BlendFunction_Min);
             }
             break;
-        case 9:  // the smaller alpha in target 0, the larger colour in target 2
+        case BLEND_MODE_MIN_ALPHA_MAX_COLOR:
             if (i == 0) {
                 target.SetBlendEnabled(true);
                 target.SetColorBlendFunction(BlendFunction_Add);
@@ -126,7 +126,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
                 target.SetDestinationAlphaBlendFactor(BlendFactor_One);
             }
             break;
-        case 10:  // the smaller of both
+        case BLEND_MODE_MIN:
             target.SetSourceColorBlendFactor(BlendFactor_One);
             target.SetDestinationColorBlendFactor(BlendFactor_One);
             target.SetColorBlendFunction(BlendFunction_Min);
@@ -135,13 +135,13 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             target.SetSourceAlphaBlendFactor(BlendFactor_One);
             target.SetDestinationAlphaBlendFactor(BlendFactor_One);
             break;
-        case 11:  // the larger colour
+        case BLEND_MODE_MAX_COLOR:
             target.SetBlendEnabled(true);
             target.SetSourceColorBlendFactor(BlendFactor_One);
             target.SetDestinationColorBlendFactor(BlendFactor_One);
             target.SetColorBlendFunction(BlendFunction_Max);
             break;
-        case 12:  // the sum
+        case BLEND_MODE_SUM:
             target.SetBlendEnabled(true);
             target.SetColorBlendFunction(BlendFunction_Add);
             target.SetSourceColorBlendFactor(BlendFactor_One);
@@ -150,7 +150,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             target.SetSourceAlphaBlendFactor(BlendFactor_One);
             target.SetDestinationAlphaBlendFactor(BlendFactor_One);
             break;
-        case 13:  // the source by its alpha, times the target
+        case BLEND_MODE_ALPHA_MULTIPLY:
             target.SetBlendEnabled(true);
             target.SetColorBlendFunction(BlendFunction_Add);
             target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);
@@ -159,7 +159,7 @@ void InitializeBlendState(nn::gfx::BlendState* state, s32 mode, s32 targetCount,
             target.SetSourceAlphaBlendFactor(BlendFactor_One);
             target.SetDestinationAlphaBlendFactor(BlendFactor_One);
             break;
-        case 14:  // alpha blending of the colour channels only
+        case BLEND_MODE_ALPHA_KEEP_ALPHA:
             target.SetBlendEnabled(true);
             target.SetColorBlendFunction(BlendFunction_Add);
             target.SetSourceColorBlendFactor(BlendFactor_SourceAlpha);

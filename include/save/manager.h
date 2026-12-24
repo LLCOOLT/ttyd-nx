@@ -3,7 +3,7 @@
 // save::Manager (RTTI name, from the std::bind of its members in start-up): the save system. It
 // keeps the paths of the file being worked on and a storage that reads and writes the files of
 // the "save" mount on a thread of its own; save::data::Pouch and save::data::Config post their
-// file work to it. Member and field names are invented (NAME_PROVENANCE.md).
+// file work to it. Member and field names are invented (docs/NAME_PROVENANCE.md).
 
 #include <stddef.h>
 #include <string.h>
@@ -61,8 +61,7 @@ static_assert(sizeof(Paths) == 0x300, "Paths layout");
 static_assert(offsetof(Paths, m_CopyPath) == 0x200, "Paths layout");
 
 /**
- * The task slots of the save thread (what Storage::post fills): three tasks, each with a flag
- * that is set while the slot is free.
+ * The save thread and its three task slots, which Storage::post fills; a slot's flag is set while it is free.
  */
 struct StorageTasks {
     struct Slot {
@@ -94,7 +93,7 @@ static_assert(offsetof(StorageTasks, m_Slots) == 0x230, "StorageTasks layout");
 static_assert(sizeof(StorageTasks::Slot) == 0x40, "StorageTasks::Slot layout");
 static_assert(offsetof(StorageTasks::Slot, m_Free) == 0x30, "StorageTasks::Slot layout");
 
-/** The files of the save mount. */
+/** Reads and writes the encrypted files of the save data ("save:/"), which is mounted only while a file is open. */
 class Storage {
 public:
     /** Opens the preselected user and starts the save thread. */
@@ -120,6 +119,7 @@ public:
     /** Deletes the file `path`. */
     nn::Result remove(const char* path);
 
+    /** Mounts the user's save data; close or remove unmounts it. */
     void mount() {
         NN_ABORT_UNLESS_RESULT_SUCCESS(m_Result = nn::fs::MountSaveData(g_MountName, m_User));
         m_MountName = g_MountName;
@@ -178,7 +178,7 @@ public:
 static_assert(sizeof(Manager) == 0x20, "Manager layout");
 static_assert(offsetof(Manager, m_Config) == 0x18, "Manager layout");
 
-// The save system. Defined in a unit.
+// The save system.
 extern Manager* g_Manager;
 
 }  // namespace save

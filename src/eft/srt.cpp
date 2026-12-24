@@ -12,6 +12,7 @@
 
 namespace eft {
 
+/** Makes the scale, rotation and translation steps in m_BindWork. */
 Srt::Srt() : m_Bind(nullptr), m_Translate(nullptr), m_Scale(nullptr), m_Rotate(nullptr),
         m_Matrix(nullptr) {
     m_BindWork = operator new(WORK_SIZE);
@@ -20,19 +21,20 @@ Srt::Srt() : m_Bind(nullptr), m_Translate(nullptr), m_Scale(nullptr), m_Rotate(n
     m_Scale = createSrtOrder_MulScaleVec3(work);
     m_Scale->m_Name = "スケール（１）";
     work += (m_Scale->m_PlacementSize + 0xfu) & ~0xfu;
-    m_Rotate = createSrtOrder_MulRotateVec3(0, work);
+    m_Rotate = createSrtOrder_MulRotateVec3(gfx::SrtOrderRotateVec3::AXIS_ORDER_XYZ, work);
     m_Rotate->m_Name = "回転（１）";
     work += (m_Rotate->m_PlacementSize + 0xfu) & ~0xfu;
     m_Translate = createSrtOrder_MulTranslateVec3(work);
     m_Translate->m_Name = "座標（１）";
 }
 
+/** Frees the memory of the steps. */
 Srt::~Srt() {
     clearOrders();
     operator delete(m_BindWork);
 }
 
-/** Makes the transform follow a bone of a character's model or of a model; `flags` are the bind order's. */
+/** Makes the transform follow the bone `bone` of a character's model; `flags` tells which parts it takes. */
 void Srt::bind(const wld::chr::ChrHandle& chr, const char* bone, u8 flags) {
     createBind();
     m_Bind->bind(chr, bone);
@@ -119,7 +121,7 @@ bool SrtBind::update() {
             if (visible) {
                 visible = emitter->m_Effect->isShown();
             }
-            emitter->m_IsFinished = visible;
+            emitter->m_IsShown = visible;
         }
     } else {
         obj = static_cast<gfx::models::DefaultObj*>(m_Model.get());
@@ -138,7 +140,7 @@ bool SrtBind::update() {
                     emitter = static_cast<Emitter*>(m_Srt);
                 }
             }
-            emitter->m_IsFinished = visible;
+            emitter->m_IsShown = visible;
         }
     }
     if (m_BoneIndex < 0) {
@@ -179,7 +181,7 @@ inline AxisScales InverseAxisLengths(const nn::util::Float3& r0, const nn::util:
     return s;
 }
 
-/** The row as a vector (w 0). */
+/** The three values of `row` as a vector with w 0. */
 inline float32x4_t LoadRow(const nn::util::Float3& row) {
     float32x2_t xy = vld1_f32(&row.x);
     float32x2_t z = vcreate_f32(*reinterpret_cast<const u32*>(&row.z));
@@ -363,6 +365,7 @@ extern "C" inline __attribute__((gnu_inline)) void SrtOrderModelObjBind_Destruct
 extern "C" void ChrHandle_Destruct(void* self) noexcept __asm__("_ZN3wld3chr9ChrHandleD1Ev");
 extern "C" inline __attribute__((gnu_inline)) void ChrHandle_Destruct(void*) noexcept {}
 
+/** Nothing to give back. */
 SrtBind::~SrtBind() {}
 
 /** Nothing to give back. */

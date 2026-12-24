@@ -57,9 +57,9 @@ inline void HideModel(gfx::models::DefaultObj* model) {
 
 }  // namespace
 
-void Item::updateVisibility() {
+void Item::update() {
     if (m_UpdateEnabled) {
-        Chr::updateVisibility();
+        Chr::update();
     }
     m_StateManager.update();
 }
@@ -75,7 +75,7 @@ void Item::updateBefore() {
     }
 }
 
-void* Item::getDefaultParam() {
+void* Item::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 
@@ -175,7 +175,6 @@ void Item::setupModel() {
     (void)model;
 }
 
-/** See item.h. The fade component is made the first time. */
 void SetOriginalOpacityFade(chr::Chr* chr) {
     if (chr->m_ModelLoads.m_Model.get() == nullptr) {
         return;

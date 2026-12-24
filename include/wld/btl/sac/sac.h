@@ -1,8 +1,8 @@
 #pragma once
 
-// The special moves (star powers) behind the script natives of namespace btl::sac. They keep the shape of the
+// The special moves (star powers) behind the script functions of namespace btl::sac. They keep the shape of the
 // GameCube battle code: a step returns non-zero when it is finished, 0 to be called again. The names are
-// invented after the natives that call them.
+// invented after the script functions that call them.
 
 #include <string.h>
 
@@ -48,17 +48,17 @@ inline f32 GetParam(const char* name) {
     return param->m_Value;
 }
 
-/** Deletes the item that `handle` holds (the virtual function chr.h calls attach) and clears the handle. */
+/** Deletes the item that `handle` holds and clears the handle. */
 inline void DeleteModel(item::ItemHandle& handle) {
     item::Item* model = handle.get();
     if (model != nullptr) {
-        model->attach();
+        model->remove();
         handle.reset();
     }
 }
 
 /**
- * The genki game: the per-frame step of main_genki (`first` on the native's first call; the partner's unit and
+ * The genki game: the per-frame step of main_genki (`first` on the script function's first call; the partner's unit and
  * the mode), the clean-up of end_genki, and the throw of a star from a free shot slot.
  */
 s32 MainGenki(bool first, s32 partyId, s32 mode);
@@ -68,7 +68,7 @@ void GenkiWeaponEntry();
 /** Places the buttons of a round of the deka game on its gauge at random. */
 void DekaCreateTiming();
 
-/** The muki and suki games' per-frame steps (`first` on the native's first call; `arg` is kept but not read). */
+/** The muki and suki games' per-frame steps (`first` on the script function's first call; `arg` is kept but not read). */
 s32 MainMuki(bool first, s32 arg);
 s32 MainSuki(bool first, s32 arg);
 
@@ -95,7 +95,7 @@ void TankobuShow();
 
 /**
  * Runs the event `event` (function `func`) of every enemy that stays on the stage, and of the shell
- * that guards Mario if one does (the sac natives of the same names; their code is out of line).
+ * that guards Mario if one does (the sac script functions of the same names; their code is out of line).
  */
 void RunEnemySlideEvent(const char* event, const char* func);
 void RunKouraEvent(const char* event, const char* func);
@@ -105,14 +105,14 @@ void BakuGameInit();
 s32 MainStar();
 void BakuGameEnd();
 /**
- * The bakugame's per-frame step (`first` on the native's first call, the indices of Mario's and the partner's
+ * The bakugame's per-frame step (`first` on the script function's first call, the indices of Mario's and the partner's
  * units) and the Shy Guy stand-in's exit. BakuGameMain returns 2 when the bomb has gone off, with the side
  * that held it, the gauge (0 to 110) and the level it reached (-1 for none, 2 to 4).
  */
 s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, s32& level);
 s32 BakuGameHeihoReturn(bool first);
 
-/** The deka game's per-frame step (`first` on the native's first call). */
+/** The deka game's per-frame step (`first` on the script function's first call). */
 s32 DekaMain(bool first, s32 arg);
 
 /** The scissor game: ScissorDamage returns the damage, before the hit when `pre` is set. */

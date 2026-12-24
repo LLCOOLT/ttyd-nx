@@ -573,9 +573,9 @@ inline __attribute__((always_inline)) static void MarkChild(as::ContextHandle& h
 }
 
 /**
- * The context `handle` names, or null, read from its table entry `entry`: operator->() with the entry
- * already found. Not static: argument promotion would load the serial first.
+ * The context `handle` names, or null, when its table entry `entry` is already found.
  */
+// Not static, or the compiler would pass the handle's fields one by one and read its serial number first.
 inline as::Context* GetEntryContext(const as::HandleEntry& entry, const as::ContextHandle& handle) {
     as::Context* ptr = static_cast<as::Context*>(entry.ptr);
     return entry.serial == handle.m_Serial ? ptr : nullptr;
@@ -814,7 +814,7 @@ __attribute__((noinline)) static as::ContextHandle run(const CScriptAny* classOb
     return RunFunction(classObj, func, 2, LOOKUP_MODULE);
 }
 
-/** The same without a class object: `func` is looked up in the calling script. */
+/** Starts the function `func` of the calling script beside the running function. */
 static as::ContextHandle run(const as::string& func) {
     return run(nullptr, func);
 }
@@ -875,7 +875,7 @@ __attribute__((noinline)) static as::ContextHandle post_run(const CScriptAny* cl
     return RunFunction(classObj, func, 3, LOOKUP_METHOD);
 }
 
-/** The same without a class object: `func` is looked up in the calling script. */
+/** Starts the function `func` of the calling script, to run each frame after the ordinary script functions. */
 static as::ContextHandle post_run(const as::string& func) {
     return post_run(nullptr, func);
 }
@@ -927,7 +927,10 @@ __attribute__((noinline)) static as::ContextHandle run_brother(const CScriptAny*
     return handle;
 }
 
-/** The same without a class object: `func` is looked up in the calling script. */
+/**
+ * Starts the function `func` of the calling script as a brother: it is stopped together with the running
+ * function.
+ */
 static as::ContextHandle run_brother(const as::string& func) {
     return run_brother(nullptr, func);
 }

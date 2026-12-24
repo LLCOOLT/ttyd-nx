@@ -104,8 +104,8 @@ static const char* GetPartyIcon(const std::string& kind) {
     return "ICON_ID_NONE";
 }
 
-// Mario's plain weapons by the level of his hammer and his boots (names invented):
-// "MARIO_WEAPON_NORMAL_HAMMER", "_KAITEN_HAMMER", "_ULTRA_HAMMER", "MARIO_WEAPON_NORMAL_JUMP" and on.
+// The names of Mario's plain weapons, one for each level of his hammer ("MARIO_WEAPON_NORMAL_HAMMER",
+// "_KAITEN_HAMMER", "_ULTRA_HAMMER") and of his boots ("MARIO_WEAPON_NORMAL_JUMP" and on; names invented).
 extern const char* g_MarioWeaponHammer0;
 extern const char* g_MarioWeaponHammer1;
 extern const char* g_MarioWeaponHammer2;
@@ -114,10 +114,7 @@ extern const char* g_MarioWeaponJump1;
 extern const char* g_MarioWeaponJump2;
 extern const char* g_ItemWeaponCookingItem;
 extern const char* g_SuperActionWeapons[16];
-/**
- * The badges that add a hammer move (9, from "ITEM_BADGE_GATSUN_NAGURI") and a jump move (8, from
- * "ITEM_BADGE_GATSUN_JUMP") to the menus (names invented).
- */
+/** The badges that add a move to the hammer list (name invented). */
 static const char* const g_HammerBadges[9] = {
     "ITEM_BADGE_GATSUN_NAGURI",
     "ITEM_BADGE_TSURANUKI_NAGURI",
@@ -129,7 +126,7 @@ static const char* const g_HammerBadges[9] = {
     "ITEM_BADGE_DOKAN_NAGURI",
     "ITEM_BADGE_ULTRA_JISHIN_HAMMER",
 };
-/** The badges that add a jump to the jump list. */
+/** The badges that add a move to the jump list (name invented). */
 static const char* const g_JumpBadges[8] = {
     "ITEM_BADGE_GATSUN_JUMP",
     "ITEM_BADGE_TUGITUGI_JUMP",
@@ -142,11 +139,11 @@ static const char* const g_JumpBadges[8] = {
 };
 
 
-/** The icons of Mario's equipment by its level. */
+/** The icon of the hammer of level `lv`, as equipment. */
 static inline const char* GetEquipHammerIcon(s32 lv) {
     return lv == 3 ? "ICON_ID_EQUIP_ULTRA_HAMMER" : lv == 2 ? "ICON_ID_EQUIP_SUPER_HAMMER" : "ICON_ID_EQUIP_HAMMER";
 }
-/** The icon of the boots of level `lv`. */
+/** The icon of the boots of level `lv`, as equipment. */
 static inline const char* GetEquipBootsIcon(s32 lv) {
     return lv == 3 ? "ICON_ID_EQUIP_ULTRA_BOOTS" : lv == 2 ? "ICON_ID_EQUIP_SUPER_BOOTS" : "ICON_ID_EQUIP_BOOTS";
 }
@@ -339,7 +336,7 @@ s32 CommandWork::makeSelectWeaponTable(s32 kind) {
     }
     if (kind == seq::ACTCLASS_PARTY_TECH) {
         const data::BATTLEDATA* entry = unit->m_DataTable;
-        while (entry->m_Index != 1) {
+        while (entry->m_Index != BATTLEDATAINDEX_MAKE_PARTY_TECH_MENU_FUNC) {
             entry++;
         }
         auto makeWeaponTable = reinterpret_cast<void (*)(CommandWork*, s32*)>(entry->m_Data.getPointer());
@@ -476,7 +473,7 @@ void CommandWork::makeOperationTable() {
         CommandOperation* entry = &m_Operations[0];
         entry->m_Kind = seq::ACT_OPERATION_CHANGE;
         entry->m_Enable = act->m_Status.m_OverTurnCount == 0;
-        entry->m_Disable = entry->m_Enable ? 0 : OPERATION_DISABLE_NOW;
+        entry->m_Disable = entry->m_Enable ? 0 : COMMAND_DISABLE_NOW;
         std::strcpy(entry->m_Name, "btl_cmd_op_chg_party");
         BTLUNIT* party = act;
         if (act->m_KindId != UNITKIND_PARTY) {
@@ -487,11 +484,11 @@ void CommandWork::makeOperationTable() {
         entry->m_Help = "btl_hlp_cmd_operation_changeparty";
         if (act->m_Attribute & unit::UNITATTR_Hide) {
             entry->m_Enable = false;
-            entry->m_Disable = OPERATION_DISABLE_NOW;
+            entry->m_Disable = COMMAND_DISABLE_NOW;
         }
         if (setData->m_Flags & BATTLESET_FLAG_NO_CHANGE_PARTY) {
             entry->m_Enable = false;
-            entry->m_Disable = OPERATION_DISABLE_NOW;
+            entry->m_Disable = COMMAND_DISABLE_NOW;
         }
         num = 1;
         entry->m_Cost = 0;
@@ -521,7 +518,7 @@ void CommandWork::makeOperationTable() {
         entry->m_Help = weapon->m_MsgExplain;
         if (act->m_Attribute & unit::UNITATTR_Hide) {
             entry->m_Enable = false;
-            entry->m_Disable = OPERATION_DISABLE_NOW;
+            entry->m_Disable = COMMAND_DISABLE_NOW;
         }
         num++;
     }
@@ -538,7 +535,7 @@ void CommandWork::makeOperationTable() {
         entry->m_Help = weapon->m_MsgExplain;
         if (act->m_Attribute & unit::UNITATTR_Hide) {
             entry->m_Enable = false;
-            entry->m_Disable = OPERATION_DISABLE_NOW;
+            entry->m_Disable = COMMAND_DISABLE_NOW;
         }
         num++;
     }
@@ -553,7 +550,7 @@ void CommandWork::makeOperationTable() {
     defend->m_Help = "btl_hlp_cmd_operation_defend";
     if (act->m_Attribute & unit::UNITATTR_Hide) {
         defend->m_Enable = false;
-        defend->m_Disable = OPERATION_DISABLE_NOW;
+        defend->m_Disable = COMMAND_DISABLE_NOW;
     }
     // The escape, last: not while asleep, stopped, frozen or knocked out.
     u32 last = num + 1;
@@ -570,11 +567,11 @@ void CommandWork::makeOperationTable() {
     escape->m_Disable = !enable;
     if (act->m_Attribute & unit::UNITATTR_Hide) {
         escape->m_Enable = false;
-        escape->m_Disable = OPERATION_DISABLE_NOW;
+        escape->m_Disable = COMMAND_DISABLE_NOW;
     }
     if (g_BattleWork->m_FieldBattleInfo->m_SetData->m_Flags & BATTLESET_FLAG_NO_ESCAPE) {
         escape->m_Enable = false;
-        escape->m_Disable = OPERATION_DISABLE_NOW;
+        escape->m_Disable = COMMAND_DISABLE_NOW;
     }
     cursor->m_Num = num + 2;
     if (cursor->m_Index >= static_cast<s32>(num + 2)) {
@@ -587,7 +584,7 @@ static inline BTLUNIT* OtherPlayer(BTLUNIT* act) {
     return act->m_KindId == UNITKIND_MARIO ? FindPlayerParty() : FindPlayerMario();
 }
 
-/** As OtherPlayer, for a unit known to be there: the walk has no end test. */
+/** The other of Mario and the partner of `act`, who must be there: the search has no end. */
 static inline BTLUNIT* OtherPlayerUnchecked(BTLUNIT* act) {
     BTLUNIT** units = g_BattleWork->m_Units;
     if (act->m_KindId == UNITKIND_MARIO) {
@@ -607,7 +604,9 @@ static inline BTLUNIT* OtherPlayerUnchecked(BTLUNIT* act) {
     }
 }
 
-/** Fills the list of partners to change to, puts the cursor on the one kept, and returns how many there are. */
+/**
+ * Fills the list of partners to change to, puts the cursor on the one kept, and returns how many there are.
+ */
 s32 CommandWork::makePartyTable() {
     BTLUNIT* act = GetActUnit();
     // The other of Mario and the partner.
@@ -725,11 +724,11 @@ static inline void SetRingItem(CommandRingItem* item, s32 kind) {
     item->m_Disable = 0;
 }
 
-/** The icons of the jump and the hammer by their level (PouchData::bootsLv, hammerLv). */
+/** The command's icon of the jump with boots of level `lv`. */
 static inline const char* GetJumpIcon(s32 lv) {
     return lv == 1 ? "ICON_ID_BATTLE_JUMP" : lv == 2 ? "ICON_ID_BATTLE_JUMP_LV2" : "ICON_ID_BATTLE_JUMP_LV3";
 }
-/** The icon of the hammer of level `lv`. */
+/** The command's icon of the hammer of level `lv`. */
 static inline const char* GetHammerIcon(s32 lv) {
     return lv == 1 ? "ICON_ID_BATTLE_HAMMER" : lv == 2 ? "ICON_ID_BATTLE_HAMMER_LV2" : "ICON_ID_BATTLE_HAMMER_LV3";
 }
@@ -742,11 +741,6 @@ const u32 ACMASTER_SELECT_PARTY_TECH = 8;
 const u32 ACMASTER_SELECT_GUARD = 0x10;
 const u32 ACMASTER_SELECT_SUPER_GUARD = 0x20;
 
-// CommandRingItem::m_Disable: the unit cannot do it now; the jump's and the hammer's shortcut
-// has no target.
-const s32 RING_DISABLE_NOW = 3;
-const s32 RING_DISABLE_NO_JUMP_TARGET = 4;
-const s32 RING_DISABLE_NO_HAMMER_TARGET = 5;
 // The lectures that keep each class of the ring off (BATTLEFLAG_LECTURE_*).
 const u32 BATTLEFLAG_LECTURE_NO_JUMP =
     BATTLEFLAG_LECTURE_ATTACK_AUDIENCE | BATTLEFLAG_LECTURE_HAMMER | BATTLEFLAG_LECTURE_SAC;
@@ -784,28 +778,28 @@ void CommandWork::makeActClassTable() {
         item->m_Kind = seq::ACTCLASS_JUMP;
         item->m_Disable = 0;
         if (unit->m_Attribute & unit::UNITATTR_Hide) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (pouch->bootsLv < 1) {
             item->m_Enable = false;
         }
         if (unit->m_BadgeHammerOnly != 0) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_MarioJumpDisableTurn > 0) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (setData->m_Flags & BATTLESET_FLAG_NO_JUMP) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_JUMP) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_JUMP) {
             // The shortcut takes the first jump at once: it needs a target.
             makeSelectWeaponTable(seq::ACTCLASS_JUMP);
             if (CountWeaponTargets(unit, m_Weapons[0].m_Weapon) < 1) {
-                DisableRingItem(item, RING_DISABLE_NO_JUMP_TARGET);
+                DisableRingItem(item, COMMAND_DISABLE_NO_JUMP_TARGET);
             }
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_01");
@@ -817,12 +811,12 @@ void CommandWork::makeActClassTable() {
         CommandRingItem* item = &m_Ring[num];
         item->m_Kind = seq::ACTCLASS_PARTY_TECH;
         item->m_Enable = unit->m_Status.m_OverTurnCount == 0;
-        item->m_Disable = item->m_Enable ? 0 : RING_DISABLE_NOW;
+        item->m_Disable = item->m_Enable ? 0 : COMMAND_DISABLE_NOW;
         if (unit->m_SkillDisableTurn != 0) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_PARTY_TECH) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_06");
         item->m_Icon = "ICON_ID_BATTLE_WAZA";
@@ -835,27 +829,27 @@ void CommandWork::makeActClassTable() {
         item->m_Kind = seq::ACTCLASS_HAMMER;
         item->m_Disable = 0;
         if (unit->m_Attribute & unit::UNITATTR_Hide) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (pouch->hammerLv < 1) {
             item->m_Enable = false;
         }
         if (unit->m_BadgeJumpOnly != 0) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_MarioHammerDisableTurn > 0) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (setData->m_Flags & BATTLESET_FLAG_NO_HAMMER) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_HAMMER) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND_SHORTCUT_HAMMER) {
             makeSelectWeaponTable(seq::ACTCLASS_HAMMER);
             if (CountWeaponTargets(unit, m_Weapons[0].m_Weapon) < 1) {
-                DisableRingItem(item, RING_DISABLE_NO_HAMMER_TARGET);
+                DisableRingItem(item, COMMAND_DISABLE_NO_HAMMER_TARGET);
             }
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_02");
@@ -867,12 +861,12 @@ void CommandWork::makeActClassTable() {
         CommandRingItem* item = &m_Ring[num];
         item->m_Kind = seq::ACTCLASS_ITEM;
         item->m_Enable = unit->m_Status.m_OverTurnCount == 0;
-        item->m_Disable = item->m_Enable ? 0 : RING_DISABLE_NOW;
+        item->m_Disable = item->m_Enable ? 0 : COMMAND_DISABLE_NOW;
         if (unit->m_KindId == UNITKIND_MARIO ? g_BattleWork->m_MarioItemDisableTurn > 0 : unit->m_ItemDisableTurn != 0) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_03");
         item->m_Icon = "ICON_ID_BATTLE_ITEM";
@@ -885,10 +879,10 @@ void CommandWork::makeActClassTable() {
         item->m_Kind = seq::ACTCLASS_SUPER_ACTION;
         item->m_Disable = 0;
         if (unit->m_Attribute & unit::UNITATTR_Hide) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_SUPER_ACTION) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_04");
         item->m_Icon = "ICON_ID_BATTLE_SAC";
@@ -901,7 +895,7 @@ void CommandWork::makeActClassTable() {
         item->m_Enable = true;
         item->m_Disable = 0;
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_ALL) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_05");
         item->m_Icon = "ICON_ID_BATTLE_SAKUSEN";
@@ -916,7 +910,7 @@ void CommandWork::makeActClassTable() {
         strcpy(item->m_Layout, "btl_cmd_act_lecture_end");
         item->m_Icon = "ICON_ID_BATTLE_END";
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_END) {
-            DisableRingItem(item, RING_DISABLE_NOW);
+            DisableRingItem(item, COMMAND_DISABLE_NOW);
         }
         num++;
     }
@@ -959,11 +953,11 @@ void CommandWork::makeACMasterActClassTable() {
         SetRingItem(item, seq::ACTCLASS_SUPER_ACTION);
         if (unit->m_Attribute & unit::UNITATTR_Hide) {
             item->m_Enable = false;
-            item->m_Disable = 3;
+            item->m_Disable = COMMAND_DISABLE_NOW;
         }
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_LECTURE_NO_SUPER_ACTION) {
             item->m_Enable = false;
-            item->m_Disable = 3;
+            item->m_Disable = COMMAND_DISABLE_NOW;
         }
         strcpy(item->m_Layout, "Battle_Btn_Main_04");
         item->m_Icon = "ICON_ID_BATTLE_SAC";
@@ -1004,9 +998,8 @@ void CommandWork::makeACMasterActClassTable() {
  * The cursor of the menu of class or kind `kind` (ACTCLASS_*, ACTKIND_SPECIAL,
  * ACTKIND_SELECT_ACT_CLASS) for `unit`, or null.
  */
-// FAKE: __builtin_annotation on each plain case's offset keeps SimplifyCFG from folding an empty
-// case into the switch block (which would place `mov w8, #0x1ce0` before `br` and push `cursor`
-// to `x9`), while avoiding INLINEASM so AArch64 keeps `ldrb` jump-table compression.
+// FAKE: the cursor by its offset, and an annotation on each offset, so that every case of the switch keeps a
+// branch of its own.
 static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLUNIT* unit, s32 kind) {
     u64 offset = 0;
     switch (kind) {
@@ -1015,35 +1008,35 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_JUMP:
         offset = offsetof(CommandWork, m_JumpCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_HAMMER:
         offset = offsetof(CommandWork, m_HammerCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_ITEM:
         offset = offsetof(CommandWork, m_ItemCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_MULTI_ITEM:
         offset = offsetof(CommandWork, m_MultiItemCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_SUPER_ACTION:
         offset = offsetof(CommandWork, m_SuperActionCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1055,21 +1048,21 @@ static inline CommandCursor* GetCommandCursorForTable(CommandWork* command, BTLU
     case seq::ACTCLASS_PARTY_TECH:
         offset = offsetof(CommandWork, m_PartyTechCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case seq::ACTCLASS_CHANGE_PARTY:
         offset = offsetof(CommandWork, m_ChangePartyCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
     case ACTKIND_SPECIAL:
         offset = offsetof(CommandWork, m_SpecialCursor);
 #if MATCHING
-        // FAKE: the annotation hides `offset` from the optimiser.
+        // FAKE: hides the number from the compiler.
         offset = __builtin_annotation(offset, "fake");
 #endif
         break;
@@ -1093,10 +1086,11 @@ void CommandWork::updateSelectWeaponTable(s32 kind) {
     if (count < 1) {
         return;
     }
-    // Why an entry is off: its FP or star power is short (2 for the special moves), or it has
-    // no event or no target (4 for the jumps, 5 for the hammers, 3 for the rest).
-    s32 shortReason = kind == seq::ACTCLASS_SUPER_ACTION ? 2 : 1;
-    s32 noTargetReason = kind == seq::ACTCLASS_JUMP ? 4 : kind == seq::ACTCLASS_HAMMER ? 5 : 3;
+    // Why an entry is off: the FP or the star power is short, or it has no event or no target.
+    s32 shortReason = kind == seq::ACTCLASS_SUPER_ACTION ? COMMAND_DISABLE_NO_SP : COMMAND_DISABLE_NO_FP;
+    s32 noTargetReason = kind == seq::ACTCLASS_JUMP     ? COMMAND_DISABLE_NO_JUMP_TARGET
+                             : kind == seq::ACTCLASS_HAMMER ? COMMAND_DISABLE_NO_HAMMER_TARGET
+                                                            : COMMAND_DISABLE_NOW;
     for (s32 i = 0; i < count; i++) {
         CommandWeapon* entry = &m_Weapons[i];
         entry->m_Enable = false;
@@ -1235,18 +1229,6 @@ static bool CheckWeaponTypeAttack(const data::WEAPON* weapon) {
     return false;
 }
 
-// CommandWork::m_ActKind beyond the ring's classes are declared in wld/btl/command.h.
-// BTLUNIT::m_AttackEventMode: keep the status window, skip the confusion check, the tattle list.
-const u32 ATTACK_EVENT_MODE_KEEP_STATUS = 1;
-const u32 ATTACK_EVENT_MODE_DATA = 3;
-const u32 ATTACK_EVENT_MODE_MONOSIRI = 2;
-const u32 ATTACK_EVENT_MODE_CHANGE_POSITION = 7;
-
-// BTLUNIT::m_MultiItemState while it changes places, changes partners at once, and reads the
-// tattle list.
-const s32 UNIT_MOVE_STATE_QUICK_CHANGE = 3;
-const s32 UNIT_MOVE_STATE_MONOSIRI = 5;
-
 /**
  * Counts one more of an act in the action record (at most 100; GameCube TTYD's
  * BtlActRec_AddCount).
@@ -1278,18 +1260,21 @@ static inline bool IsUnitWorkEmpty(const unit::UnitWork& work) {
     return false;
 }
 
-/** The move state after an audience act (states 7 to 10 give 6, 7, 4, 9). */
+/**
+ * The move state after an act on the audience: a Double or Triple Dip goes back to the item before, so that
+ * the act does not cost one of its items.
+ */
 static inline void NextAudienceActMoveState(BTLUNIT* unit) {
-    s32 state = 4;
+    s32 state = UNIT_MOVE_STATE_AUDIENCE_ACT;
     switch (unit->m_MultiItemState) {
-    case 7:
-        state = 6;
+    case UNIT_MOVE_STATE_TRIPLE_DIP_2:
+        state = UNIT_MOVE_STATE_TRIPLE_DIP_1;
         break;
-    case 8:
-        state = 7;
+    case UNIT_MOVE_STATE_TRIPLE_DIP_3:
+        state = UNIT_MOVE_STATE_TRIPLE_DIP_2;
         break;
-    case 10:
-        state = 9;
+    case UNIT_MOVE_STATE_DOUBLE_DIP_2:
+        state = UNIT_MOVE_STATE_DOUBLE_DIP_1;
         break;
     }
     unit->m_MultiItemState = state;
@@ -1465,9 +1450,9 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             return;
         case seq::ACT_OPERATION_WAKEUP:
             unit->m_AttackEvent.m_Func = unit::FindUnitData(unit, BATTLEDATAINDEX_WAKEUP_EVENT);
-            // FAKE: the original writes the event, then forms the mode in a scheduling region of its own.
+            // FAKE: keeps the event's store before the mode's.
             FAKE_NEW_BLOCK();
-            unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
+            unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS | ATTACK_EVENT_MODE_CERTAIN;
             return;
         }
         break;
@@ -1475,7 +1460,8 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         SetACMasterAction(0);
         unit->m_MultiItemState = UNIT_MOVE_STATE_POSITION_CHANGE;
         SetAttackFunc(unit, "btldefaultevt_ChangePosition");
-        unit->m_AttackEventMode = ATTACK_EVENT_MODE_CHANGE_POSITION;
+        unit->m_AttackEventMode =
+            ATTACK_EVENT_MODE_KEEP_STATUS | ATTACK_EVENT_MODE_CERTAIN | ATTACK_EVENT_MODE_ETC_FOLLOW;
         return;
     case seq::ACTCLASS_CHANGE_PARTY:
         SetACMasterAction(0);
@@ -1502,10 +1488,10 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
             event.m_Value.str = "btlataudevtDummy";
         }
         unit->m_AttackEvent.m_Func = event;
-        unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
+        unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS | ATTACK_EVENT_MODE_CERTAIN;
         AddActRecord(unit->m_KindId == UNITKIND_MARIO ? g_BattleWork->m_MarioAudienceAttacks
                                                            : g_BattleWork->m_PartyAudienceAttacks);
-        if (g_BattleWork->m_LectureFlags & 1) {
+        if (g_BattleWork->m_LectureFlags & BTLLECTUREFLAG_ATTACK_AUD_CONTINUE_MSG) {
             ::ui::hud::ContinueMessage(g_BattleWork->m_LectureMessage);
         }
         return;
@@ -1517,17 +1503,17 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
         } else {
             SetAttackFunc(unit, "btlataudevtPresentItem_Get");
         }
-        unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
+        unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS | ATTACK_EVENT_MODE_CERTAIN;
         return;
     case ACTKIND_PRESENT_LOOK:
         NextAudienceActMoveState(unit);
         SetAttackFunc(unit, "btlataudevtPresentItem_Look");
-        unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
+        unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS | ATTACK_EVENT_MODE_CERTAIN;
         return;
     case seq::ACTCLASS_LECTURE_END:
         SetACMasterAction(0);
         SetAttackFunc(unit, "btldefaultevt_LectureEnd");
-        unit->m_AttackEventMode = ATTACK_EVENT_MODE_DATA;
+        unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS | ATTACK_EVENT_MODE_CERTAIN;
         return;
     case seq::ACTCLASS_GUARD:
         SetACMasterAction(ACMASTER_SELECT_GUARD);
@@ -1538,7 +1524,7 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
     case ACTKIND_SPECIAL:
         unit->m_MultiItemState = UNIT_MOVE_STATE_MONOSIRI;
         SetAttackFunc(unit, "btldefaultevt_CheckMonosiriList");
-        unit->m_AttackEventMode = ATTACK_EVENT_MODE_MONOSIRI;
+        unit->m_AttackEventMode = ATTACK_EVENT_MODE_CERTAIN;
         return;
     default:
         // Any other kind waits with no event mode.
@@ -1550,41 +1536,18 @@ void CommandWork::setAttackEvent(BTLUNIT* unit, CommandWork* command) {
     unit->m_AttackEventMode = ATTACK_EVENT_MODE_KEEP_STATUS;
 }
 
-/** The units the tattle list leaves out: the parts of a boss that are units of their own. */
-static const char* const s_MonosiriSkipKinds[] = {
-    "UNITKIND_ENEMY_ROCKET_PUNCH",
-    "UNITKIND_ENEMY_ROCKET_PUNCH_MKII",
-    "UNITKIND_ENEMY_MOAMOA_TENTACLE_A",
-    "UNITKIND_ENEMY_MOAMOA_TENTACLE_B",
-    "UNITKIND_ENEMY_MOAMOA_TENTACLE_C",
-    "UNITKIND_ENEMY_MOAMOA_MOUTH",
-    "UNITKIND_ENEMY_CORTEZ_CLAW",
-    "UNITKIND_ENEMY_CORTEZ_RAPIER",
-    "UNITKIND_ENEMY_CORTEZ_SWORD",
-    "UNITKIND_ENEMY_CORTEZ_SABER",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG1",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG2",
-    "UNITKIND_ENEMY_SHADOW_HAND_SMALL",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG1_MUTEKI",
-    "UNITKIND_ENEMY_SHADOW_HAND_BIG2_MUTEKI",
-    "UNITKIND_ENEMY_SHADOW_HAND_SMALL_MUTEKI",
-};
-
-// The unit data kind of the units the tattle list takes.
-const s32 MONOSIRI_DATA_KIND_ENEMY = 1;
-
 /**
- * Fills the tattle list with the enemies in the battle, leaving out the kinds that have no entry of their
- * own.
+ * Fills the tattle list with the enemies in the battle, leaving out those that
+ * are only a part of a boss.
  */
 void CommandWork::makeMonosiriTable() {
     s32 num = 0;
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
-        if (unit == nullptr || unit->m_DataKindId != MONOSIRI_DATA_KIND_ENEMY) {
+        if (unit == nullptr || unit->m_DataKindId != UNITKIND_ENEMY) {
             continue;
         }
-        // The kinds that have no entry of their own.
+        // The parts of a boss that are units of their own have no entry.
         bool skip = false;
         const std::string& kind = unit->m_KindBase;
         if (kind == "UNITKIND_ENEMY_ROCKET_PUNCH" || kind == "UNITKIND_ENEMY_ROCKET_PUNCH_MKII" ||
@@ -1634,7 +1597,7 @@ void CommandWork::makeMonosiriTable() {
             id = 0;
             entry.m_Enable = false;
             entry.m_Icon = "ICON_ID_BATTLE_MONOSIRI_UNKNOWN";
-            disable = 6;
+            disable = COMMAND_DISABLE_NO_TATTLE;
         }
         num++;
         entry.m_Id = id;

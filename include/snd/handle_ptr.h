@@ -62,9 +62,9 @@ public:
         m_Serial = 0;
         m_Index = HandlePtr::INVALID_INDEX;
     }
-    /** The same, writing the index first. */
-    // FAKE: the sound library's effects store the index before the serial (FxMultiBridge); the
-    // game's code (ui::BindModel's destructor) needs the order of clear().
+    /** Forgets the object, like clear(). */
+    // FAKE: writes the index before the serial number, as the sound library's own code does in the original; the rest
+    // of the game has the order of clear().
     void Invalidate() {
         m_Index = HandlePtr::INVALID_INDEX;
         m_Serial = 0;
@@ -95,7 +95,6 @@ public:
     }
 
 private:
-    // RayVoice::Add copies a handle member by member.
     // FAKE: friend: RayVoice::Add copies a handle member by member.
     friend class RayVoice;
 
@@ -107,8 +106,8 @@ private:
  * The handle types of the script (snd::VoiceHandle, SlotHandle, ActorHandle, EventHandle): one
  * class each, as their script constructors and assignments are separate functions.
  */
-// FAKE: the script's comparison of these handles is the field handles' function, since the code is the same; the
-// operators here stand for it (data/lto_symbols.txt).
+// FAKE: in the original the script compares these handles with the function for the field's handles, whose code is the
+// same. The operators here stand for that function (data/lto_symbols.txt).
 class VoiceHandle : public Handle {
 public:
     __attribute__((visibility("hidden"))) bool operator==(const VoiceHandle& handle) const;

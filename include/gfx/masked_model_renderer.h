@@ -13,6 +13,7 @@ namespace gfx {
 class Camera;
 class SceneObj;
 
+/** Draws models only where the effects marked the stencil. */
 class MaskedModelRenderer : public RenderObj, private UtilMixin {
 public:
     explicit MaskedModelRenderer(Manager& manager);

@@ -204,12 +204,12 @@ void SsaoObj::drawEx(CommandBuffer& buffer, bool afterReflection) {
 }
 
 /**
- * Event 0 resizes the occlusion texture to the screen size in `arg` (two floats); event 1 resets the
- * intensity.
+ * EVENT_RESIZE resizes the occlusion texture to the screen size in `arg` (two floats);
+ * EVENT_RESET_SCRIPT_SETTINGS resets the intensity.
  */
 bool SsaoObj::onEvent(s32 event, const void* arg) {
     switch (event) {
-    case 0: {
+    case Renderer::EVENT_RESIZE: {
         const f32* size = static_cast<const f32*>(arg);
         s32 width = size[0];
         s32 height = size[1];
@@ -225,7 +225,7 @@ bool SsaoObj::onEvent(s32 event, const void* arg) {
         m_Occlusion.m_Height = height;
         return true;
     }
-    case 1:
+    case Renderer::EVENT_RESET_SCRIPT_SETTINGS:
         m_Intensity = 1.0f;
         return true;
     }

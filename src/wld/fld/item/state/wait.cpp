@@ -8,12 +8,13 @@ namespace fld {
 namespace item {
 namespace state {
 
-Wait::Wait(const char* name, s32 id) : State(name, id) {}
+Wait::Wait(const char* name, s32 id) : ItemState(name, id) {}
 
 void Wait::postCollision(Item* item) {}
 
 void Wait::exit(Item* item) {}
 
+/** Shows the item where it lies; one that vanishes in time starts to. */
 void Wait::enter(Item* item) {
     StartVanish(item);
     item->show();
@@ -26,6 +27,7 @@ void Wait::enter(Item* item) {
     }
 }
 
+/** Lets the item vanish in time. Mario gets it by touching it, and without a floor it may fall again. */
 void Wait::update(Item* item) {
     if (IsSystemStopped(item)) {
         return;

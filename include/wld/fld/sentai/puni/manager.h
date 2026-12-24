@@ -29,7 +29,10 @@ public:
     Manager() {}
     virtual ~Manager();
 
-    /** Moves `puni` by its velocity against the map. */
+    /**
+     * Moves `puni` by its velocity against the map; `mode` 0 keeps the speed and only goes over floors, 1 and 2 hold it
+     * to the character's speed and slide along what it hits.
+     */
     void move(mri::Puni* puni, s32 mode);
     /** Turns `puni` to face the way it moves. */
     void turn(mri::Puni* puni);
@@ -46,11 +49,15 @@ public:
     void fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distance);
     /** The line tree of the characters: every character hangs the nearest leaders of m_Leaders under it. */
     void buildLines();
+    /** Takes the leader nearest to `puni` out of m_Leaders and hangs it under `puni`; null when there is none. */
     mri::Puni* takeNearest(mri::Puni* puni);
+    /** The first character without a leader that followed `other` and stands at the height of `puni`, or null. */
     static mri::Puni* findLevel(mri::Puni* puni, mri::Puni* other);
-    /** The collision tests of move. */
+    /** What the way from `pos` along `dir` hits (mri::PUNI_HIT_*); the hit goes to `result`. */
     s32 checkHit(math::Vec3 pos, math::Vec3 dir, CollisionResult* result);
+    /** Whether `pos` moved by `delta` does not leave the four-cornered area `quad` (x and z). */
     static bool isOutsideQuad(math::Vec3 pos, math::Vec3 delta, const math::Vec3* quad);
+    /** `v` turned by the angles `rot`. */
     static math::Vec3 RotateEuler(const math::Vec3& v, const math::Vec3& rot);
 
     // The characters that lead a line of their own (puniModeMass adds those that join no one).

@@ -1,10 +1,11 @@
 #pragma once
 
-// Mario's hammer (the object at Player + 0x1020; the class has no RTTI). Mapped from the hit
-// natives and Player::updateHammerHit.
+// Mario's hammer: the swing that runs now and what it hit. The class name is invented (it has no RTTI); the player
+// holds one.
 
 #include <string>
 
+#include "collision/hit/shape_obj.h"
 #include "math/vector.h"
 #include "types.h"
 
@@ -21,7 +22,7 @@ struct ResultMeshHit {
     math::Vec3 normal;  // 0x30
     u32 face;  // 0x40: cleared by entryMeshHit
     u64 flags;         // 0x48: the mesh's attribute bits
-    u32 attribute;     // 0x50
+    u32 attribute;     // 0x50: the low byte is the material (COL_MATERIAL_*)
 };
 static_assert(offsetof(ResultMeshHit, attribute) == 0x50, "ResultMeshHit layout");
 
@@ -38,8 +39,8 @@ struct hammerHitResult {
 
     math::Vec3 pos;     // 0x0
     math::Vec3 normal;  // 0x10
-    math::Vec3 from;    // 0x20
-    math::Vec3 to;      // 0x30
+    math::Vec3 headPos;  // 0x20: where the hammer's head was
+    math::Vec3 headDir;  // 0x30: the way it moved
     f32 frame;      // 0x40: the swing frame of the hit
     u8 reserved_44;
     bool isDamage;  // 0x45
@@ -57,6 +58,15 @@ namespace player {
 // Bits of Hammer::m_HitFlags.
 const u8 HAMMER_HIT = 0x4;  // hit::IsHammerHitAny
 
+// What a hammer meets: the shapes of these groups.
+const u32 HAMMER_COLLIDE_MASK =
+    collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_MOBJ_MESH | collision::hit::SHAPE_GROUP_ITEM |
+    collision::hit::SHAPE_GROUP_PARTY | collision::hit::SHAPE_GROUP_MAP | collision::hit::SHAPE_GROUP_EX_PARTY |
+    collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT | collision::hit::SHAPE_GROUP_PARTY_HAMMER_HIT;
+// The faces a hammer goes through although it notices them: the water's surface (COL_FLAG_IGNORE_WATERSURFACE) and
+// the kind of bit 12, whose meaning is not known.
+const u64 HAMMER_PASS_ATTRIBUTES = 1ull << 31 | 1ull << 12;
+
 /** Hammer::m_State. */
 enum HammerState {
     HAMMER_STATE_NONE = 0,
@@ -68,7 +78,11 @@ enum HammerState {
 
 /** Hammer::m_HitKind. */
 enum HammerHitKind {
-    HAMMER_HIT_KIND_OBJECT = 1,  // a shape whose owner has flags 0xc002
+    HAMMER_HIT_KIND_NONE = -1,
+    HAMMER_HIT_KIND_OBJECT = 1,  // an NPC
+    // These two stop the hammer as an NPC does. Unknown: nothing sets them.
+    HAMMER_HIT_KIND_OBJECT_2 = 2,
+    HAMMER_HIT_KIND_OBJECT_4 = 4,
     HAMMER_HIT_KIND_MESH = 5,    // the map
 };
 
@@ -95,8 +109,8 @@ public:
     u8 pad_4a[0x50 - 0x4a];
     math::Vec3 m_HitNormal;   // 0x50 (hit::GetHammerHitNormal)
     math::Vec3 m_HitPos;      // 0x60 (hit::GetHammerHitPos)
-    math::Vec3 m_HitFrom;     // 0x70
-    math::Vec3 m_HitTo;       // 0x80
+    math::Vec3 m_HitHeadPos;  // 0x70: where the hammer's head was at the hit
+    math::Vec3 m_HitHeadDir;  // 0x80: and the way it moved
     u8 reserved_90[2];
     bool m_Silent;            // 0x92: no shake, impact or effects
     bool m_AnimeStarted;      // 0x93
@@ -110,12 +124,12 @@ public:
     u8 pad_a9[0xb0 - 0xa9];
     math::Vec3 reserved_b0;
     math::Vec3 reserved_c0;
-    s32 m_HitStep;            // 0xd0
-    f32 m_SwingTime;          // 0xd4: positive while the hammer swings (hit::IsHammerSwingAny)
+    s32 m_HitStep;            // 0xd0: 2 once something stopped the swing; nothing reads it
+    f32 m_SwingTime;          // 0xd4: the frame of the swing's last pass through something (hit::IsHammerSwingAny)
     u64 reserved_d8;
     f32 m_DamageTime = 0.0f;  // 0xe0
-    bool m_HitThrough;        // 0xe4: bit 31 of the mesh the swing passed
-    bool m_HitThroughDone;    // 0xe5
+    bool m_HitThrough;        // 0xe4: the swing goes through a water's surface
+    bool m_HitThroughDone;    // 0xe5: it went through one, which no longer counts
     bool m_Kept = false;      // 0xe6: left out when its state ended (STOP_KEEP_HAMMER)
     u8 pad_e7;
     std::string m_HitNode;    // 0xe8: the mesh the hammer hit (hit::GetHammerHitNode)

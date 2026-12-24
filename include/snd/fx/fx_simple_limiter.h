@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::fx::FxSimpleLimiter: the simple limiter (class name from RTTI); snd::target::FxSimpleLimiterNX is its back-end version.
+// snd::fx::FxSimpleLimiter: the simple limiter (class name from RTTI); snd::target::FxSimpleLimiterNX is its back-end
+// version.
 
 #include "snd/fx/fx_base.h"
 

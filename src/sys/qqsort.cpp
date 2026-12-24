@@ -14,7 +14,6 @@ u8 s_Moving[0x200];
 /** Sorts the `num` elements of `size` bytes at `base`. At most 3072 elements of at most 512 bytes. */
 void qqsort(void* base, size_t num, size_t size, QQSortCompare compare) {
     s_Compare = compare;
-    // An early return here lays the return block out after the test instead of at the end.
     if (num >= 2) {
         {
             void** slot = s_Pointers;
@@ -25,9 +24,7 @@ void qqsort(void* base, size_t num, size_t size, QQSortCompare compare) {
             }
         }
         qqsortPointers(s_Pointers, num);
-        // Move each element to its place, one cycle of the permutation at a time. The loop tests
-        // its count at the end, and the element is declared before its slot: both show in the
-        // registers.
+        // Move each element to its place, one cycle of the permutation at a time.
         size_t i = 1;
         u8* elem = static_cast<u8*>(base);
         void** slot = s_Pointers;
@@ -63,6 +60,7 @@ void** s_Gt;
 void** s_Tail;
 void* s_Swap;
 
+/** Exchanges two pointers. */
 inline void Swap(void** a, void** b) {
     s_Swap = *a;
     *a = *b;

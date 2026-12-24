@@ -43,9 +43,11 @@
 
 namespace nn {
 namespace util {
+/** The SDK's matrix of three rows of two numbers. */
 struct MatrixRowMajor3x2fType {
     float32x2_t _m[3];
 };
+/** The SDK's class of that matrix, with its constants. */
 class MatrixRowMajor3x2f : public MatrixRowMajor3x2fType {
 public:
     static const MatrixRowMajor3x2f ConstantIdentity;
@@ -95,8 +97,8 @@ static_assert(offsetof(DecalRendererOnOcclusion, m_Opacity) == 0x828, "");
 namespace {
 
 /**
- * The decal shader's constant buffer (its fill function's signature names it; the fields are named after the
- * values the constructor writes).
+ * The decal shader's constant buffer. The game's type names have "UniformBlock"; the fields are named after the
+ * values the renderer writes.
  */
 struct UniformBlock {
     // The decal's box (box to world) and its inverse; the constructor writes identities.
@@ -145,7 +147,7 @@ struct DecalShields {
         }
     }
 
-    // Whether there is no room for another shield.
+    /** Whether there is no room for another shield. */
     // FAKE: the helper is invented.
     bool isFull() const {
         return m_Count >= DecalRenderer::SHIELD_COUNT || m_HandleCount >= DecalRenderer::DECAL_SHIELD_COUNT;
@@ -169,7 +171,7 @@ struct DecalShields {
  * Whether `decal` is shown: the shape's bone visible to the locators and to the model, its material visible,
  * and the decal not hidden by chr::SetDecalVisible.
  */
-// FAKE: the helper is invented (the original has it inlined).
+// FAKE: the helper is invented; its code is part of the functions that call it in the original.
 bool IsDecalShown(const DecalComponent* component, const DecalComponent::Decal& decal) {
     s32 boneIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                         ->GetShape(decal.m_ShapeIndex)
@@ -185,7 +187,7 @@ bool IsDecalShown(const DecalComponent* component, const DecalComponent::Decal& 
     return locatorVisible && boneVisible && !decal.m_Hidden;
 }
 
-/** Whether a model has decals and their data is up to date. */
+/** Whether a model has decals and they need not be placed again first. */
 // FAKE: the helper is invented.
 bool IsUpdated(const DecalComponent* component) { return component != nullptr && !component->m_NeedsUpdate; }
 
@@ -198,7 +200,8 @@ const f32* FindMaterialParam(models::DefaultObj* model, s32 shapeIndex, const ch
     return param >= 0 ? static_cast<const f32*>(material->GetShaderParam(param)) : nullptr;
 }
 
-/** The SDK's 4x3 inverse in calc's step order (named as in gfx/env_obj.cpp). */
+/** The inverse of the 4x3 matrix `m`; zeros when it has none. */
+// FAKE: the SDK's function written out with its multiplications in another order.
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -216,7 +219,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: as above.
+    // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -288,7 +291,7 @@ nn::util::MatrixRowMajor4x3fType GetShapeMatrix(models::DefaultObj* const& model
     return static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()->GetWorldMtxArray()[boneIndex];
 }
 
-// Has no effect.
+/** Has no effect. */
 // FAKE: it keeps the null test in the vector's destructor.
 void HideStorage(std::vector<s32>& values) {
     uintptr_t& begin = *reinterpret_cast<uintptr_t*>(&values);
@@ -296,7 +299,7 @@ void HideStorage(std::vector<s32>& values) {
 }
 
 /** `v` with 1 in w. */
-// FAKE: built from its two halves, as in the original.
+// FAKE: the vector is put together from its two halves, which only changes the instructions used.
 float32x4_t SetPointW(float32x4_t v) {
     return vcombine_f32(vget_low_f32(v), vset_lane_f32(vgetq_lane_f32(v, 2), vdup_n_f32(1.0f), 0));
 }
@@ -317,11 +320,20 @@ struct KindInfo {
     const char* m_Name;
     u32 m_Passes;
 };
+const u32 PASSES_SURFACE = 1 << DecalRenderer::DRAW_PASS_DEFAULT | 1 << DecalRenderer::DRAW_PASS_FORWARD;
 const KindInfo s_KindInfos[DecalRenderer::KIND_COUNT] = {
-    {"_any", 0x41},          {"base", 0x41},     {"occlusion", 0x41}, {"detail", 0x41},
-    {"multimap", 0x41},      {"multimap_hdr", 0x41}, {"fake_reflection", 0x41},
-    {"shadow", 0x48},        {"occlusion_ex", 0},    {"light", 0x10},
-    {"kururin", 0x02},       {"dark_flame", 0x20},
+    {"_any", PASSES_SURFACE},
+    {"base", PASSES_SURFACE},
+    {"occlusion", PASSES_SURFACE},
+    {"detail", PASSES_SURFACE},
+    {"multimap", PASSES_SURFACE},
+    {"multimap_hdr", PASSES_SURFACE},
+    {"fake_reflection", PASSES_SURFACE},
+    {"shadow", 1 << DecalRenderer::DRAW_PASS_SHADOW | 1 << DecalRenderer::DRAW_PASS_FORWARD},
+    {"occlusion_ex", 0},  // drawn by DecalRendererOnOcclusion
+    {"light", 1 << DecalRenderer::DRAW_PASS_POST_LIGHTING},
+    {"kururin", 1 << DecalRenderer::DRAW_PASS_KURURIN},
+    {"dark_flame", 1 << DecalRenderer::DRAW_PASS_POST_REFLECTION},
 };
 
 /** The kind called `name`; an unknown name counts as "_any". */
@@ -336,6 +348,7 @@ DecalRenderer::Kind FindKind(const char* name) {
 
 }  // namespace
 
+/** Two triangles for each face of the box. */
 const u32 DecalRenderer::BOX_INDICES[36] = {
     0, 1, 2, 2, 1, 3,  // y = 0
     1, 5, 3, 3, 5, 7,  // z = 0.5
@@ -401,8 +414,8 @@ void InitializeStaticBuffer(nn::gfx::Device* device, nn::gfx::Buffer* buffer, Gp
 }  // namespace
 
 /**
- * The states of every kind of decal, the unit box, the decals' constant buffers, the shaders of the "decal"
- * archive and the receive mask's states.
+ * Builds the states of every kind of decal, the unit box and the decals' constant buffers, and loads the
+ * shaders of the "decal" archive.
  */
 DecalRenderer::DecalRenderer(Manager& manager)
     : RenderObj(manager), m_Scene(nullptr), m_Camera(nullptr), m_DetailOptions() {
@@ -414,15 +427,18 @@ DecalRenderer::DecalRenderer(Manager& manager)
     InitializeStaticBuffer(device, &m_BoxVertices, memory, s_BoxVertices, sizeof(s_BoxVertices), nn::gfx::GpuAccess_VertexBuffer);
     InitializeStaticBuffer(device, &m_BoxIndices, memory, BOX_INDICES, sizeof(BOX_INDICES), nn::gfx::GpuAccess_IndexBuffer);
 
-    util::InitializeBlendState(&m_BaseBlend, 7, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_GBufferBlend, 6, 3, nn::gfx::ChannelMask_All, true, &m_Finalizer,
+    util::InitializeBlendState(&m_BaseBlend, util::BLEND_MODE_ALPHA_TARGET_0, 1, nn::gfx::ChannelMask_All,
+                               false, &m_Finalizer);
+    util::InitializeBlendState(&m_GBufferBlend, util::BLEND_MODE_ALPHA_TARGETS_0_2, 3,
+                               nn::gfx::ChannelMask_All, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    if (index != 0) {
                                        info.SetChannelMask(nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Green |
                                                            nn::gfx::ChannelMask_Alpha);
                                    }
                                });
-    util::InitializeBlendState(&m_EmissionBlend, 6, 3, nn::gfx::ChannelMask_All, true, &m_Finalizer,
+    util::InitializeBlendState(&m_EmissionBlend, util::BLEND_MODE_ALPHA_TARGETS_0_2, 3,
+                               nn::gfx::ChannelMask_All, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    switch (index) {
                                    case 1:
@@ -434,20 +450,27 @@ DecalRenderer::DecalRenderer(Manager& manager)
                                        break;
                                    }
                                });
-    util::InitializeBlendState(&m_EmissionNormalBlend, 6, 3, nn::gfx::ChannelMask_All, true, &m_Finalizer,
+    util::InitializeBlendState(&m_EmissionNormalBlend, util::BLEND_MODE_ALPHA_TARGETS_0_2, 3,
+                               nn::gfx::ChannelMask_All, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    if (index == 2) {
                                        info.SetChannelMask(nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Green |
                                                            nn::gfx::ChannelMask_Alpha);
                                    }
                                });
-    util::InitializeBlendState(&m_OcclusionBlend, 8, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_MultimapBlend, 9, 3, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_ShadowBlend, 10, 1, nn::gfx::ChannelMask_Red, false, &m_Finalizer);
-    util::InitializeBlendState(&m_ShadowForwardBlend, 3, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_MultimapForwardBlend, 3, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_LightBlend, 12, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_UnusedBlend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_OcclusionBlend, util::BLEND_MODE_MIN_ALPHA, 1, nn::gfx::ChannelMask_All,
+                               false, &m_Finalizer);
+    util::InitializeBlendState(&m_MultimapBlend, util::BLEND_MODE_MIN_ALPHA_MAX_COLOR, 3,
+                               nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_ShadowBlend, util::BLEND_MODE_MIN, 1, nn::gfx::ChannelMask_Red, false,
+                               &m_Finalizer);
+    util::InitializeBlendState(&m_ShadowForwardBlend, util::BLEND_MODE_MULTIPLY, 1, nn::gfx::ChannelMask_All,
+                               false, &m_Finalizer);
+    util::InitializeBlendState(&m_MultimapForwardBlend, util::BLEND_MODE_MULTIPLY, 1, nn::gfx::ChannelMask_All,
+                               false, &m_Finalizer);
+    util::InitializeBlendState(&m_LightBlend, util::BLEND_MODE_SUM, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_UnusedBlend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
 
     InitializeSolidRasterizerState(&m_Rasterizer, nullptr, &m_Finalizer);
     InitializeSolidRasterizerState(
@@ -478,8 +501,8 @@ DecalRenderer::DecalRenderer(Manager& manager)
         },
         &m_Finalizer);
 
-    // The receive-mask states of each variant: the first one tests the depth, the last two test
-    // the stencil bit 8 too.
+    // The receive-mask states of each variant (MASK_VARIANT_COUNT). The elements have
+    // written their element::RENDER_FLAG_* into the stencil: the map, the characters, neither for objects.
     for (s32 i = 0; i < MASK_VARIANT_COUNT; i++) {
         bool testsDepth = i == 0;
         bool testsStencil = i == 2 || i == 3;
@@ -507,37 +530,37 @@ DecalRenderer::DecalRenderer(Manager& manager)
             },
             &m_Finalizer);
         DecalMaskTests tests = {testsDepth, stencilBit};
-        u8 maskBit = 0x80;
+        u8 mapBit = element::RENDER_FLAG_SCENERY;
         util::InitializeDepthStencilState(
             &m_MaskNoMap[i],
-            [tests, maskBit](nn::gfx::DepthStencilStateInfo& info) {
+            [tests, mapBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 testsDepth = tests.m_Depth;
                 u8 ref = tests.m_StencilBit;
-                u8 mask = maskBit;
+                u8 map = mapBit;
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
                 info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
                 info.SetDepthTestEnabled(testsDepth);
-                info.SetStencilReadMask(mask | ref);
+                info.SetStencilReadMask(map | ref);
                 info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
                 info.EditFrontStencilStateInfo().SetStencilRef(ref);
                 info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
                 info.EditBackStencilStateInfo().SetStencilRef(ref);
             },
             &m_Finalizer);
-        u8 shadowBit = 0x40;
+        u8 charaBit = element::RENDER_FLAG_CHARA;
         util::InitializeDepthStencilState(
             &m_MaskNoObj[i],
-            [stencilBit, testsDepth, maskBit, shadowBit](nn::gfx::DepthStencilStateInfo& info) {
-                u8 mask = maskBit;
-                u8 shadow = shadowBit;
+            [stencilBit, testsDepth, mapBit, charaBit](nn::gfx::DepthStencilStateInfo& info) {
+                u8 map = mapBit;
+                u8 chara = charaBit;
                 u8 ref = stencilBit;
                 bool depthTest = testsDepth;
                 info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
                 info.SetDepthTestEnabled(depthTest);
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
-                info.SetStencilReadMask(mask | shadow | ref);
+                info.SetStencilReadMask(map | chara | ref);
                 info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
                 info.EditFrontStencilStateInfo().SetStencilRef(ref);
                 info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Less);
@@ -546,15 +569,15 @@ DecalRenderer::DecalRenderer(Manager& manager)
             &m_Finalizer);
         util::InitializeDepthStencilState(
             &m_MaskNoChara[i],
-            [tests, shadowBit](nn::gfx::DepthStencilStateInfo& info) {
+            [tests, charaBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 testsDepth = tests.m_Depth;
                 u8 ref = tests.m_StencilBit;
-                u8 shadow = shadowBit;
+                u8 chara = charaBit;
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
                 info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
                 info.SetDepthTestEnabled(testsDepth);
-                info.SetStencilReadMask(shadow | ref);
+                info.SetStencilReadMask(chara | ref);
                 info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
                 info.EditFrontStencilStateInfo().SetStencilRef(ref);
                 info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
@@ -563,34 +586,34 @@ DecalRenderer::DecalRenderer(Manager& manager)
             &m_Finalizer);
         util::InitializeDepthStencilState(
             &m_MaskNoMapObj[i],
-            [tests, maskBit, shadowBit](nn::gfx::DepthStencilStateInfo& info) {
+            [tests, mapBit, charaBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 testsDepth = tests.m_Depth;
-                u8 mask = maskBit;
-                u8 shadow = shadowBit;
+                u8 map = mapBit;
+                u8 chara = charaBit;
                 u8 ref = tests.m_StencilBit;
                 info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
                 info.SetDepthTestEnabled(testsDepth);
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
-                info.SetStencilReadMask(mask | shadow | ref);
+                info.SetStencilReadMask(map | chara | ref);
                 info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-                info.EditFrontStencilStateInfo().SetStencilRef(shadow | ref);
+                info.EditFrontStencilStateInfo().SetStencilRef(chara | ref);
                 info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-                info.EditBackStencilStateInfo().SetStencilRef(shadow | ref);
+                info.EditBackStencilStateInfo().SetStencilRef(chara | ref);
             },
             &m_Finalizer);
         util::InitializeDepthStencilState(
             &m_MaskNoMapChara[i],
-            [tests, maskBit, shadowBit](nn::gfx::DepthStencilStateInfo& info) {
+            [tests, mapBit, charaBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 testsDepth = tests.m_Depth;
-                u8 mask = maskBit;
-                u8 shadow = shadowBit;
+                u8 map = mapBit;
+                u8 chara = charaBit;
                 u8 ref = tests.m_StencilBit;
                 info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
                 info.SetDepthTestEnabled(testsDepth);
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
-                info.SetStencilReadMask(mask | shadow | ref);
+                info.SetStencilReadMask(map | chara | ref);
                 info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
                 info.EditFrontStencilStateInfo().SetStencilRef(ref);
                 info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
@@ -599,24 +622,24 @@ DecalRenderer::DecalRenderer(Manager& manager)
             &m_Finalizer);
         util::InitializeDepthStencilState(
             &m_MaskNoObjChara[i],
-            [tests, maskBit, shadowBit](nn::gfx::DepthStencilStateInfo& info) {
+            [tests, mapBit, charaBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 testsDepth = tests.m_Depth;
-                u8 mask = maskBit;
-                u8 shadow = shadowBit;
+                u8 map = mapBit;
+                u8 chara = charaBit;
                 u8 ref = tests.m_StencilBit;
                 info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
                 info.SetDepthTestEnabled(testsDepth);
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
-                info.SetStencilReadMask(ref | mask | shadow);
+                info.SetStencilReadMask(ref | map | chara);
                 info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-                info.EditFrontStencilStateInfo().SetStencilRef(ref | mask);
+                info.EditFrontStencilStateInfo().SetStencilRef(ref | map);
                 info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-                info.EditBackStencilStateInfo().SetStencilRef(ref | mask);
+                info.EditBackStencilStateInfo().SetStencilRef(ref | map);
             },
             &m_Finalizer);
         util::InitializeDepthStencilState(
-            &m_MaskBits[i],
+            &m_MaskOnlyMap[i],
             [depthTest = tests.m_Depth, testsStencil](nn::gfx::DepthStencilStateInfo& info) {
                 u8 testsDepth = depthTest;
                 u8 bits = testsStencil ? 0x88 : 0x80;
@@ -632,7 +655,7 @@ DecalRenderer::DecalRenderer(Manager& manager)
             },
             &m_Finalizer);
         util::InitializeDepthStencilState(
-            &m_MaskBit7[i],
+            &m_MaskOffMap[i],
             [depthTest = tests.m_Depth, testsStencil](nn::gfx::DepthStencilStateInfo& info) {
                 u8 testsDepth = depthTest;
                 bool stencil = testsStencil;
@@ -642,9 +665,9 @@ DecalRenderer::DecalRenderer(Manager& manager)
                 info.SetDepthTestEnabled(testsDepth);
                 info.SetStencilReadMask(stencil ? 0x88 : 0x80);
                 info.EditFrontStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-                info.EditFrontStencilStateInfo().SetStencilRef(stencil ? 8 : 0);
+                info.EditFrontStencilStateInfo().SetStencilRef(stencil ? element::RENDER_FLAG_AFTER_REFLECTION : 0);
                 info.EditBackStencilStateInfo().SetComparisonFunction(nn::gfx::ComparisonFunction_Equal);
-                info.EditBackStencilStateInfo().SetStencilRef(stencil ? 8 : 0);
+                info.EditBackStencilStateInfo().SetStencilRef(stencil ? element::RENDER_FLAG_AFTER_REFLECTION : 0);
             },
             &m_Finalizer);
         util::InitializeDepthStencilState(
@@ -779,7 +802,8 @@ DecalRenderer::DecalRenderer(Manager& manager)
             info.EditBackStencilStateInfo().SetStencilRef(1);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&kururin.m_Blend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&kururin.m_Blend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
     InitializeSolidRasterizerState(
         &kururin.m_DrawRasterizer,
         [](nn::gfx::RasterizerStateInfo& info) {
@@ -956,7 +980,8 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
     InitDrawCache(m_DrawCache, usesReceiveMask, testsStencil);
 
     bool onFrameBuffer = (pass & ~1) == DRAW_PASS_POST_LIGHTING;
-    // Draws a decal of the "shadow" kind: a minimum (forward: the other state) into the shadow target.
+    // Draws a decal of the "shadow" kind into the picture of the shadows, or as a darkening onto the forward
+    // receivers.
     auto drawShadow = [&](const DecalEntry& entry) {
         const LocalData& decal = m_Decals[entry.m_Index];
         bool inside = IsCameraInBox(decal, m_Camera);
@@ -1113,7 +1138,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         m_Camera->setConstantBuffer(buffer, true, true, false, false);
         buffer.current().SetDepthStencilState(&m_StencilWrite);
         Renderer* renderer = m_Manager->m_Renderer;
-        renderer->m_Views[9] = m_Camera->m_RenderView;
+        renderer->m_Views[COLLECT_TYPE_DEFAULT] = m_Camera->m_RenderView;
         m_Manager->m_Renderer->clearDrawCache();
         m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
@@ -1289,7 +1314,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
         } else {
             const nn::gfx::DepthStencilState* depthStencil;
             // Variants: 0 tests the depth (the box from outside), 1 does not (from inside); 2 and 3
-            // the same, also testing the stencil bit 8.
+            // the same, but only on the after-reflection elements.
             s32 variant = m_DrawCache.m_TestsStencil ? (inside ? 3 : 2) : inside;
             if (entry.m_OnForward) {
                 depthStencil = &m_MaskForward[variant];
@@ -1336,7 +1361,7 @@ __attribute__((noinline)) void DecalRenderer::drawEx(CommandBuffer& buffer, Draw
     }
 }
 
-/** The "decal" parameters, with the "kururin" ones inside. */
+/** Exchanges the "decal" parameters with `archive`, the "kururin" ones inside them. */
 void DecalRenderer::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
         m_OnForwardShadowOpacity = 0.5f;
@@ -1351,8 +1376,8 @@ void DecalRenderer::exchangeParams(ParamArchive& archive) {
 }
 
 /**
- * The elements that receive the decals (RENDER_CATEGORY_DECAL_RECEIVER), nearest first, set the stencil bit 1
- * where they are visible: drawn with a depth test for equality into the depth buffer only.
+ * Marks the elements that receive the decals (RENDER_CATEGORY_DECAL_RECEIVER) in bit 0 of the stencil: they are
+ * drawn once more, nearest first, and set it where the depth is their own. Returns how many there are.
  */
 s32 DecalRenderer::_drawReceiveMask(CommandBuffer& buffer, bool onFrameBuffer) {
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
@@ -1393,14 +1418,15 @@ DecalRendererOnShadow::~DecalRendererOnShadow() {
 }
 
 /**
- * Draws the decals of the shadow pass and their receive masks; `skipsSecond` leaves out the second drawEx.
+ * Draws the decals of the shadow pass, first those of ordinary surfaces, then those for the decal receivers.
+ * `skipsReceivers` leaves out the second part and draws the first only on the after-reflection elements.
  */
-void DecalRendererOnShadow::drawShadow(CommandBuffer& buffer, bool skipsSecond) {
+void DecalRendererOnShadow::drawShadow(CommandBuffer& buffer, bool skipsReceivers) {
     if ((m_Renderer->m_HideFlags & RenderObj::HIDE_MASK) != 0) {
         return;
     }
-    m_Renderer->drawEx(buffer, DecalRenderer::DRAW_PASS_SHADOW, false, skipsSecond, nullptr);
-    if (!skipsSecond) {
+    m_Renderer->drawEx(buffer, DecalRenderer::DRAW_PASS_SHADOW, false, skipsReceivers, nullptr);
+    if (!skipsReceivers) {
         m_Renderer->drawEx(buffer, DecalRenderer::DRAW_PASS_SHADOW, true, false, nullptr);
     }
     {
@@ -1417,10 +1443,7 @@ void DecalRendererOnShadow::drawShadow(CommandBuffer& buffer, bool skipsSecond) 
     }
 }
 
-/**
- * The "occlusion_ex" shader of the decal archive, the depth texture's sampler, the blend of `mode`, the
- * states and the colour constants.
- */
+/** Loads the "occlusion_ex" shaders of the "decal" archive and builds the states, blending as `mode` says. */
 DecalRendererOnOcclusion::DecalRendererOnOcclusion(Manager& manager, ::util::PtrHolder<DecalRenderer> renderer,
                                                    BlendMode mode)
     : RenderObj(manager), m_Renderer(renderer.get()), m_OpacitySource(nullptr), m_Camera(nullptr), m_Pass(mode) {
@@ -1430,9 +1453,9 @@ DecalRendererOnOcclusion::DecalRendererOnOcclusion(Manager& manager, ::util::Ptr
     m_Samplers[0].initialize(nullptr);
     m_Samplers[1].initialize(nullptr);
     if (m_Pass == BLEND_MODE_MIN_ALPHA) {
-        util::InitializeBlendState(&m_Blend, 8, 1, nn::gfx::ChannelMask_Alpha, false);
+        util::InitializeBlendState(&m_Blend, util::BLEND_MODE_MIN_ALPHA, 1, nn::gfx::ChannelMask_Alpha, false);
     } else if (m_Pass == BLEND_MODE_MULTIPLY) {
-        util::InitializeBlendState(&m_Blend, 3, 1, nn::gfx::ChannelMask_All, false);
+        util::InitializeBlendState(&m_Blend, util::BLEND_MODE_MULTIPLY, 1, nn::gfx::ChannelMask_All, false);
     }
     InitializeSolidRasterizerState(&m_Rasterizer, [](nn::gfx::RasterizerStateInfo& info) {
         info.SetCullMode(nn::gfx::CullMode_None);
@@ -1480,8 +1503,8 @@ bool DecalRendererOnOcclusion::destroy() {
 }
 
 /**
- * "visible" in the property set of the pass, and the shared "occlusiondecal/opacity", which a renderer
- * drawing with another's opacity does not write.
+ * Exchanges "visible" in the property set of the pass and the shared "occlusiondecal/opacity", which a renderer
+ * that draws with another's opacity does not write.
  */
 void DecalRendererOnOcclusion::exchangeParams(ParamArchive& archive) {
     if (archive.m_IsReading) {
@@ -1557,7 +1580,8 @@ void DecalRenderer::calc() {
     }
 
     // 1. The decal shields of the scene's shown models (their visible shapes), by tag.
-    Manager* manager = m_Manager;  // FAKE: an extra local
+    // FAKE: an extra local for the manager.
+    Manager* manager = m_Manager;
     DecalShields shields(manager, &m_GBufferSampler);
     SceneObj* scene = m_Scene;
     scene->waitUpdateTask();
@@ -1641,7 +1665,8 @@ void DecalRenderer::calc() {
                                    ->GetShaderAssign()
                                    ->GetShadingModelName();
                 }
-                const char* name = kindName.c_str();  // FAKE: a spare local
+                // FAKE: a spare local for the name.
+                const char* name = kindName.c_str();
                 std::strncpy(table.m_KindName, name, sizeof(table.m_KindName));
                 table.m_KindName[sizeof(table.m_KindName) - 1] = '\0';
             }
@@ -1650,8 +1675,7 @@ void DecalRenderer::calc() {
 
             // The box: the unit square on the bone's x-z plane with the y axis as its normal, scaled by
             // DecalParams 1-3 and placed by the bone's world matrix.
-            // FAKE: a loop over the four corners, so that their addresses are computed again as in the
-            // original.
+            // FAKE: a loop over the four corners, which makes the compiler work out their addresses again.
             for (s32 i = 0; i < 4; i++) {
                 f32 x = i < 2 ? -0.5f : 0.5f;
                 f32 z = i == 1 || i == 2 ? 0.5f : -0.5f;
@@ -1711,7 +1735,8 @@ void DecalRenderer::calc() {
             // As the shader takes it: the first two pairs swapped; the identity without one.
             nn::util::MatrixRowMajor3x2f texSrt;
             {
-                s32 shapeIndex = decal.m_ShapeIndex;  // FAKE: a spare local
+                // FAKE: a spare local for the index.
+                s32 shapeIndex = decal.m_ShapeIndex;
                 s32 materialIndex = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())
                                         ->GetShape(shapeIndex)
                                         ->GetResource()
@@ -1732,7 +1757,7 @@ void DecalRenderer::calc() {
 
             // The box in world space: its corners as points, its axes as normals (by the inverse transpose),
             // its centre and its height.
-            // FAKE: a loop over the four corners, as above.
+            // FAKE: a loop over the four corners, which makes the compiler work out their addresses again.
             for (s32 i = 0; i < 4; i++) {
                 table.m_Corners[i]._v = nn::util::neon::VectorTransform(table.m_Corners[i]._v, box._m);
             }
@@ -1751,7 +1776,7 @@ void DecalRenderer::calc() {
             table.m_Tangent._v = nn::util::neon::VectorNormalize(&lengthSquared, table.m_Tangent._v);
 
             // The surfaces the decal leaves alone or targets, by its DecalParams kind.
-            table.m_PasteType = decal.m_Param8;
+            table.m_PasteType = decal.m_PasteType;
             table.m_ParamKind = decal.m_Kind;
             table.m_ExcludesMap = false;
             table.m_ExcludesObj = false;
@@ -1759,27 +1784,27 @@ void DecalRenderer::calc() {
             table.m_TargetsReceiver = false;
             table.m_TargetsReceiverOnForward = false;
             switch (decal.m_Kind) {
-            case 0:
+            case DecalComponent::Decal::KIND_MAP:
                 table.m_ExcludesObj = true;
                 table.m_ExcludesChara = true;
                 break;
-            case 1:
+            case DecalComponent::Decal::KIND_RECEIVER:
                 table.m_ExcludesMap = true;
                 table.m_ExcludesObj = true;
                 table.m_ExcludesChara = true;
                 table.m_TargetsReceiver = true;
                 break;
-            case 2:
+            case DecalComponent::Decal::KIND_RECEIVER_ON_FORWARD:
                 // FAKE: set first, which only decides the order of the writes.
                 table.m_TargetsReceiverOnForward = true;
                 table.m_ExcludesMap = true;
                 table.m_ExcludesObj = true;
                 table.m_ExcludesChara = true;
                 break;
-            case 3:
+            case DecalComponent::Decal::KIND_ALL:
                 table.m_TargetsReceiverOnForward = true;
                 break;
-            case 4:
+            case DecalComponent::Decal::KIND_NOT_MAP:
                 table.m_ExcludesMap = true;
                 break;
             case DecalComponent::Decal::KIND_EXCLUSIVE:
@@ -1809,7 +1834,8 @@ void DecalRenderer::calc() {
             // Culled by the camera's view volume: the box around the square's corners and the
             // corners moved back by the height along the normal.
             if (m_CullsDecals) {
-                f32 height = table.m_Height;  // FAKE: a spare local
+                // FAKE: a spare local for the height.
+                f32 height = table.m_Height;
                 float32x4_t offset = vmulq_n_f32(table.m_Normal._v, height);
                 nn::util::Vector3fType points[8];
                 std::memcpy(&points[0], &table.m_Corners[0], sizeof(nn::util::Float4));
@@ -1844,14 +1870,15 @@ void DecalRenderer::calc() {
                 vst1q_f32(&block->m_ViewNormal.x, SetPointW(viewNormal));
                 // DecalParams 4-7: the part of the texture used (its size, then its start).
                 float32x4_t texParams = decal.m_TexRange._v;
-                // FAKE: built from two halves, as in the original.
+                // FAKE: the vector is put together from two halves, which only changes the instructions used.
                 float32x2_t start = vget_low_f32(texParams);
                 float32x2_t end = vget_high_f32(texParams);
                 float32x4_t texRange = vcombine_f32((float32x2_t){end[0] - start[0], end[1] - start[1]}, start);
                 vst1q_f32(&block->m_TexRange.x, texRange);
                 float32x2_t values;
-                bool usesKinds = m_UsesKindShaders;  // FAKE: a spare local
-                Kind kindId = table.m_KindId;  // FAKE: as `usesKinds`
+                // FAKE: spare locals, read before both tests.
+                bool usesKinds = m_UsesKindShaders;
+                Kind kindId = table.m_KindId;
                 if (usesKinds && kindId == KIND_FAKE_REFLECTION) {
                     float32x4_t params = decal.m_ShaderParams._v;
                     values = (float32x2_t){params[0] / table.m_Height, params[1] / table.m_Height};
@@ -1993,8 +2020,9 @@ void DecalRenderer::bindGBuffer(CommandBuffer& buffer) {
 }
 
 /**
- * The decal texture as texture 0, the material's other textures (if any) as 4-6, the decal's constants as
- * buffer 7, then the draw: the box, or a screen triangle when the camera is inside it.
+ * Draws decal `index`: binds its texture (slot 0), the material's other textures if any (4 to 6) and the
+ * decal's constants (buffer 7), then draws its box (`mode` 0) or, when the camera is inside the box, a triangle
+ * over the screen (`mode` 1).
  */
 void DecalRenderer::drawDecal(CommandBuffer& buffer, s32 index, s32 mode) {
     LocalData& decal = m_Decals[index];
@@ -2046,7 +2074,7 @@ bool IsOutside(const nn::g3d::Aabb& box, const nn::util::Vector3fType& point) {
 }  // namespace
 
 /**
- * The "occlusion_ex" decals of the decal renderer, drawn into m_FrameBuffer's first colour target over the
+ * Draws the "occlusion_ex" decals of the decal renderer into m_FrameBuffer's first colour target over the
  * G-buffer's depth: each as the decal box, or, when the camera's eye is inside the box around the decal's
  * square and its far face (the square moved back by the height along the normal), as a screen triangle
  * without the depth test. The shader variation follows the paste type, whether the eye is inside, the shields

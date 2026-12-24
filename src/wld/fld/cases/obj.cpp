@@ -12,6 +12,7 @@
 #include "as/string.h"
 #include "as/variable.h"
 #include "collision/hit/hit_place.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/find_function.h"
 #include "wld/fld/item/item.h"
 #include "wld/fld/mobj/mobj.h"
@@ -104,8 +105,9 @@ __attribute__((noinline)) void Obj::run() {
         m_Check->onCancel(this);
     }
     // The run control bit of the function's context: a system flag holds the contexts of the bits it covers
-    // (GetRunCtrl in src/main_loop.cpp). Bit 1 is held by every flag, bit 4 only by the item get, the menu and higher.
-    u32 runCtrl = (m_Flags & FLG_SYS_STOP) != 0 ? 0x2 : 0x10;
+    // (GetRunCtrl in src/main_loop.cpp). 0x2 is held by every flag, RUN_CTRL_FIELD_ENV only by the item get, the
+    // menu and higher.
+    u32 runCtrl = (m_Flags & FLG_SYS_STOP) != 0 ? 0x2 : RUN_CTRL_FIELD_ENV;
     auto formatStr = [](const char* fmt, const char* a, const char* b = nullptr) -> as::string {
         char buf[0x100];
         if (b != nullptr) {

@@ -28,13 +28,13 @@ inline void ApplyMoonAnimeSpeed(Party* party) {
 }
 
 /**
- * A partner of the party (not an extra one) with under 6 HP that may show it moves tired, unless
+ * A partner of the party (not a guest) with under 6 HP that may show it moves tired, unless
  * Mario is stopped.
  */
 inline bool IsTired(Party* party) {
     bool stop = player::GetMario()->m_StopWait->isStop();
     bool tired;
-    if (party->m_PartyMemberType < 9 && !(party->m_StatusFlags & chr::STATUS_NO_PINCH)) {
+    if (party->m_PartyMemberType < EXPARTY_EGG && !(party->m_StatusFlags & chr::STATUS_NO_PINCH)) {
         tired = pouch::g_PouchData->party[party->m_PartyMemberType].hp < 6;
     } else {
         tired = false;
@@ -66,10 +66,10 @@ inline f32 FollowRadius(Party* party) {
 // The collision kinds of the follow states' segment tests.
 const u64 FOLLOW_COLLISION_MASK = COL_FLAG_IGNORE_PARTY_MASK | 1ULL << 48;
 
-/** The jump and step state back to rest as a moving, resting or returning state starts. */
+/** Ends the partner's jump, its hop up a step and its count of time in the air, as a state starts. */
 void StopJump(Party* party);
 
-/** The jump state of the character (Chr + 0x9a0) back to rest. */
+/** Ends the partner's jump (m_Jump) alone. */
 inline void ResetJump(Party* party) {
     party->m_Jump.step = 0;
     std::memset(party->m_Jump.params, 0, sizeof(party->m_Jump.params));

@@ -1,4 +1,5 @@
-// LibMessageStudio: loading message and project files and looking things up in them.
+// LibMessageStudio: loading message and project files and looking things up in them. Built with -O2, like the
+// original's library (configure.py).
 
 #include "msg/lms.h"
 
@@ -9,7 +10,7 @@ extern "C" {
 __attribute__((visibility("hidden"))) LMS_MallocFunc LMSi_MallocFunc;
 __attribute__((visibility("hidden"))) LMS_FreeFunc LMSi_FreeFunc;
 
-/** SEARCH */
+/** The number that belongs to `label` in the hash table of block `block`, or -1. */
 static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const char* label) {
     size_t length = 0;
     while (label[length++] != '\0') {
@@ -43,11 +44,7 @@ static s32 LMSi_SearchLabelByName(const LMS_Binary* binary, s32 block, const cha
     return -1;
 }
 
-/**
- * The label search. LibMessageStudio is built at -O2 (configure.py): the label-size test of the compare stays
- * in the loop, where -O3's non-trivial unswitching versions the loop on it. The length is compared as an int,
- * the compare runs over the label's own size.
- */
+/** The index of the block with the four-character type `name`, or -1. */
 static s32 LMSi_SearchBlockByName(const LMS_Binary* binary, const char* name) {
     s32 index = -1;
     for (u16 i = 0; i < binary->numBlocks; i++) {
@@ -96,7 +93,7 @@ static const void* LMS_GetText(const LMS_MessageBinary* msg, s32 index) {
  * The length of text `index` in bytes without its end mark, -1 when there is no such text. A tag counts with
  * its parameters.
  */
-// FAKE: noinline: the original calls it as a function from msg::Manager callers.
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index) {
     const u8* text = static_cast<const u8*>(LMS_GetText(msg, index));
     if (text == nullptr) {
@@ -176,7 +173,7 @@ static s32 LMS_GetStyleIndex(const LMS_MessageBinary* msg, s32 index) {
 }
 
 /** The style index of the text called `label`, a negative number when there is no such text. */
-// FAKE: noinline: the original calls it as a function, and clang would inline it.
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) s32 LMS_GetStyleIndexByLabel(const LMS_MessageBinary* msg, const char* label) {
     s32 index = LMS_GetTextIndexByLabel(msg, label);
     if (index < 0) {
@@ -210,7 +207,7 @@ static s32 LMS_GetColorIndexByLabel(const LMS_ProjectBinary* prj, const char* la
     if (prj->clb1 == -1) {
         return -2;
     }
-    // FAKE: through a copy of the header: the original reads the block list before it measures the label, only here.
+    // FAKE: through a copy of the header: the original reads the block list before the label's length here.
     const LMS_Binary binary = prj->common;
     return LMSi_SearchLabelByName(&binary, prj->clb1, label);
 }
@@ -246,7 +243,8 @@ static const char* LMS_GetAttrListItemName(const LMS_ProjectBinary* prj, s32 att
     }
     const LMS_OffsetTable* lists = static_cast<const LMS_OffsetTable*>(prj->common.blocks[prj->ali2].data);
     const LMS_OffsetTable* list = reinterpret_cast<const LMS_OffsetTable*>(
-        reinterpret_cast<const u8*>(lists) + lists->offsets[reinterpret_cast<const LMS_AttrInfo*>(entries)[static_cast<u64>(attr)].listIndex]);
+        reinterpret_cast<const u8*>(lists) +
+        lists->offsets[reinterpret_cast<const LMS_AttrInfo*>(entries)[static_cast<u64>(attr)].listIndex]);
     if (index >= static_cast<s32>(list->count)) {
         return nullptr;
     }

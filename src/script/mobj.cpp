@@ -30,7 +30,7 @@
 using wld::fld::mobj::Mobj;
 using wld::fld::mobj::MobjHandle;
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 TexColorRED = 0;
 static const s32 TexColorGREEN = 1;
 static const s32 TexColorBLUE = 2;
@@ -158,10 +158,7 @@ static void LockHole(MobjHandle handle) {
     as::Context::current()->done();
 }
 
-/**
- * The axis of `mobj` `angle` degrees round from the camera when it turns as paper (pera types 1 to 3), its
- * model's world matrix row `row` when it does not turn (0, 5), else none.
- */
+/** The map object of a handle, found by its place in the table only: its serial number is not compared. */
 static inline Mobj* GetMobjBySlot(const wld::fld::mobj::MobjHandle& handle) {
     util::HandlePtr* object = util::g_HandleSlots[handle.m_Type][handle.m_Index].object;
     u32 index = object->m_Index;
@@ -169,8 +166,8 @@ static inline Mobj* GetMobjBySlot(const wld::fld::mobj::MobjHandle& handle) {
 }
 
 /**
- * One axis of a map object in the world, turned by `angle` degrees. For a paper object it follows the
- * camera.
+ * One axis of a map object in the world: `angle` degrees round from the camera for an object that turns as paper,
+ * row `row` of its model's matrix for one that does not turn.
  */
 static inline math::Vec3 GetMobjAxis(Mobj* mobj, f32 angle, s32 row) {
     switch (mobj->m_Direction.m_PeraType) {
@@ -607,7 +604,7 @@ static as::string GetReserveScriptFunc(wld::fld::mobj::MobjHandle handle, s32 no
     return name;
 }
 
-/** Inline in the game: the bool is converted where it is stored, after the work is loaded. */
+/** Stores a true or false result in the work of a map object's script. */
 static inline void SetResultBool(as::Variable* work, bool result) {
     work->refBool() = result;
 }

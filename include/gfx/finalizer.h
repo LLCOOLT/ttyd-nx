@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::Finalizer: collects the graphics objects an owner created and finalizes them, last first,
-// when it is destroyed (RTTI names its lambdas, `gfx::Finalizer::operator+=(gfx::FrameBuffer*)::$_7`).
+// gfx::Finalizer: collects the graphics objects an owner created and finalizes them, last first, when it is
+// destroyed.
 
 #include <functional>
 #include <vector>
@@ -19,6 +19,7 @@ class Sampler;
 class TextureSet;
 }  // namespace util
 
+/** Keeps functions that finalize graphics objects and calls them, last first, when it is destroyed. */
 class Finalizer {
 public:
     ~Finalizer();

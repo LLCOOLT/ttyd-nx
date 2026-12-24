@@ -127,6 +127,7 @@ s32 GetAreaIndex(const std::string& area);
 s32 GetCurrentAreaIndex();
 /** Place `index` of the log's world map, or null. */
 const UIMapData* GetUIMapData(s32 index);
+/** The log's world map place of the map group `area` (GetAreaIndex), or null. */
 const UIMapData* GetUIMapPlace(s32 area);
 /**
  * Picture `index` of chapter `chapter` (0 the prologue town, 1-8, 9 the specials), or null, and the number of
@@ -151,9 +152,19 @@ s32 GetShineGotCount(s32 area);
 bool IsShineAllGot(s32 chapter);
 /** The action command master's picture `index` can be seen. */
 bool IsAcMasterOpen(s32 index);
+/** The numbers a message can show (GetMessageValue); the texts name them by these values. */
+enum MessageValueKind {
+    MESSAGE_VALUE_ENEMY_HP = 0,
+    MESSAGE_VALUE_ENEMY_ATTACK = 1,
+    MESSAGE_VALUE_ENEMY_DEFENCE = 2,
+    MESSAGE_VALUE_ITEM_HP = 3,      // the HP the item gives
+    MESSAGE_VALUE_ITEM_FP = 4,      // the FP it gives
+    MESSAGE_VALUE_ITEM_ATTACK = 5,  // the power of its attack
+    MESSAGE_VALUE_ITEM_VALUE = 6,   // the number its attack has for the message (WEAPON::m_ItemValue)
+};
 /**
- * A number of the data an item or enemy message shows: `kind` picks the value of the entry `name` (with `sub`
- * for the enemies' variants) (msg::pm2::ExpandText).
+ * A number (MESSAGE_VALUE_*) that a message about an enemy or an item shows (msg::pm2::ExpandText). `name` is the enemy,
+ * with `sub` one of its units, or the label of the item's text.
  */
 s32 GetMessageValue(const char* name, s32 kind, const char* sub);
 

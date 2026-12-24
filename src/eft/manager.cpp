@@ -72,20 +72,20 @@ void RequestResources(const char* label) {
     }
 }
 
-/** Starts the effect `label`, or at `pos`, rotated by `rot`; an empty handle when every effect is in use. */
+/** Starts the effect `label` at the origin; an empty handle when every effect is in use. */
 Handle Manager::entry(const char* label) {
     RequestResources(label);
     const EffectData* data = m_DataTable->get(label);
     void* drawObj;
     switch (data->m_DrawType) {
-    case EffectData::DRAW_TYPE_0:
-        drawObj = m_Categories.back()->m_DrawObjs[0];
+    case EffectData::DRAW_TYPE_SCENE_3D:
+        drawObj = m_Categories.back()->m_DrawObjs[EffectData::DRAW_TYPE_SCENE_3D];
         break;
-    case EffectData::DRAW_TYPE_1:
-        drawObj = m_Categories.back()->m_DrawObjs[1];
+    case EffectData::DRAW_TYPE_SCENE_2D:
+        drawObj = m_Categories.back()->m_DrawObjs[EffectData::DRAW_TYPE_SCENE_2D];
         break;
     default:
-        drawObj = m_Categories.back()->m_DrawObjs[2];
+        drawObj = m_Categories.back()->m_DrawObjs[EffectData::DRAW_TYPE_SCENE_2D_EARLY];
         break;
     }
     Effect* effect = m_FreeEffects;
@@ -115,23 +115,23 @@ Handle Manager::entry(const char* label) {
 }
 
 /**
- * Starts the effect `label` at `pos`, turned by `rot` and scaled by `scale`. The effect's data picks the
- * scene it is drawn in.
+ * Starts the effect `label` at `pos`, turned by `rot` (degrees) and scaled by `scale`; without a sound signal
+ * with `noSound`. The effect's data picks the scene it is drawn in.
  */
 Handle Manager::entry(const char* label, const nn::util::Vector3fType& pos,
-                      const nn::util::Vector3fType& rot, f32 scale, bool flag) {
+                      const nn::util::Vector3fType& rot, f32 scale, bool noSound) {
     RequestResources(label);
     const EffectData* data = m_DataTable->get(label);
     void* drawObj;
     switch (data->m_DrawType) {
-    case EffectData::DRAW_TYPE_0:
-        drawObj = m_Categories.back()->m_DrawObjs[0];
+    case EffectData::DRAW_TYPE_SCENE_3D:
+        drawObj = m_Categories.back()->m_DrawObjs[EffectData::DRAW_TYPE_SCENE_3D];
         break;
-    case EffectData::DRAW_TYPE_1:
-        drawObj = m_Categories.back()->m_DrawObjs[1];
+    case EffectData::DRAW_TYPE_SCENE_2D:
+        drawObj = m_Categories.back()->m_DrawObjs[EffectData::DRAW_TYPE_SCENE_2D];
         break;
     default:
-        drawObj = m_Categories.back()->m_DrawObjs[2];
+        drawObj = m_Categories.back()->m_DrawObjs[EffectData::DRAW_TYPE_SCENE_2D_EARLY];
         break;
     }
     Effect* effect = m_FreeEffects;
@@ -143,7 +143,7 @@ Handle Manager::entry(const char* label, const nn::util::Vector3fType& pos,
         effect->m_Id = m_LastId;
         effect->m_Category = category;
         effect->m_Data = data;
-        effect->initialize(drawObj, pos, rot, scale, flag);
+        effect->initialize(drawObj, pos, rot, scale, noSound);
         bool skip = m_IsSkip;
         effect->m_IsSkip = skip;
         for (s32 i = 0; i < Effect::EMITTER_MAX; i++) {
@@ -165,7 +165,7 @@ Handle Manager::entry(const char* label, const nn::util::Vector3fType& pos,
  * data has one (the script's EntryByMap).
  */
 Handle Manager::entryByMap(const char* label, const nn::util::Vector3fType& pos,
-                           const nn::util::Vector3fType& rot, f32 scale, bool flag) {
+                           const nn::util::Vector3fType& rot, f32 scale, bool noSound) {
     std::string name = label;
     name += "_";
     name += pouch::g_PouchData->mapName.c_str();
@@ -177,10 +177,10 @@ Handle Manager::entryByMap(const char* label, const nn::util::Vector3fType& pos,
             name = label;
         }
     }
-    return entry(name.c_str(), pos, rot, scale, flag);
+    return entry(name.c_str(), pos, rot, scale, noSound);
 }
 
-/** Starts the effect `label` on the bone `bone` of a model or of a character's model, offset by `offset`. */
+/** Starts the effect `label` on the bone `bone` of `model`, offset by `offset` and scaled by `scale`. */
 Handle Manager::entry(const char* label, const gfx::Handle<gfx::models::DefaultObj>& model, const char* bone,
                       const nn::util::Vector3fType& offset, f32 scale) {
     RequestResources(label);
@@ -250,7 +250,7 @@ Handle Manager::entry(const char* label, const wld::chr::ChrHandle& chr, const c
     return handle;
 }
 
-/** Suspends the last category and adds a new one drawn with the given draw objects. */
+/** Suspends the last category and adds a new one whose effects are drawn in the given scenes. */
 void Manager::pushCategory(void* drawObj0, void* drawObj1, void* drawObj2) {
     if (!m_Categories.empty()) {
         m_Categories.back()->suspend();
@@ -310,8 +310,7 @@ __attribute__((noinline)) void Manager::killEffect(Effect* effect) {
     ReleaseEffect(this, effect);
 }
 
-
-/** Show or hide every effect of the group `groupId`, or every effect of the other groups. */
+/** Shows the effects of the group `groupId`. */
 void Manager::showGroup(const std::string& groupId) {
     std::for_each(m_Categories.begin(), m_Categories.end(), [groupId](const std::unique_ptr<Category>& category) {
         for (Effect& effect : category->m_Effects) {
@@ -468,7 +467,7 @@ void SetSoundSignal(const Handle& handle, bool enable) {
     }
 }
 
-/** Sets the draw view flag of every vfx emitter set of `effect`. */
+/** Has the vfx emitters of `effect` drawn in one view only: `flag` is the view's bit. */
 void SetDrawViewFlag(Effect* effect, s32 flag) {
     for (s32 i = 0; i < Effect::EMITTER_MAX; i++) {
         Emitter* base = effect->getEmitter(i);
@@ -497,7 +496,7 @@ void SetDrawViewFlag(Effect* effect, s32 flag) {
     }
 }
 
-/** The vfx system's descriptor callbacks: the texture and sampler slots come from gfx::Manager. */
+/** Gives a texture a descriptor slot of the graphics manager, for the vfx system. */
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData) {
     *slot = gfx::g_Manager->registerTextureView(const_cast<nn::gfx::TextureView*>(&view));
@@ -512,7 +511,7 @@ void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextur
 
 namespace {
 
-/** Gives a sampler a descriptor slot, for the vfx system. */
+/** Gives a sampler a descriptor slot of the graphics manager, for the vfx system. */
 bool RegisterSampler(nn::gfx::DescriptorSlot* slot, const nn::gfx::Sampler& sampler, void* userData) {
     *slot = gfx::g_Manager->registerSampler(&sampler);
     return true;
@@ -560,6 +559,7 @@ bool CheckEmitterCulling(void* arg) {
 /** The manager's pool of effects is allocated from the memory manager. */
 void* Effect::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
+/** Builds the pool of effects, all of them free. */
 Manager::Manager()
     : m_EffectCount(EFFECT_COUNT),
       m_Heap(nullptr),
@@ -685,9 +685,9 @@ void Manager::main() {
     // The emitters run on the battle's timer during a battle, on the field's otherwise.
     f32 frameRate;
     if (wld::fld::g_Manager->isBattle()) {
-        frameRate = m_Time->m_Timers[1].m_Rate;
+        frameRate = m_Time->m_Timers[sys::time::TIMER_BASE].m_Rate;
     } else {
-        frameRate = m_Time->m_Timers[2].m_Rate;
+        frameRate = m_Time->m_Timers[sys::time::TIMER_FIELD].m_Rate;
     }
     m_System->BeginFrame();
     m_System->Calculate(groupId, frameRate, nn::vfx::BufferSwapMode_Swap);
@@ -696,10 +696,10 @@ void Manager::main() {
 }
 
 /**
- * Draws the emitters of the draw paths in `drawPathFlag` into `cmd`, `drawObj` being the render object they
- * are drawn for.
+ * Draws the emitters of the draw paths in `drawPathFlag` (one bit per path) into `cmd`, sorted by depth with
+ * `sorted`; `drawObj` is the render object they are drawn for. False when there is nothing to draw.
  */
-bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx::RenderObj* drawObj) {
+bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool sorted, gfx::RenderObj* drawObj) {
     if (m_IsHidden) {
         return false;
     }
@@ -713,7 +713,7 @@ bool Manager::draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx
     if (m_System->IsHasCustomActionEmitter(groupId, drawPathFlag)) {
         m_System->m_pProcessingFlags[0].m_CustomActionUserParam = m_DrawUserParam1;
     }
-    if (!flag) {
+    if (!sorted) {
         m_System->Draw(0, cmd, groupId, drawPathFlag, false, true, drawObj);
         return true;
     }
@@ -792,7 +792,7 @@ __attribute__((noinline)) void Manager::setCamera(const nn::util::MatrixRowMajor
     m_System->SetViewParam(0, &viewParam);
 }
 
-/** Set the translation, the scale or the rotation of every emitter. */
+/** Sets the translation of every emitter. */
 void Effect::setTranslate(const nn::util::Vector3fType& translate) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -822,8 +822,7 @@ void Effect::setRotate(const nn::util::Vector3fType& rotate) {
     }
 }
 
-// The effect runtime's heap.
-
+/** Nothing to give back. */
 VfxHeap::~VfxHeap() {}
 
 /** Allocates from the general heap. */

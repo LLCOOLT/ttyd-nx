@@ -27,9 +27,10 @@ public:
     /** The storage: slots of SlotSize() bytes and the indices of the free ones. */
     struct Pool {
         /** Called by the pool's owner after the pool was cleared. */
-        // FAKE: noinline: the game calls it.
+        // FAKE: noinline: the original calls it.
         __attribute__((noinline)) ~Pool() { Clear(); }
 
+        /** Makes room for `capacity` objects, all of them free. */
         void Initialize(Index capacity, u32 alignment) {
             Clear();
             m_Buffer.reset(static_cast<u8*>(mem::g_Manager->Alloc(SlotSize() * capacity, alignment, 0)));
@@ -41,6 +42,7 @@ public:
             }
         }
 
+        /** Frees the memory, if there is any. */
         void Clear() {
             if (m_FreeList != nullptr) {
                 m_Buffer.reset();
@@ -69,6 +71,7 @@ public:
         m_Initialized = true;
     }
 
+    /** Frees the memory; the objects must have been destroyed. */
     void Finalize() {
         m_Pool.Clear();
         m_Initialized = false;

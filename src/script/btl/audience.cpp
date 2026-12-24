@@ -944,7 +944,7 @@ static bool IsExist(s32 no) {
            BATTLE_AUDIENCE_FLAG_ENABLE;
 }
 
-/** The same, and not under event control. */
+/** A member that is there, not hidden or crossed out, and not under event control. */
 static bool GetSysCtrl(s32 no) {
     as::Context::current()->done();
     u32 flags = g_BattleWork->m_Audience->m_Members[no].m_Flags;
@@ -1259,7 +1259,7 @@ static void EntryForce(s32 no, s32 kind) {
     as::Context::current()->done();
 }
 
-/** The same, the member coming in from the side. */
+/** Seats a member of kind `kind` at seat `no`, taking out whoever sits there; it comes in from the side. */
 static void EntryForcEnter(s32 no, s32 kind) {
     g_BattleWork->m_Audience->removeMember(no);
     g_BattleWork->m_Audience->entry(no, kind, AUDIENCE_STATUS_ENTER_SIDE);
@@ -1668,10 +1668,10 @@ static void PartyCarryIn() {
 static const char* s_PartyLvSuffix[] = {"_Party_Lv1", "_Party_Lv2", "_Party_Lv3"};
 
 /**
- * The audience member `no` is hit by an attack of `type` (1 none, 2 Mario's jump, 3 his hammer, 4 the
- * partner's; others the plain damage voice): the hit effect at the attacked spot, the member's damage voice
- * and the vibration with the attack's level, and the attacked member is marked
- * BATTLE_AUDIENCE_FLAG_ATTACKED.
+ * The audience member `no` is hit by an attack of the kind `type` (BTLAUDIENCEATTACKTYPE_*): the hit effect
+ * at the attacked spot, the member's cry, and for Mario's jump and hammer and the partner's attack also the
+ * vibration that goes with the attack's level. Flurrie's kiss (CLAUDA_KISS) does none of this. The attacked
+ * member is marked BATTLE_AUDIENCE_FLAG_ATTACKED.
  */
 static void AttackAudience(s32 no, s32 type) {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -1684,9 +1684,9 @@ static void AttackAudience(s32 no, s32 type) {
     std::string vib("VIB_BTL_MAR_Attack");
     pouch::PouchData* save;
     switch (type) {
-    case 1:
+    case BTLAUDIENCEATTACKTYPE_CLAUDA_KISS:
         break;
-    case 2:
+    case BTLAUDIENCEATTACKTYPE_MARIO_JUMP:
         effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         save = pouch::g_PouchData;
@@ -1709,7 +1709,7 @@ static void AttackAudience(s32 no, s32 type) {
         g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], voice.c_str(), 0.0f);
         g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], vib.c_str(), 0.0f);
         break;
-    case 3:
+    case BTLAUDIENCEATTACKTYPE_MARIO_HAMMER:
         effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         save = pouch::g_PouchData;
@@ -1732,7 +1732,7 @@ static void AttackAudience(s32 no, s32 type) {
         g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], voice.c_str(), 0.0f);
         g_BattleWork->m_Audience->playSound(&g_BattleWork->m_Audience->m_Members[no], vib.c_str(), 0.0f);
         break;
-    case 4: {
+    case BTLAUDIENCEATTACKTYPE_PARTY: {
         effect::Entry(g_BattleWork->m_EffectManager, "hit", "Eff_CMN_BTL_Hit_Hanyou",
                       pos * wld::btl::ui::g_DispScale, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
         s32 partyId = g_BattleWork->getPartyId(g_BattleWork->getParty()->m_Kind);
@@ -1840,7 +1840,7 @@ static inline __attribute__((always_inline)) void DeclareAcrobat(const as::strin
         pos.set_x(150.0f);
     }
     wld::btl::ui::UIAC* uiAC = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>();
-    uiAC->showSuccess(9, pos.get_x(), pos.get_y(), pos.get_z());
+    uiAC->showSuccess(BTL_PRIZELV_ACROBAT, pos.get_x(), pos.get_y(), pos.get_z());
 }
 
 /** Tells the audience that a stylish move of the attack `weapon` succeeded. */
@@ -1894,7 +1894,7 @@ static void DeclareAcrobatSuccessOffset(const as::string& weapon, f32 x, f32 y, 
             pos.set_x(150.0f);
         }
         wld::btl::ui::UIAC* uiAC = g_BattleWork->m_UIManager->getUI<wld::btl::ui::UIAC>();
-        uiAC->showSuccess(9, pos.get_x(), pos.get_y(), pos.get_z());
+        uiAC->showSuccess(BTL_PRIZELV_ACROBAT, pos.get_x(), pos.get_y(), pos.get_z());
     }
     as::Context::current()->done();
 }

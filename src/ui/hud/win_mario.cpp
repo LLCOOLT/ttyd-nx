@@ -62,7 +62,6 @@
 namespace ui {
 namespace hud {
 
-
 /** Plays the pressed motion of the special move the cursor is on. */
 // FAKE: weak: its callers still pass `wp`, although nothing here reads it.
 __attribute__((weak)) void winMarioSkillPush(WinWork* wp, s32 cursor) {
@@ -100,8 +99,7 @@ void winMarioCursorMove(WinWork* wp, s32 from, s32 to) {
             std::string part = "Lct_Sp_Skill" + std::to_string(from - WIN_MARIO_CURSOR_SKILLS);
             menu.playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false, false);
         }
-        // The special moves' buttons play their own cursor sound instead of the common one. The sounds are
-        // played here, not through PlayMenuSe: that would change the original's stack layout.
+        // The special moves' buttons play their own cursor sound instead of the common one.
         bool skillSe = false;
         if (to == WIN_MARIO_CURSOR_SKILLS) {
             menu.playPartAnim("Lct_Btn", "Btn_Common_MAR_Select", 0, false, false, false);
@@ -157,7 +155,7 @@ void winMarioExit(WinWork* wp) {
 
 namespace {
 
-/** The number of special moves Mario holds (the cursor places that show a name). */
+/** The number of special moves Mario has learned. */
 inline s32 WinMarioSkillCount(const WinWork* wp) {
     return wp->marioSkillCount;
 }
@@ -281,7 +279,7 @@ inline void HoldAnimFrame(Layer* layer, f32 frame) {
     }
 }
 
-/** Shows the part on locator `name` of `layer` and hides its locator node. */
+/** Hides locator `name` of `layer` and what is on it. */
 inline void EnableLocator(Layer* layer, const char* name) {
     gfx::lct::Locator* locator = layer->findLocator(name);
     if (!locator->m_IsEnabled) {
@@ -372,11 +370,11 @@ void winMarioInit(WinWork* wp) {
     Explain* explain = g_Manager->m_Explain;
     explain->m_InRequested = true;
     explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-    explain->m_Ending = true;
+    explain->m_HeldByMenu = true;
     explain->m_Shown = true;
 
     const char* explainLabel;
-    if (wp->marioCursor == 2) {
+    if (wp->marioCursor == WIN_MARIO_CURSOR_HAMMER) {
         pouch::PouchData* pouch = pouch::g_PouchData;
         u32 lv = 0;
         if (pouch->checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
@@ -389,7 +387,7 @@ void winMarioInit(WinWork* wp) {
         pouch->hammerLv = static_cast<char>(lv);
         static const char* const s_HammerExplain[] = {nullptr, "msg_hammer_1", "msg_hammer_2", "msg_hammer_3"};
         explainLabel = s_HammerExplain[lv];
-    } else if (wp->marioCursor == 3) {
+    } else if (wp->marioCursor == WIN_MARIO_CURSOR_BOOTS) {
         pouch::PouchData* pouch = pouch::g_PouchData;
         u32 lv = 0;
         if (pouch->checkItem("ITEM_KEY_BELLOWS") != 0) {
@@ -490,10 +488,10 @@ namespace {
 
 /** The Mario menu's states (WinWork::marioState). */
 enum WinMarioState {
-    WIN_MARIO_STATE_IDLE = 0,
-    WIN_MARIO_STATE_SKILL_IN = 1,
+    WIN_MARIO_STATE_IDLE = 0,       // moving the cursor
+    WIN_MARIO_STATE_SKILL_IN = 1,   // a special move's picture is open
     WIN_MARIO_STATE_SKILL_OUT = 2,
-    WIN_MARIO_STATE_CTRL_LOAD = 3,
+    WIN_MARIO_STATE_CTRL_LOAD = 3,  // the window of the controls: loading, opening, open, closing
     WIN_MARIO_STATE_CTRL_IN = 4,
     WIN_MARIO_STATE_CTRL_OPEN = 5,
     WIN_MARIO_STATE_CTRL_OUT = 6,
@@ -514,7 +512,7 @@ inline u8 MarioCursorDir(s32 index, s32 dir) {
     return g_WinMarioCursors[index].next[dir];
 }
 
-/** Whether `layer`'s channel-0 animation has ended (or is absent / unbuilt). */
+/** Whether the animation on channel 0 of `layer` has ended, true when there is none. */
 inline bool IsLayerAnimEnded(Layer* layer) {
     if (layer->m_Parts.empty()) {
         return true;
@@ -523,7 +521,7 @@ inline bool IsLayerAnimEnded(Layer* layer) {
     return anim == nullptr || anim->isEnd();
 }
 
-/** Whether `part`'s channel-0 animation in `layer->m_PartModels` has ended (or `part` is missing). */
+/** Whether the animation on channel 0 of the part on locator `part` has ended, true when there is none. */
 inline bool IsPartAnimEnded(Layer* layer, const char* part) {
     for (std::map<gfx::lct::Locator*, BindModel*>::const_iterator it = layer->m_PartModels.begin();
          it != layer->m_PartModels.end(); ++it) {
@@ -550,7 +548,7 @@ inline void ShowLocatorNode(Layer* layer, const char* name) {
     }
 }
 
-/** Switches a controller demo character from `fromPart` to `toPart` and starts `anim`. */
+/** Hides the small Mario on locator `fromPart`, shows the one on `toPart` and plays `anim` on it. */
 inline void SwitchControllerPart(Layer* layer, const char* fromPart, const char* toPart, const char* anim) {
     layer->removeAnime(fromPart, 0);
     EnableLocator(layer, fromPart);
@@ -559,12 +557,12 @@ inline void SwitchControllerPart(Layer* layer, const char* fromPart, const char*
 }
 
 /**
- * Resolves the current boots or hammer explanation label when `cursor` is on those rows; on the other rows
- * the own label of `place` (the place the frame started on).
+ * The label of the explanation for the cursor at `cursor`: that of the best hammer or boots held on their places,
+ * whose level the pouch then stores; else that of `place`, where the cursor was at the start of the frame.
  */
 inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor, s32 place) {
     const char* explainLabel;
-    if (cursor == 2) {
+    if (cursor == WIN_MARIO_CURSOR_HAMMER) {
         pouch::PouchData* pouch = pouch::g_PouchData;
         u32 lv = 0;
         if (pouch->checkItem("ITEM_KEY_HAMMER_LV3") != 0) {
@@ -577,7 +575,7 @@ inline const char* ResolveMarioExplain(WinWork* wp, s32 cursor, s32 place) {
         pouch->hammerLv = static_cast<char>(lv);
         static const char* const s_HammerExplain[] = {nullptr, "msg_hammer_1", "msg_hammer_2", "msg_hammer_3"};
         explainLabel = s_HammerExplain[lv];
-    } else if (cursor == 3) {
+    } else if (cursor == WIN_MARIO_CURSOR_BOOTS) {
         pouch::PouchData* pouch = pouch::g_PouchData;
         u32 lv = 0;
         if (pouch->checkItem("ITEM_KEY_BELLOWS") != 0) {
@@ -604,8 +602,15 @@ inline s32 SkillRowPlace(s32 place, s32 count, s32 skillIdx) {
     return count > skillIdx ? place : count + WIN_MARIO_CURSOR_SKILL - 1;
 }
 
+/** The directions of WinMarioCursor::next. */
+const s32 MARIO_CURSOR_UP = 0;
+const s32 MARIO_CURSOR_DOWN = 1;
+const s32 MARIO_CURSOR_LEFT = 2;
+const s32 MARIO_CURSOR_RIGHT = 3;
+
 /**
- * Walks `g_WinMarioCursors` in direction `DIR` (`0=up, 1=down, 2=left, 3=right`) to the next valid place.
+ * Moves the cursor in direction `DIR` (MARIO_CURSOR_*) to the next place that can be reached: one whose item is
+ * held, or a special move that is learned. `padMask` is the direction's bit in WinWork::repeat, a fresh press.
  * False when the first place that way is closed to a held stick: the menu then skips the rest of its frame.
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
@@ -613,7 +618,7 @@ template <s32 DIR>
 __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padMask) {
     s64 next = wp->marioCursor;
     bool freshPress = (wp->repeat & padMask) != 0;
-    bool horizontal = DIR >= 2;
+    bool horizontal = DIR >= MARIO_CURSOR_LEFT;
     u32 raw = MarioCursorDir(static_cast<s32>(next), DIR);
     if ((raw & 0x80) != 0 && !freshPress) {
         return false;
@@ -637,6 +642,7 @@ __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padM
                     break;
                 }
             } else {
+                // The places that need no item, one bit each.
                 const u64 noReqMask = 0x03fff873ull;
                 if (((noReqMask >> next) & 1) != 0 ||
                     pouch::g_PouchData->checkItem(MarioCursorReqItem(static_cast<s32>(next))) != 0) {
@@ -653,7 +659,10 @@ __attribute__((always_inline)) inline bool StepMarioCursor(WinWork* wp, u32 padM
     return true;
 }
 
-/** Updates the three animated Mario demonstrations inside `MainMenu_MAR_Controller`. */
+/**
+ * Runs the three small Marios of the controller window, which show the hammer, the spin and the jumps in a loop:
+ * each waits a second, then plays its animations one after the other (their states count them).
+ */
 inline void UpdateControllerDemos(WinWork* wp) {
     Layer* controller = g_Manager->findBind("MainMenu_MAR_Controller");
     if (controller->m_Parts.empty()) {
@@ -690,7 +699,8 @@ inline void UpdateControllerDemos(WinWork* wp) {
             controller->removeAnime("Lct_MAR_1", 0);
             EnableLocator(controller, "Lct_MAR_1");
             ShowLocatorNode(controller, "Lct_MAR_1_1");
-            controller->playPartAnim("Lct_MAR_1_1", hammerLv == 3 ? "N_HammerJ_UIall" : "N_HammerH_UIall", 0, false, false, false);
+            controller->playPartAnim("Lct_MAR_1_1", hammerLv == 3 ? "N_HammerJ_UIall" : "N_HammerH_UIall", 0, false,
+                                         false, false);
             hammerState++;
         }
         break;
@@ -813,7 +823,7 @@ s32 winMarioMain(WinWork* wp) {
     s32& state = wp->marioState;
     switch (state) {
     case WIN_MARIO_STATE_IDLE: {
-        if (g_WinWork.sheets[0].timer == 100) {
+        if (g_WinWork.sheets[0].state == WIN_SHEET_STATE_SHOWN) {
             u32 trigger = wp->trigger;
             if (trigger & WIN_KEY_A) {
                 s32 cursor = wp->marioCursor;
@@ -960,19 +970,19 @@ s32 winMarioMain(WinWork* wp) {
             } else if (trigger & WIN_KEY_CLOSE) {
                 return -2;
             } else if (wp->stickRepeat & WIN_KEY_STICK_UP) {
-                if (!StepMarioCursor<0>(wp, WIN_KEY_STICK_UP)) {
+                if (!StepMarioCursor<MARIO_CURSOR_UP>(wp, WIN_KEY_STICK_UP)) {
                     break;
                 }
             } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
-                if (!StepMarioCursor<1>(wp, WIN_KEY_STICK_DOWN)) {
+                if (!StepMarioCursor<MARIO_CURSOR_DOWN>(wp, WIN_KEY_STICK_DOWN)) {
                     break;
                 }
             } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
-                if (!StepMarioCursor<2>(wp, WIN_KEY_STICK_LEFT)) {
+                if (!StepMarioCursor<MARIO_CURSOR_LEFT>(wp, WIN_KEY_STICK_LEFT)) {
                     break;
                 }
             } else if (wp->stickRepeat & WIN_KEY_STICK_RIGHT) {
-                if (!StepMarioCursor<3>(wp, WIN_KEY_STICK_RIGHT)) {
+                if (!StepMarioCursor<MARIO_CURSOR_RIGHT>(wp, WIN_KEY_STICK_RIGHT)) {
                     break;
                 }
             }

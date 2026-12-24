@@ -1,8 +1,7 @@
 #pragma once
 
 // gfx::SharpenShaders: five shaders kept together, the "filter" copy shader and the four "correct" shaders of
-// the sharpen variations (PreHUD keeps one at 0x630, gfx::OffscreenComponent one at 0x1b0, with its own
-// five). Its destructor is the only code of its own.
+// the sharpen variations (PreHUD keeps one, and gfx::OffscreenComponent one with its own five).
 
 #include <memory>
 
@@ -12,6 +11,7 @@ namespace gfx {
 
 class Shader;
 
+/** The shaders of the sharpening of the picture, and the one that copies it. */
 struct SharpenShaders {
     ~SharpenShaders();
 

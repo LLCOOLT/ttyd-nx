@@ -16,7 +16,7 @@ namespace maplink {
 namespace ctrl {
 
 // The hit place of a character that the case of a door answers to.
-static const s32 DOOR_HIT_TYPE = 0xd;
+static const s32 DOOR_HIT_PLACE = collision::hit::HIT_PLACE_BUTTON;
 
 // FAKE: a second user of the table of GetDefaultExitFunc, so that it stays one of pointers; with one user the
 // compiler would store it as offsets.
@@ -30,11 +30,11 @@ void LinkDoor::entry(LinkNode* link) {
     static cases::Check_Door s_Check;
     data.m_Check = &s_Check;
     data.m_Param = static_cast<cases::any_unique&&>(any);
-    data.m_Flags = 0x20;
+    data.m_Flags = cases::Obj::FLG_LOCK;
     data.m_Name = link->nameOrNull();
     data.m_Locate = link->locateOrNull();
     data.m_Func = link->getExitFunc();
-    data.m_Type = DOOR_HIT_TYPE;
+    data.m_Type = DOOR_HIT_PLACE;
     as::ScriptHandle script = gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
     // FAKE: the assignment below sets this pointer again; without this store the compiler shortens the
     // assignment.

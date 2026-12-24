@@ -32,13 +32,14 @@ void* ProxyAS::GetCurrentContextData() {
     return m_Manager->getRunningContext()->m_ScriptContext;
 }
 
-/** Stops the base timer. */
+/** Stops the base timer. Nothing calls it. */
 void ProxyAS::SetFlags() {
     sys::time::Timer& timer = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE];
     timer.m_IsPaused = false;
     timer.m_IsStopped = true;
 }
 
+/** Frees the thread-local slot that holds each thread's number. */
 ProxyAS::~ProxyAS() {
     nn::os::FreeTlsSlot(m_ThreadIndexSlot);
 }

@@ -22,11 +22,11 @@ namespace eft {
 
 /** One effect's entry in eft::data::s_data, sorted by name (0x98 bytes). */
 struct EffectData {
-    /** The kinds of draw object an effect is drawn with (m_DrawType). */
+    /** The scene an effect is drawn in: the index of its draw object in eft::Category::m_DrawObjs. */
     enum DrawType : u8 {
-        DRAW_TYPE_0,
-        DRAW_TYPE_1,
-        DRAW_TYPE_2,
+        DRAW_TYPE_SCENE_3D,
+        DRAW_TYPE_SCENE_2D,
+        DRAW_TYPE_SCENE_2D_EARLY,  // the 2D scene drawn before the other
     };
 
     const char* m_Name;  // 0x00: the label the effect is entered by
@@ -54,7 +54,7 @@ struct EffectData {
     u8 m_BindFlags : 3;  // 0x68: how an effect entered on a model follows its bone
     DrawType m_DrawType;  // 0x69
     u8 pad_6a[0x6c - 0x6a];
-    nn::util::Float3 m_Scale;      // 0x6c: 1 in the default entry
+    nn::util::Float3 m_Scale;      // 0x6c
     nn::util::Float3 m_Translate;  // 0x78
     nn::util::Float3 m_Rotate;     // 0x84
     // Frames the emitters wait before they start.

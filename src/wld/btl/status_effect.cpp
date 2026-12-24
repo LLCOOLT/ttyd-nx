@@ -120,11 +120,14 @@ inline void PlaceEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 
         effect->m_Visible = false;
     } else {
         effect->m_Visible = true;
-        FAKE_BARRIER();  // FAKE: the original keeps one store in each arm
+        // FAKE: emits nothing; it keeps one store in each arm, as in the original.
+        FAKE_BARRIER();
     }
 }
 
-/** The same for the flames, which get their size as well. */
+/**
+ * Places the flames at `pos` (battle units) in their own size, shown unless the unit's attributes hide them.
+ */
 inline void PlaceFireEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z) {
     effect::Effect* effect = handle.get();
     if (effect == nullptr) {
@@ -138,11 +141,15 @@ inline void PlaceFireEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, 
         effect->m_Visible = false;
     } else {
         effect->m_Visible = true;
-        FAKE_BARRIER();  // FAKE: the original keeps one store in each arm
+        // FAKE: emits nothing; it keeps one store in each arm, as in the original.
+        FAKE_BARRIER();
     }
 }
 
-/** The same for the ice block, scaled by `scale`; a hidden one does not break with an effect. */
+/**
+ * Places the ice block at `pos` (battle units), scaled by `scale`, and shows it unless the unit's attributes
+ * hide it; a hidden one does not break with an effect.
+ */
 inline void PlaceFreezeEffect(BTLUNIT* unit, effect::EffectHandle& handle, f32 x, f32 y, f32 z, f32 scale) {
     effect::Effect* effect = handle.get();
     if (effect == nullptr) {
@@ -193,10 +200,9 @@ inline util::HandleBase HandleOf(util::HandlePtr* object) {
     return handle;
 }
 
-// FAKE: a handle table row with its serial read as a pointer. The rows are looked up three times in a
-// row (is the effect there, is it there now, the effect); the original reads the row again for the
-// third, and GVN only leaves it alone when the serial is loaded with another type.
 /** A row of the handle table as this file reads it. */
+// FAKE: the serial as a pointer, so that the compiler reads the row again for each of the three look-ups of a
+// frame.
 struct HandleRow {
     const void* m_Serial;
     effect::Effect* m_Effect;
@@ -211,9 +217,8 @@ inline effect::Effect* GetPlacedEffect(const effect::EffectHandle& handle) {
     return row.m_Serial == reinterpret_cast<const void*>(handle.m_Serial) ? effect : nullptr;
 }
 
-/** HandleBase::isValid. */
-// FAKE: spelled out so that the slot's serial goes through an empty asm: the compare then leaves the handle's
-// own serial, not the slot's, for the lookup after it (the original's registers).
+/** Whether `handle` names an effect that is still there. */
+// FAKE: HandleBase::isValid written out, with the slot's serial through an empty asm.
 inline bool IsEffectPlaced(const effect::EffectHandle& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
         return false;
@@ -224,7 +229,7 @@ inline bool IsEffectPlaced(const effect::EffectHandle& handle) {
     }
     u64 slotSerial = slot.serial;
     u64 serial = handle.m_Serial;
-    // FAKE: an empty asm hides `slotSerial` from the optimiser.
+    // FAKE: hides the number from the compiler.
     FAKE_VALUE(slotSerial);
     return slotSerial == serial;
 }
@@ -296,7 +301,7 @@ static void BSE_FreezeDelete(BTLUNIT* unit) {
         f32 x = px + unit->m_FreezeEffectOffset.get_x();
         f32 y = py + unit->m_FreezeEffectOffset.get_y();
         f32 z = pz + (unit->m_FreezeEffectOffset.get_z() - 5.0f);
-        // FAKE: the annotation hides `__builtin_bit_cast(u32, scale)` from the optimiser.
+        // FAKE: hides the number from the compiler.
         scale = unit->m_StatusMg *
                 __builtin_bit_cast(f32, __builtin_annotation(__builtin_bit_cast(u32, scale), "fake"));
         // FAKE: hides the value from the optimizer.
@@ -328,7 +333,8 @@ void BattleStatusEffectMain(BTLUNIT* unit) {
         f32 px, py, pz;
         GetBodyModelPos(unit, &px, &py, &pz);
         float32x4_t offset = unit->m_SleepEffectOffset._v;
-        FAKE_KEEP_VECTOR(offset);  // FAKE: the original reads the offset as one vector
+        // FAKE: emits nothing; it has the offset read as one vector, as in the original.
+        FAKE_KEEP_VECTOR(offset);
         f32 ox = offset[0];
         f32 oy = (unit->m_Height + offset[1]) * unit->m_StatusMg * 1.4f;
         f32 oz = offset[2];
@@ -497,14 +503,20 @@ void BattleStatusEffectDelete(BTLUNIT* unit) {
     }
 }
 
+// BTLUNIT::m_BurnDamageFlameState while the burn damage of a turn's start is shown.
+const s32 BURN_FLAME_NONE = 0;
+const s32 BURN_FLAME_START = 1;  // lights the flame (set by CommandWork::seqTurn)
+const s32 BURN_FLAME_BURN = 2;   // it grows and shrinks for 60 frames
+const s32 BURN_FLAME_DAMAGE = 3; // it goes out and the damage is dealt
+
 bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
     s32 state = unit->m_BurnDamageFlameState;
-    if (state == 0 || unit->m_BurnDamageFlameActive != 1) {
+    if (state == BURN_FLAME_NONE || unit->m_BurnDamageFlameActive != 1) {
         return false;
     }
     switch (state) {
-    case 1: {
-        unit->m_BurnDamageFlameState = 2;
+    case BURN_FLAME_START: {
+        unit->m_BurnDamageFlameState = BURN_FLAME_BURN;
         unit->m_BurnDamageFlameScale = 1.0f;
         unit->m_BurnDamageFlameEffect =
             effect::Entry(g_BattleWork->m_EffectManager, "Burn", "Eff_CMN_BTL_Condition_Burn",
@@ -514,21 +526,21 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
             snd::se::PlayPos("", "SE_EFF_Fire_Damage", 0.0f, -1000.0f, 0.0f, snd::Fade(0.0f), 0.0f, 1.0f);
         break;
     }
-    case 2: {
+    case BURN_FLAME_BURN: {
         f32 time = pouch::g_PouchData->fieldTimeStep + unit->m_BurnDamageFlameTime;
         unit->m_BurnDamageFlameTime = time;
         unit->m_BurnDamageFlameScale = nn::util::SinEst(nn::util::DegreeToRadian(time * 3.0f)) + 1.0f;
         if (time >= 60.0f) {
-            unit->m_BurnDamageFlameState = 3;
+            unit->m_BurnDamageFlameState = BURN_FLAME_DAMAGE;
         }
         break;
     }
-    case 3: {
+    case BURN_FLAME_DAMAGE: {
         if (effect::Effect* flame = unit->m_BurnDamageFlameEffect.get()) {
             flame->kill();
         }
         unit->m_BurnDamageFlameEffect.reset();
-        unit->m_BurnDamageFlameState = 0;
+        unit->m_BurnDamageFlameState = BURN_FLAME_NONE;
         s32 damage = data::GetParamData("STATUS_FIRE_DAMAGE", 0)->m_Value;
         if (unit->m_Attribute & unit::UNITATTR_Hide) {
             return false;
@@ -540,7 +552,8 @@ bool BSE_TurnFirstProcessEffectMain(BTLUNIT* unit) {
         unit->m_DamageWeaponId = "Direct";
         unit->m_DamageUnitId = unit::BTLID_SYSTEM;
         unit->m_PrevStatus = unit->m_Status;
-        BattleDamageDirect(-5, unit, nullptr, damage, 0, 0, 0x119, 0, 0, 0, true, -5, 0);
+        BattleDamageDirect(unit::BTLID_SYSTEM, unit, nullptr, damage, 0, 0, BTL_CODE_FLAG_LASTATTACK | BTL_CODE_DMG_FIRE,
+                           0, 0, 0, true, unit::BTLID_SYSTEM, 0);
         if (unit->m_Status.m_KindId == UNITKIND_MARIO) {
             g_BattleWork->m_MarioFireDamageCount++;
             unit->m_BurnDamageVib = snd::se::PlayPos("", "VIB_EFF_Fire_Damage", 0.0f, -1000.0f, 0.0f,
@@ -841,7 +854,7 @@ bool BattleStatusChangeMsgMain() {
     }
     if (wp->m_StatusChangeMsgs[type].m_Timer > 0.0f) {
         wp->m_StatusChangeMsgs[type].m_Timer = std::max(wp->m_StatusChangeMsgs[type].m_Timer - pouch::g_PouchData->fieldTimeStep, 0.0f);
-        if (g_BattleWork->m_UIManager->getUI<ui::UIMessage>()->m_Explains[0].m_State == 0) {
+        if (g_BattleWork->m_UIManager->getUI<ui::UIMessage>()->m_Explains[0].m_State == ui::UIMessage::EXPLAIN_STATE_CLOSED) {
             wp->m_StatusChangeMsgs[type].m_Timer = 0.0f;
         }
         if (wp->m_StatusChangeMsgs[type].m_Timer == 0.0f) {

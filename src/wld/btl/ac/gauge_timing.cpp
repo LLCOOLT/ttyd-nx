@@ -34,6 +34,15 @@ namespace ac {
 
 namespace {
 
+// ACWork::m_Timer from AC_STEP_START on. Names invented.
+const s32 GAUGE_TIMING_STEP_WAIT_HOLD = 1000;  // waits for the stick to be held
+const s32 GAUGE_TIMING_STEP_RUN = 1001;  // the gauge runs
+const s32 GAUGE_TIMING_STEP_CONFUSED = 1002;  // a confused unit's result, after a delay
+const s32 GAUGE_TIMING_STEP_JUDGED = 1003;
+const s32 GAUGE_TIMING_STEP_STOP = 1004;  // keeps the display up for a while
+const s32 GAUGE_TIMING_STEP_CLOSE_WAIT = 1005;  // then closes it
+const s32 GAUGE_TIMING_STEP_CLOSED = 1006;
+
 // BUG: a roll of 0 to 99 is tested with `<`, so it never succeeds.
 const s32 AUTO_SUCCESS_RATE = 0;
 
@@ -52,39 +61,50 @@ inline bool IsGaugePast(const ACWork* ac, f32 gauge) {
 
 }  // namespace
 
-/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
+/**
+ * Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise.
+ *
+ * The parameters (ACWork::m_Params):
+ * [0] ACGAUGETIMING_INPUTTYPE_*
+ * [1] the frames the command lasts
+ * [2] 0 for a gauge that fills at an even speed, 1 for one that goes up and down in a wave
+ * [3] the wave: how full the gauge must be for a success
+ * [4] the even gauge: its speed in hundredths a frame; the wave: the frames of two ups and downs
+ * [5] the even gauge: the width of the part around the middle that is a success
+ * [6] how many of the last frames count too (up to 10)
+ * [7] the wave: the frames it pauses when it gets to [3]
+ */
 s32 GaugeTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
-    case 0: {
+    case AC_STEP_INIT: {
         s32 kind = ac->m_Params[0];
-        ac->m_Timer = 99;
+        ac->m_Timer = AC_STEP_READY;
         ac->m_StickTime = 0.0f;
         ac->m_StickPauseTime = 0.0f;
         ac->m_StickLoopCount = 0;
         ac->m_Result = ACSTATUS_WAIT;
         ac->m_StickFillTime = 0.0f;
         ac->m_OutputParams[0] = 0;
-        ac->m_OutputParams[1] = 0;
-        ac->m_ResultAC = 0;
+        ac->m_OutputParams[ACOUTPUTPARAM_GAUGETIMING_GAUGE_RATE] = 0;
+        ac->m_ResultAC = ACRESULT_NONE;
         ac->m_StickHeld = false;
         ac->m_StickReleasedEarly = false;
         ac->m_StickSound.clear();
         ac->m_StickMaxFrames = ac->m_Params[1];
         for (s32 i = 0; i < AC_STICK_GAUGE_LOG_MAX; i++) {
-            // FAKE: the entry's address as an integer keeps the loop from becoming one memset (the original
-            // has separate stores with an address each).
+            // FAKE: the address as an integer, so that the loop does not become one memset.
             *reinterpret_cast<f32*>(reinterpret_cast<uintptr_t>(ac) + offsetof(ACWork, m_StickGaugeLog) +
                                     i * sizeof(f32)) = 0.0f;
         }
         switch (kind) {
-        case 0:
+        case ACGAUGETIMING_INPUTTYPE_R_TRIGGER:
             ac->m_StickKey = BTLPAD_TRIGGERRIGHT;
             ac->m_StickStep = 1;
             ac->m_StickReleased = 1;
             ac->m_OutputParams[0] = 1;
             break;
-        case 2:
+        case ACGAUGETIMING_INPUTTYPE_STICK_LEFT_RELEASE:
             ac->m_StickKey = BTLPAD_STICK_LEFT;
             ac->m_StickStep = 0;
             ac->m_StickReleased = 0;
@@ -105,26 +125,26 @@ s32 GaugeTimingMain() {
         g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming>()->start();
         return 1;
     }
-    case 100: {
-        if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+    case AC_STEP_START: {
+        if ((ac->m_Flags & ACPROPERTY_CONFUSE_ACT) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             std::uniform_int_distribution<s32> dist(0, 99);
             s32 roll = dist(math::g_RandomEngine);
             ac->m_Delay = 30.0f;
-            ac->m_Timer = 1002;
+            ac->m_Timer = GAUGE_TIMING_STEP_CONFUSED;
             ac->m_StickAutoResult = roll < AUTO_SUCCESS_RATE ? 1 : 0;
             return 1;
         }
-        ac->m_Timer = ac->m_StickReleased == 0 ? 1000 : 1001;
+        ac->m_Timer = ac->m_StickReleased == AC_STEP_INIT ? GAUGE_TIMING_STEP_WAIT_HOLD : GAUGE_TIMING_STEP_RUN;
     }
         // fallthrough
-    case 1000:
-    case 1001: {
+    case GAUGE_TIMING_STEP_WAIT_HOLD:
+    case GAUGE_TIMING_STEP_RUN: {
         ac->m_StickTime += FrameStep();
         switch (ac->m_StickStep) {
         case 0:
             if (ac->m_StickReleased == 0 && (ac->m_StickKey & g_BtlPads[0].m_Hold[0])) {
                 ac->m_StickStep = 1;
-                ac->m_Timer = 1001;
+                ac->m_Timer = GAUGE_TIMING_STEP_RUN;
                 ac->m_StickTime = 0.0f;
                 ac->m_OutputParams[0] = 1;
             }
@@ -143,20 +163,20 @@ s32 GaugeTimingMain() {
         }
 
         // Waiting for the first press: a miss after two seconds.
-        if (ac->m_Timer == 1000) {
+        if (ac->m_Timer == GAUGE_TIMING_STEP_WAIT_HOLD) {
             if (ac->m_StickTime > 120.0f) {
-                ac->m_Result = AC_RESULT_MISS;
-                ac->m_ResultAC = 2;
+                ac->m_Result = ACSTATUS_FAILED;
+                ac->m_ResultAC = ACRESULT_FAILED_LATE;
                 ac->m_StickGauge = 0.0f;
-                ac->m_Timer = 1003;
+                ac->m_Timer = GAUGE_TIMING_STEP_JUDGED;
                 ac->m_OutputParams[0] = 2;
             }
             return 1;
         }
         if (static_cast<s32>(ac->m_StickTime) > ac->m_StickMaxFrames) {
-            ac->m_Result = AC_RESULT_MISS;
-            ac->m_ResultAC = 2;
-            ac->m_Timer = 1003;
+            ac->m_Result = ACSTATUS_FAILED;
+            ac->m_ResultAC = ACRESULT_FAILED_LATE;
+            ac->m_Timer = GAUGE_TIMING_STEP_JUDGED;
             return 1;
         }
 
@@ -291,61 +311,61 @@ s32 GaugeTimingMain() {
         ac->m_StickGaugeLog[9] = 0.0f;
         ac->m_StickHeld = false;
     output:
-        ac->m_OutputParams[1] = static_cast<s32>(gauge);
+        ac->m_OutputParams[ACOUTPUTPARAM_GAUGETIMING_GAUGE_RATE] = static_cast<s32>(gauge);
         if (ac->m_StickStep == 2) {
             if (ac->m_StickHeld) {
-                ac->m_Result = AC_RESULT_SUCCESS;
-                ac->m_ResultAC = 3;
+                ac->m_Result = ACSTATUS_SUCCESS;
+                ac->m_ResultAC = ACRESULT_SUCCESS;
                 ac->m_ResultCountAC++;
             } else {
                 // A miss: 2 when the gauge was going down (second and fourth quarter of the wave, or past
                 // the window), 1 when it was going up.
-                ac->m_Result = AC_RESULT_MISS;
+                ac->m_Result = ACSTATUS_FAILED;
                 if (ac->m_Params[2] != 0
                         ? IsWaveFalling(
                               ReviseAngle(ac->m_StickFillTime * 360.0f / static_cast<f32>(ac->m_Params[4])))
                         : IsGaugePast(ac, gauge)) {
-                    ac->m_ResultAC = 2;
+                    ac->m_ResultAC = ACRESULT_FAILED_LATE;
                 } else {
-                    ac->m_ResultAC = 1;
+                    ac->m_ResultAC = ACRESULT_FAILED_EARLY;
                 }
             }
-            ac->m_Timer = 1003;
+            ac->m_Timer = GAUGE_TIMING_STEP_JUDGED;
         }
         return 1;
     }
-    case 1002:
+    case GAUGE_TIMING_STEP_CONFUSED:
         ac->m_Delay -= FrameStep();
         if (!(ac->m_Delay < 0.0f)) {
             return 1;
         }
         if (ac->m_StickAutoResult != 0) {
             ac->m_ResultCountAC++;
-            ac->m_Result = AC_RESULT_SUCCESS;
+            ac->m_Result = ACSTATUS_SUCCESS;
         } else {
-            ac->m_Result = AC_RESULT_MISS;
+            ac->m_Result = ACSTATUS_FAILED;
         }
-        ac->m_DispFlags |= AC_DISP_FLAG_END;
+        ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
         return 0;
-    case 1003:
-    case 1004:
+    case GAUGE_TIMING_STEP_JUDGED:
+    case GAUGE_TIMING_STEP_STOP:
         ac->m_StickEndWait = 30.0f;
-        ac->m_DispFlags |= AC_DISP_FLAG_END;
-        ac->m_Timer = 1005;
+        ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
+        ac->m_Timer = GAUGE_TIMING_STEP_CLOSE_WAIT;
         if (ac->m_StickSound.isValid()) {
             snd::se::Stop(ac->m_StickSound, snd::Fade(0.0f));
         }
         // fallthrough
-    case 1005:
+    case GAUGE_TIMING_STEP_CLOSE_WAIT:
         ac->m_StickEndWait -= FrameStep();
         if (ac->m_StickEndWait <= 0.0f) {
             ui::UIGaugeTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UIGaugeTiming>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::GAUGE_TIMING_STATE_END;
-            ac->m_Timer = 1006;
+            ac->m_Timer = GAUGE_TIMING_STEP_CLOSED;
         }
         return 1;
-    case 1006:
+    case GAUGE_TIMING_STEP_CLOSED:
         ac->m_MainFunc = nullptr;
         ac->m_ResultFunc = nullptr;
         ac->m_DispFunc = nullptr;
@@ -364,8 +384,8 @@ s32 GaugeTimingResult() {
 /** Stops the command: moves its step to the stopping one unless its display is ending already. */
 void GaugeTimingStop() {
     ACWork* ac = g_BattleWork->m_AC;
-    if (!(ac->m_DispFlags & AC_DISP_FLAG_END)) {
-        ac->m_Timer = 1004;
+    if (!(ac->m_DispFlags & ACCOMMONFLAG_AC_END_READY)) {
+        ac->m_Timer = GAUGE_TIMING_STEP_STOP;
     }
 }
 

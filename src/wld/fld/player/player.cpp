@@ -278,14 +278,11 @@ s32 Player::getKoopa2DLevel() {
 }  // namespace fld
 }  // namespace wld
 
-// Player overrides of wld::chr::Chr.
-
 namespace wld {
 namespace fld {
 namespace player {
 
-
-void* Player::getDefaultParam() {
+void* Player::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 
@@ -469,13 +466,13 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
         }
     } else {
         switch (type) {
-        case 2:
-        case 3:
-        case 4:
-        case 5:
-        case 8:
-        case 9:
-        case 10:
+        case DAMAGE_TYPE_ENEMY_TOGE:
+        case DAMAGE_TYPE_ENEMY_YOKO_TOGE:
+        case DAMAGE_TYPE_TOGE:
+        case DAMAGE_TYPE_YOKO_TOGE:
+        case DAMAGE_TYPE_FALL:
+        case DAMAGE_TYPE_ELECTRIC:
+        case DAMAGE_TYPE_ENEMY_FIRE:
             if (m_DamageEvent.get() != nullptr) {
                 exitDamageEvent();
             }
@@ -486,13 +483,13 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
             break;
         }
     }
-    bool hurts;  // types 7 and 8 take no HP
+    bool hurts;  // water and a fall take no HP
     if (force) {
-        hurts = type != 7 && type != 8;
+        hurts = type != DAMAGE_TYPE_WATER && type != DAMAGE_TYPE_FALL;
     } else {
         bool inEvent = m_InDamageEvent;
         bool invincible = (m_StatusFlags & chr::STATUS_MUTEKI) || inEvent;
-        hurts = type != 7 && type != 8;
+        hurts = type != DAMAGE_TYPE_WATER && type != DAMAGE_TYPE_FALL;
         if (hurts & invincible) {
             return pouch::g_PouchData->hp;
         }
@@ -506,13 +503,13 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
     if (frame > 0) {
         startBlink(frame);
     }
-    if (type == 1) {
+    if (type == DAMAGE_TYPE_YOKO) {
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
             party::Party* partner;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
                 (m_Party->m_PartyMemberType == pouch::PARTY_YOSHI && !m_Party->canBeCalled()) ||
-                ((partner = m_Party, ReloadPartyMemberType(partner) == 5) && !partner->canBeCalled() &&
+                ((partner = m_Party, ReloadPartyMemberType(partner) == pouch::PARTY_CLOUD) && !partner->canBeCalled() &&
                  (m_Flags->action & ACTION_CLOUDA_WIND))) {
                 m_Party->forceCancelAction();
                 m_Party->damageKnockBack(knockBackDir);
@@ -520,7 +517,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
                 m_Party->cancelAction();
             }
         }
-    } else if (type == 4 || type == 5) {
+    } else if (type == DAMAGE_TYPE_TOGE || type == DAMAGE_TYPE_YOKO_TOGE) {
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
@@ -542,7 +539,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
                 m_Party->forceCancelAction();
             }
         }
-    } else if (type == 6) {
+    } else if (type == DAMAGE_TYPE_FIRE) {
         if (m_Party != nullptr) {
             std::string_view style = m_Style->m_Name;
             if (style == "MarioBarrelLift" || style == "MarioYoshiRide" ||
@@ -574,7 +571,7 @@ s32 Player::damage(s32 damage, s32 type, s32 frame, f32 influence, const chr::Ch
     m_DamageEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "field_damage").c_str(),
         script != nullptr ? as::ScriptHandle(script->get()) : m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl(func).c_str(), 0, 0x10, 2);
+        FunctionDecl(func).c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
     if (m_DamageEvent.get() != nullptr) {
         m_DamageEvent.get()->m_Player = PlayerHandle(this);
         m_DamageEvent.get()->m_LocalWork[0].setInt(m_DamageType);
@@ -724,7 +721,7 @@ bool Player::isJabaraGrabAll() {
         return isPrevState(STATE_JABARA_GRAB);
     }
     if (isState(STATE_STYLE_CHANGE)) {
-        return static_cast<StyleChangeState*>(m_StateManager->m_Current)->getNextId() == STATE_JABARA_GRAB;
+        return static_cast<state::StyleChange*>(m_StateManager->m_Current)->getNextId() == STATE_JABARA_GRAB;
     }
     return isState(STATE_JABARA_GRAB);
 }
@@ -775,7 +772,7 @@ __attribute__((always_inline)) inline bool Player::isEnableShortcut(bool force, 
         !isRunning(m_DamageEvent) && !isRunning(m_SystemCtrlEvent)) {
         if ((isState(STATE_PLANE_MODE) &&
              static_cast<state::PlaneMode*>(m_StateManager->m_States[STATE_PLANE_MODE].get())->m_Step ==
-                 state::PLANE_STEP_SHORTCUT) ||
+                 state::PLANE_STEP_FLY) ||
             isJabaraGrabAll() || (withKoopa2D && m_Koopa2D) || isOnGround()) {
             bool disabled;
             if (quick) {
@@ -937,9 +934,8 @@ bool Player::isCountedFall() {
     if (isModeChange()) {
         return false;
     }
-    return pouch::g_PouchData->side == 0;
+    return pouch::g_PouchData->side == pouch::SIDE_MARIO;
 }
-
 
 void Player::setupHitObj() {
     chr::HitObj* hit = m_HitObj;
@@ -1005,7 +1001,7 @@ static inline bool CanCrushGobjInstance(const gfx::GobjManager::ModelEntry& entr
     if (!source->isShapeVisible(batchGroup.m_Shape)) {
         return false;
     }
-    if (batchGroup.m_Flag) {
+    if (batchGroup.m_IsUncrushable) {
         return false;
     }
     const gfx::grass::GrassModel* groupData = entry.m_Owner->m_Groups[entry.m_GroupIndex].m_Data.get();
@@ -1025,7 +1021,6 @@ static inline math::Vec3 GetBatchInstanceWorldPos(const gfx::models::BatchObj* b
 }
 
 }  // namespace
-
 
 /**
  * The hammer head's offset over the swing, two keys a frame (frames 0 to 6), before the player's
@@ -1096,7 +1091,7 @@ void Player::startTogeFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::toge::callback_func").c_str(), 0, 0x10, 2);
+        FunctionDecl("damage::toge::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }
@@ -1107,7 +1102,7 @@ void Player::startStayEvent() {
         return;
     }
     m_StayEvent = as::g_Manager->createNamedContext(
-        "player_stay", m_ScriptRes.getAs<res::ResScript>()->getScript(), "void player_stay()", 0, 0x8000, 2);
+        "player_stay", m_ScriptRes.getAs<res::ResScript>()->getScript(), "void player_stay()", 0, RUN_CTRL_SYSTEM, 2);
     as::g_Manager->executeContext(m_StayEvent);
 }
 
@@ -1121,7 +1116,7 @@ void Player::startPartyHello() {
         m_PartyByeEvent.reset();
     }
     m_PartyEvent = as::g_Manager->createNamedContext("system_party_hello", as::ScriptHandle(),
-                                                     "void party::system_party_hello()", 0, 0x20, 2);
+                                                     "void party::system_party_hello()", 0, RUN_CTRL_PARTY, 2);
     as::g_Manager->executeContext(m_PartyEvent);
 }
 
@@ -1135,7 +1130,8 @@ void Player::startPartyHelloImmediate() {
         m_PartyByeEvent.reset();
     }
     m_PartyEvent = as::g_Manager->createNamedContext("system_party_hello", as::ScriptHandle(),
-                                                     "void party::system_party_hello_immediate()", 0, 0x20, 2);
+                                                     "void party::system_party_hello_immediate()", 0, RUN_CTRL_PARTY,
+                                                         2);
     as::g_Manager->executeContext(m_PartyEvent);
 }
 
@@ -1149,7 +1145,7 @@ void Player::startPartyBye() {
         m_PartyEvent.reset();
     }
     m_PartyByeEvent = as::g_Manager->createNamedContext("system_party_bye", as::ScriptHandle(),
-                                                        "void party::system_party_bye()", 0, 0x20, 2);
+                                                        "void party::system_party_bye()", 0, RUN_CTRL_PARTY, 2);
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
@@ -1163,15 +1159,15 @@ void Player::startPartyByeImmediate() {
         m_PartyEvent.reset();
     }
     m_PartyByeEvent = as::g_Manager->createNamedContext("system_party_bye", as::ScriptHandle(),
-                                                        "void party::system_party_bye_immediate()", 0, 0x20, 2);
+                                                        "void party::system_party_bye_immediate()", 0, RUN_CTRL_PARTY,
+                                                            2);
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
 void Player::setSubModelAnime(std::string_view name, bool restart) {
-    m_SubModel->setMode(0);
+    m_SubModel->setMode(SubModel::MODE_SLIT);
     m_SubModel->setAnime(name, restart);
 }
-
 
 }  // namespace player
 }  // namespace fld
@@ -1181,16 +1177,14 @@ namespace wld {
 namespace fld {
 namespace player {
 
-
-// The state ids whose changes the encounter's stop waits for (the style and paper mode changes
-// and the starts of the spin hammer and the jabara jump).
+// The states an encounter's stop waits for the end of: the changes of style and paper mode and the charges of the spin
+// hammer and the spring jump.
 const u32 ENCOUNT_WAIT_STATES = (1u << STATE_STYLE_CHANGE) | (1u << STATE_KAITEN_HAMMER_START) |
                                 (1u << STATE_JABARA_JUMP) | (1u << STATE_SHIP_MODE_START) |
                                 (1u << STATE_SHIP_MODE_END) | (1u << STATE_SLIT_MODE_START) |
                                 (1u << STATE_SLIT_MODE_END) | (1u << STATE_ROLL_MODE_START) |
                                 (1u << STATE_ROLL_MODE_END);
 
-
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
@@ -1199,8 +1193,7 @@ namespace wld {
 namespace fld {
 namespace player {
 
-
-void Player::notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) {
+void Player::forEachModelLoads(const std::function<void(chr::ModelCtrl&)>& func) {
     func(m_ModelLoads);
     SubModel* sub = m_SubModel.get();
     if (sub == nullptr) {
@@ -1222,14 +1215,11 @@ void Player::onEvent(const chr::ChrEvent& event) {
 }  // namespace fld
 }  // namespace wld
 
-// More of Player and PlayerStateManager.
-
 namespace wld {
 namespace fld {
 namespace player {
 
 namespace {
-
 
 /** Bowser's splash out of and into the water in the 2D stages, by level. */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
@@ -1237,16 +1227,16 @@ static inline __attribute__((always_inline)) void PlayKoopaWaterEffect(Player* p
     // One call per case: the strings stay in the code (no lookup table of pointers).
     switch (player->getKoopa2DLevel()) {
     case 0:
-        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv0", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv0", nullptr, chr::COL_MATERIAL_WATER, nullptr, nullptr, nullptr, false);
         break;
     case 1:
-        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv1", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv1", nullptr, chr::COL_MATERIAL_WATER, nullptr, nullptr, nullptr, false);
         break;
     case 2:
-        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv2", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv2", nullptr, chr::COL_MATERIAL_WATER, nullptr, nullptr, nullptr, false);
         break;
     case 3:
-        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv3", nullptr, chr::SURFACE_WATER, nullptr, nullptr, nullptr, false);
+        player->playMaterialEffect("Eff_chKPA_FLD_Ingress_Out_Water_Lv3", nullptr, chr::COL_MATERIAL_WATER, nullptr, nullptr, nullptr, false);
         break;
     }
 }
@@ -1262,7 +1252,7 @@ bool Player::isFalling() {
 }
 
 /** Whether Mario counts as standing: always in the states on the ground, never in a jump, else by the floor. */
-bool Player::isDrawn() {
+bool Player::isGrounded() {
     State* state = m_StateManager->m_Current;
     if (state != nullptr) {
         switch (state->m_Id) {
@@ -1334,7 +1324,7 @@ bool Player::isLowPriorityStop() {
     return (type == SYSTEM_CTRL_NONE || stop->priority < 200) && stop->priority != 200;
 }
 
-/** Whether Mario is in any part of the super jump. */
+/** Whether Mario is in any part of the spring jump. */
 bool Player::isJabaraJumpAll() {
     State* state = m_StateManager->m_Current;
     if (state == nullptr) {
@@ -1350,7 +1340,7 @@ bool Player::isJabaraJumpAll() {
         }
         break;
     case STATE_STYLE_CHANGE:
-        if (static_cast<StyleChangeState*>(state)->getNextId() == STATE_JABARA_GRAB) {
+        if (static_cast<state::StyleChange*>(state)->getNextId() == STATE_JABARA_GRAB) {
             return true;
         }
         break;
@@ -1359,22 +1349,22 @@ bool Player::isJabaraJumpAll() {
     }
     switch (state->m_Id) {
     case STATE_JUMP:
-        if (m_SystemCtrl->shipModeEnded) {
+        if (m_SystemCtrl->partyHelloPending) {
             return true;
         }
         break;
     case STATE_FALL:
-        if (m_SystemCtrl->shipModeEnded) {
+        if (m_SystemCtrl->partyHelloPending) {
             return true;
         }
         break;
     case STATE_AIR_UP:
-        if (m_SystemCtrl->shipModeEnded) {
+        if (m_SystemCtrl->partyHelloPending) {
             return true;
         }
         break;
     case STATE_AIR_DOWN:
-        if (m_SystemCtrl->shipModeEnded) {
+        if (m_SystemCtrl->partyHelloPending) {
             return true;
         }
         break;
@@ -1419,7 +1409,7 @@ f32 Player::getFaceAngle() {
 
 void Player::playInSE() {
     chr::Chr::playInSE();
-    if (m_Koopa2D && m_GroundHitIndex == chr::SURFACE_WATER) {
+    if (m_Koopa2D && m_GroundHitIndex == chr::COL_MATERIAL_WATER) {
         PlayKoopaWaterEffect(this);
     }
 }
@@ -1427,7 +1417,7 @@ void Player::playInSE() {
 /** Plays the sound of coming out of the water; Bowser also makes a splash. */
 void Player::playOutSE() {
     chr::Chr::playOutSE();
-    if (m_Koopa2D && m_GroundHitIndex == chr::SURFACE_WATER) {
+    if (m_Koopa2D && m_GroundHitIndex == chr::COL_MATERIAL_WATER) {
         PlayKoopaWaterEffect(this);
     }
 }
@@ -1441,18 +1431,15 @@ bool Player::isMoonGravity() {
            map == "moo_07";
 }
 
-
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
-
 
 namespace wld {
 namespace fld {
 namespace player {
 
 namespace {
-
 
 /** The rate of Bowser's walking (and running) speed at his level, 1 without a level. */
 f32 KoopaWalkSpeedRate(Player* player) {
@@ -1537,7 +1524,6 @@ f32 Player::getMoveSpeedMax() {
     return m_Style->m_SpeedMax;
 }
 
-
 bool Player::isEnableEncount() {
     StopWait* stop = m_StopWait.get();
     if (stop->isStop() || stop->request) {
@@ -1575,25 +1561,6 @@ bool Player::isEnableEncount() {
     }
     return !(flags->event & EVENT_PARTY_CHANGE);
 }
-
-
-// The attributes of the map's faces that getCollisionMask changes, by what they do to Mario. The tests go through a
-// face when the mask holds one of its attributes. The *_SOLID ones stop only the form they are named after, the
-// *_THROUGH ones let only that form (or move) through.
-const u64 ATTRIBUTE_PLANE_SOLID = 1ull << 11;
-const u64 ATTRIBUTE_PLANE_THROUGH = 1ull << 29;
-const u64 ATTRIBUTE_SLIT_SOLID = 1ull << 8;
-const u64 ATTRIBUTE_SLIT_THROUGH = 1ull << 50;
-const u64 ATTRIBUTE_ROLL_SOLID = 1ull << 9;
-const u64 ATTRIBUTE_ROLL_THROUGH = 1ull << 51;
-const u64 ATTRIBUTE_SHIP_THROUGH = 1ull << 30;
-const u64 ATTRIBUTE_JABARA_JUMP_SOLID = 1ull << 42;
-const u64 ATTRIBUTE_JABARA_JUMP_THROUGH = 1ull << 55;
-const u64 ATTRIBUTE_JABARA_GRAB_THROUGH = 1ull << 24;
-const u64 ATTRIBUTE_KAITEN_HAMMER_THROUGH = 1ull << 12;
-const u64 ATTRIBUTE_KOOPA_SOLID = 1ull << 0;
-const u64 ATTRIBUTE_KOOPA_THROUGH = 1ull << 28;
-const u64 ATTRIBUTE_SLIT_OUT_SOLID = 1ull << 39;  // while g_MoveWork.slitOutTime runs
 
 /** The attributes of the map's faces the player's hit shape goes through, by his form, state and side. */
 u64 Player::getCollisionMask() {
@@ -1641,7 +1608,6 @@ u64 Player::getCollisionMask() {
     return mask;
 }
 
-
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
@@ -1652,17 +1618,11 @@ namespace player {
 
 namespace {
 
-
 }  // namespace
-
 
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
-
-
-// The player's states from AirDown to Stay and the helpers between them.
-
 
 #include "global/c_collision_scene.h"
 
@@ -1670,16 +1630,13 @@ namespace wld {
 namespace fld {
 namespace player {
 
-// What applyEntryMode reads in PouchData::entryMode.
-const u8 ENTRY_MODE_PAPER = 1;
-const u8 ENTRY_MODE_ROLL = 2;
-const u8 ENTRY_MODE_SHIP = 3;
-const u8 ENTRY_MODE_YOSHI = 4;
-
-// The kinds of collision the recover position is cast against.
+// The faces the search for a recover position goes through.
 const u64 RECOVER_COLLISION_MASK = COL_FLAG_IGNORE_PLAYER_MASK;
-// The attribute bits of the floors the player is not put back on.
-const u64 RECOVER_UNSAFE_ATTRIBUTES = 0x20011080a00080;
+// The kinds of the floors the player is not put back on.
+// Unknown: what the kinds of the bits 23 and 40 are.
+const u64 RECOVER_UNSAFE_ATTRIBUTES = COL_FLAG_TOGE_FALL | COL_FLAG_IGNORE_KAKURE | 1ull << 23 |
+                                      COL_FLAG_IGNORE_WATERSURFACE | COL_FLAG_IGNORE_OUTLINE | 1ull << 40 |
+                                      collision::hit::COL_FLAG_ABYSS;
 
 /**
  * Whether `pos` is no place to put the player back: nothing under it within 1.2, too steep a
@@ -1768,7 +1725,7 @@ void Player::toRollModeImmediate() {
 
 /** The model faces as its set allows after a change of motion (as Chr::onAnimeEvent). */
 static void ApplyPeraType(Player* player) {
-    if (player->m_ModelLoads.m_ModelKind == 1 && player->m_ModelLoads.hasBackModel()) {
+    if (player->m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && player->m_ModelLoads.hasBackModel()) {
         player->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
     } else {
         player->m_Direction.setPeraType(chr::PeraType_Normal);
@@ -1776,7 +1733,6 @@ static void ApplyPeraType(Player* player) {
     player->m_Direction.m_CheckFront = player->m_ModelLoads.hasBackModel();
     player->m_Direction.m_FrontOnly = player->m_ModelLoads.hasNoBackModel();
 }
-
 
 // FAKE: noinline: the game calls it; its callers would inline it otherwise.
 __attribute__((noinline)) void Player::applyEntryMode() {
@@ -1821,15 +1777,15 @@ __attribute__((noinline)) void Player::applyEntryMode() {
     // The partner leaves while the player is in a paper mode, and comes back otherwise.
     if (bye) {
         m_PartyByeEvent = as::g_Manager->createNamedContext("updatePartyIsBye", as::ScriptHandle(),
-                                                            "void party::updatePartyIsBye()", 0, 0x40, 2);
+                                                            "void party::updatePartyIsBye()", 0, RUN_CTRL_MENU, 2);
     } else {
         m_PartyByeEvent = as::g_Manager->createNamedContext("updatePartyIsHello", as::ScriptHandle(),
-                                                            "void party::updatePartyIsHello()", 0, 0x40, 2);
+                                                            "void party::updatePartyIsHello()", 0, RUN_CTRL_MENU, 2);
     }
     as::g_Manager->executeContext(m_PartyByeEvent);
 }
 
-/** Helper for Player::playStampSE() so updateVisibility()'s lambda stays $_0. */
+/** Helper for Player::playStampSE() so update()'s lambda stays $_0. */
 static inline bool IsBadgeEquipped(const pouch::PouchData* pouch, const char* id) {
     s32 count = 0;
     for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -1944,18 +1900,18 @@ static inline gfx::models::PeraChara* CurrentPeraChara(Player* player) {
 }
 
 /** Shows the paper's back in white while Mario is a shadow, then the character's steps. */
-void Player::updateChildren() {
+void Player::updateModel() {
     if (!m_UpdateEnabled) {
         return;
     }
     if (pouch::g_PouchData->kagemarioMode) {
-        if (m_ModelLoads.m_ModelKind == 1 && !CurrentPeraChara(this)->m_UsesWhiteBackValue) {
+        if (m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && !CurrentPeraChara(this)->m_UsesWhiteBackValue) {
             SetWhiteBackValue(m_ModelLoads.m_Model.get(), true);
         }
-    } else if (m_ModelLoads.m_ModelKind == 1 && CurrentPeraChara(this)->m_UsesWhiteBackValue) {
+    } else if (m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && CurrentPeraChara(this)->m_UsesWhiteBackValue) {
         SetWhiteBackValue(m_ModelLoads.m_Model.get(), false);
     }
-    Chr::updateChildren();
+    Chr::updateModel();
 }
 
 /** The component T of a model, or null. */
@@ -2061,21 +2017,16 @@ __attribute__((weak)) bool Player::isFree() {
 }  // namespace wld
 
 #include "dbg/draw_manager.h"
-#include "gfx/cam/viewproj.h"
-#include "gfx/grass_draw_obj.h"
 #include "nn/util/util_Color.h"
-#include "wld/base/model.h"
-
 
 #include "gfx/lct/locator.h"
-#include "wld/fld/col/manager.h"
 
 namespace wld {
 namespace fld {
 namespace player {
 
-/** Slot 34: the footstep sound the model's sound signal asked for this frame (as the base's). */
-void Player::updateModelSrt() {
+/** The footstep sound the model's animation asked for this frame. */
+void Player::updateFootstepSE() {
     snd::Handle soundSignal = m_ModelLoads.m_Model.get()->m_SoundSignal;
     if (!soundSignal.isValid()) {
         return;
@@ -2097,12 +2048,12 @@ void Player::updateModelSrt() {
 }
 
 /**
- * Slot 35: the base's footstep effect; in Bowser's 2D stages, out of the water, the effect is
- * placed at the effect locator (or the model) without the base's turns.
+ * The footstep effect the model's animation asked for. For Bowser in his 2D stages, out of the water, it is placed at
+ * the effect locator (or the model) as it is, not turned as other characters' effects are.
  */
-void Player::updateModelAnime() {
+void Player::updateSignalEffect() {
     if (!m_Koopa2D) {
-        Chr::updateModelAnime();
+        Chr::updateSignalEffect();
     }
     if (!m_Koopa2D) {
         return;
@@ -2146,7 +2097,6 @@ void Player::updateModelAnime() {
 }  // namespace fld
 }  // namespace wld
 
-#include "math/angle.h"
 #include "wld/res/manager.h"
 
 namespace wld {
@@ -2243,9 +2193,8 @@ std::unique_ptr<SystemCtrl> ClearSystemCtrl(SystemCtrl* ctrl) {
     return std::unique_ptr<SystemCtrl>(ctrl);
 }
 
-/** Forgets the last damage. Returns false. */
+/** Forgets the last damage. Always returns false. */
 // FAKE: the damage event's members are set again right after they are constructed, for the order of the stores.
-// Returns false.
 bool ClearDamageEvent(Player* player) {
     player->m_InDamageEvent = false;
     player->m_DamageType = 0;
@@ -2291,6 +2240,12 @@ static collision::hit::ShapeObj* FindHitPart(collision::object::ObjRoot* shape, 
     return shape->FindShape(name);
 }
 
+// The group of Bowser's fire breath and the groups it meets.
+const u32 BREATH_GROUP = collision::hit::SHAPE_GROUP_ATTACK;
+const u32 BREATH_COLLIDE_MASK = collision::hit::SHAPE_GROUP_NPC | collision::hit::SHAPE_GROUP_MOBJ_MESH |
+                                collision::hit::SHAPE_GROUP_ITEM | collision::hit::SHAPE_GROUP_MAP |
+                                collision::hit::SHAPE_GROUP_NPC_HAMMER_HIT;
+
 void Player::setupStyle() {
     if (m_UpdateEnabled) {
         return;
@@ -2307,10 +2262,10 @@ void Player::setupStyle() {
         obb.extent = math::Vec3(12.5f, 6.5f, 3.0f);
         obb.matrix = math::Mtx43::Identity();
         const collision::object::ObjRoot::Box& box = reinterpret_cast<const collision::object::ObjRoot::Box&>(obb);
-        m_HitShape->addBox("breath_hit", box, 0x10000, 0x411a);
+        m_HitShape->addBox("breath_hit", box, BREATH_GROUP, BREATH_COLLIDE_MASK);
         FindHitPart(m_HitShape, "breath_hit")->m_BlocksMask = 0;
         FindHitPart(m_HitShape, "breath_hit")->m_Enabled = false;
-        m_HitShape->addBox("breath_hit_nemoto", box, 0x10000, 0x411a);
+        m_HitShape->addBox("breath_hit_nemoto", box, BREATH_GROUP, BREATH_COLLIDE_MASK);
         FindHitPart(m_HitShape, "breath_hit_nemoto")->m_BlocksMask = 0;
         FindHitPart(m_HitShape, "breath_hit_nemoto")->m_Enabled = false;
     } else {
@@ -2412,7 +2367,7 @@ static inline bool IsFrontFace(const chr::Chr& chr) {
     if (d.m_PeraType != chr::PeraType_FixFront) {
         return d.m_FlipDir > 0.0f;
     }
-    return (d.m_Flags & 0x100) != 0;
+    return (d.m_Flags & chr::DIRECTION_FRONT) != 0;
 }
 
 /**
@@ -2453,8 +2408,10 @@ void Player::updateMove() {
 
     f32 breathTime =
         static_cast<state::KoopaBreath*>(m_StateManager->m_States[STATE_KOOPA_BREATH].get())->m_Time;
-    f32 breathLen = math::intplGetValue(0, g_MoveWork.breathLen, 1.0f, breathTime, g_MoveWork.breathTime);
-    f32 breathHeight = math::intplGetValue(0, g_MoveWork.breathHeight, 1.0f, breathTime, g_MoveWork.breathTime);
+    f32 breathLen = math::intplGetValue(math::MOVE_TYPE_LINEAR, g_MoveWork.breathLen, 1.0f, breathTime,
+                                        g_MoveWork.breathTime);
+    f32 breathHeight = math::intplGetValue(math::MOVE_TYPE_LINEAR, g_MoveWork.breathHeight, 1.0f, breathTime,
+                                           g_MoveWork.breathTime);
     s32 dir = m_Direction.isLeft() ? -1 : 1;
     f32 koopaScale = 1.0f;
     if (m_Koopa2D) {
@@ -2479,7 +2436,8 @@ void Player::updateMove() {
     if (breathShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         breathShape->MarkChanged();
         collision::shape::YAOBB& box = breathShape->GetShape<collision::shape::YAOBB>();
-        f32 t = math::intplGetValue(0, 0.0f, 1.0f, std::fmin(std::fmax(breathLen - 0.5f, 0.0f), 0.5f), 0.5f);
+        f32 t = math::intplGetValue(math::MOVE_TYPE_LINEAR, 0.0f, 1.0f,
+                                    std::fmin(std::fmax(breathLen - 0.5f, 0.0f), 0.5f), 0.5f);
         f32 hx = t * baseSize.get_x() * 0.5f;
         math::Vec3 size = baseSize;
         size.set_x(hx);
@@ -2501,7 +2459,8 @@ void Player::updateMove() {
     if (nemotoShape->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         nemotoShape->MarkChanged();
         collision::shape::YAOBB& box = nemotoShape->GetShape<collision::shape::YAOBB>();
-        f32 t = math::intplGetValue(0, 0.0f, 1.0f, std::fmin(std::fmax(breathLen, 0.0f), 0.5f), 0.5f);
+        f32 t = math::intplGetValue(math::MOVE_TYPE_LINEAR, 0.0f, 1.0f, std::fmin(std::fmax(breathLen, 0.0f), 0.5f),
+                                    0.5f);
         f32 hx = t * baseSize.get_x() * 0.5f;
         f32 hy = std::fmin(std::fmax(breathHeight, 0.0f), 0.6f) * baseSize.get_y();
         math::Vec3 size = baseSize;
@@ -2603,10 +2562,10 @@ void Player::init(const char* id, const char* model) {
     }
 
     m_ModelLoads.setup(modelData, true, nullptr, false, nullptr);
-    m_ModelLoads.m_ModelKind = 1;
+    m_ModelLoads.m_ModelKind = MODEL_KIND_PAPER;
     m_ModelLoads.m_Set->build(m_ModelLoads.m_Model.get(), id, 1);
 
-    if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
+    if (m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && m_ModelLoads.hasBackModel()) {
         m_Direction.setPeraType(chr::PeraType_HaveBackModel);
     } else {
         m_Direction.setPeraType(chr::PeraType_Normal);
@@ -2689,8 +2648,8 @@ void Player::init(const char* id, const char* model) {
     m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/fld/player/player_default.bin");
     m_PartyScriptRes = res::g_ResManager->loadNow<res::ResScript>("contents:/script/wld/fld/party/party_api.bin");
 
-    m_HitShapeKind = 3;
-    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[3]);
+    m_HitShapeKind = collision::hit::SHAPE_KIND_AABB;
+    m_HitObject = GetHitObject(g_Wld->m_ShapeObjManager->m_Ctrls[collision::hit::SHAPE_KIND_AABB]);
     m_HitObject->setupShape(m_HitShape, this);
     refreshHitShape();
 
@@ -2701,18 +2660,18 @@ void Player::init(const char* id, const char* model) {
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }
-        shape->m_Group = 1;
+        shape->m_Group = PLAYER_GROUP;
     }
-    root->m_Group = 1;
+    root->m_Group = PLAYER_GROUP;
     collision::object::ObjRoot* maskRoot = m_HitShape;
     for (const std::unique_ptr<collision::hit::ShapeObj>& owned : maskRoot->m_Shapes) {
         collision::hit::ShapeObj* shape = owned.get();
         if (shape->m_Owner != nullptr) {
             shape->m_Owner->m_Dirty = true;
         }
-        shape->m_CollideMask = 0x8d5a;
+        shape->m_CollideMask = PLAYER_COLLIDE_MASK;
     }
-    maskRoot->m_CollideMask = 0x8d5a;
+    maskRoot->m_CollideMask = PLAYER_COLLIDE_MASK;
     root->m_Name = std::string_view(id);
 
     if (m_GroundInfo != nullptr) {
@@ -2725,7 +2684,7 @@ void Player::init(const char* id, const char* model) {
     setupHitObj();
     m_HitObjMode = 0;
     setCheckMapWaterSurface(true);
-    m_SystemFlag = 0x10;
+    m_SystemFlag = sys::SYSTEM_FLAG_MENU;
 
     LoadPosition(&m_SystemCtrl->pos, m_Position);
     LoadPosition(&m_SystemCtrl->prevPos, m_Position);
@@ -2741,7 +2700,7 @@ void Player::init(const char* id, const char* model) {
         actor->SetUserParam(1);
     }
 
-    if (pouch::g_PouchData->side == 0) {
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
         std::strcpy(m_LandingSELabel, "SE_MAR_LND");
         std::strcpy(m_JumpSELabel, "SE_MAR_Jump");
         std::strcpy(m_HammerSELabel, "SE_MAR_Hammer_Hit");
@@ -2760,7 +2719,7 @@ void Player::init(const char* id, const char* model) {
     m_LoopEffectLabel = "Eff_MAR_FLD_Ingress_Loop";
     m_LoopStopEffectLabel = "Eff_MAR_FLD_Ingress_LoopStop";
 
-    if (pouch::g_PouchData->side == 2) {
+    if (pouch::g_PouchData->side == pouch::SIDE_KOOPA) {
         m_LoopEffectLabel = "";
         m_LoopStopEffectLabel = "";
         m_InEffectLabel = "";
@@ -2958,13 +2917,13 @@ static void UpdateSlitDepth(Player* player) {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg0, &res0, ListOf(filter), nullptr, 0, 0x2000000);
+                seg0, &res0, ListOf(filter), nullptr, 0, COL_FLAG_SLIT_GAP);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg1, &res1, ListOf(filter), nullptr, 0, 0x2000000);
+                seg1, &res1, ListOf(filter), nullptr, 0, COL_FLAG_SLIT_GAP);
         }
         front = res0.m_Object != nullptr || res1.m_Object != nullptr;
         frontPos = std::fmin(res0.m_Distance, res1.m_Distance) / segLen * 2.0f - 1.0f;
@@ -2981,13 +2940,13 @@ static void UpdateSlitDepth(Player* player) {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg2, &res2, ListOf(filter), nullptr, 0, 0x2000000);
+                seg2, &res2, ListOf(filter), nullptr, 0, COL_FLAG_SLIT_GAP);
         }
         {
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             tree->checkSegmentScene(
-                seg3, &res3, ListOf(filter), nullptr, 0, 0x2000000);
+                seg3, &res3, ListOf(filter), nullptr, 0, COL_FLAG_SLIT_GAP);
         }
         back = res2.m_Object != nullptr || res3.m_Object != nullptr;
         backPos = std::fmin(res2.m_Distance, res3.m_Distance) / segLen * 2.0f - 1.0f;
@@ -3073,7 +3032,7 @@ static void UpdateSlitDepth(Player* player) {
             if (back && g_MoveWork.slitDepth == 3) {
                 g_MoveWork.slitDepth = 4;
             } else if (back && g_MoveWork.slitDepth == -3) {
-                // FAKE: keeps this case a block of its own.
+                // FAKE: keeps this case apart from the others.
                 FAKE_CLOBBER();
                 g_MoveWork.slitDepth = -4;
             }
@@ -3217,9 +3176,9 @@ static void UpdateRideEffects(Player* player) {
     }
 
     bool inWater = (static_cast<s32>(player->m_HitFootFlag) < 0);
-    bool isDrawn = (player->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0;
-    bool inWaterDrawn = inWater && isDrawn;
-    if (!inWater && isDrawn) {
+    bool onGround = (player->m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0;
+    bool standsInWater = inWater && onGround;
+    if (!inWater && onGround) {
         player->m_LastShipY = player->m_Position.get_y();
     }
 
@@ -3294,7 +3253,7 @@ static void UpdateRideEffects(Player* player) {
     }
 
     {
-        if (!player->m_InWaterSe && inWaterDrawn) {
+        if (!player->m_InWaterSe && standsInWater) {
             if (player->m_Pera->m_Type == chr::PERA_SHIP && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0 &&
                 player->m_LastShipY != player->m_Position.get_y()) {
                 player->playSE("SE_MAR_PaperShip_Water_In", isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
@@ -3302,7 +3261,7 @@ static void UpdateRideEffects(Player* player) {
             player->m_InWaterSe = true;
             player->m_LastShipY = player->m_Position.get_y();
         }
-        if (player->m_InWaterSe && !inWaterDrawn) {
+        if (player->m_InWaterSe && !standsInWater) {
             if (player->m_Pera->m_Type == chr::PERA_SHIP && (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) == 0) {
                 player->playSE("SE_MAR_PaperShip_Water_Out", isNotDou11 == 0 ? 0.7f : 1.0f, 0.0f);
             }
@@ -3311,7 +3270,7 @@ static void UpdateRideEffects(Player* player) {
     }
 }
 
-void Player::updateVisibility() {
+void Player::update() {
     if (!m_UpdateEnabled) {
         return;
     }
@@ -3320,7 +3279,7 @@ void Player::updateVisibility() {
     if (pera->m_Type == chr::PERA_BACKGROUND || koopa2d) {
         m_KeepPosZ = m_Position.get_z();
     }
-    Chr::updateVisibility();
+    Chr::update();
     {
         auto* sub = m_SubModel.get();
         applySystemFlag(&sub->m_Loads);
@@ -3411,14 +3370,14 @@ blink_done:
     {
         gfx::models::DefaultObj* obj = m_ModelLoads.m_Model->getCurrentObj();
         s32& type = obj->m_DisplayType;
-        if (m_HitShape->FindShape(".")->m_Group == 4) {
-            if (type != 7) {
-                type = 7;
+        if (m_HitShape->FindShape(".")->m_Group == VIVIAN_HIDE_GROUP) {
+            if (type != DISPLAY_TYPE_VIVIAN_HIDE) {
+                type = DISPLAY_TYPE_VIVIAN_HIDE;
             }
         } else {
             bool star = m_Star || m_StarRequest;
-            if (!star && static_cast<u32>(type - 7) <= 1) {
-                type = 0;
+            if (!star && static_cast<u32>(type - DISPLAY_TYPE_VIVIAN_HIDE) <= 1) {
+                type = gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
             }
         }
     }
@@ -3434,7 +3393,7 @@ blink_done:
             std::shared_ptr<collision::hit::CheckCTree> tree = g_CollisionScene->m_Scene->m_Tree;
             std::unique_ptr<FaceHitList, FaceHitListDeleter> filter;
             hit = tree->checkSegmentScene(
-                seg, &result, ListOf(filter), nullptr, 0, 0x2000000);
+                seg, &result, ListOf(filter), nullptr, 0, COL_FLAG_SLIT_GAP);
         }
         g_MoveWork.heightDamping = hit ? (1.0f - result.m_Distance / halfHeight) : 0.0f;
     } else {
@@ -3466,7 +3425,7 @@ blink_done:
                     setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.slitCameraBlend * g_MoveWork.slitCameraOutRate);
                     if (g_MoveWork.slitOutTime <= 0.0f) {
                         g_MoveWork.slitOutTime = g_MoveWork.slitOutDuration;
-                        g_MoveWork.slitOutRate = ::intplGetValue(1, 0.0f, 1.0f, maxDepth, 0.95f);
+                        g_MoveWork.slitOutRate = ::intplGetValue(math::MOVE_TYPE_ACCEL, 0.0f, 1.0f, maxDepth, 0.95f);
                     }
                 } else {
                     setCameraBlend(g_Wld->m_CamManager->m_CharacterBlend, 0.0f, -g_MoveWork.slitCameraBlend * g_MoveWork.slitCameraRate);
@@ -3474,7 +3433,7 @@ blink_done:
             }
         } else if (g_MoveWork.slitFrontMove != -2.0f && g_MoveWork.slitBackMove != -2.0f &&
                    (g_MoveWork.slitFrontMove < 0.0f || g_MoveWork.slitBackMove < 0.0f)) {
-            moveScale = ::intplGetValue(0, 1.0f, g_MoveWork.slitInMoveScale, maxDepth, 1.0f);
+            moveScale = ::intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, g_MoveWork.slitInMoveScale, maxDepth, 1.0f);
             if (g_MoveWork.slitCameraOn == 0) {
                 g_MoveWork.slitCameraOn = 1;
                 cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
@@ -3486,7 +3445,7 @@ blink_done:
         }
     }
     if (g_MoveWork.slitOutTime > 0.0f) {
-        moveScale *= ::intplGetValue(4, g_MoveWork.slitOutRate * g_MoveWork.slitOutMoveScale, 1.0f,
+        moveScale *= ::intplGetValue(math::MOVE_TYPE_DECEL, g_MoveWork.slitOutRate * g_MoveWork.slitOutMoveScale, 1.0f,
                                      g_MoveWork.slitOutDuration - g_MoveWork.slitOutTime,
                                      g_MoveWork.slitOutDuration);
     } else if (g_MoveWork.slitCameraOn == 1 && g_MoveWork.slitDepth == 0) {
@@ -3509,7 +3468,10 @@ blink_done:
         } else {
             ototoBlocked = true;
         }
-        u64 mask = getCollisionMask() & 0xffdf6fff7fffffffull;
+        // The probes also meet the water's surface, the abyss and the two kinds of wall made for them.
+        u64 mask =
+            getCollisionMask() &
+            ~(COL_FLAG_IGNORE_WATERSURFACE | COL_FLAG_OTOTO | COL_FLAG_NO_OTOTO | collision::hit::COL_FLAG_ABYSS);
         // Probes for an edge in front of the player, facing `dirVec.x` (radians): straight ahead, and
         // with `sides` also turned by MoveWork::edgeSideAngle either way. Each probe casts a segment
         // from the player's chest outwards, then two down from its near and far ends; an edge is
@@ -3556,10 +3518,10 @@ blink_done:
                 math::Vec4 wallColor = hitWall ? math::Vec4(1.0f, 0.0f, 0.0f, 1.0f)
                                                : math::Vec4(0.0f, 1.0f, 0.0f, 1.0f);
                 if (hitWall) {
-                    if ((wall.m_Hit.m_Attribute & (1ULL << 44)) != 0) {
+                    if ((wall.m_Hit.m_Attribute & COL_FLAG_OTOTO) != 0) {
                         noEdge = true;
                     }
-                    if ((wall.m_Hit.m_Attribute & (1ULL << 47)) != 0) {
+                    if ((wall.m_Hit.m_Attribute & COL_FLAG_NO_OTOTO) != 0) {
                         ignore = true;
                     }
                 }
@@ -3591,7 +3553,7 @@ blink_done:
                     f32 dropHeight = g_MoveWork.edgeDropHeight;
                     bool dropTooFar = !hitFloor || (floorSeg.m_Start.get_y() - floor.m_Hit.m_Pos.get_y() > dropHeight);
                     bool attrEdge = hitFloor && static_cast<s32>(floor.m_Hit.m_Attribute) < 0 &&
-                                    floor.m_Hit.m_PartWord == 99;
+                                    floor.m_Hit.m_PartWord == COL_MATERIAL_WATERDEEP;
                     bool edge = attrEdge || (dropHeight > 0.0f && dropTooFar);
                     bool reach = noEdge | (open && edge);
                     bool canEdge = probing && reach;
@@ -3718,16 +3680,16 @@ blink_done:
         }
     }
 
-    // Starman / Star effect update (0x14b8..0x17f4 + 0x20e4..0x210c).
+    // The star: it starts, lasts 720 frames, and blinks faster in the last 180.
     if (m_StarRequest) {
         m_StarTimer = 0;
         m_Star = true;
         m_StarRequest = false;
         endBlink();
-        m_ModelLoads.m_Model->getObj()->m_DisplayType = 6;
+        m_ModelLoads.m_Model->getObj()->m_DisplayType = DISPLAY_TYPE_STAR;
         gfx::StarEffectComponent* star =
             FindModelComponent<StarEffectKey>(m_ModelLoads.m_Model->getCurrentObj());
-        star->m_Model->m_DisplayType = 6;
+        star->m_Model->m_DisplayType = DISPLAY_TYPE_STAR;
         star->m_State = gfx::StarEffectComponent::STATE_RUN;
         star->m_Time = 0.0f;
         star->m_Duration = 0.5f;
@@ -3759,7 +3721,7 @@ blink_done:
                 m_Star = false;
                 m_StarRequest = false;
                 m_StarTimer = 0;
-                m_ModelLoads.m_Model->getObj()->m_DisplayType = 0;
+                m_ModelLoads.m_Model->getObj()->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_DEFAULT;
             }
         }
         if (m_StarTimer >= 540) {
@@ -3800,7 +3762,7 @@ blink_done:
         if (mat == COL_MATERIAL_THORN) {
             bool left = m_Direction.isLeft();
             f32 knockDir = getCameraAngle() + (left ? 90.0f : 270.0f);
-            damage(5, 4, 60, 1.0f, chr::ChrHandle(), nullptr, nullptr, false, false,
+            damage(5, DAMAGE_TYPE_TOGE, 60, 1.0f, chr::ChrHandle(), nullptr, nullptr, false, false,
                    math::Vec3(math::Vec3::Zero()), -1.0f, knockDir);
         }
         for (collision::hit::HitInfoUnit* contact : m_HitShape->m_HitInfos.m_Units) {
@@ -3810,7 +3772,8 @@ blink_done:
             s32 place = contact->m_Place;
             collision::result::ResultMeshHit* hit = static_cast<collision::result::ResultMeshHit*>(
                 contact->m_Result->Get(typeid(collision::result::ResultMeshHit)));
-            if (hit != nullptr && (hit->flags & 0x80) != 0 && (place == collision::hit::HIT_PLACE_ONGROUND || place == collision::hit::HIT_PLACE_ONWALL)) {
+            if (hit != nullptr && (hit->flags & COL_FLAG_TOGE_FALL) != 0 &&
+                (place == collision::hit::HIT_PLACE_ONGROUND || place == collision::hit::HIT_PLACE_ONWALL)) {
                 bool canAct = (m_Flags->action & ACTION_VIVIAN_HIDE) == 0;
                 bool side = isCheckToHitMapSide();
                 bool partyChange = (m_Flags->event & EVENT_PARTY_CHANGE) != 0;
@@ -3934,15 +3897,15 @@ static inline math::Vec3 ToBoxLocal(const collision::shape::OBB& box, const math
 }
 
 /**
- * The next standing contact of group `group` after `prev`, or the first when `prev` is null (as
+ * The next standing contact at `place` (HIT_PLACE_*) after `prev`, or the first when `prev` is null (as
  * cases::NextOfGroup in cases/obj_check.cpp).
  */
 static inline collision::hit::RelayPoint* NextRelayPoint(collision::hit::RelayTable& table,
-                                                         const collision::hit::RelayPoint* prev, u32 group) {
-    collision::hit::RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &table.m_Lists[group];
+                                                         const collision::hit::RelayPoint* prev, u32 place) {
+    collision::hit::RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &table.m_Lists[place];
     collision::hit::RelayPoint* found = nullptr;
     for (collision::hit::RelayPoint* point = *first; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Place == group) {
+        if (point->m_Info->m_Place == place) {
             found = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;
@@ -4099,7 +4062,8 @@ void Player::updateHit() {
     collision::object::ObjRoot* hitRoot = m_HitShape;
     for (collision::hit::HitInfoUnit* info : hitRoot->m_HitInfos.m_Units) {
         if (info->m_State != collision::hit::HIT_STATE_LEAVE && info->m_Self != nullptr &&
-            info->m_Self->m_Group == 0x20 && info->m_Other != nullptr && info->m_Other->m_Owner != nullptr) {
+            info->m_Self->m_Group == collision::hit::SHAPE_GROUP_HAMMER && info->m_Other != nullptr &&
+                info->m_Other->m_Owner != nullptr) {
             m_SystemCtrl->hammerHitModel = info->m_Other->m_Owner->m_Name;
         }
     }
@@ -4289,7 +4253,8 @@ void Player::updateHit() {
                 } else {
                     (void)fld::g_Manager->m_PlayerManager->find("mario");
                     collision::hit::RelayTable& table = collision::hit::GetRelayTable();
-                    collision::hit::RelayPoint* point = NextRelayPoint(table, nullptr, 7);
+                    collision::hit::RelayPoint* point =
+                        NextRelayPoint(table, nullptr, collision::hit::HIT_PLACE_ONGROUND);
                     while (point != nullptr) {
                         if (point->m_Info->m_State != collision::hit::HIT_STATE_LEAVE) {
                             math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
@@ -4302,7 +4267,7 @@ void Player::updateHit() {
                                 break;
                             }
                         }
-                        point = NextRelayPoint(table, point, 7);
+                        point = NextRelayPoint(table, point, collision::hit::HIT_PLACE_ONGROUND);
                     }
                 }
             }
@@ -4310,7 +4275,7 @@ void Player::updateHit() {
             m_SystemCtrl->centerPos.set_z(centerTarget.get_z());
         }
 
-        if ((m_Flags->outside & 0x20u) == 0) {
+        if ((m_Flags->outside & OUTSIDE_CAMERA_KEEP_Y) == 0) {
             bool hold = (m_SystemCtrl->stopHold | (m_StatusFlags & chr::STATUS_GROUND)) != 0;
             bool updateY = allowPartyY && hold;
             if ((m_StatusFlags & chr::STATUS_GROUND) == 0 && m_SystemCtrl->riseSpeed <= 0.0f &&
@@ -4411,18 +4376,18 @@ void Player::updateHit() {
         m_Position.set_z(m_KeepPosZ);
     }
 
-    if (isOnGround() && getFootMaterial() == 12) {
+    if (isOnGround() && getFootMaterial() == COL_MATERIAL_SNOW) {
         State* state = m_StateManager->m_Current;
         bool stateOk = true;
         if (state != nullptr) {
             s32 id = state->m_Id;
-            if (id == STATE_PLANE_MODE || (static_cast<u32>(m_Pera->m_Type - 3) < 3) ||
+            if (id == STATE_PLANE_MODE || (static_cast<u32>(m_Pera->m_Type - chr::PERA_SLIT) < 3) ||
                 (static_cast<u32>(id - STATE_JABARA_GRAB) < 7) || id == STATE_STYLE_CHANGE ||
                 (id == STATE_STOP && m_StateManager->m_Prev != nullptr &&
                  m_StateManager->m_Prev->m_Id == STATE_JABARA_GRAB)) {
                 stateOk = false;
             }
-        } else if (static_cast<u32>(m_Pera->m_Type - 3) < 3) {
+        } else if (static_cast<u32>(m_Pera->m_Type - chr::PERA_SLIT) < 3) {
             stateOk = false;
         }
         if (stateOk && !m_Koopa2D && !(m_MoveSpeed <= 0.0f)) {
@@ -4593,7 +4558,7 @@ static inline std::list<mobj::Mobj*> GetMobjList() {
     for (chr::Chr& chr : chrList) {
         bool active = chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady;
         if (active) {
-            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getChrType());
             list.push_back(type->isKindOf(mobj::Mobj::GetStaticType()) ? static_cast<mobj::Mobj*>(&chr) : nullptr);
         }
     }
@@ -4610,7 +4575,7 @@ static inline T* KeepPointer(T* pointer) {
 /**
  * The head probes: the map objects whose name is that of the part a segment hits from below
  * (and not from above), in up to the frame's steps; a hit (but at level 3) ends the jump as a
- * fall. Each object hit gets draw flag bit 31.
+ * fall. Each object hit is marked with HIT_PLACE_FLAG_KOOPA2D_HEADHIT.
  */
 // FAKE: always_inline: so that it is written out at each use, as in the game.
 template <s32 N>
@@ -4736,15 +4701,15 @@ static inline collision::hit::ShapeObj MakeSmallProbe(const math::Vec3& from, f3
     collision::shape::Sphere shape;
     shape.center._v = (from + math::Vec3(dir, 1.5f, 0.0f))._v;
     shape.radius = 0.6f;
-    collision::hit::ShapeObj sphere(1, 0x8d5a);
+    collision::hit::ShapeObj sphere(PLAYER_GROUP, PLAYER_COLLIDE_MASK);
     SetSphere(sphere, shape);
     sphere.m_BlockedMask = 0;
     return sphere;
 }
 
 /**
- * One level's probes: the head's, then the body's; each object the body touches gets draw flag
- * bit 30.
+ * One level's probes: the head's, then the body's; each object the body touches is marked with
+ * HIT_PLACE_FLAG_KOOPA2D_BODYHIT.
  */
 // FAKE: always_inline: so that it is written out at each use, as in the game.
 template <s32 N, s32 M>
@@ -4759,7 +4724,7 @@ __attribute__((always_inline)) static inline void HitKoopa2DLevel(Player* player
     hits = HitKoopa2DHead(player, head, steps, rise, dir);
     const Koopa2DBodyProbe* probe = probes;
     // FAKE: the annotations keep the two constants values of their own, made before the loop.
-    u64 groups = __builtin_annotation(static_cast<u64>(0x8d5a00000001), "fake");
+    u64 groups = __builtin_annotation(static_cast<u64>(PLAYER_COLLIDE_MASK) << 32 | PLAYER_GROUP, "fake");
     size_t nameLength = __builtin_annotation(static_cast<size_t>(1), "fake");
     for (const Koopa2DBodyProbe* end = probes + M; probe != end; probe++) {
         bool off = IsKoopa2DBodyProbeOff(probe->kind, player);
@@ -4791,8 +4756,8 @@ __attribute__((always_inline)) static inline void HitKoopa2DSmall(Player* player
 }
 
 /**
- * Bowser's hits on the map objects of his 2D stages, by his level: the blocks his head butts
- * (draw flag bit 31; the jump turns into a fall) and those his body touches (bit 30).
+ * Bowser's hits on the map objects of his 2D stages, by his level: the blocks his head butts (the jump turns into a
+ * fall) and those his body touches.
  */
 void Player::updateKoopa2DHit() {
     // The spheres of Bowser's body, by his level.
@@ -4886,8 +4851,6 @@ void Player::updateKoopa2DHit() {
 }  // namespace fld
 }  // namespace wld
 
-#include "wld/cam/manager.h"
-
 namespace wld {
 namespace fld {
 namespace player {
@@ -4909,25 +4872,24 @@ static inline void ShakeLanding() {
 }
 
 /**
- * Slot 36: the base's landing sound and effect (with the spin jump's splash on water); Bowser's
- * landing sound, and in his 2D stages his landing by its level: its sound and smoke, and from
- * level 2 on the screen shakes. Not on the water of the 2D stages.
+ * The landing's sound and effect, with the ground pound's splash on water. Bowser has a sound of his own, and in his 2D
+ * stages one for each of his sizes with smoke; from level 2 on the screen shakes. Nothing in the water there.
  */
-void Player::updateDispModel(bool on) {
+void Player::playLanding(bool checkGround) {
     if (!m_Koopa2D) {
         if (m_LandingSE && m_SurfaceFound && isState(STATE_HIP_ATTACK) &&
             (m_StatusFlags & chr::STATUS_FALL) != 0) {
             const char* label = nullptr;
-            if (m_SurfaceMaterial == chr::SURFACE_WATER_SORP) {
+            if (m_SurfaceMaterial == chr::COL_MATERIAL_WATERSOAP) {
                 label = "SE_MAR_KururinJump_Landing_WaterSoap";
-            } else if (m_SurfaceMaterial == chr::SURFACE_WATER) {
+            } else if (m_SurfaceMaterial == chr::COL_MATERIAL_WATER) {
                 label = "SE_MAR_KururinJump_Landing_Water";
             }
             if (label != nullptr) {
                 playSE(label, 1.0f, 0.0f);
             }
         }
-        Chr::updateDispModel(on);
+        Chr::playLanding(checkGround);
     }
     if (pouch::g_PouchData->side != pouch::SIDE_KOOPA) {
         return;
@@ -4980,7 +4942,7 @@ void Player::updateDispModel(bool on) {
     bool landingEffect = m_LandingEffect;
     m_LandingSE = true;
     m_LandingEffect = false;
-    Chr::updateDispModel(on);
+    Chr::playLanding(checkGround);
     if (!landingSE) {
         m_LandingSE = false;
     }
@@ -5025,25 +4987,29 @@ __attribute__((always_inline)) static inline void ApplyStyleSize(Player* player)
     hit->minRadius = z < x ? z : x;
 }
 
-/** The scale the background takes the player back from. */
+// The modes that have no chr::PERA_* name.
+const s32 STYLE_MODE_NONE = 0;
+const s32 STYLE_MODE_YOSHI = 6;   // Mario rides Yoshi
+const s32 STYLE_MODE_BARREL = 7;  // Bobbery's place in a barrel, lifted by Mario
+
+/** Mario's scale outside the background. */
 static inline const math::Vec3& PlainScale() {
     static const math::Vec3 s_Scale(nn::util::Vector3f::ConstantOne);
     return s_Scale;
 }
 
 /**
- * Slot 75: the paper mode changed to `event` (chr::STYLE_MODE_*-like numbers: 0 plain, 1 duct,
- * 2 background, 3 slit, 4 roll, 5 ship, 6 Yoshi, 7 barrel, 8 dot). Takes the mode's style and jump,
- * sizes the player for it, and records the pouch's entry mode.
+ * The paper mode changed to `event` (chr::PERA_* and the STYLE_MODE_* here): takes the mode's style and jump, sizes
+ * the player for it, and records the pouch's entry mode.
  */
 void Player::onAnimeEvent(s32 event) {
     switch (event) {
-    case 0: {
+    case STYLE_MODE_NONE: {
         // The base's: turns as the model set allows.
-        if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
-            m_Direction.setPeraType(2);
+        if (m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && m_ModelLoads.hasBackModel()) {
+            m_Direction.setPeraType(chr::PeraType_HaveBackModel);
         } else {
-            m_Direction.setPeraType(1);
+            m_Direction.setPeraType(chr::PeraType_Normal);
         }
         m_Direction.m_CheckFront = m_ModelLoads.hasBackModel();
         m_Direction.m_FrontOnly = m_ModelLoads.hasNoBackModel();
@@ -5075,55 +5041,55 @@ void Player::onAnimeEvent(s32 event) {
             std::strcpy(m_LandingSELabel, "SE_MAR_LND");
             std::strcpy(m_JumpSELabel, "SE_MAR_Jump");
         }
-        pouch::g_PouchData->entryMode = 0;
+        pouch::g_PouchData->entryMode = ENTRY_MODE_NONE;
         break;
     }
-    case 1:
+    case chr::PERA_DUCT:
         *m_Style = *FindPlayerData("DuctMario");
         m_Jump.data = FindJumpData(m_Style->m_JumpDataName);
         break;
-    case 2:
+    case chr::PERA_BACKGROUND:
         *m_Style = *FindPlayerData("MarioBackGround");
         m_Scale = PlainScale() * 0.6f;
         ApplyStyleSize(this);
         break;
-    case 3:
+    case chr::PERA_SLIT:
         *m_Style = *FindPlayerData("MarioSlitMode");
-        m_Direction.setPeraType(9);
+        m_Direction.setPeraType(chr::PeraType_PaperMode);
         ApplyStyleSize(this);
         m_HitObj->slitMode = true;
         m_HitObj->rollMode = false;
-        pouch::g_PouchData->entryMode = 1;
+        pouch::g_PouchData->entryMode = ENTRY_MODE_PAPER;
         break;
-    case 4:
+    case chr::PERA_ROLL:
         *m_Style = *FindPlayerData("MarioRollMode");
         m_Jump.data = FindJumpData(m_Style->m_JumpDataName);
-        m_Direction.setPeraType(0);
+        m_Direction.setPeraType(chr::PeraType_Nothing);
         ApplyStyleSize(this);
         m_HitObj->slitMode = false;
         m_HitObj->rollMode = true;
-        pouch::g_PouchData->entryMode = 2;
+        pouch::g_PouchData->entryMode = ENTRY_MODE_ROLL;
         std::strcpy(m_LandingSELabel, "SE_MAR_Roll_LND");
         std::strcpy(m_JumpSELabel, "SE_MAR_Roll_Jump");
         break;
-    case 5:
+    case chr::PERA_SHIP:
         *m_Style = *FindPlayerData("MarioShipMode");
         ApplyStyleSize(this);
         m_HitObj->shipMode = true;
-        pouch::g_PouchData->entryMode = 3;
+        pouch::g_PouchData->entryMode = ENTRY_MODE_SHIP;
         break;
-    case 6:
+    case STYLE_MODE_YOSHI:
         *m_Style = *FindPlayerData("MarioYoshiRide");
         m_Jump.data = FindJumpData(m_Style->m_JumpDataName);
-        pouch::g_PouchData->entryMode = 4;
+        pouch::g_PouchData->entryMode = ENTRY_MODE_YOSHI;
         break;
-    case 7:
+    case STYLE_MODE_BARREL:
         *m_Style = *FindPlayerData("MarioBarrelLift");
         break;
-    case 8:
+    case chr::PERA_DOT:
         *m_Style = *FindPlayerData("DotMario");
         m_Jump.data = FindJumpData(m_Style->m_JumpDataName);
-        m_Direction.setPeraType(0xb);
+        m_Direction.setPeraType(chr::PeraType_DotMode);
         ChangeMotionInline(this, "ドットモード");
         break;
     default:
@@ -5161,7 +5127,6 @@ gfx::lct::Locator* FindLocator(chr::Chr* chr, const char* name) {
 }  // namespace fld
 }  // namespace wld
 
-
 namespace wld {
 namespace fld {
 namespace player {
@@ -5170,7 +5135,7 @@ void Player::playHammerHitEffect(const math::Mtx43& mtx, bool alt) {
     std::string model = chr::FindModelName(std::string(m_SystemCtrl->hammerHitModel));
     if (m_HammerSE) {
         math::Vec3 pos = mtx.get_axis_w();
-        playMaterialSE(m_HammerSELabel, model.c_str(), m_SystemCtrl->hammerHitAttribute, false, 1.0f, 0.0f);
+        playMaterialSE(m_HammerSELabel, model.c_str(), m_SystemCtrl->hammerHitMaterial, false, 1.0f, 0.0f);
         PlayAttackFxSE(this, pos);
     }
     if (!m_HammerEffect) {
@@ -5186,13 +5151,12 @@ void Player::playHammerHitEffect(const math::Mtx43& mtx, bool alt) {
         math::Vec3 pos = mtx.get_axis_w();
         attr = collision->findAttribute(pos);
     }
-    playMaterialEffect(label.c_str(), model.c_str(), m_SystemCtrl->hammerHitAttribute, &mtx, attr, nullptr, false);
+    playMaterialEffect(label.c_str(), model.c_str(), m_SystemCtrl->hammerHitMaterial, &mtx, attr, nullptr, false);
 }
 
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
-
 
 namespace wld {
 namespace fld {
@@ -5260,7 +5224,7 @@ void Player::startWaterFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::water::callback_func").c_str(), 0, 0x10, 2);
+        FunctionDecl("damage::water::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }
@@ -5274,7 +5238,7 @@ void Player::startAbyssFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::abyss::callback_func").c_str(), 0, 0x10, 2);
+        FunctionDecl("damage::abyss::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }
@@ -5288,7 +5252,7 @@ void Player::startLavaFall() {
     m_SystemCtrl->type = SYSTEM_CTRL_DAMAGE;
     m_SystemCtrlEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "fall").c_str(), m_ScriptRes.getAs<res::ResScript>()->getScript(),
-        FunctionDecl("damage::lava::callback_func").c_str(), 0, 0x10, 2);
+        FunctionDecl("damage::lava::callback_func").c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
     if (m_SystemCtrlEvent.get() != nullptr) {
         as::g_Manager->executeContext(m_SystemCtrlEvent);
     }
@@ -5297,7 +5261,6 @@ void Player::startLavaFall() {
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
-
 
 namespace wld {
 namespace fld {
@@ -5343,7 +5306,6 @@ bool Player::isSlitNarrowArea() {
 }  // namespace player
 }  // namespace fld
 }  // namespace wld
-
 
 namespace wld {
 namespace fld {
@@ -5441,11 +5403,6 @@ void Player::applyYoshiColor() {
 }  // namespace fld
 }  // namespace wld
 
-
-#include "collision/hit/relay_point.h"
-#include "math/interp.h"
-
-
 namespace wld {
 namespace fld {
 namespace player {
@@ -5510,12 +5467,9 @@ void PlayAttackFxSE(Player* player, const math::Vec3& pos) {
 }  // namespace fld
 }  // namespace wld
 
-
-#include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
 #include "wld/fld/player/hammer.h"
 #include <limits>
-
 
 namespace wld {
 namespace fld {
@@ -5534,7 +5488,6 @@ namespace state {
 namespace {
 
 }  // namespace
-
 
 }  // namespace state
 }  // namespace player

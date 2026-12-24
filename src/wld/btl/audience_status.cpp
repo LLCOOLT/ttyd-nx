@@ -51,6 +51,9 @@
 namespace wld {
 namespace btl {
 
+// The one AUDIENCE_STATUS_* the game does not register for the scripts. Name invented.
+static const s32 AUDIENCE_STATUS_SMALL_JUMP = 7;
+
 void AudienceWork::checkMemberOutOfScreen(s32 no) {
     AudienceMember* member = &m_Members[no];
     if (member->m_Event.get() == nullptr) {
@@ -70,7 +73,7 @@ void AudienceWork::checkMemberOutOfScreen(s32 no) {
     }
     // A margin keeps a member at the edge from blinking in and out.
     s32 outsideX = (pos.get_x() < -1010.0f) | (pos.get_x() > 1010.0f);
-    // FAKE: keeps the x half of the test apart so it stays the left operand of the or, as in the original.
+    // FAKE: an empty asm that keeps the two halves of the test in this order.
     FAKE_VALUE(outsideX);
     bool outside = outsideX | (pos.get_y() < -690.0f);
     bool inside = pos.get_x() >= -980.0f && pos.get_x() <= 980.0f && pos.get_y() >= -640.0f;
@@ -124,9 +127,12 @@ step_true:
     }
 }
 
-// FAKE: a copy of AudienceWork::detectPakkunEatTarget, always_inline and defined outside work.cpp:
-// checkReactionPerPhase picks a Pakkun with this code inlined at the link, after the member loop took
-// its final form, and calls the function itself when it runs the event.
+/**
+ * The seat next to `no` whose member the Piranha Plant there could eat, -1 for none (which side goes by
+ * chance).
+ */
+// FAKE: a copy of AudienceWork::detectPakkunEatTarget that is always inlined. checkReactionPerPhase uses this
+// one to pick a Piranha Plant, and the function itself when the plant eats.
 __attribute__((always_inline)) s32 DetectPakkunEatTargetInline(AudienceWork* self, s32 no) {
     s32 side = wld::Irand(2);
     s32 column = no % AUDIENCE_COLUMNS;
@@ -151,12 +157,12 @@ __attribute__((always_inline)) s32 DetectPakkunEatTargetInline(AudienceWork* sel
     }
 }
 
-// FAKE: not in work.cpp, so that mainEvent inlines it only when the program is linked.
+// FAKE: not in work.cpp, so that the compiler inlines it into mainEvent late.
 AudienceMember* AudienceWork::getMember(s32 no) {
     return &m_Members[no];
 }
 
-// FAKE: not with playVoice in work.cpp, so that mainEvent inlines it only when the program is linked.
+// FAKE: not with playVoice in work.cpp, so that the compiler inlines it into mainEvent late.
 snd::VoiceHandle AudienceWork::playSound(AudienceMember* member, const char* name, f32 wait) {
     return snd::se::Play("", name, member->m_SoundHandle, snd::Fade(0.0f), wait, 1.0f);
 }
@@ -174,7 +180,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
     math::Vec3 prod(vmulq_f32(dir._v, member->m_Front._v));
     f32 facing = prod.get_x() + prod.get_y() + prod.get_z();
     switch (member->m_Status) {
-    case 0:
+    case audience::AUDIENCE_STATUS_WAIT:
         // Waiting: the member's wait event starts on its frame.
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
@@ -242,7 +248,7 @@ void AudienceWork::mainMemberStatus(s32 no) {
             member->m_Seq++;
         }
         break;
-    case 7:
+    case AUDIENCE_STATUS_SMALL_JUMP:
         if (member->m_Seq == 0) {
             if (((m_FrameCount ^ no) & 7) != 0) {
                 break;

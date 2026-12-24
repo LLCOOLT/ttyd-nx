@@ -50,7 +50,7 @@ inline __attribute__((always_inline)) void ChangeMotion(Player* player, const ch
 
 }  // namespace
 
-StyleChange::StyleChange(const char* name, s32 id) : StyleChangeState(name, id) {}
+StyleChange::StyleChange(const char* name, s32 id) : PlayerState(name, id) {}
 
 StyleChange::~StyleChange() {}
 

@@ -13,6 +13,7 @@
 
 namespace gfx {
 
+/** Holds the textures of the character effects and their samplers. */
 class CharaEnvObj : public RenderObj, private UtilMixin {
 public:
     explicit CharaEnvObj(Manager& manager);

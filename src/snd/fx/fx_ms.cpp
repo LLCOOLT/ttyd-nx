@@ -8,8 +8,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A mid-side filter called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxMS::FxMS(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option), m_IsBypassed(false) {}
 
+/** Gives the effect back to its manager. */
 void FxMS::Release() { FxBase::Release(); }
 
 /**
@@ -33,6 +38,7 @@ void FxMS::SetData(const char* name) {
 namespace nn {
 namespace atk {
 
+/** Makes the filters, all of them off. */
 FxMS::FxMS() : m_Rate(0.0f), m_TargetRate(0.0f), m_IsBypassed(false) {
     m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     for (int i = 0; i < FILTER_COUNT; i++) {
@@ -40,6 +46,7 @@ FxMS::FxMS() : m_Rate(0.0f), m_TargetRate(0.0f), m_IsBypassed(false) {
     }
 }
 
+/** Frees the filters. */
 FxMS::~FxMS() { m_Filters.reset(nullptr); }
 
 /**
@@ -143,6 +150,7 @@ void FxMS::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     }
 }
 
+/** Makes a filter for each band and gives it the renderer's sample rate. */
 FxMS::BiQuad4::BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
@@ -150,6 +158,7 @@ FxMS::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
+/** Frees the filters of the bands. */
 FxMS::BiQuad4::~BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(nullptr);

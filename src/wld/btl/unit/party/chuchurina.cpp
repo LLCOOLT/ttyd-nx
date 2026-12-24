@@ -36,15 +36,15 @@ __attribute__((visibility("hidden"))) void partyChuchurinaMakeWeaponTable(Comman
 f32 chuchurina_mono_alpha;
 
 /**
- * Starts the monochrome (the native mono_capture_event): the event filter is reset and captures the screen, the
- * objects a filter hides are hidden, and the model of the unit's part 1 is drawn after the scene.
+ * Starts the monochrome (the script function mono_capture_event): the event filter is reset and captures the screen,
+ * the objects a filter hides are hidden, and the model of the unit's part 1 is drawn after the scene.
  */
 void ChuchurinaMonoCaptureEvent(u32 id) {
     GfxObj* gfx = g_Wld->m_GfxObj;
     gfx->m_EventFilter->setHiddenByScript(false);
     gfx->m_EventFilter->reset();
-    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
-    g_Wld->m_GfxObj->m_EventFilter->m_PassMode = 3;
+    gfx->m_Dof->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    g_Wld->m_GfxObj->m_EventFilter->m_PassMode = gfx::EventFilter::PASS_OVER_EFFECTS;
     if (g_Wld->m_GfxObj->m_BtlLdr != nullptr) {
         g_Wld->m_GfxObj->m_BtlLdr->m_UsesSharedDepth = true;
     }
@@ -59,7 +59,7 @@ void ChuchurinaMonoCaptureEvent(u32 id) {
 
 /**
  * The monochrome fades out by 10 a frame; once it is gone, the part's model is
- * drawn as before and the event filter ended: 2, else 0 (the native mono_off).
+ * drawn as before and the event filter ended: 2, else 0 (the script function mono_off).
  */
 s32 ChuchurinaMonoOff(u32 id) {
     BTLUNIT* unit = g_BattleWork->getUnit(id);
@@ -77,7 +77,7 @@ s32 ChuchurinaMonoOff(u32 id) {
     if (g_Wld->m_GfxObj->m_BtlLdr != nullptr) {
         g_Wld->m_GfxObj->m_BtlLdr->m_UsesSharedDepth = false;
     }
-    g_Wld->m_GfxObj->m_EventFilter->m_PassMode = 0;
+    g_Wld->m_GfxObj->m_EventFilter->m_PassMode = gfx::EventFilter::PASS_DEFAULT;
     g_Wld->m_GfxObj->endFilter();
     return 2;
 }

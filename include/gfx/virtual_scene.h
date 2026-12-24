@@ -21,13 +21,14 @@ namespace gfx {
 
 class GaussianFilter;
 
+/** Draws the models with a gfx::VirtualRenderComponent into the textures that the monitors show. */
 class VirtualScene : public SceneObj, private UtilMixin {
 public:
     /** Empty. */
     void prepareDraw() override;
-    /** Event 1 makes the camera use the screen's aspect. */
+    /** EVENT_RESET_SCRIPT_SETTINGS makes the camera use the screen's aspect. */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "virtual_scene" parameters. */
+    /** Exchanges the "virtual_scene" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
 
     // The camera kinds of SetVirtualSceneCamera and SetVirtualSceneCameraOrtho.
@@ -87,7 +88,7 @@ public:
     std::unique_ptr<DepthBuffer> m_MonitorDepth;  // 0x8c8: 1024 x 1024, shared by the monitors
     s32 m_ResolutionType;                         // 0x8d0
     u8 pad_8d4[0x8d8 - 0x8d4];
-    std::vector<void*> m_Spare;                   // 0x8d8: freed by the destructor; use unknown
+    std::vector<void*> reserved_8d8;              // 0x8d8: freed by the destructor; use unknown
     // The scenes whose models are drawn (set by wld::GfxObj): the field's and, for the orthographic camera,
     // the 2D layer's.
     SceneObj* m_SourceScene;                      // 0x8f0
@@ -110,14 +111,14 @@ public:
     bool m_EnablesPostEffect;                     // 0xac1
     bool m_UsesScreenAspect;                      // 0xac2
     u8 pad_ac3[0xac8 - 0xac3];
-    std::unique_ptr<RenderObj> m_Spare2;          // 0xac8: cleared by the constructor; use unknown
+    std::unique_ptr<RenderObj> reserved_ac8;       // 0xac8: cleared by the constructor; use unknown
     s32 m_MonitorCount;                           // 0xad0
     s32 m_BlurSamplingCount;                      // 0xad4
     f32 m_BlurIntensity;                          // 0xad8
     f32 m_BlurBias;                               // 0xadc
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0xae0
     std::shared_ptr<Shader> m_CopyShader;         // 0xae8: "filter"/"copy"
-    std::shared_ptr<Shader> m_Spare3;             // 0xaf8; use unknown
+    std::shared_ptr<Shader> reserved_af8;         // 0xaf8; use unknown
     nn::gfx::DepthStencilState m_DepthStencil;    // 0xb08: no depth test or write
     nn::gfx::RasterizerState m_Rasterizer;        // 0xb24
     util::Sampler m_Sampler;                      // 0xb58: linear, what the blur reads with

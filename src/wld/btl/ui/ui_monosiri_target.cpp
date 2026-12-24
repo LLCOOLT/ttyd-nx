@@ -92,7 +92,7 @@ void UIMonosiriTarget::drawAC() {
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             math::Vec2 cursor(GetScreenPosition(g_DispScale * math::Vec3(ac->m_MonosiriCursorPos._v)));
             m_Point->m_Position = math::Vec3(cursor.get_x(), cursor.get_y(), 1.0f);
-            if (ac->m_Timer >= 1000) {
+            if (ac->m_Timer >= AC_STEP_WAIT) {
                 m_Point->show();
                 if (!m_Sound.isValid() && ac->m_Result == ac::ACSTATUS_WAIT) {
                     m_Sound = snd::se::Play("cursor_move", "SE_BTL_SYS_KURS_Target", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -117,7 +117,7 @@ void UIMonosiriTarget::drawAC() {
             }
             m_Aim->m_Position =
                 math::Vec3(math::Vec2(GetScreenPosition(g_DispScale * math::Vec3(ac->m_MonosiriTargetPos._v))));
-            if (ac->m_Timer >= 1000) {
+            if (ac->m_Timer >= AC_STEP_WAIT) {
                 m_Aim->show();
             } else {
                 m_Aim->hide();
@@ -152,14 +152,14 @@ void UIMonosiriTarget::drawAC() {
                 }
                 m_OnTarget = false;
             }
-            if (ac->m_Timer >= 1000) {
+            if (ac->m_Timer >= AC_STEP_WAIT) {
                 m_Button->show();
                 m_ButtonBase->show();
             } else {
                 m_Button->hide();
                 m_ButtonBase->hide();
             }
-            if (ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 if (!m_ResultShown) {
                     m_ResultShown = true;
                 }
@@ -167,7 +167,7 @@ void UIMonosiriTarget::drawAC() {
                 m_Aim->changeAnime("AC_KURS2_Aimicon_Glow", 3, 0, 0.0f);
                 m_Point->changeAnime("AC_KURS2_Cursor_Glow", 3, 0, 0.0f);
                 m_Check->show();
-            } else if (ac->m_Result == AC_RESULT_MISS) {
+            } else if (ac->m_Result == ac::ACSTATUS_FAILED) {
                 if (!m_ResultShown) {
                     m_ResultShown = true;
                     snd::se::Play("ng", "SE_BTL_SYS_KURS_Target_Miss", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -223,7 +223,8 @@ void UIMonosiriTarget::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIMonosiriTarget::setup() {
-    if (m_Button->isReady() && m_ButtonBase->isReady() && m_Aim->isReady() && m_Point->isReady() && m_Check->isReady()) {
+    if (m_Button->isReady() && m_ButtonBase->isReady() && m_Aim->isReady() && m_Point->isReady() &&
+        m_Check->isReady()) {
         m_Aim->createLocator("Lct_Key");
         m_ButtonBase->createLocator("Lct_Key");
         m_Button->hide();

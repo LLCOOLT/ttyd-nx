@@ -11,7 +11,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
+Reaction::Reaction(const char* name, s32 id) : NpcState(name, id) {}
 
 /** Starts the reaction to a hit, or goes back when Mario can't fight or act. */
 void Reaction::enter(Npc* npc) {
@@ -34,9 +34,9 @@ void Reaction::enter(Npc* npc) {
         }
     }
     npc->pauseMainAction();
-    npc->runAction(ACTION_TYPE_REACTION, 0x10);
+    npc->runAction(ACTION_TYPE_REACTION, ACTION_RUN_CTRL_DEFAULT);
     if (npc->m_Access != nullptr) {
-        npc->m_Access->state = -1;
+        npc->m_Access->disabledTypes = -1;
     }
 }
 
@@ -66,12 +66,12 @@ void Reaction::postCollision(Npc* npc) {
     }
     u32 hitPlaces = npc->m_HitPlaceFlags;
     u32 reactionFlags = npc->m_ReactionFlags;
-    // A hammer swing (the player's state 0x20) early in its count does not make a reaction.
+    // A spin hammer of level 3 is not reacted to here, and one of a lower level only stops this frame's reaction.
     bool hammerStart = false;
     if ((hitPlaces & collision::hit::HIT_PLACE_FLAG_HAMMER) != 0) {
         base::StateManager<player::Player, player::PlayerStateId>* manager = mario->m_StateManager.get();
         base::State<player::Player>* current = manager->m_Current;
-        if (current != nullptr && current->m_Id == 0x20) {
+        if (current != nullptr && current->m_Id == player::STATE_KAITEN_HAMMER_SWING) {
             if (static_cast<player::state::HammerKaitenSwing*>(manager->m_States[player::STATE_KAITEN_HAMMER_SWING].get())
                     ->m_Level > 2) {
                 return;
@@ -94,7 +94,7 @@ void Reaction::postCollision(Npc* npc) {
 void Reaction::exit(Npc* npc) {
     npc->endAction(ACTION_TYPE_REACTION);
     if (npc->m_Access != nullptr) {
-        npc->m_Access->state = 0;
+        npc->m_Access->disabledTypes = 0;
     }
 }
 

@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::HouseDoorFilter (RTTI: gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): blends the
-// "CaptureImage" render object's picture over the scene through a stencil mask of the house-door shapes
-// ("housedoor"/"blend_capture" shader).
+// gfx::HouseDoorFilter: blends the "CaptureImage" render object's picture over the scene through a stencil
+// mask of the house-door shapes ("housedoor"/"blend_capture" shader).
 
 #include <memory>
 #include <string>
@@ -25,6 +24,7 @@ namespace models {
 class DefaultObj;
 }
 
+/** Shows a captured picture of the scene through the opening doors of houses. */
 class HouseDoorFilter : public ScreenSpaceObj, private UtilMixin {
 public:
     /** The constant buffer of the shader. */
@@ -61,17 +61,16 @@ public:
     void draw(CommandBuffer& buffer) override;
     /** Advances the fades and writes the alpha to the constants. */
     void calc() override;
-    /** EVENT_RESET ends the filter at once (without showing the map again). */
+    /** Renderer::EVENT_RESET_SCRIPT_SETTINGS ends the filter at once (without showing the map again). */
     bool onEvent(s32 event, const void* arg) override;
 
     // The render object event onEvent handles.
-    static const s32 EVENT_RESET = 1;
 
     /** Bake-fades the materials of `model` whose shader has "use_bake_blend". */
     void setBakeFadeModel(models::DefaultObj* model);
     /**
      * Shows the shapes of `model` bound to the bone `bone` or a bone under it (all of them for the root);
-     * nothing when either is null, and `this` is not read.
+     * nothing when either is null.
      */
     void showBoneShapes(models::DefaultObj* model, const char* bone);
     /**

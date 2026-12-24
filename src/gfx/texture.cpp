@@ -22,7 +22,7 @@ void Texture::initialize(const TextureInitArg& arg) {
     info->SetHeight(arg.m_Height);
     info->SetDepth(arg.m_Depth);
     info->SetGpuAccessFlags(arg.m_GpuAccessFlags);
-    info->SetImageStorageDimension(arg.m_TileMode);
+    info->SetImageStorageDimension(arg.m_StorageDimension);
     info->SetArrayLength(arg.m_ArrayLength);
     info->SetImageFormat(arg.m_Format);
     info->SetMipCount(arg.m_MultisampleCount);
@@ -45,14 +45,14 @@ void Texture::initialize(const TextureInitArg& arg, GpuMemory* memory) {
     info->SetHeight(arg.m_Height);
     info->SetDepth(arg.m_Depth);
     info->SetGpuAccessFlags(arg.m_GpuAccessFlags);
-    info->SetImageStorageDimension(arg.m_TileMode);
+    info->SetImageStorageDimension(arg.m_StorageDimension);
     info->SetArrayLength(arg.m_ArrayLength);
     info->SetImageFormat(arg.m_Format);
     info->SetMipCount(arg.m_MultisampleCount);
     m_Width = m_Info->GetWidth();
     m_Height = m_Info->GetHeight();
     m_Memory = memory;
-    m_MemoryIndex = -1;
+    m_MemoryIndex = TextureInitArg::MEMORY_OWN;
     m_GpuOffset = create(~0ull);
 }
 

@@ -44,9 +44,9 @@ s32 FindStencilLayer(const element::Element* e) {
     return static_cast<EventFilterComponent*>(it->second)->m_LayerId << 1;
 }
 
-/** The frame buffer the filter draws into: the shared one in pass mode 2, else the scene's. */
+/** The frame buffer the filter draws into: the shared one with PASS_AFTER_POST, else the scene's. */
 inline FrameBuffer* GetTarget(const EventFilter& filter) {
-    if (filter.m_PassMode == 2) {
+    if (filter.m_PassMode == EventFilter::PASS_AFTER_POST) {
         return std::shared_ptr<FrameBuffer>(filter.m_Manager->m_SharedFrameBuffer).get();
     }
     return std::shared_ptr<FrameBuffer>(filter.m_Manager->m_FrameBuffer).get();
@@ -221,17 +221,20 @@ void EventFilter::drawCore(CommandBuffer& buffer) {
     }
 }
 
-/** Inlined into drawCore. */
+/**
+ * Marks the stencil where the scene's elements of RENDER_CATEGORY_OTHERS_NO_DRAW that belong to the layer drawn
+ * are, with the scene's camera; false when none is picked.
+ */
 bool EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
         element::MakeFilter([this](const element::Element* e) {
             bool isShader = e->m_RenderCategory == RENDER_CATEGORY_OTHERS_NO_DRAW;
             bool drawn = true;
-            if (m_PassMode == 1) {
+            if (m_PassMode == PASS_ALSO_OVER_OPAQUE) {
                 s32 layer = e->m_BlendType;
-                if (m_DrawStage == 1) {
+                if (m_DrawStage == DRAW_STAGE_OVER_OPAQUE) {
                     drawn = layer == 0;
-                } else if (m_DrawStage == 2) {
+                } else if (m_DrawStage == DRAW_STAGE_OWN_PLACE) {
                     drawn = static_cast<u32>(layer - 1) < 3;
                 }
             }
@@ -243,7 +246,7 @@ bool EventFilter::_writeStencilOnDrawMask(CommandBuffer& buffer) {
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetDepthStencilState(&m_MaskWrite);
         Renderer* renderer = m_Manager->m_Renderer;
-        renderer->m_Views[11] = m_Camera->m_RenderView;
+        renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = m_Camera->m_RenderView;
         m_Manager->m_Renderer->clearDrawCache();
         m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     }
@@ -277,10 +280,11 @@ const auto LayerStencilSetup = [](SubRenderPass pass, nn::gfx::DepthStencilState
 
 }  // namespace
 
-/** The members' defaults are those onEvent(1) resets (the layers through their member initializers). */
+/** The members' defaults are those reset() puts back. */
 EventFilter::EventFilter(Manager& manager)
-    : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)), m_Scene(nullptr),
-      m_Camera(nullptr), m_DarkFrameCount(-1), m_MaskMode(0), m_PassMode(0), m_DrawStage(0),
+    : ScreenSpaceObj(manager, MakeStencilInitArg(util::BLEND_MODE_MULTIPLY, true, 0, 7, 7, true)), m_Scene(nullptr),
+      m_Camera(nullptr), m_DarkFrameCount(-1), m_MaskMode(0), m_PassMode(PASS_DEFAULT),
+      m_DrawStage(DRAW_STAGE_ALL),
       m_NoDepthTestWhenMask(false), m_LayerCount(1) {
     m_BrightnessShader = std::make_shared<Shader>("filter", "brightness");
     m_BrightnessShader->selectProgram();
@@ -301,8 +305,8 @@ EventFilter::EventFilter(Manager& manager)
     }
     m_DarkFrameBuffer.initialize(memory, DARK_FRAME_BUFFER_SIZE);
     m_DarkFrameBuffer.zero();
-    util::InitializeBlendState(&m_Blend, 0, 1, nn::gfx::ChannelMask_All, false);
-    util::InitializeBlendState(&m_AlphaBlend, 1, 2, nn::gfx::ChannelMask_All, true);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false);
+    util::InitializeBlendState(&m_AlphaBlend, util::BLEND_MODE_ALPHA, 2, nn::gfx::ChannelMask_All, true);
     util::InitializeDepthStencilState(&m_MaskWrite, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetStencilWriteMask(7);
         info.SetDepthWriteEnabled(false);
@@ -371,7 +375,7 @@ EventFilter::EventFilter(Manager& manager)
         m_Sampler.Initialize(&g_Manager->m_Device, info);
         m_SamplerSlot = g_Manager->registerSampler(&m_Sampler);
     }
-    // FAKE: the address goes through __builtin_annotation, which has no effect (as in EventFilter::reset).
+    // FAKE: the address goes through __builtin_annotation, which has no effect.
     DarkFrame* dark = reinterpret_cast<DarkFrame*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(m_DarkFrames), "fake"));
     m_SpecialDarkColor = {nn::util::neon::VectorZero()};
@@ -428,8 +432,21 @@ void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
         element::MakeFilter([](const element::Element* e) {
             // The elements the scenes draw themselves, of models that have an EventFilterComponent.
             switch (e->m_RenderCategory) {
-            case 0: case 2: case 4: case 15: case 17: case 18: case 19: case 20:
-            case 21: case 27: case 32: case 36: case 37: case 41: case 42:
+            case RENDER_CATEGORY_DEFAULT:
+            case RENDER_CATEGORY_IGNORE_PAPER_WATER_FILTER:
+            case RENDER_CATEGORY_PERA_PARTICLE_NEAR_EQUAL:
+            case RENDER_CATEGORY_MONITOR:
+            case RENDER_CATEGORY_ANISO_COATING:
+            case RENDER_CATEGORY_SPARKLY_COATING:
+            case RENDER_CATEGORY_HIGHLIGHT_COATING:
+            case RENDER_CATEGORY_UNUSED_20:
+            case RENDER_CATEGORY_UNUSED_21:
+            case RENDER_CATEGORY_UNUSED_27:
+            case RENDER_CATEGORY_INSIDE_SHADOW:
+            case RENDER_CATEGORY_UNUSED_36:
+            case RENDER_CATEGORY_AFTER_UI:
+            case RENDER_CATEGORY_AURORA_COATING:
+            case RENDER_CATEGORY_UNUSED_42:
                 break;
             default:
                 return false;
@@ -454,7 +471,7 @@ void EventFilter::_writeStencilOnLayerMask(CommandBuffer& buffer, s32 layer) {
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_LayerMaskWrite);
     Renderer* renderer = m_Manager->m_Renderer;
-    renderer->m_Views[11] = m_Camera->m_RenderView;
+    renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
     SetDepthStencil(m_Scene->m_ElementManager.get(), m_NoDepthTestWhenMask ? &m_LayerMaskWriteNoDepth : &m_LayerMaskWrite,
                     LayerStencilSetup);
@@ -473,7 +490,7 @@ static inline void StoreInverseView(nn::util::FloatColumnMajor4x3* out,
     float32x4x2_t col01 = vzipq_f32(xz.val[0], yw.val[0]);
     float32x4x2_t col23 = vzipq_f32(xz.val[1], yw.val[1]);
     vst1q_f32(out->m[0], col01.val[0]);
-    // FAKE: as above.
+    // FAKE: FAKE_BARRIER has no effect; it keeps the order of the writes.
     FAKE_BARRIER();
     vst1q_f32(out->m[2], col23.val[0]);
     vst1q_f32(out->m[1], col01.val[1]);
@@ -560,17 +577,18 @@ void EventFilter::calc() {
 
 /** Draws the filter in its own place unless the pass mode draws it elsewhere. */
 void EventFilter::draw(CommandBuffer& buffer) {
-    // Pass modes 2 and 3 draw the filter from the scenes (drawCore with another stage).
-    if ((m_PassMode & ~1) == 2) {
+    // PASS_AFTER_POST and PASS_OVER_EFFECTS: the render objects that wld::GfxObj makes for them draw the
+    // filter.
+    if ((m_PassMode & ~1) == PASS_AFTER_POST) {
         return;
     }
-    m_DrawStage = 2;
+    m_DrawStage = DRAW_STAGE_OWN_PLACE;
     drawCore(buffer);
 }
 
-/** Event 1 resets the filter and hides it. */
+/** EVENT_RESET_SCRIPT_SETTINGS resets the filter and hides it. */
 bool EventFilter::onEvent(s32 event, const void* arg) {
-    if (event != 1) {
+    if (event != Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         return false;
     }
     setHiddenByScript(true);

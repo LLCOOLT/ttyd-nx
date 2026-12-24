@@ -87,7 +87,7 @@ public:
     ~Mobj() override;
     /** Sets the slot up for `manager` (mobj::Entry). */
     explicit Mobj(Manager* manager);
-    void* getDefaultParam() override;  // The type node (GetStaticType)
+    void* getChrType() override;  // The type node (GetStaticType)
     void onUpdateBegin() override;     // empty
     void updateMove() override;
     void updateHit() override;
@@ -95,7 +95,7 @@ public:
     const char* getId() override;
     void show() override;
     void hide() override;
-    void onRemove() override;          // empty
+    void onUpdateAttached() override;          // empty
     bool isPlayer() override;          // m_HitCorrect 1 and attribute bit 19 clear
 
     /** The virtuals Mobj adds (the game calls none of them). */
@@ -137,7 +137,7 @@ public:
     void runAction();
 
     /** The virtuals Mobj introduces before Chr's (slots 3 and 4 of its own table). */
-    void updateVisibility() override;
+    void update() override;
     void updateBefore() override;
     /** Sets the map object up from `param` after the constructor (mobj::Entry and the map's loader). */
     void init(const EntryParam& param);

@@ -44,20 +44,20 @@ void UIKeyAssign::update() {
 }
 
 /**
- * The first page names Tattle only where it can be used: not in the faker Mario's battle or gra_00_01_off_1,
- * not without Goombella in the party (unless Mario is in his shadow mode), and not while the audience is
- * away.
+ * Prints the button help of page m_Page. The first page names Tattle only where it can be used: not in the battle
+ * with the fake Mario or in gra_00_01_off_1, not without Goombella in the party (unless Mario is in his shadow mode),
+ * and not while the audience is away.
  */
 void UIKeyAssign::draw() {
-    if (static_cast<u32>(m_State - 1) < 2) {
+    if (static_cast<u32>(m_State - KEY_ASSIGN_STATE_SHOWN) < 2) {
         m_Layout->show();
         if (m_Page != 0) {
             m_Layout->setText("Battle_KeyAssign_2", "Txt_KeyAssign", TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
         } else if (!g_BattleWork->m_UIManager->getUI<UIHelpAC>()->isShow()) {
             const char* group = g_BattleWork->m_FieldBattleInfo->m_SetData->m_Group->m_Id;
-            // Without Goombella (party 1), whose Tattle needs her, the key help leaves Tattle out.
             if (std::strcmp(group, "jin_01_faker_mario") == 0 || std::strcmp(group, "gra_00_01_off_1") == 0 ||
-                ((!pouch::g_PouchData->party[1].joined || pouch::g_PouchData->party[1].away) &&
+                ((!pouch::g_PouchData->party[pouch::PARTY_CHRISTINE].joined ||
+                  pouch::g_PouchData->party[pouch::PARTY_CHRISTINE].away) &&
                  !pouch::g_PouchData->kagemarioMode) ||
                 (g_BattleWork->m_Audience->m_BaseFlags & (audience::BATTLE_AUDIENCEBASE_FLAG_SAC_LECTURE |
                                                           audience::BATTLE_AUDIENCEBASE_FLAG_AUDIENCE_LECTURE)) != 0) {

@@ -18,9 +18,22 @@
 #include "pouch/switch.h"
 #include "script/game.h"
 #include "script/tou_main.h"
+#include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/fld/npc/npc.h"
 #include "wld/res/res.h"
+
+// FighterData::flags. Names invented. The places are those of the ranking, the champion's is 0.
+const u32 FIGHTER_FLAG_MAJOR = 0x1;     // of the major league
+const u32 FIGHTER_FLAG_MINOR = 0x2;     // of the minor league
+const u32 FIGHTER_FLAG_CHAMPION = 0x4;  // stands above all others
+const u32 FIGHTER_FLAG_PLAYER = 0x8;    // Mario
+const u32 FIGHTER_FLAG_PLACE_14 = 0x100;
+const u32 FIGHTER_FLAG_PLACE_18 = 0x200;
+const u32 FIGHTER_FLAG_PLACE_19 = 0x400;
+const u32 FIGHTER_FLAG_GATEKEEPER = 0x800;  // place 10, the last one of the major league
+const u32 FIGHTER_FLAG_PLACE_1 = 0x1000;
+const u32 FIGHTER_FLAG_EXHIBITION = 0x2000;  // Prince Mush
 
 /** What the script says about a fighter (0x40 bytes). */
 struct FighterData {
@@ -31,100 +44,125 @@ struct FighterData {
     const char* msg1;       // 0x20 (evt_tou_get_fighter_battle_msg)
     const char* msg2;       // 0x28
     const char* selectMsg;  // 0x30: the name in the member selection window
-    s16 value;              // 0x38 (a halfword: rankingInit reads it with ldrh)
+    s16 value;              // 0x38 (the points a fighter starts with)
 };
 
 /** The fighters before the event STG3_34 and from it on. */
 static const FighterData s_Fighters[24] = {
-    {0x4, "stg3_tou_sensyu_00", "stg3_tou_sensyu2_00", "tou_champ", "stg3_tou_400_02", "stg3_tou_400_03", "Wdw_Select_Arena_Member_Type00", 250},
-    {0x1001, "stg3_tou_sensyu_01", "stg3_tou_sensyu2_01", "tou_rank_1", "stg3_tou_118_00", "stg3_tou_118_01", "Wdw_Select_Arena_Member_Type01", 200},
-    {0x1, "stg3_tou_sensyu_02", "stg3_tou_sensyu2_02", "tou_rank_2", "stg3_tou_118_02", "stg3_tou_118_03", "Wdw_Select_Arena_Member_Type02", 180},
-    {0x1, "stg3_tou_sensyu_03", "stg3_tou_sensyu2_03", "tou_rank_3", "stg3_tou_118_04", "stg3_tou_118_05", "Wdw_Select_Arena_Member_Type03", 170},
-    {0x1, "stg3_tou_sensyu_04", "stg3_tou_sensyu2_04", "tou_rank_4", "stg3_tou_118_06", "stg3_tou_118_07", "Wdw_Select_Arena_Member_Type04", 160},
-    {0x1, "stg3_tou_sensyu_05", "stg3_tou_sensyu2_05", "tou_rank_5", "stg3_tou_118_08", "stg3_tou_118_09", "Wdw_Select_Arena_Member_Type05", 150},
-    {0x1, "stg3_tou_sensyu_06", "stg3_tou_sensyu2_06", "tou_rank_6", "stg3_tou_118_10", "stg3_tou_118_11", "Wdw_Select_Arena_Member_Type06", 140},
-    {0x1, "stg3_tou_sensyu_07", "stg3_tou_sensyu2_07", "tou_rank_7", "stg3_tou_118_12", "stg3_tou_118_13", "Wdw_Select_Arena_Member_Type07", 130},
-    {0x1, "stg3_tou_sensyu_08", "stg3_tou_sensyu2_08", "tou_rank_8", "stg3_tou_118_14", "stg3_tou_118_15", "Wdw_Select_Arena_Member_Type08", 120},
-    {0x1, "stg3_tou_sensyu_09", "stg3_tou_sensyu2_09", "tou_rank_9", "stg3_tou_118_16", "stg3_tou_118_17", "Wdw_Select_Arena_Member_Type09", 110},
-    {0x801, "stg3_tou_sensyu_10", "stg3_tou_sensyu2_10", "tou_rank_10", "stg3_tou_118_18", "stg3_tou_118_19", "Wdw_Select_Arena_Member_Type10", 100},
-    {0x102, "stg3_tou_sensyu_11", "stg3_tou_sensyu2_11", "tou_rank_11", "stg3_tou_118_20", "stg3_tou_118_21", "Wdw_Select_Arena_Member_Type11", 90},
-    {0x2, "stg3_tou_sensyu_12", "stg3_tou_sensyu2_12", "tou_rank_12", "stg3_tou_118_22", "stg3_tou_118_23", "Wdw_Select_Arena_Member_Type12", 80},
-    {0x2, "stg3_tou_sensyu_13", "stg3_tou_sensyu2_13", "tou_rank_13", "stg3_tou_118_24", "stg3_tou_118_25", "Wdw_Select_Arena_Member_Type13", 70},
-    {0x2, "stg3_tou_sensyu_14", "stg3_tou_sensyu2_14", "tou_rank_14", "stg3_tou_118_26", "stg3_tou_118_27", "Wdw_Select_Arena_Member_Type14", 60},
-    {0x2, "stg3_tou_sensyu_15", "stg3_tou_sensyu2_15", "tou_rank_15", "stg3_tou_118_28", "stg3_tou_118_29", "Wdw_Select_Arena_Member_Type15", 50},
-    {0x2, "stg3_tou_sensyu_16", "stg3_tou_sensyu2_16", "tou_rank_16", "stg3_tou_118_30", "stg3_tou_118_31", "Wdw_Select_Arena_Member_Type16", 40},
-    {0x2, "stg3_tou_sensyu_17", "stg3_tou_sensyu2_17", "tou_rank_17", "stg3_tou_118_32", "stg3_tou_118_33", "Wdw_Select_Arena_Member_Type17", 30},
-    {0x202, "stg3_tou_sensyu_18", "stg3_tou_sensyu2_18", "tou_rank_18", "stg3_tou_118_34", "stg3_tou_118_35", "Wdw_Select_Arena_Member_Type18", 20},
-    {0x402, "stg3_tou_sensyu_19", "stg3_tou_sensyu2_19", "tou_rank_19", "stg3_tou_118_36", "stg3_tou_118_36_01", "Wdw_Select_Arena_Member_Type19", 10},
-    {0x8, "stg3_tou_sensyu_20", "stg3_tou_sensyu2_20", "tou_rank_19", nullptr, nullptr, "Wdw_Select_Arena_Member_Type20", 0},
-    {0x2, "stg3_tou_sensyu_21", "stg3_tou_sensyu2_21", "tou_add_1", "stg3_tou_118_36_02", "stg3_tou_118_36_03", "Wdw_Select_Arena_Member_Type21", 5},
-    {0x2, "stg3_tou_sensyu_22", "stg3_tou_sensyu2_22", "tou_add_2", "stg3_tou_118_36_04", "stg3_tou_118_36_05", "Wdw_Select_Arena_Member_Type22", 0},
-    {0x2000, "stg3_tou_re_359", "stg3_tou_re_360", "tou_exhibition", "stg3_tou_princemush_14", "stg3_tou_princemush_09", "Wdw_Select_Arena_Member_Type23", 0},
+    {FIGHTER_FLAG_CHAMPION, "stg3_tou_sensyu_00", "stg3_tou_sensyu2_00", "tou_champ", "stg3_tou_400_02", "stg3_tou_400_03", "Wdw_Select_Arena_Member_Type00", 250},
+    {FIGHTER_FLAG_MAJOR | FIGHTER_FLAG_PLACE_1, "stg3_tou_sensyu_01", "stg3_tou_sensyu2_01", "tou_rank_1", "stg3_tou_118_00", "stg3_tou_118_01", "Wdw_Select_Arena_Member_Type01", 200},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_02", "stg3_tou_sensyu2_02", "tou_rank_2", "stg3_tou_118_02", "stg3_tou_118_03", "Wdw_Select_Arena_Member_Type02", 180},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_03", "stg3_tou_sensyu2_03", "tou_rank_3", "stg3_tou_118_04", "stg3_tou_118_05", "Wdw_Select_Arena_Member_Type03", 170},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_04", "stg3_tou_sensyu2_04", "tou_rank_4", "stg3_tou_118_06", "stg3_tou_118_07", "Wdw_Select_Arena_Member_Type04", 160},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_05", "stg3_tou_sensyu2_05", "tou_rank_5", "stg3_tou_118_08", "stg3_tou_118_09", "Wdw_Select_Arena_Member_Type05", 150},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_06", "stg3_tou_sensyu2_06", "tou_rank_6", "stg3_tou_118_10", "stg3_tou_118_11", "Wdw_Select_Arena_Member_Type06", 140},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_07", "stg3_tou_sensyu2_07", "tou_rank_7", "stg3_tou_118_12", "stg3_tou_118_13", "Wdw_Select_Arena_Member_Type07", 130},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_08", "stg3_tou_sensyu2_08", "tou_rank_8", "stg3_tou_118_14", "stg3_tou_118_15", "Wdw_Select_Arena_Member_Type08", 120},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_sensyu_09", "stg3_tou_sensyu2_09", "tou_rank_9", "stg3_tou_118_16", "stg3_tou_118_17", "Wdw_Select_Arena_Member_Type09", 110},
+    {FIGHTER_FLAG_MAJOR | FIGHTER_FLAG_GATEKEEPER, "stg3_tou_sensyu_10", "stg3_tou_sensyu2_10", "tou_rank_10", "stg3_tou_118_18", "stg3_tou_118_19", "Wdw_Select_Arena_Member_Type10", 100},
+    {FIGHTER_FLAG_MINOR | FIGHTER_FLAG_PLACE_14, "stg3_tou_sensyu_11", "stg3_tou_sensyu2_11", "tou_rank_11", "stg3_tou_118_20", "stg3_tou_118_21", "Wdw_Select_Arena_Member_Type11", 90},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_12", "stg3_tou_sensyu2_12", "tou_rank_12", "stg3_tou_118_22", "stg3_tou_118_23", "Wdw_Select_Arena_Member_Type12", 80},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_13", "stg3_tou_sensyu2_13", "tou_rank_13", "stg3_tou_118_24", "stg3_tou_118_25", "Wdw_Select_Arena_Member_Type13", 70},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_14", "stg3_tou_sensyu2_14", "tou_rank_14", "stg3_tou_118_26", "stg3_tou_118_27", "Wdw_Select_Arena_Member_Type14", 60},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_15", "stg3_tou_sensyu2_15", "tou_rank_15", "stg3_tou_118_28", "stg3_tou_118_29", "Wdw_Select_Arena_Member_Type15", 50},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_16", "stg3_tou_sensyu2_16", "tou_rank_16", "stg3_tou_118_30", "stg3_tou_118_31", "Wdw_Select_Arena_Member_Type16", 40},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_17", "stg3_tou_sensyu2_17", "tou_rank_17", "stg3_tou_118_32", "stg3_tou_118_33", "Wdw_Select_Arena_Member_Type17", 30},
+    {FIGHTER_FLAG_MINOR | FIGHTER_FLAG_PLACE_18, "stg3_tou_sensyu_18", "stg3_tou_sensyu2_18", "tou_rank_18", "stg3_tou_118_34", "stg3_tou_118_35", "Wdw_Select_Arena_Member_Type18", 20},
+    {FIGHTER_FLAG_MINOR | FIGHTER_FLAG_PLACE_19, "stg3_tou_sensyu_19", "stg3_tou_sensyu2_19", "tou_rank_19", "stg3_tou_118_36", "stg3_tou_118_36_01", "Wdw_Select_Arena_Member_Type19", 10},
+    {FIGHTER_FLAG_PLAYER, "stg3_tou_sensyu_20", "stg3_tou_sensyu2_20", "tou_rank_19", nullptr, nullptr, "Wdw_Select_Arena_Member_Type20", 0},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_21", "stg3_tou_sensyu2_21", "tou_add_1", "stg3_tou_118_36_02", "stg3_tou_118_36_03", "Wdw_Select_Arena_Member_Type21", 5},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_22", "stg3_tou_sensyu2_22", "tou_add_2", "stg3_tou_118_36_04", "stg3_tou_118_36_05", "Wdw_Select_Arena_Member_Type22", 0},
+    {FIGHTER_FLAG_EXHIBITION, "stg3_tou_re_359", "stg3_tou_re_360", "tou_exhibition", "stg3_tou_princemush_14", "stg3_tou_princemush_09", "Wdw_Select_Arena_Member_Type23", 0},
 };
 static const FighterData s_FightersLater[24] = {
-    {0x4, "stg3_tou_re_315", "stg3_tou_re_338", "tou_champ", "stg3_tou_re_289", "stg3_tou_re_290", "Wdw_Select_Arena_Member_Type00", 250},
-    {0x1001, "stg3_tou_re_316", "stg3_tou_re_339", "tou_rank_1", "stg3_tou_118_00", "stg3_tou_118_01", "Wdw_Select_Arena_Member_Type01", 200},
-    {0x1, "stg3_tou_re_317", "stg3_tou_re_340", "tou_rank_2", "stg3_tou_118_02", "stg3_tou_118_03", "Wdw_Select_Arena_Member_Type02", 180},
-    {0x1, "stg3_tou_re_318", "stg3_tou_re_341", "tou_rank_3", "stg3_tou_118_04", "stg3_tou_118_05", "Wdw_Select_Arena_Member_Type03", 170},
-    {0x1, "stg3_tou_re_319", "stg3_tou_re_342", "tou_rank_4", "stg3_tou_118_06", "stg3_tou_118_07", "Wdw_Select_Arena_Member_Type04", 160},
-    {0x1, "stg3_tou_re_320", "stg3_tou_re_343", "tou_rank_5", "stg3_tou_118_08", "stg3_tou_118_09", "Wdw_Select_Arena_Member_Type05", 150},
-    {0x1, "stg3_tou_re_321", "stg3_tou_re_344", "tou_rank_6", "stg3_tou_118_10", "stg3_tou_118_11", "Wdw_Select_Arena_Member_Type06", 140},
-    {0x1, "stg3_tou_re_322", "stg3_tou_re_345", "tou_rank_7", "stg3_tou_118_12", "stg3_tou_118_13", "Wdw_Select_Arena_Member_Type07", 130},
-    {0x1, "stg3_tou_re_323", "stg3_tou_re_346", "tou_rank_8", "stg3_tou_118_14", "stg3_tou_118_15", "Wdw_Select_Arena_Member_Type08", 120},
-    {0x1, "stg3_tou_re_324", "stg3_tou_re_347", "tou_rank_9", "stg3_tou_118_16", "stg3_tou_118_17", "Wdw_Select_Arena_Member_Type09", 110},
-    {0x801, "stg3_tou_re_325", "stg3_tou_re_348", "tou_rank_10", "stg3_tou_118_18", "stg3_tou_274", "Wdw_Select_Arena_Member_Type10", 100},
-    {0x102, "stg3_tou_re_326", "stg3_tou_re_349", "tou_rank_11", "stg3_tou_118_20", "stg3_tou_118_21", "Wdw_Select_Arena_Member_Type11", 90},
-    {0x2, "stg3_tou_re_327", "stg3_tou_re_350", "tou_rank_12", "stg3_tou_118_22", "stg3_tou_118_23", "Wdw_Select_Arena_Member_Type12", 80},
-    {0x2, "stg3_tou_re_328", "stg3_tou_re_351", "tou_rank_13", "stg3_tou_118_24", "stg3_tou_118_25", "Wdw_Select_Arena_Member_Type13", 70},
-    {0x2, "stg3_tou_re_329", "stg3_tou_re_352", "tou_rank_14", "stg3_tou_118_26", "stg3_tou_118_27", "Wdw_Select_Arena_Member_Type14", 60},
-    {0x2, "stg3_tou_re_330", "stg3_tou_re_353", "tou_rank_15", "stg3_tou_118_28", "stg3_tou_118_29", "Wdw_Select_Arena_Member_Type15", 50},
-    {0x2, "stg3_tou_re_331", "stg3_tou_re_354", "tou_rank_16", "stg3_tou_118_30", "stg3_tou_118_31", "Wdw_Select_Arena_Member_Type16", 40},
-    {0x2, "stg3_tou_re_332", "stg3_tou_re_355", "tou_rank_17", "stg3_tou_118_32", "stg3_tou_118_33", "Wdw_Select_Arena_Member_Type17", 30},
-    {0x202, "stg3_tou_re_333", "stg3_tou_re_356", "tou_rank_18", "stg3_tou_118_34", "stg3_tou_118_35", "Wdw_Select_Arena_Member_Type18", 20},
-    {0x402, "stg3_tou_re_334", "stg3_tou_re_357", "tou_rank_19", "stg3_tou_118_36", "stg3_tou_85", "Wdw_Select_Arena_Member_Type19", 10},
-    {0x8, "stg3_tou_re_335", "stg3_tou_re_358", "tou_rank_19", nullptr, nullptr, "Wdw_Select_Arena_Member_Type20", 0},
-    {0x2, "stg3_tou_sensyu_21", "stg3_tou_sensyu2_21", "tou_add_1", "stg3_tou_118_36_02", "stg3_tou_118_36_03", "Wdw_Select_Arena_Member_Type21", 5},
-    {0x2, "stg3_tou_sensyu_22", "stg3_tou_sensyu2_22", "tou_add_2", "stg3_tou_118_36_04", "stg3_tou_118_36_05", "Wdw_Select_Arena_Member_Type22", 0},
-    {0x2000, "stg3_tou_re_359", "stg3_tou_re_360", "tou_exhibition", "stg3_tou_princemush_14", "stg3_tou_princemush_09", "Wdw_Select_Arena_Member_Type23", 300},
+    {FIGHTER_FLAG_CHAMPION, "stg3_tou_re_315", "stg3_tou_re_338", "tou_champ", "stg3_tou_re_289", "stg3_tou_re_290", "Wdw_Select_Arena_Member_Type00", 250},
+    {FIGHTER_FLAG_MAJOR | FIGHTER_FLAG_PLACE_1, "stg3_tou_re_316", "stg3_tou_re_339", "tou_rank_1", "stg3_tou_118_00", "stg3_tou_118_01", "Wdw_Select_Arena_Member_Type01", 200},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_317", "stg3_tou_re_340", "tou_rank_2", "stg3_tou_118_02", "stg3_tou_118_03", "Wdw_Select_Arena_Member_Type02", 180},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_318", "stg3_tou_re_341", "tou_rank_3", "stg3_tou_118_04", "stg3_tou_118_05", "Wdw_Select_Arena_Member_Type03", 170},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_319", "stg3_tou_re_342", "tou_rank_4", "stg3_tou_118_06", "stg3_tou_118_07", "Wdw_Select_Arena_Member_Type04", 160},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_320", "stg3_tou_re_343", "tou_rank_5", "stg3_tou_118_08", "stg3_tou_118_09", "Wdw_Select_Arena_Member_Type05", 150},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_321", "stg3_tou_re_344", "tou_rank_6", "stg3_tou_118_10", "stg3_tou_118_11", "Wdw_Select_Arena_Member_Type06", 140},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_322", "stg3_tou_re_345", "tou_rank_7", "stg3_tou_118_12", "stg3_tou_118_13", "Wdw_Select_Arena_Member_Type07", 130},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_323", "stg3_tou_re_346", "tou_rank_8", "stg3_tou_118_14", "stg3_tou_118_15", "Wdw_Select_Arena_Member_Type08", 120},
+    {FIGHTER_FLAG_MAJOR, "stg3_tou_re_324", "stg3_tou_re_347", "tou_rank_9", "stg3_tou_118_16", "stg3_tou_118_17", "Wdw_Select_Arena_Member_Type09", 110},
+    {FIGHTER_FLAG_MAJOR | FIGHTER_FLAG_GATEKEEPER, "stg3_tou_re_325", "stg3_tou_re_348", "tou_rank_10", "stg3_tou_118_18", "stg3_tou_274", "Wdw_Select_Arena_Member_Type10", 100},
+    {FIGHTER_FLAG_MINOR | FIGHTER_FLAG_PLACE_14, "stg3_tou_re_326", "stg3_tou_re_349", "tou_rank_11", "stg3_tou_118_20", "stg3_tou_118_21", "Wdw_Select_Arena_Member_Type11", 90},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_re_327", "stg3_tou_re_350", "tou_rank_12", "stg3_tou_118_22", "stg3_tou_118_23", "Wdw_Select_Arena_Member_Type12", 80},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_re_328", "stg3_tou_re_351", "tou_rank_13", "stg3_tou_118_24", "stg3_tou_118_25", "Wdw_Select_Arena_Member_Type13", 70},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_re_329", "stg3_tou_re_352", "tou_rank_14", "stg3_tou_118_26", "stg3_tou_118_27", "Wdw_Select_Arena_Member_Type14", 60},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_re_330", "stg3_tou_re_353", "tou_rank_15", "stg3_tou_118_28", "stg3_tou_118_29", "Wdw_Select_Arena_Member_Type15", 50},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_re_331", "stg3_tou_re_354", "tou_rank_16", "stg3_tou_118_30", "stg3_tou_118_31", "Wdw_Select_Arena_Member_Type16", 40},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_re_332", "stg3_tou_re_355", "tou_rank_17", "stg3_tou_118_32", "stg3_tou_118_33", "Wdw_Select_Arena_Member_Type17", 30},
+    {FIGHTER_FLAG_MINOR | FIGHTER_FLAG_PLACE_18, "stg3_tou_re_333", "stg3_tou_re_356", "tou_rank_18", "stg3_tou_118_34", "stg3_tou_118_35", "Wdw_Select_Arena_Member_Type18", 20},
+    {FIGHTER_FLAG_MINOR | FIGHTER_FLAG_PLACE_19, "stg3_tou_re_334", "stg3_tou_re_357", "tou_rank_19", "stg3_tou_118_36", "stg3_tou_85", "Wdw_Select_Arena_Member_Type19", 10},
+    {FIGHTER_FLAG_PLAYER, "stg3_tou_re_335", "stg3_tou_re_358", "tou_rank_19", nullptr, nullptr, "Wdw_Select_Arena_Member_Type20", 0},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_21", "stg3_tou_sensyu2_21", "tou_add_1", "stg3_tou_118_36_02", "stg3_tou_118_36_03", "Wdw_Select_Arena_Member_Type21", 5},
+    {FIGHTER_FLAG_MINOR, "stg3_tou_sensyu_22", "stg3_tou_sensyu2_22", "tou_add_2", "stg3_tou_118_36_04", "stg3_tou_118_36_05", "Wdw_Select_Arena_Member_Type22", 0},
+    {FIGHTER_FLAG_EXHIBITION, "stg3_tou_re_359", "stg3_tou_re_360", "tou_exhibition", "stg3_tou_princemush_14", "stg3_tou_princemush_09", "Wdw_Select_Arena_Member_Type23", 300},
 };
 
-/**
- * A match rule (0x40 bytes): its id and two parameters, and its explanation and help messages in the minor
- * league, the major league and after the event STG3_34.
- */
+// The leagues a match can be in, and the arena after the event STG3_34.
+static const s32 LEAGUE_MINOR = 0;
+static const s32 LEAGUE_MAJOR = 1;
+static const s32 LEAGUE_LATER = 2;
+static const s32 LEAGUE_NUM = 3;
+
+/** The rules of s_Rules. */
+static const s32 RULE_NUM = 19;
+
+/** A match rule: what it asks for, with two parameters, and its explanation and help messages by league. */
 struct Rule {
-    s32 ruleId;
+    s32 ruleId;  // wld::btl::BATTLERULETYPE_*
     s32 p0;
     s32 p1;
-    const char* msg[3][2];
+    const char* msg[LEAGUE_NUM][2];
 };
 
 /** The rules. Neither static nor const: the game searches the table at run time. */
-Rule s_Rules[19] = {
-    {18, 3, 3, {{"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}}},
-    {18, 5, 5, {{"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_re_362", "stg3_tou_cp_040_gba"}}},
-    {1, 1, 1, {{"stg3_tou_107_02_minor", "stg3_tou_cp_001_gba"}, {"stg3_tou_107_02", "stg3_tou_cp_011_gba"}, {"stg3_tou_re_363", "stg3_tou_cp_041_gba"}}},
-    {3, 1, 1, {{"stg3_tou_107_03_minor", "stg3_tou_cp_002_gba"}, {"stg3_tou_107_03", "stg3_tou_cp_012_gba"}, {"stg3_tou_re_364", "stg3_tou_cp_042_gba"}}},
-    {48, 1, 1, {{"stg3_tou_107_04_minor", "stg3_tou_cp_003_gba"}, {"stg3_tou_107_04", "stg3_tou_cp_013_gba"}, {"stg3_tou_re_365", "stg3_tou_cp_043_gba"}}},
-    {5, 1, 1, {{"stg3_tou_107_05_minor", "stg3_tou_cp_004_gba"}, {"stg3_tou_107_05", "stg3_tou_cp_014_gba"}, {"stg3_tou_re_366", "stg3_tou_cp_044_gba"}}},
-    {26, 1, 1, {{"stg3_tou_107_06_minor", "stg3_tou_cp_005_gba"}, {"stg3_tou_107_06", "stg3_tou_cp_015_gba"}, {"stg3_tou_re_367", "stg3_tou_cp_045_gba"}}},
-    {32, 1, 1, {{"stg3_tou_107_07_minor", "stg3_tou_cp_006_gba"}, {"stg3_tou_107_07", "stg3_tou_cp_016_gba"}, {"stg3_tou_re_368", "stg3_tou_cp_046_gba"}}},
-    {59, 5, 5, {{"stg3_tou_107_08_minor", "stg3_tou_cp_007_gba"}, {"stg3_tou_107_08", "stg3_tou_cp_017_gba"}, {"stg3_tou_re_369", "stg3_tou_cp_047_gba"}}},
-    {6, 1, 1, {{"stg3_tou_107_12_minor", "stg3_tou_cp_008_gba"}, {"stg3_tou_107_12", "stg3_tou_cp_019_gba"}, {"stg3_tou_re_371", "stg3_tou_cp_049_gba"}}},
-    {43, 1, 1, {{"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}}},
-    {11, 20, 20, {{"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_re_372", "stg3_tou_cp_050_gba"}}},
-    {43, 3, 3, {{"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_re_373", "stg3_tou_cp_051_gba"}}},
-    {65, 3, 3, {{"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_re_374", "stg3_tou_cp_052_gba"}}},
-    {64, 255, 255, {{"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_re_375", "stg3_tou_cp_053_gba"}}},
-    {63, 255, 255, {{"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_re_376", "stg3_tou_cp_054_gba"}}},
-    {68, 1, 1, {{"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}}},
-    {68, 2, 2, {{"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_re_377", "stg3_tou_cp_102_gba"}}},
-    {0, 1, 1, {{"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_re_378", "stg3_tou_cp_104_gba"}}},
+Rule s_Rules[RULE_NUM] = {
+    {wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE_COUNT, 3, 3,
+     {{"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}, {"stg3_tou_107_01_minor", "stg3_tou_cp_000_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_GET_DAMAGE_COUNT, 5, 5,
+     {{"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_107_01", "stg3_tou_cp_010_gba"}, {"stg3_tou_re_362", "stg3_tou_cp_040_gba"}}},
+    {wld::btl::BATTLERULETYPE_DONT_USE_JUMP, 1, 1,
+     {{"stg3_tou_107_02_minor", "stg3_tou_cp_001_gba"}, {"stg3_tou_107_02", "stg3_tou_cp_011_gba"}, {"stg3_tou_re_363", "stg3_tou_cp_041_gba"}}},
+    {wld::btl::BATTLERULETYPE_DONT_USE_HAMMER, 1, 1,
+     {{"stg3_tou_107_03_minor", "stg3_tou_cp_002_gba"}, {"stg3_tou_107_03", "stg3_tou_cp_012_gba"}, {"stg3_tou_re_364", "stg3_tou_cp_042_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_USE_FP, 1, 1,
+     {{"stg3_tou_107_04_minor", "stg3_tou_cp_003_gba"}, {"stg3_tou_107_04", "stg3_tou_cp_013_gba"}, {"stg3_tou_re_365", "stg3_tou_cp_043_gba"}}},
+    {wld::btl::BATTLERULETYPE_DONT_USE_SAC, 1, 1,
+     {{"stg3_tou_107_05_minor", "stg3_tou_cp_004_gba"}, {"stg3_tou_107_05", "stg3_tou_cp_014_gba"}, {"stg3_tou_re_366", "stg3_tou_cp_044_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_USE_ITEM, 1, 1,
+     {{"stg3_tou_107_06_minor", "stg3_tou_cp_005_gba"}, {"stg3_tou_107_06", "stg3_tou_cp_015_gba"}, {"stg3_tou_re_367", "stg3_tou_cp_045_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_CHANGE_PARTY, 1, 1,
+     {{"stg3_tou_107_07_minor", "stg3_tou_cp_006_gba"}, {"stg3_tou_107_07", "stg3_tou_cp_016_gba"}, {"stg3_tou_re_368", "stg3_tou_cp_046_gba"}}},
+    {wld::btl::BATTLERULETYPE_WIN_AT_TURN, 5, 5,
+     {{"stg3_tou_107_08_minor", "stg3_tou_cp_007_gba"}, {"stg3_tou_107_08", "stg3_tou_cp_017_gba"}, {"stg3_tou_re_369", "stg3_tou_cp_047_gba"}}},
+    {wld::btl::BATTLERULETYPE_USE_SAC, 1, 1,
+     {{"stg3_tou_107_12_minor", "stg3_tou_cp_008_gba"}, {"stg3_tou_107_12", "stg3_tou_cp_019_gba"}, {"stg3_tou_re_371", "stg3_tou_cp_049_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_APPEAL, 1, 1,
+     {{"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}, {"stg3_tou_107_16_minor", "stg3_tou_cp_009_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_GET_DAMAGE, 20, 20,
+     {{"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_107_13", "stg3_tou_cp_020_gba"}, {"stg3_tou_re_372", "stg3_tou_cp_050_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_APPEAL, 3, 3,
+     {{"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_107_16", "stg3_tou_cp_021_gba"}, {"stg3_tou_re_373", "stg3_tou_cp_051_gba"}}},
+    {wld::btl::BATTLERULETYPE_ALL_DONT_ATTACK_AT_TURN, 3, 3,
+     {{"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_107_17", "stg3_tou_cp_022_gba"}, {"stg3_tou_re_374", "stg3_tou_cp_052_gba"}}},
+    {wld::btl::BATTLERULETYPE_PARTY_DONT_ATTACK_AT_TURN, 255, 255,
+     {{"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_107_19", "stg3_tou_cp_023_gba"}, {"stg3_tou_re_375", "stg3_tou_cp_053_gba"}}},
+    {wld::btl::BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN, 255, 255,
+     {{"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_107_20", "stg3_tou_cp_024_gba"}, {"stg3_tou_re_376", "stg3_tou_cp_054_gba"}}},
+    {wld::btl::BATTLERULETYPE_PARTY_ABILITY_COUNT, 1, 1,
+     {{"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}, {"stg3_tou_107_21_minor", "stg3_tou_cp_100_gba"}}},
+    {wld::btl::BATTLERULETYPE_PARTY_ABILITY_COUNT, 2, 2,
+     {{"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_107_21", "stg3_tou_cp_101_gba"}, {"stg3_tou_re_377", "stg3_tou_cp_102_gba"}}},
+    {wld::btl::BATTLERULETYPE_NO_RULE, 1, 1,
+     {{"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_107_22", "stg3_tou_cp_103_gba"}, {"stg3_tou_re_378", "stg3_tou_cp_104_gba"}}},
 };
 
 /** The fighter table for the story so far. */
 static inline const FighterData* GetFighters() {
-    // FAKE: CompareNo never reads its object and main passes none, as in CompareEvent of ui/hud/win_main.cpp;
+    // FAKE: CompareNo never reads its object and the game passes none, as in CompareEvent of ui/hud/win_main.cpp;
     // an object that is never set gives that.
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) == -1) {
@@ -145,13 +183,12 @@ static inline bool IsListed(const tou_main::Fighter& fighter, bool exhibition) {
     if (!fighter.inactive) {
         return !fighter.excluded;
     }
-    // A switch, not `phase > 3 || phase == 1`: that form lays the loop out differently.
     switch (tou_main::GetArenaPhase()) {
-    case 1:
+    case tou_main::ARENA_PHASE_FIGHTER:
         return true;
-    case 0:
-    case 2:
-    case 3:
+    case tou_main::ARENA_PHASE_BEFORE:
+    case tou_main::ARENA_PHASE_OVER:
+    case tou_main::ARENA_PHASE_RETURNED:
         return false;
     default:
         return true;
@@ -230,8 +267,9 @@ s32 tou_main::GetPlayerRank() {
     return rank;
 }
 
-// The number of fighters of the tables.
+// The number of fighters of the tables, and Mario's number.
 static const s32 FIGHTER_NUM = 24;
+static const s32 FIGHTER_MARIO = 20;
 
 /** The number in the fighter table of fighter `index` of the exhibition list, or -1. */
 s32 tou_main::GetListFighterNo(s32 index) {
@@ -246,24 +284,21 @@ s32 tou_main::GetListFighterNo(s32 index) {
     return -1;
 }
 
-/**
- * How far the story of the arena is. 0: before the event STG3_04, 1: from it on, 2: from STG3_32 on,
- * 3: Mario has been back in Rogueport, 4: he may fight again.
- */
+/** How far the story of the arena is (ARENA_PHASE_*). */
 u32 tou_main::GetArenaPhase() {
     if (pouch::g_Switch->getGswf("GSWF_TOU_05_RE_REENTRY")) {
-        return 4;
+        return ARENA_PHASE_REENTRY;
     }
     if (pouch::g_Switch->getGswf("GSWF_TOU_RE_RETURN_GOR")) {
-        return 3;
+        return ARENA_PHASE_RETURNED;
     }
-    // FAKE: CompareNo never reads its object and main passes none, so `event` is never set.
+    // FAKE: CompareNo never reads its object and the game passes none, so `event` is never set.
     const pouch::GswEvent* event;
     if (static_cast<u32>(event->CompareNo(as::string("STG3_32").c_str())) < 2) {
-        return 2;
+        return ARENA_PHASE_OVER;
     }
     s32 cmp = event->CompareNo(as::string("STG3_04").c_str());
-    return static_cast<u32>(cmp) < 2;
+    return static_cast<u32>(cmp) < 2;  // ARENA_PHASE_FIGHTER or ARENA_PHASE_BEFORE
 }
 
 /** Marks the points as set up and who joins the ranking at this point of the story. */
@@ -273,11 +308,11 @@ static inline void JoinLaterFighters() {
     pouch::g_Switch->setGswf("GSWF_TOU_MATCH_POINT_INIT", true);
 
     u32 phase = tou_main::GetArenaPhase();
-    // The Koopinator, Shellshock and the exhibition fighter join later.
+    // Two teams (ナイトウイングス and ヒンニャーハンニャー) and Prince Mush, the exhibition fighter, join later.
     tou_main::g_Ranking.fighters[21].excluded = true;
     tou_main::g_Ranking.fighters[22].excluded = true;
     tou_main::g_Ranking.fighters[23].excluded = true;
-    if (phase < 3) {
+    if (phase < tou_main::ARENA_PHASE_RETURNED) {
         if (pouch::g_Switch->getGswf("GSWF_TOU_RANK_EVT_12")) {
             tou_main::g_Ranking.fighters[18].excluded = true;
         }
@@ -336,7 +371,7 @@ static void rankingInit() {
             fighter.score = GetFighters()[fighter.id].value;
         }
         // Mario starts out of the ranking.
-        if (fighter.id == 20) {
+        if (fighter.id == FIGHTER_MARIO) {
             fighter.inactive = true;
         }
     }
@@ -469,19 +504,19 @@ void tou_main::UpdateRanking() {
             for (s32 j = i + 1; j < otherNum; j++) {
                 s32 upper = others[i];
                 s32 lower = others[j];
-                if ((fighters[g_Ranking.fighters[lower].id].flags & 0x5) &&
-                    (fighters[g_Ranking.fighters[upper].id].flags & 0x2)) {
+                if ((fighters[g_Ranking.fighters[lower].id].flags & (FIGHTER_FLAG_MAJOR | FIGHTER_FLAG_CHAMPION)) &&
+                    (fighters[g_Ranking.fighters[upper].id].flags & FIGHTER_FLAG_MINOR)) {
                     others[i] = lower;
                     others[j] = upper;
                 }
             }
         }
-        PlaceEntry(others, otherNum, 0x4, 0);
-        PlaceEntryAt(others, otherNum, 0x1000, 1);
-        PlaceEntryAt(others, otherNum, 0x800, 10);
-        PlaceEntryAt(others, otherNum, 0x200, 18);
-        PlaceEntryAt(others, otherNum, 0x400, 19);
-        PlaceEntryAt(others, otherNum, 0x100, 14);
+        PlaceEntry(others, otherNum, FIGHTER_FLAG_CHAMPION, 0);
+        PlaceEntryAt(others, otherNum, FIGHTER_FLAG_PLACE_1, 1);
+        PlaceEntryAt(others, otherNum, FIGHTER_FLAG_GATEKEEPER, 10);
+        PlaceEntryAt(others, otherNum, FIGHTER_FLAG_PLACE_18, 18);
+        PlaceEntryAt(others, otherNum, FIGHTER_FLAG_PLACE_19, 19);
+        PlaceEntryAt(others, otherNum, FIGHTER_FLAG_PLACE_14, 14);
         // The loser of the last match goes to the bottom.
         // BUG: the list holds positions in the ranking, but the word holds a fighter's id.
         if (pouch::g_Switch->getGswf("GSWF_TOU_MATCH_RESULT_OK")) {
@@ -512,18 +547,18 @@ void tou_main::UpdateRanking() {
             for (s32 j = i + 1; j < winnerNum; j++) {
                 s32 upper = winners[i];
                 s32 lower = winners[j];
-                if ((fighters[g_Ranking.fighters[lower].id].flags & 0x5) &&
-                    (fighters[g_Ranking.fighters[upper].id].flags & 0x2)) {
+                if ((fighters[g_Ranking.fighters[lower].id].flags & (FIGHTER_FLAG_MAJOR | FIGHTER_FLAG_CHAMPION)) &&
+                    (fighters[g_Ranking.fighters[upper].id].flags & FIGHTER_FLAG_MINOR)) {
                     winners[i] = lower;
                     winners[j] = upper;
                 }
             }
         }
-        PlaceEntry(winners, winnerNum, 0x4, 0);
+        PlaceEntry(winners, winnerNum, FIGHTER_FLAG_CHAMPION, 0);
         // The gatekeeper of the major league goes right above the minor league.
-        s32 gate = FindEntry(winners, winnerNum, 0x800);
+        s32 gate = FindEntry(winners, winnerNum, FIGHTER_FLAG_GATEKEEPER);
         if (gate < winnerNum) {
-            s32 minor = FindEntry(winners, winnerNum, 0x2);
+            s32 minor = FindEntry(winners, winnerNum, FIGHTER_FLAG_MINOR);
             if (minor < winnerNum && minor >= 1) {
                 MoveEntry(winners, gate, minor - 1);
             }
@@ -633,7 +668,7 @@ static s32 evt_tou_get_fighter_num(s32 idx) {
 
 /**
  * The kind (tribe) of the unit `num` of the fighter `idx`'s battle group: most kinds go by their own name, a
- * few battle-only kinds by their field NPC's, and an unknown one stays a goomba.
+ * few battle-only kinds by their field NPC's, and an unknown one stays a Goomba.
  */
 static void evt_tou_get_fighter_tribe(s32 idx, s32 num, as::string& tribe) {
     const char* kind = FindFighterGroup(idx)->units[num].kindName;
@@ -748,17 +783,14 @@ static inline const char* GetTeamName(u32 index) {
     return index < 23 ? s_TeamNames[index] : "？？";
 }
 
-/**
- * The leagues the rule weights are given for: the minor league, the major league and after the event
- * STG3_34.
- */
-static const char* const s_Leagues[3] = {"二部リーグ", "一部リーグ", "クリア後"};
+/** The names of the leagues (LEAGUE_*) in the rule weights. */
+static const char* const s_Leagues[LEAGUE_NUM] = {"二部リーグ", "一部リーグ", "クリア後"};
 
 /** The weights of the rules (s_Rules) a team draws from in a league (0x60 bytes). */
 struct RuleWeights {
     const char* team;
     const char* league;
-    s32 weights[19];
+    s32 weights[RULE_NUM];
 };
 /** Neither static nor const: the game reads the weights in the draw's loop. */
 RuleWeights s_RuleWeights[43] = {
@@ -812,12 +844,12 @@ static const s32 RULE_EXHIBITION = 18;
 // The rules remembered (GSW_TOU_RULE_HISTORY_%02d), the last one drawn first.
 static const s32 RULE_HISTORY_NUM = 20;
 
-/** The sum of a team's 19 rule weights. */
+/** The sum of a team's rule weights. */
 // FAKE: a function of its own, so that its loop is written out before it is inlined; the sum is then added up
 // in the game's order.
 static inline s32 GetRuleWeightTotal(const s32* weights) {
     s32 total = 0;
-    for (s32 i = 0; i < 19; i++) {
+    for (s32 i = 0; i < RULE_NUM; i++) {
         total += weights[i];
     }
     return total;
@@ -830,12 +862,12 @@ static inline s32 GetRuleWeightTotal(const s32* weights) {
  */
 static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32& p0, s32& p1) {
     s32 league;
-    // FAKE: CompareNo never reads its object and main passes none, so `event` is never set.
+    // FAKE: CompareNo never reads its object and the game passes none, so `event` is never set.
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) == -1) {
-        league = tou_main::GetPlayerRank() < 11;
+        league = tou_main::GetPlayerRank() < 11;  // LEAGUE_MAJOR or LEAGUE_MINOR
     } else {
-        league = 2;
+        league = LEAGUE_LATER;
     }
     const Rule* rule;
     if (pouch::g_Switch->getGswf("GSWF_TOU_EXHIBITION_MATCH")) {
@@ -861,7 +893,7 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
         const s32* weights = s_RuleWeights[entry].weights;
         // With a single possible rule there is no point in drawing again.
         s32 choices = 0;
-        for (s32 i = 0; i < 19; i++) {
+        for (s32 i = 0; i < RULE_NUM; i++) {
             if (weights[i] != 0) {
                 choices++;
             }
@@ -872,7 +904,7 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
             for (s32 i = 0; i < RULE_HISTORY_NUM; i++) {
                 char name[128];
                 std::sprintf(name, "GSW_TOU_RULE_HISTORY_%02d", i);
-                pouch::g_Switch->setGsw(name, 19);
+                pouch::g_Switch->setGsw(name, RULE_NUM);  // no rule
             }
             pouch::g_Switch->setGswf("GSWF_TOU_RULE_HISTORY_INIT", true);
         }
@@ -885,13 +917,13 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
                 pick = math::Randi(std::abs(total) - 1);
             }
             s32 sum = 0;
-            for (drawn = 0; drawn < 19; drawn++) {
+            for (drawn = 0; drawn < RULE_NUM; drawn++) {
                 sum += weights[drawn];
                 if (pick < sum) {
                     break;
                 }
             }
-            if (drawn >= 19) {
+            if (drawn >= RULE_NUM) {
                 drawn = math::Randi(999) < 500 ? 2 : 3;
             }
             f32 chance = math::Randf(1.0f);
@@ -933,14 +965,14 @@ static void evt_tou_get_rule_info(s32 index, as::string& msg, s32& rule_id, s32&
     p0 = rule->p0;
     p1 = rule->p1;
     switch (league) {
-    case 0:
-        msg = rule->msg[0][0];
+    case LEAGUE_MINOR:
+        msg = rule->msg[LEAGUE_MINOR][0];
         break;
-    case 1:
-        msg = rule->msg[1][0];
+    case LEAGUE_MAJOR:
+        msg = rule->msg[LEAGUE_MAJOR][0];
         break;
     default:
-        msg = rule->msg[2][0];
+        msg = rule->msg[LEAGUE_LATER][0];
         break;
     }
     as::Context::current()->done();
@@ -1027,7 +1059,7 @@ static as::string evt_tou_get_rule_msg2(s32 rule_id, s32 p0, s32 p1) {
         index = 0;
     }
     const char* msg;
-    // FAKE: CompareNo never reads its object and main passes none, so `event` is never set.
+    // FAKE: CompareNo never reads its object and the game passes none, so `event` is never set.
     const pouch::GswEvent* event;
     if (event->CompareNo(as::string("STG3_34").c_str()) != -1) {
         msg = s_Rules[index].msg[2][1];
@@ -1095,8 +1127,10 @@ static void evt_tou_set_rule_result(s32 result) {
     as::Context::current()->done();
 }
 
+/** Notes that the fighter `idx` won the last match. */
 static void evt_tou_set_ranking_win(s32 idx) { evt_tou_set_ranking_win_lose(0, idx); }
 
+/** Notes that the fighter `idx` lost the last match. */
 static void evt_tou_set_ranking_lose(s32 idx) { evt_tou_set_ranking_win_lose(1, idx); }
 
 /** How many fighters can be met in an exhibition match. */

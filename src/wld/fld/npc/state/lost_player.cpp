@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-LostPlayer::LostPlayer(const char* name, s32 id) : State(name, id) {}
+LostPlayer::LostPlayer(const char* name, s32 id) : NpcState(name, id) {}
 
 /** The enemy has lost Mario and stops the chase. */
 void LostPlayer::enter(Npc* npc) {

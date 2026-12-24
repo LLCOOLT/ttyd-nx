@@ -9,13 +9,13 @@ namespace fld {
 namespace npc {
 namespace state {
 
-EventWait::EventWait(const char* name, s32 id) : State(name, id), m_Count(0) {}
+EventWait::EventWait(const char* name, s32 id) : NpcState(name, id), m_Count(0) {}
 
 void EventWait::exit(Npc* npc) {}
 
 /** Runs the main script while the event waits. */
 void EventWait::enter(Npc* npc) {
-    npc->m_ActionScripts.run(ACTION_TYPE_MAIN, 1);
+    npc->m_ActionScripts.run(ACTION_TYPE_MAIN, ACTION_RUN_CTRL_LEVEL1);
     npc->m_FallSpeed = 0.0f;
     m_Count = 0;
 }

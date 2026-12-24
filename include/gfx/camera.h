@@ -29,6 +29,7 @@ public:
      * members the controller reads have names.
      */
     struct Input {
+        /** What the input does, one bit each. */
         enum Flags {
             FLAG_FAST = 0x1,          // moves three times as fast
             FLAG_AIM = 0x400,         // the input moves the look-at point, not the camera
@@ -173,18 +174,22 @@ public:
     /** Moves the camera to its state, by `step` frames. */
     void update(f32 step);
     void updateFromState(f32 step, f32 frameStep);
-    /**
-     * Called with 2 when the field camera takes the controller: mode 2 blends toward the state, 0, 1 and 3
-     * jump to it.
-     */
+    /** How the camera moves; the first two leave it where it is. Unknown: what tells them apart. */
+    enum Mode {
+        MODE_STILL = 0,
+        MODE_STILL_1 = 1,
+        MODE_FOLLOW = 2,       // follows the state, starting from where the camera is (the field camera)
+        MODE_COPY_SOURCE = 3,  // hands its own view to m_Source
+    };
+    /** Sets how the camera moves (a Mode). Only MODE_FOLLOW blends towards the state. */
     void setMode(u32 mode);
 
     cam::CameraState* m_State = nullptr;  // 0x00
     Camera* m_Camera;                     // 0x08
-    u32 m_Mode = 0;                       // 0x10: 2 takes the state and the input, 3 copies m_Source
+    u32 m_Mode = 0;                       // 0x10: a Mode
     u8 pad_14[0x18 - 0x14];
-    Input* m_Target = nullptr;            // 0x18: the free camera's input; cleared by setMode(2)
-    cam::Viewproj* m_Source = nullptr;    // 0x20: mode 3 copies its view and projection
+    Input* m_Target = nullptr;            // 0x18: the free camera's input; cleared by setMode(MODE_FOLLOW)
+    cam::Viewproj* m_Source = nullptr;    // 0x20: the camera of MODE_COPY_SOURCE
     f32 m_BlendFrames = 0.0f;             // 0x28: frames the free camera's two buttons have been held
     f32 m_MoveSpeed = 0.2f;               // 0x2c
     f32 m_TurnSpeed = 1.0f;               // 0x30
@@ -195,6 +200,7 @@ public:
 };
 static_assert(sizeof(CameraController) == 0x48, "CameraController layout");
 
+/** A camera of the renderer, with the constant buffer the shaders read its matrices from. */
 class Camera : public cam::Viewproj, public DelayDelete {
 public:
     /** What a camera is created from (wld::GfxObj::initialize fills one per camera). */

@@ -7,9 +7,11 @@
 namespace snd {
 namespace fx {
 
+/** A reverb called `name` for `type` channels; the back end's class adds the toolkit's effect. */
 FxCpuReverb::FxCpuReverb(Manager* owner, const char* name, s32 type, const ReverbParam* param, s32 option)
     : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxCpuReverb::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -18,9 +20,11 @@ void FxCpuReverb::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** A reverb without a work buffer yet, for two channels at 48000 Hz. */
 FxCpuReverb::FxCpuReverb()
     : m_Reverb(), m_Param(), m_Channels(), m_Buffer(nullptr), m_BufferSize(0), m_ChannelCount(2), m_SampleRate(48000) {}
 
+/** Has nothing to free. */
 FxCpuReverb::~FxCpuReverb() {}
 
 /**

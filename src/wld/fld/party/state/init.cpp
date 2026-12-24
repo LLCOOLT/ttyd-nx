@@ -7,10 +7,11 @@ namespace fld {
 namespace party {
 namespace state {
 
-Init::Init(const char* name, s32 id) : State(name, id) {}
+Init::Init(const char* name, s32 id) : PartyState(name, id) {}
 
 void Init::enter(Party* party) {}
 
+/** Stands once the partner's first scripts are over. */
 void Init::update(Party* party) {
     if (party->m_ActionScripts.isBusy()) {
         return;

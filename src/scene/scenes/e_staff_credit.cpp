@@ -1,3 +1,5 @@
+// scene::scenes::E_StaffCredit: the staff credits, run by the script of the map end_00.
+
 #include "scene/scenes/e_staff_credit.h"
 
 #include <algorithm>
@@ -59,6 +61,7 @@ Scene* E_StaffCredit::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<E_StaffCredit>(name, 0x32, manager);
 }
 
+/** Removes the credits' messages and files and puts the volumes of the sounds back. */
 E_StaffCredit::~E_StaffCredit() {
     msg::g_Manager->deleteMessages();
     msg::g_Manager->releaseMapSlot();
@@ -79,7 +82,7 @@ enum {
     STEP_WAIT_LOAD = 2,  // enters end_00 once the resources are in
     STEP_WAIT_RES = 3,   // sets the map up once everything it loads is in
     STEP_RUN = 4,        // places the map and runs "void start()"
-    STEP_START_RUNS = 5,
+    STEP_START_RUNS = 5, // until that is done, then runs the credits
     STEP_MAIN_RUNS = 6,  // "void end_00::enter_staff_credit()" runs
     STEP_EXIT_RUNS = 9,  // "void exit()" runs, then the field ends
     STEP_WAIT_END = 10,  // waits for the field to be gone, then goes to the title
@@ -229,8 +232,7 @@ bool E_StaffCredit::exec() {
         m_Step = STEP_WAIT_END;
         return true;
     case STEP_WAIT_END:
-        // Kept (possibly original): __builtin_expect: without it this block is under 2% of the entry's
-        // frequency and the link keeps fade::Manager::clear a call (cold call site); main inlines it.
+        // Kept (possibly original): __builtin_expect: a hint that the resources are mostly in by now.
         if (gfx::g_Manager->m_DelayQueue.m_List.empty() && __builtin_expect(wld::res::g_ResManager->isLoaded(), 1)) {
             fade::g_Manager->clear(0);
             m_Manager->m_NextLabel = "*タイトル";

@@ -135,8 +135,10 @@ void winModelInit() {
             if (i == WIN_MENU_MARIO) {
                 for (s32 n = 1; n < 9; n++) {
                     std::string part = "Lct_Sp_Skill" + std::to_string(n);
-                    g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0, false, false, false);
-                    g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Type_MAR", 1, false, false, false);
+                    g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Default", 0,
+                                                                    false, false, false);
+                    g_WinModel.m_Menus[WIN_MENU_MARIO].playPartAnim(part.c_str(), "Btn_Select_Skill_Type_MAR", 1,
+                                                                    false, false, false);
                 }
             }
             if (i == WIN_MENU_PARTY) {
@@ -248,28 +250,28 @@ void winModelInit() {
         button.setup("Btn_Common_Log", root, scene);
         std::string locator;
         switch (i) {
-        case 0:
+        case WIN_LOG_PAGE_MAP:
             locator = "Lct_Btn_Map";
             break;
-        case 1:
+        case WIN_LOG_PAGE_ENEMY:
             locator = "Lct_Btn_ListEnemy";
             break;
-        case 2:
+        case WIN_LOG_PAGE_STONE:
             locator = "Lct_Btn_StarStone";
             break;
-        case 3:
+        case WIN_LOG_PAGE_BADGE:
             locator = "Lct_Btn_ListBadge";
             break;
-        case 4:
+        case WIN_LOG_PAGE_MEMO:
             locator = "Lct_Btn_Memo";
             break;
-        case 5:
+        case WIN_LOG_PAGE_FOOD:
             locator = "Lct_Btn_ListCook";
             break;
-        case 6:
+        case WIN_LOG_PAGE_ART:
             locator = "Lct_Btn_ArtGallery";
             break;
-        case 7:
+        case WIN_LOG_PAGE_SOUND:
             locator = "Lct_Btn_SoundGallery";
             break;
         }
@@ -425,11 +427,10 @@ void winMailUnitsHide(WinWork* wp) {
 /**
  * Shows the cursor finger once sheet `sheet` is in place; it stays hidden on a badge menu without badges.
  */
-// It is only inlined into winRootMain at the link, so it may belong to another file than this one.
 void winSheetIn(s32 sheet) {
     if (g_WinWork.sheets[sheet].menu == WIN_MENU_BADGE) {
         s32 count = 0;
-                const std::string* badges = pouch::g_PouchData->haveBadges;
+        const std::string* badges = pouch::g_PouchData->haveBadges;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
             if (badges[i] != "ITEM_NULL") {
                 count++;
@@ -443,12 +444,12 @@ void winSheetIn(s32 sheet) {
         __builtin_assume(static_cast<s16>(hidden) < -5);
         __builtin_assume(shown != 0x7fff);
         g_WinWork.flags = count < 1 ? hidden : shown;
-    } else if (g_WinWork.itemState - 201U >= 2) {
+    } else if (g_WinWork.itemState - static_cast<u32>(WIN_ITEM_STATE_LETTER) >= 2) {
         g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
     }
 }
 
-/** Opens the item window with the letter book over a thin black fade. */
+/** Opens the item window with the Luigi book over a thin black fade. */
 void winLugBookOpen(WinWork* wp) {
     WinModel& model = g_WinModel;
     math::Vec3 zero = math::Vec3Static::Zero();
@@ -576,11 +577,10 @@ void winMenuOut(WinWork* wp) {
     g_WinWork.flags |= WIN_CURSOR_HIDDEN;
 }
 
-namespace {
-
-}  // namespace
-
-/** Shows the tabs' buttons with tab `menu` selected (src/ui/hud/win_main.cpp). */
+/**
+ * Shows the menu of tab `tab` (a WinMenu) and its button as selected; the menu shown before stays until it has
+ * moved out.
+ */
 void winTabSelect(WinWork* wp, s32 tab) {
     WinModel& model = g_WinModel;
     if (wp->shownMenus[0] != tab) {
@@ -607,8 +607,9 @@ void winTabSelect(WinWork* wp, s32 tab) {
         if (wp->shownMenus[1] != WIN_MENU_PARTY) {
             model.m_Menus[WIN_MENU_PARTY].hideOutOfLine();
         }
-        model.m_Common.playPartAnim("Lct_Tab_Party", pouch::g_PouchData->getPartyCount() > 0 ? "Tab_Stt_Default" : "Tab_Stt_Disable",
-                                    3, false, false, false);
+        model.m_Common.playPartAnim(
+            "Lct_Tab_Party", pouch::g_PouchData->getPartyCount() > 0 ? "Tab_Stt_Default" : "Tab_Stt_Disable", 3, false, false,
+            false);
     }
 
     if (tab == WIN_MENU_ITEM) {
@@ -652,7 +653,7 @@ void winTabSelect(WinWork* wp, s32 tab) {
     }
 }
 
-/** Puts the star power gauge of Mario's page at `maxSp` and `sp` hundredths. */
+/** Shows `sp` of `maxSp` star power on Mario's page, both in hundredths of a star. */
 void winMarioSpAnim(WinWork* wp, s32 sp, s32 maxSp) {
     Layer& menu = g_WinModel.m_Menus[WIN_MENU_MARIO];
     menu.playAnim("MainMenu_MAR_SpOpen", 0, false, false, false);
@@ -664,8 +665,7 @@ void winMarioSpAnim(WinWork* wp, s32 sp, s32 maxSp) {
 }
 
 /**
- * Opens the item window at `pos` with nothing in it, and hides what it showed once its animation has ended,
- * or at once.
+ * Opens the item window at `pos` with nothing in it.
  */
 void winItemWindowOpen(WinWork* wp, math::Vec3 pos) {
     WinModel& model = g_WinModel;
@@ -682,7 +682,7 @@ void winItemWindowOpen(WinWork* wp, math::Vec3 pos) {
     }
 }
 
-/** Hides the item window once its closing animation has ended, or at once when `now`. */
+/** Hides what the item window shows once its closing animation has ended, or at once when `now`. */
 void winItemWindowClose(WinWork* wp, bool now) {
     if (!wp->itemWindowOpen) {
         return;
@@ -702,8 +702,7 @@ void winItemWindowClose(WinWork* wp, bool now) {
     wp->itemWindowOpen = false;
 }
 
-
-/** Stops the log's sounds, the first one last. */
+/** Stops the sounds of the crystal star page. */
 void winLogVoicesStop(WinWork* wp) {
     for (s32 i = 0; i < WIN_STONE_COUNT; i++) {
         if (wp->stoneVoices[i].isValid()) {
@@ -715,7 +714,7 @@ void winLogVoicesStop(WinWork* wp) {
     }
 }
 
-/** Closes the log's window, fades the menu's effects and stops the log's sounds. */
+/** Closes the log's window, fades the crystal stars' sparkles and stops their sounds. */
 void winLogWindowOut(WinWork* wp) {
     WinModel& model = g_WinModel;
     g_WinWork.cursorPosZ = 160.0f;
@@ -741,19 +740,20 @@ const char* const g_WinPartyLocators[1 + WIN_PARTY_CHR_COUNT] = {
 
 namespace {
 
-/** The partners' models in the party menu, normal and in dot mode, by party slot; Yoshi's by colour. */
+/** The partners' models in the party menu, by party id less one. */
 const char* const s_PartyChrNames[WIN_PARTY_CHR_COUNT] = {
     "Menu_Chr_Party_Christine", "Menu_Chr_Party_Nokotaro", "Menu_Chr_Party_Barrel",
     "Menu_Chr_Party_Yoshi",     "Menu_Chr_Party_Cloud",    "Menu_Chr_Party_Vivian",
     "Menu_Chr_Party_Chuchulina",
 };
-/** The partners' models in the party menu in dot mode, by party id (0 is none). */
+/** The partners' models in the party menu while Mario is the 8-bit one, by party id (0 is none). */
 const char* const s_PartyChrDotNames[1 + WIN_PARTY_CHR_COUNT] = {
     "None",
     "Menu_Chr_Party_Christine_Dot", "Menu_Chr_Party_Nokotaro_Dot", "Menu_Chr_Party_Barrel_Dot",
     "Menu_Chr_Party_Yoshi_Dot",     "Menu_Chr_Party_Cloud_Dot",    "Menu_Chr_Party_Vivian_Dot",
     "Menu_Chr_Party_Chuchulina_Dot",
 };
+/** Yoshi's models by his colour, while Mario is the 8-bit one and otherwise. */
 const char* const s_YoshiChrDotNames[7] = {
     "Menu_Chr_Party_Yoshi_Dot",  "Menu_Chr_Party_YoshiR_Dot", "Menu_Chr_Party_YoshiB_Dot",
     "Menu_Chr_Party_YoshiO_Dot", "Menu_Chr_Party_YoshiP_Dot", "Menu_Chr_Party_YoshiBL_Dot",
@@ -846,7 +846,7 @@ namespace {
 /** Lets go of what the emitters of the slot's effect follow, then kills the effect. */
 inline void KillSlot(WinSlot& slot) {
     if (slot.isValid()) {
-        // FAKE: winEffectUnbind is defined in another file so that it is inlined at link time.
+        // FAKE: winEffectUnbind is in another file, so that the compiler inlines it late, as in the original.
         winEffectUnbind(slot.ptr);
         if (slot.isValid()) {
             eft::g_Manager->killEffect(slot.ptr);
@@ -1115,13 +1115,14 @@ void winLogEnemyListOpen(WinWork* wp) {
 
 namespace {
 
-/** The crystal stars' sparkles and their models' animations, in the order they are found. */
+/** The crystal stars' sparkles, in the order in which the stars are found. */
 const char* const s_StoneEffects[WIN_STONE_COUNT] = {
     "Eff_CMN_FLD_Starstone_Kirakira_01_2D", "Eff_CMN_FLD_Starstone_Kirakira_02_2D",
     "Eff_CMN_FLD_Starstone_Kirakira_03_2D", "Eff_CMN_FLD_Starstone_Kirakira_04_2D",
     "Eff_CMN_FLD_Starstone_Kirakira_05_2D", "Eff_CMN_FLD_Starstone_Kirakira_06_2D",
     "Eff_CMN_FLD_Starstone_Kirakira_07_2D",
 };
+/** The animations that give the crystal stars' model each star's look. */
 const char* const s_StoneAnims[WIN_STONE_COUNT] = {
     "StarStone_Diamond", "StarStone_Emerald",  "StarStone_Gold",    "StarStone_Ruby",
     "StarStone_Sapphire", "StarStone_Garnet", "StarStone_Crystal",
@@ -1242,11 +1243,11 @@ void winLogListCursorAnim(WinWork* wp, s32 list, s32 row) {
         }
         model.m_LogListUnits[row].playAnim("Unit_List_Icon_Select", 2, false, false, false);
     }
-    // FAKE: winLogListSelect is defined in another file so that it is inlined at link time.
+    // FAKE: winLogListSelect is in another file, so that the compiler inlines it late, as in the original.
     winLogListSelect(list, row);
 }
 
-/** Moves the selected button of the memo's star piece and shine sprite lists to `index`. */
+/** Shows button `index` of the memo's star piece list as chosen, and the one before as not; -1 for none. */
 void winMemoStarPieceSelect(WinWork* wp, s32 index) {
     WinModel& model = g_WinModel;
     s32 prev = g_WinWork.memoStarPieceCursor;
@@ -1263,7 +1264,7 @@ void winMemoStarPieceSelect(WinWork* wp, s32 index) {
     g_WinWork.memoStarPieceCursor = index;
 }
 
-/** Shows button `index` of the shine sprite list as chosen, and the one before as not. */
+/** Shows button `index` of the memo's shine sprite list as chosen, and the one before as not; -1 for none. */
 void winMemoShineSelect(WinWork* wp, s32 index) {
     WinModel& model = g_WinModel;
     s32 prev = g_WinWork.memoShineCursor;
@@ -1281,8 +1282,8 @@ void winMemoShineSelect(WinWork* wp, s32 index) {
 }
 
 /**
- * Puts the point that the crystal star page turns around at `pos`, unless it is there already or is not a
- * number; one far off the screen is clamped.
+ * Sends the menu's cursor finger to `pos` on the screen, unless `pos` is not a number; a place far off the screen
+ * is clamped.
  */
 void winCursorPosSet(WinWork* wp, const nn::util::Vector3f& pos) {
     float32x4_t v = pos._v;
@@ -1301,7 +1302,7 @@ void winCursorPosSet(WinWork* wp, const nn::util::Vector3f& pos) {
     }
 }
 
-/** Moves the centre of the crystal star page to where its locator is. */
+/** Sends the cursor finger to the crystal star page's locator for it. */
 // FAKE: noinline: the original calls it as a function from winLogStarStoneMain.
 __attribute__((noinline)) void winLogStarStoneCursorUpdate(WinWork* wp) {
     Layer& page = g_WinModel.m_LogStarStone;
@@ -1313,7 +1314,7 @@ __attribute__((noinline)) void winLogStarStoneCursorUpdate(WinWork* wp) {
                                                         : static_cast<const nn::util::Vector3f&>(locator->m_WorldPos));
 }
 
-/** Shows the mail list's units from mail `top`. */
+/** Shows the units that have a letter when the mail list starts at letter `top`, and hides the others. */
 void winMailUnitsUpdate(WinWork* wp, s32 top) {
     for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
         Layer& unit = g_WinModel.m_MailUnits[i];
@@ -1348,14 +1349,13 @@ void winMailUnitSelect(WinWork* wp, s32 index) {
 }
 
 /**
- * Puts the scroll bar of the log's list or of the memo's list on locator `part` at row `top` of `count`,
- * `visible` rows shown.
+ * Puts the scroll bar of the log's badge or recipe list at row `top` of `count`, `visible` rows shown.
  */
 void winLogListScrollBar(WinWork* wp, s32 top, s32 count, s32 visible) {
     winScrollBar(g_WinModel.m_LogList.findPartModel("Lct_Scroll"), top, count, visible, "Scroll_L");
 }
 
-/** Sets the scroll bar of part `part` of the memo page. */
+/** Puts the scroll bar on locator `part` of the memo page at row `top` of `count`, `visible` rows shown. */
 void winMemoScrollBar(WinWork* wp, const std::string& part, s32 top, s32 count, s32 visible) {
     winScrollBar(g_WinModel.m_LogMemo.findPartModel(part.c_str()), top, count, visible, "Scroll_L");
 }
@@ -1410,7 +1410,8 @@ void winMailListScroll(WinWork* wp, f32* scroll, s32* top, s32 row, s32 cursor) 
         WinWork* unset;
         winMailListUpdate(unset, newTop);
         s32 distance = newTop - row;
-        if (static_cast<s32>(distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 && g_WinWork.itemState != WIN_ITEM_STATE_TABS &&
+        if (static_cast<s32>(distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1 &&
+            g_WinWork.itemState != WIN_ITEM_STATE_TABS &&
             g_WinWork.itemState != WIN_ITEM_STATE_SORT) {
             winMailUnitSelect(wp, cursor - newTop + 1);
         }
@@ -1504,8 +1505,7 @@ s32 winGetGalleryChapter() {
 }
 
 /**
- * Clears count gallery lists (the art's and the sound's): a helper so that each list's clear is its own loop,
- * as in the game.
+ * Clears the `count` lists of a gallery (the art's or the sound's), one for each chapter.
  */
 inline void winGalleryListClear(WinGalleryList* lists, s32 count) {
     for (s32 i = 0; i < count; i++) {
@@ -1536,11 +1536,11 @@ void winReInit(WinWork* wp) {
     wp->stickHold = 0;
     wp->repeat = 0;
     wp->stickRepeat = 0;
-    wp->lectureStep = 0;
+    wp->lectureStep = WIN_LECTURE_STEP_R1;
     wp->openPage = 0;
     wp->openRequested = false;
-    wp->openTimer = 0;
-    wp->state = 0;
+    wp->openStep = WIN_OPEN_STEP_CLOSED;
+    wp->state = WIN_STATE_OPEN;
     wp->lockCount = 0;
     wp->workBlock = nullptr;
     wp->rootStarted = false;
@@ -1551,7 +1551,7 @@ void winReInit(WinWork* wp) {
         tab.menu = 0;
         tab.x = 0.0f;
         tab.y = 0.0f;
-        tab.state = 0;
+        tab.state = WIN_TAB_STATE_OPEN;
         tab.timer = 0;
         tab.msg = nullptr;
     }
@@ -1560,8 +1560,8 @@ void winReInit(WinWork* wp) {
         sheet.menu = 0;
         sheet.x = 0.0f;
         sheet.y = 0.0f;
+        sheet.state = WIN_SHEET_STATE_OPEN;
         sheet.timer = 0;
-        sheet.step = 0;
     }
     wp->sortReturnState = 0;
     wp->rootTextX = 0.0f;
@@ -1584,7 +1584,7 @@ void winReInit(WinWork* wp) {
     wp->sortToY = 0.0f;
     wp->sortCursor = 0;
     wp->sortCount = 0;
-    wp->sortBusy = 0;
+    wp->sortState = WIN_SORT_STATE_CLOSED;
     wp->sortDescending = 0;
     wp->sortKind = 0;
     // FAKE: the last four kinds before the flags and the first four after them: the original's store order.
@@ -1614,7 +1614,7 @@ void winReInit(WinWork* wp) {
     }
     wp->partyFront = 0;
     wp->partyTimer = 0.0f;
-    wp->partyState = 0;
+    wp->partyState = WIN_PARTY_STATE_WHEEL;
     wp->partySkillCount = 0;
     wp->partySkill = 0;
     wp->itemState = 0;
@@ -1668,8 +1668,8 @@ void winReInit(WinWork* wp) {
         wp->logTexts[i].text.clear();
         wp->logTexts[i].enabled = false;
     }
-    wp->logMapPlateState = 0;
-    wp->logMapState = 0;
+    wp->logMapPlateState = WIN_LOG_MAP_PLATE_OUT;
+    wp->logMapState = WIN_LOG_MAP_STATE_MOVE;
     wp->logMapOpen = false;
     wp->logEntries.clear();
     wp->logMapScroll = math::Vec3Static::Zero();
@@ -1746,7 +1746,7 @@ void winReInit(WinWork* wp) {
     wp->soundTracks.clear();
     wp->soundTitleScroll = 0.0f;
     wp->settingCursor = 0;
-    wp->settingState = 0;
+    wp->settingState = WIN_SETTING_STATE_PAGE;
     wp->settingTitleBackStep = 0;
     wp->settingSelector = nullptr;
     wp->message.reset();
@@ -1773,7 +1773,8 @@ __attribute__((noinline)) void winFadeThinOut() {
  * bones are calculated, the locator is made and looked up again.
  */
 // FAKE: always_inline, so that the menu loop below holds a copy for each menu as in the original.
-inline __attribute__((always_inline)) const nn::util::MatrixRowMajor4x3fType* GetLocatorWorldMtx(Layer& layer, const char* name) {
+inline __attribute__((always_inline)) const nn::util::MatrixRowMajor4x3fType* GetLocatorWorldMtx(
+    Layer& layer, const char* name) {
     BindModel* model = layer.m_Model;
     if (model != nullptr) {
         gfx::lct::Locator* locator = model->findLocator(name);
@@ -1857,7 +1858,7 @@ void winModelUpdate() {
 
 /**
  * Whether the pause menu may open now: not while hidden, while Mario cannot act, while one of the two field
- * managers is busy, or while the key 0x1000 is held.
+ * managers is busy, or while L is held.
  */
 bool winCanOpen() {
     if (g_WinWork.flags & WIN_HIDDEN) {
@@ -1865,7 +1866,8 @@ bool winCanOpen() {
     }
     if (wld::fld::g_Manager != nullptr && wld::fld::g_Manager->m_PlayerManager != nullptr &&
         wld::fld::g_Manager->m_PlayerManager->find("mario") != nullptr) {
-        if (wld::fld::g_Manager->m_PlayerManager->find("mario")->m_SystemCtrl->type != 0) {
+        if (wld::fld::g_Manager->m_PlayerManager->find("mario")->m_SystemCtrl->type !=
+        wld::fld::player::SYSTEM_CTRL_NONE) {
             return false;
         }
         if (!wld::fld::g_Manager->m_PlayerManager->find("mario")->canAct()) {
@@ -1878,7 +1880,7 @@ bool winCanOpen() {
     if (fade::g_Manager->m_Fades[1] != nullptr && !fade::g_Manager->m_Fades[1]->isEnd()) {
         return false;
     }
-    return !(pouch::g_PouchData->buttonHold[0] & 0x1000);
+    return !(pouch::g_PouchData->buttonHold[0] & WIN_KEY_L_ONLY);
 }
 
 /**
@@ -1902,24 +1904,24 @@ void winMain() {
     wp->repeat = pouch->stickTrigger;
     wp->stickRepeat = pouch->stickRepeat[0];
     // The direction buttons count as the stick's directions too, left and right also as themselves.
-    wld::SetKeyDir(wp->stickHold, wp->hold, 0x10, 0x40000);
-    wld::SetKeyDir(wp->stickHold, wp->hold, 0x20, 0x80000);
-    wld::SetKeyDir(wp->stickHold, wp->hold, 0x40, 0x10000);
-    wld::SetKeyDir(wp->stickHold, wp->hold, 0x80, 0x20000);
-    wld::SetKeyDir(wp->repeat, wp->trigger, 0x10, 0x40000);
-    wld::SetKeyDir(wp->repeat, wp->trigger, 0x20, 0x80000);
-    wld::SetKeyDir(wp->repeat, wp->trigger, 0x40, 0x10000);
-    wld::SetKeyDir(wp->repeat, wp->trigger, 0x80, 0x20000);
-    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x10, 0x40000);
-    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x20, 0x80000);
-    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x40, 0x10000);
-    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x80, 0x20000);
-    wld::SetKeyDir(wp->stickHold, wp->hold, 0x10, 0x10);
-    wld::SetKeyDir(wp->stickHold, wp->hold, 0x20, 0x20);
-    wld::SetKeyDir(wp->repeat, wp->trigger, 0x10, 0x10);
-    wld::SetKeyDir(wp->repeat, wp->trigger, 0x20, 0x20);
-    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x10, 0x10);
-    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, 0x20, 0x20);
+    wld::SetKeyDir(wp->stickHold, wp->hold, WIN_KEY_PAD_LEFT, WIN_KEY_STICK_LEFT);
+    wld::SetKeyDir(wp->stickHold, wp->hold, WIN_KEY_PAD_RIGHT, WIN_KEY_STICK_RIGHT);
+    wld::SetKeyDir(wp->stickHold, wp->hold, WIN_KEY_PAD_UP, WIN_KEY_STICK_UP);
+    wld::SetKeyDir(wp->stickHold, wp->hold, WIN_KEY_PAD_DOWN, WIN_KEY_STICK_DOWN);
+    wld::SetKeyDir(wp->repeat, wp->trigger, WIN_KEY_PAD_LEFT, WIN_KEY_STICK_LEFT);
+    wld::SetKeyDir(wp->repeat, wp->trigger, WIN_KEY_PAD_RIGHT, WIN_KEY_STICK_RIGHT);
+    wld::SetKeyDir(wp->repeat, wp->trigger, WIN_KEY_PAD_UP, WIN_KEY_STICK_UP);
+    wld::SetKeyDir(wp->repeat, wp->trigger, WIN_KEY_PAD_DOWN, WIN_KEY_STICK_DOWN);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, WIN_KEY_PAD_LEFT, WIN_KEY_STICK_LEFT);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, WIN_KEY_PAD_RIGHT, WIN_KEY_STICK_RIGHT);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, WIN_KEY_PAD_UP, WIN_KEY_STICK_UP);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, WIN_KEY_PAD_DOWN, WIN_KEY_STICK_DOWN);
+    wld::SetKeyDir(wp->stickHold, wp->hold, WIN_KEY_PAD_LEFT, WIN_KEY_PAD_LEFT);
+    wld::SetKeyDir(wp->stickHold, wp->hold, WIN_KEY_PAD_RIGHT, WIN_KEY_PAD_RIGHT);
+    wld::SetKeyDir(wp->repeat, wp->trigger, WIN_KEY_PAD_LEFT, WIN_KEY_PAD_LEFT);
+    wld::SetKeyDir(wp->repeat, wp->trigger, WIN_KEY_PAD_RIGHT, WIN_KEY_PAD_RIGHT);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, WIN_KEY_PAD_LEFT, WIN_KEY_PAD_LEFT);
+    wld::SetKeyDir(wp->stickRepeat, wp->triggerRepeat, WIN_KEY_PAD_RIGHT, WIN_KEY_PAD_RIGHT);
     if (wp->lockCount >= 1) {
         wp->hold = 0;
         wp->trigger = 0;
@@ -1937,10 +1939,11 @@ void winMain() {
             wp->repeat = 0;
             wp->stickRepeat = 0;
         } else {
+            // The lecture of the menu wants R three times, then A, and ends when the menu closes.
             switch (wp->lectureStep) {
-            case 0:
-            case 1:
-            case 2:
+            case WIN_LECTURE_STEP_R1:
+            case WIN_LECTURE_STEP_R2:
+            case WIN_LECTURE_STEP_R3:
                 wp->hold = 0;
                 wp->trigger &= WIN_KEY_R;
                 wp->triggerRepeat = 0;
@@ -1951,7 +1954,7 @@ void winMain() {
                     wp->lectureStep++;
                 }
                 break;
-            case 3:
+            case WIN_LECTURE_STEP_A:
                 wp->hold = 0;
                 wp->trigger &= WIN_KEY_A;
                 wp->triggerRepeat = 0;
@@ -1959,20 +1962,20 @@ void winMain() {
                 wp->repeat = 0;
                 wp->stickRepeat = 0;
                 if (wp->trigger != 0) {
-                    wp->lectureStep = 4;
+                    wp->lectureStep = WIN_LECTURE_STEP_CLOSE;
                 }
                 break;
-            case 4:
-                if (wp->state >= 20) {
-                    wp->lectureStep = 5;
+            case WIN_LECTURE_STEP_CLOSE:
+                if (wp->state >= WIN_STATE_CLOSE) {
+                    wp->lectureStep = WIN_LECTURE_STEP_END;
                 }
                 break;
             }
         }
     }
 
-    switch (wp->openTimer) {
-    case 0:
+    switch (wp->openStep) {
+    case WIN_OPEN_STEP_CLOSED:
         if (wp->flags & WIN_HIDDEN) {
             wp->openPage = 0;
         } else {
@@ -1984,15 +1987,15 @@ void winMain() {
         for (s32 i = 0; i < 4; i++) {
             pouch->cameraShake[i] = 2;
         }
-        wp->state = 0;
+        wp->state = WIN_STATE_OPEN;
         if (std::strncmp(pouch->mapName.c_str(), "yuu_", 4) == 0) {
-            wp->openTimer = 401;
+            wp->openStep = WIN_OPEN_STEP_STOPPED;
         } else {
-            wp->openTimer = 1;
+            wp->openStep = WIN_OPEN_STEP_LOAD;
             winOpen();
         }
         break;
-    case 1: {
+    case WIN_OPEN_STEP_LOAD: {
         bool loaded = true;
         for (s32 i = 0; i < WIN_PARTY_CHR_COUNT; i++) {
             if (!g_WinModel.m_PartyChrs[1 + i].isLoaded()) {
@@ -2010,28 +2013,28 @@ void winMain() {
             }
         }
         if (loaded) {
-            wp->openTimer++;
+            wp->openStep++;
         }
         break;
     }
-    case 2:
+    case WIN_OPEN_STEP_RUN:
         switch (winRootMain(wp)) {
         case -1:
-            wp->openTimer++;
+            wp->openStep++;
             break;
         case -2:
-            wp->openTimer = 100;
+            wp->openStep = WIN_OPEN_STEP_CHANGE_PARTY;
             break;
         case -3:
             if (wp->useItem == wld::fld::data::GetItemIndex("ITEM_KEY_GHOST_DIARY")) {
-                wp->openTimer = 300;
+                wp->openStep = WIN_OPEN_STEP_DIARY;
             } else {
-                wp->openTimer = 200;
+                wp->openStep = WIN_OPEN_STEP_USE_ITEM;
             }
             break;
         }
         break;
-    case 3: {
+    case WIN_OPEN_STEP_END: {
         StatusValues values;
         GetStatusValues(&values);
         StatusValues& shown = g_StatusWork.shown;
@@ -2050,16 +2053,16 @@ void winMain() {
         }
         winOpenFinalize();
         wp->flags = 0;
-        wp->openTimer = 0;
+        wp->openStep = WIN_OPEN_STEP_CLOSED;
         return;
     }
     }
 
-    switch (wp->openTimer) {
-    case 100:
-        wp->openTimer = 101;
+    switch (wp->openStep) {
+    case WIN_OPEN_STEP_CHANGE_PARTY:
+        wp->openStep = WIN_OPEN_STEP_CHANGE_PARTY_RUN;
         // fall through
-    case 101: {
+    case WIN_OPEN_STEP_CHANGE_PARTY_RUN: {
         {
             as::ContextHandle ctx = as::g_Manager->createNamedContext(
                 "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
@@ -2070,31 +2073,31 @@ void winMain() {
                 as::g_Manager->executeContext(ctx);
             }
         }
-        wp->openTimer = 3;
+        wp->openStep = WIN_OPEN_STEP_END;
         return;
     }
-    case 200:
-        wp->openTimer = 201;
+    case WIN_OPEN_STEP_USE_ITEM:
+        wp->openStep = WIN_OPEN_STEP_USE_ITEM_END;
         pouch::g_PouchData->removeItemIndex(wld::fld::data::GetItemName(wp->useItem), wp->useItemSlot);
         break;
-    case 201:
-        wp->openTimer = 3;
+    case WIN_OPEN_STEP_USE_ITEM_END:
+        wp->openStep = WIN_OPEN_STEP_END;
         return;
-    case 300: {
+    case WIN_OPEN_STEP_DIARY: {
         as::ContextHandle ctx = as::g_Manager->createNamedContext(
             "evt_diary", wld::fld::g_Manager->m_GmapManager->getGmap()->getScript(), "void rsh::evt_diary()", 0, 0x40,
             2);
-        wp->openTimer++;
+        wp->openStep++;
         break;
     }
-    case 301:
-        wp->openTimer = 3;
+    case WIN_OPEN_STEP_DIARY_END:
+        wp->openStep = WIN_OPEN_STEP_END;
         return;
-    case 400:
-        wp->openTimer = 401;
+    case WIN_OPEN_STEP_STOP:
+        wp->openStep = WIN_OPEN_STEP_STOPPED;
         return;
     }
-    if (wp->openTimer == 2) {
+    if (wp->openStep == WIN_OPEN_STEP_RUN) {
         winRootDisp(0, wp);
     }
 }
@@ -2172,7 +2175,7 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
     return width;
 }
 
-/** The width that message `msgLabel` would print with two values on the same kind of node, 0 for no node. */
+/** The width that message `msgLabel` would print with the two values on node `node` of `part`, 0 for no node. */
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      s32 value0, s32 value1) {
     (void)wp;
@@ -2209,7 +2212,8 @@ inline void PrintMenuText(msg::TextWriter* writer, const char16_t* text, s32 len
 
 /** Sets menu `menu`'s text `node` ("part/node" too) from message `msgLabel` with two values. */
 // FAKE: noinline: the original calls it as a function, and clang would inline it.
-__attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char* node, const char* msgLabel, s32 value0, s32 value1) {
+__attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char* node, const char* msgLabel,
+                                              s32 value0, s32 value1) {
     (void)wp;
     Layer& layer = g_WinModel.m_Menus[menu];
     if (layer.m_Parts.empty()) {
@@ -2233,8 +2237,8 @@ __attribute__((noinline)) void winMenuSetText(WinWork* wp, s32 menu, const char*
 }
 
 /**
- * winCalcTextWidth with a text for its value, 0 while the layer is not built. Like the next four functions it
- * is only inlined into the menus' files at the link.
+ * The width message `msgLabel` with `text` for its value takes on node `node` of part `part` of `layer`
+ * (winCalcTextWidth), 0 while the layer is not built.
  */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    const char* text) {
@@ -2353,8 +2357,8 @@ void winLogStarStonePlace(WinWork*, f32 angle) {
     static const f32 s_Offsets[7] = {0.0f, 0.3f, 0.9f, 0.5f, 0.1f, 0.8f, 0.6f};
     for (s32 i = 0; i < 7; i++) {
         Layer& stone = model.m_Stones[i];
-        // FAKE: isVisible is isShown as a function of another file: it is inlined only at the link, which keeps
-        // a single counter in this loop.
+        // FAKE: isVisible is isShown under a second name in another file: with isShown itself the compiler gives this
+        // loop a second counter, which the original does not have.
         if (!stone.isVisible()) {
             continue;
         }
@@ -2454,7 +2458,7 @@ void setLayerText(Layer* layer, const std::string& node, const std::string& msgL
     writer->EndPrint();
 }
 
-/** Shows enemy `enemy`'s picture in the tattle log's thumbnail, or the unknown one for -1. */
+/** Shows the picture of enemy `enemy` beside the tattle log's list, or the unknown one for -1. */
 void winLogEnemyThumbSet(WinWork* wp, s32 enemy) {
     (void)wp;
     Layer& list = g_WinModel.m_LogListEnemy;
@@ -2614,10 +2618,11 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
         s32 pages = (count - 1) / visible + 1;
         winScrollBar(layer.findPartModel("Lct_Scroll"), row, pages, rows, "Scroll_L");
         s32 distance = newTop - row;
-        // FAKE: branch weights: they decide the block order and which values the compiler keeps in registers.
+        // FAKE: branch weights: they put the code in the original's order.
         bool near = (distance < 0 ? 0u - static_cast<u32>(distance) : static_cast<u32>(distance)) <= 1;
         if (__builtin_expect_with_probability(near, 1, 0.75) &&
-            __builtin_expect_with_probability(static_cast<u32>(g_WinWork.logState) - WIN_LOG_STATE_LIST_SORT >= 2, 1, 0.667)) {
+            __builtin_expect_with_probability(
+                static_cast<u32>(g_WinWork.logState) - WIN_LOG_STATE_LIST_SORT >= 2, 1, 0.667)) {
             winLogListCursorAnim(wp, list, cursor + visible - newTop * visible);
         }
     }
@@ -2640,8 +2645,7 @@ void winLogListScroll(WinWork* wp, s32 list, f32* scroll, s32* top, s32 row, s32
     }
 }
 
-// ---- The log's lists and memo, the badge and item units, the mail list and the open letter. Names invented
-// after the layouts they work on (NAME_PROVENANCE.md).
+// ---- The log's lists and memo, the badge and item units, the mail list and the open letter.
 
 /**
  * The index of the icon called `name` in the HUD's icon archive, of its 3D set with `is3d` (src/ui/hud/status_bar.cpp).
@@ -2660,8 +2664,7 @@ inline const wld::fld::item::ItemData* WinItemData(s32 id) {
 }  // namespace
 
 /** The data of the letter called `name`, or null. */
-// FAKE: `weak` and not in the anonymous namespace: it is then inlined only at the link, which keeps the order
-// in which its callers build their strings. It takes the string, not its characters.
+// FAKE: `weak`, so that the compiler inlines it late: its callers then build their strings in the original's order.
 __attribute__((weak)) const wld::fld::data::UIMailData* WinFindMailData(const std::string& text) {
     const char* name = text.c_str();
     if (name == nullptr) {
@@ -2805,8 +2808,7 @@ inline void StopPartAnim(Layer& layer, const char* part) {
 }  // namespace
 
 /**
- * Shows the units of the badge (`list` 0) or recipe (1) log list from row `top` of `columns`, and the preview
- * of item `id`.
+ * Shows the units of the badge (`list` 0) or recipe (1) log list from row `top` on, with `columns` in a row.
  */
 void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
     std::string unit = "Unit_List_Frame_";
@@ -2865,7 +2867,7 @@ void winLogListUnitsUpdate(WinWork* wp, s32 list, s32 top, s32 columns) {
     }
 }
 
-/** Shows item `id` large beside the badge or recipe list. */
+/** Shows the item with index `id` large beside the badge or recipe list, or as unknown when never collected. */
 void winLogListPreviewShow(WinWork* wp, s32 id) {
     Layer& list = g_WinModel.m_LogList;
     if (list.m_Parts.empty()) {
@@ -2898,7 +2900,7 @@ inline math::Vec3 Vec2ToVec3(const math::Vec2& v) { return math::Vec3(v.x, v.y, 
 
 }  // namespace
 
-/** Opens the log's memo page with its lists' first titles. */
+/** Opens the log's memo page with the first titles of its star piece and shine sprite lists. */
 void winLogMemoOpen(WinWork* wp) {
     WinModel& model = g_WinModel;
     winLogPagesHide(wp);
@@ -2966,7 +2968,7 @@ void winMemoPrintText(WinWork* wp, const std::string& node, const std::string& l
     memo.printText(node, label, pos, width, height, label2);
 }
 
-/** Prints message `label` in a text box of the memo page, in narrow letters. */
+/** Prints message `label` in the text box of node `node` of the memo page, in narrow letters. */
 void winMemoTextBox(WinWork* wp, const std::string& node, const std::string& label, math::Vec3 origin,
                     s32 option0, s32 option1, const std::string& style) {
     Layer& memo = g_WinModel.m_LogMemo;
@@ -3330,7 +3332,6 @@ const std::string& winHaveItemName(s32 slot) {
 }
 
 /** Shows item `id` on unit `index` of the item menu's list `list`. */
-// The first two arguments passed on are not read by winItemUnitSet.
 void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos, s32 id) {
     winItemUnitSet(wp, list, pos, id, &g_WinModel.m_ItemUnits[list != WIN_ITEM_LIST_ITEM][index], "Txt_",
                    "MainMenuItem_Name", true);
@@ -3357,7 +3358,10 @@ inline void PrintExpanded(msg::TextWriter* writer, const char16_t* text, s32 len
     PrintExpanded(writer, text, length, gray ? nn::util::Color4u8::ConstantGray : nn::util::Color4u8::ConstantBlack);
 }
 
-/** Shows badge `id` on badge unit `index`. */
+/**
+ * Shows badge `id` on badge unit `index` of the menu, or of the list of badges worn with `window`: its name, its
+ * `bp` cost and whether it is worn, too costly (`disabled`), under the cursor or new.
+ */
 void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window, s32 bp, bool equipped,
                      bool disabled, bool selected, bool isNew) {
     Layer& unit = window ? g_WinModel.m_BadgeWindowUnits[index % WIN_BADGE_UNIT_COUNT]
@@ -3381,7 +3385,8 @@ void winBadgeUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, bool window
         if (equipped) {
             unit.playAnim("Btn_Select_Badge_EquipSelect", 0, false, false, false);
         } else {
-            unit.playAnim(disabled ? "Btn_Select_Badge_DisableSelect" : "Btn_Select_Badge_Select", 0, false, false, false);
+            unit.playAnim(disabled ? "Btn_Select_Badge_DisableSelect" : "Btn_Select_Badge_Select", 0, false, false,
+                          false);
         }
     }
     if (!unit.m_Parts.empty()) {
@@ -3470,7 +3475,7 @@ inline __attribute__((always_inline)) void SetMailUnit(Layer& unit, s32 index) {
 
 }  // namespace
 
-/** Sets up the units of the mail list from letter `top` on. */
+/** Sets up the units of the mail list from the first letter on, none of them selected. */
 void winMailUnitsSet(WinWork* wp) {
     WinModel& model = g_WinModel;
     if (model.m_Menus[WIN_MENU_ITEM].m_Parts.empty()) {
@@ -3487,7 +3492,7 @@ void winMailUnitsSet(WinWork* wp) {
     winMailUnreadUpdate();
 }
 
-/** Shows each visible letter as opened or not, from letter `top` on. */
+/** Shows on each unit of the mail list whether its letter is opened and looked at, from letter `top` on. */
 void winMailStatesUpdate(WinWork* wp, s32 top) {
     for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++, top++) {
         if (top <= 0 || top > g_WinWork.mailCount) {
@@ -3540,7 +3545,7 @@ void winMailUnreadUpdate() {
 /** Shows the mail list's units from letter `cursor` on. */
 void winMailListUpdate(WinWork* wp, s32 cursor) {
     for (s32 i = 0; i < WIN_MAIL_UNIT_COUNT; i++) {
-        // FAKE: the original tests the log list's units here, not the mail units.
+        // BUG: tests the unit of the log's list, not the mail's.
         if (g_WinModel.m_LogListUnits[i].m_Parts.empty()) {
             continue;
         }
@@ -3613,7 +3618,10 @@ inline UI* FindNodeUI(Layer& layer, const std::string& node) {
     return layer.findUI(part.c_str(), name.c_str());
 }
 
-/** Opens the window of the letter under the cursor. */
+/**
+ * Opens the window with letter `mail`: its title, sender, text and picture. A completion letter gives its prize.
+ * `top`, `row` and `cursor` say which unit of the mail list is pushed.
+ */
 void winMailOpen(WinWork* wp, const wld::fld::data::UIMailData* mail, s32 top, s32 row, s32 cursor) {
     if (mail == nullptr) {
         return;
@@ -3798,7 +3806,7 @@ void winMailScroll(WinWork* wp, const wld::fld::data::UIMailData* mail, f32 scro
     } else {
         window.hideLocator("Lct_Scroll");
     }
-    winScrollBar(window.findPartModel("Lct_Scroll"), static_cast<s32>(scroll), static_cast<s32>(length + image), 0x244,
+    winScrollBar(window.findPartModel("Lct_Scroll"), static_cast<s32>(scroll), static_cast<s32>(length + image), 580,
                  "Scroll_LL");
 }
 

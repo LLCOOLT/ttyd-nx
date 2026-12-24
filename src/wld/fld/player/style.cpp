@@ -13,7 +13,7 @@ namespace player {
 bool SwitchOff() { return false; }
 
 /** Sets how far Mario is into a gap (MoveWork::slitDepth). */
-// FAKE: helpers of Player::updateVisibility (player.cpp), here so that they are functions of their own there.
+// FAKE: helpers of Player::update (player.cpp), here so that they are functions of their own there.
 void SetSlitDepth(s32 depth) { g_MoveWork.slitDepth = depth; }
 bool IsNot(bool value) { return !value; }
 

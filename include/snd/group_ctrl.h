@@ -32,10 +32,20 @@ namespace data {
 
 /**
  * An entry of "snd::data::s_ctrlBgmDataList": a "ctrl" music, whose parts are the six channels of
- * one entry. Only one part is heard at a time; ChangeCtrlBGM moves to another on a beat, through
- * an optional bridge voice ("BGM_Bridge").
+ * one entry. The parts take turns: ChangeCtrlBGM moves to another on a beat, through an optional
+ * bridge voice ("BGM_Bridge").
  */
 struct CtrlBgmData {
+    /** When a part may be left. */
+    enum Timing {
+        // When a measure (of four beats) ends.
+        TIMING_MEASURE = 0,
+        // On any beat.
+        TIMING_BEAT = 1,
+        // On every other beat.
+        TIMING_HALF_MEASURE = 2,
+    };
+
     const char* name;
     s32 m_Bpm;
     // Beats in a measure.
@@ -49,7 +59,7 @@ struct CtrlBgmData {
     s32 m_FadeOutBeats[6];
     // The fade-out time of each part, in milliseconds.
     s32 m_FadeTimes[6];
-    // When a part may be left: 0 on a measure, 1 on any beat, 2 on every other beat.
+    // The Timing of each part.
     s32 m_ChangeTimings[6];
 };
 static_assert(sizeof(CtrlBgmData) == 0xd0, "CtrlBgmData size");

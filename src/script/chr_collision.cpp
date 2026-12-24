@@ -200,13 +200,13 @@ static f32 GetSurfaceHeight(ChrHandle handle) {
 /** Whether the surface at the character is water. */
 static bool IsInWaterSurface_Water(ChrHandle handle) {
     as::Context::current()->done();
-    return handle->m_SurfaceMaterial == wld::chr::SURFACE_WATER;
+    return handle->m_SurfaceMaterial == wld::chr::COL_MATERIAL_WATER;
 }
 
 /** Whether the surface at the character is the second kind of water. */
 static bool IsInWaterSurface_WaterSorp(ChrHandle handle) {
     as::Context::current()->done();
-    return handle->m_SurfaceMaterial == wld::chr::SURFACE_WATER_SORP;
+    return handle->m_SurfaceMaterial == wld::chr::COL_MATERIAL_WATERSOAP;
 }
 
 /** The material of the ground under the character. */
@@ -223,7 +223,7 @@ static bool IsInWaterSurface(ChrHandle handle) {
         return false;
     }
     s32 material = chr->m_SurfaceMaterial;
-    return material == wld::chr::SURFACE_WATER || material == wld::chr::SURFACE_WATER_SORP;
+    return material == wld::chr::COL_MATERIAL_WATER || material == wld::chr::COL_MATERIAL_WATERSOAP;
 }
 
 /** The size of the character's hit shape. */
@@ -464,7 +464,7 @@ static void EnableChrPush(ChrHandle handle) {
     u32 index = handle.m_Index;
     util::HandleSlot* slots = util::g_HandleSlots[handle.m_Type];
     Chr* chr = static_cast<Chr*>(slots[index].object);
-    const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getDefaultParam());
+    const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getChrType());
     if (!type->isKindOf(wld::fld::party::Party::GetStaticType())) {
         collision::hit::ShapeObj* part = wld::chr::FindPart(chr->m_HitShape, ".");
         if (part->m_Active) {

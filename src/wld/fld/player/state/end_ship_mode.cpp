@@ -26,7 +26,7 @@ void EndShipMode::postCollision(Player* player) {}
 
 /** The boat is over; Mario's effects may show again. */
 void EndShipMode::exit(Player* player) {
-    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_SystemCtrl->partyHelloPending = true;
     player->m_EraseEffectForPlaceShip = false;
 }
 
@@ -65,7 +65,7 @@ bool IsAnimeAtEnd(Player* player) {
  * camera's next blend takes over.
  */
 void EndShipMode::enter(Player* player) {
-    m_Step = 1;
+    m_Step = END_SHIP_STEP_BEGIN;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
         snd::slot::SetLPF("BGM", 0.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
     }
@@ -105,18 +105,17 @@ static void ReturnToStop(Player* player) {
 }
 
 /**
- * The steps: 2 the boat's unfolding (the position moved back off the boat's centre), 3 its
- * animation, 4 the paper's end (to the back when m_LandDir is 180 or more), 5 its animation,
- * 6 the plain motion again and the stay (or the stop it came from, outside a lecture).
+ * The boat unfolds (the position moves back off its centre), the sheet of paper turns into Mario (seen from the
+ * back when m_LandDir is 180 or more), and he stands, or goes back to the stop he came from outside a lecture.
  */
 void EndShipMode::update(Player* player) {
     f32 angle = std::fmod(m_LandDir, 360.0f);
     angle = std::fmod(angle + 360.0f, 360.0f);
     switch (m_Step) {
-    case 1:
-        m_Step = 2;
+    case END_SHIP_STEP_BEGIN:
+        m_Step = END_SHIP_STEP_UNFOLD;
         return;
-    case 2: {
+    case END_SHIP_STEP_UNFOLD: {
         player->changeAnime("ボート解除", 0, 0.0f, false, false);
         gfx::lct::Locator* center = FindLocator(player, "Lct_Center");
         if (center != nullptr) {
@@ -126,16 +125,16 @@ void EndShipMode::update(Player* player) {
             player->m_Position = player->m_Position - math::Vec3(center->m_LocalPos._v);
             center->m_IsEnabled = false;
         }
-        m_Step = 3;
+        m_Step = END_SHIP_STEP_UNFOLD_ANIME;
         return;
     }
-    case 3:
+    case END_SHIP_STEP_UNFOLD_ANIME:
         if (!IsAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 4;
+        m_Step = END_SHIP_STEP_PAPER;
         return;
-    case 4: {
+    case END_SHIP_STEP_PAPER: {
         f32 land = angle + 0.0f;
         player->changeAnime("紙解除", 0, 0.0f, false, false);
         f32 dir;
@@ -148,23 +147,23 @@ void EndShipMode::update(Player* player) {
         }
         player->m_Dir = dir;
         player->m_ModelDir = dir;
-        m_Step = 5;
+        m_Step = END_SHIP_STEP_PAPER_ANIME;
         return;
     }
-    case 5:
+    case END_SHIP_STEP_PAPER_ANIME:
         if (!IsAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 6;
+        m_Step = END_SHIP_STEP_NORMAL;
         return;
-    case 6: {
+    case END_SHIP_STEP_NORMAL: {
         ChangeMotionInline(player, "通常");
         player->m_StyleFlags &= ~chr::STYLE_SHIP_MODE;
         if (player->m_Pera != nullptr) {
             player->m_Pera->update();
         }
         chr::ModelCtrl& loads = player->m_ModelLoads;
-        if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
+        if (player->m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && loads.hasBackModel()) {
             player->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
         } else {
             player->m_Direction.setPeraType(chr::PeraType_Normal);
@@ -179,7 +178,7 @@ void EndShipMode::update(Player* player) {
     }
 }
 
-EndShipMode::EndShipMode(const char* name, s32 id) : State(name, id) {}
+EndShipMode::EndShipMode(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

@@ -66,7 +66,7 @@ CharacterBlend::CharacterBlend() {
     m_PhaseSpeed = 0.0f;
     m_PhaseAccel = 0.0f;
     m_Rate = 1.0f;
-    m_FollowMode = 2;
+    m_FollowMode = FOLLOW_FARTHEST;
     m_Following = false;
     m_FollowWalked = 0.0f;
     m_FollowDistance = 100.0f;
@@ -130,7 +130,7 @@ __attribute__((always_inline)) static f32 EvalPointCurve(float32x4_t fromPoint, 
     return base + total;
 }
 
-/** The same as EvalPointCurve, for the upper two points. */
+/** The zoom at `height` on the curve between the upper two points (EvalPointCurve does the lower two). */
 // FAKE: a copy with its statements in another order, as the game's two copies differ in it.
 __attribute__((always_inline)) static f32 EvalHighPointCurve(float32x4_t fromPoint, float32x4_t toPoint, f32 height) {
     math::Vec4 from(fromPoint);
@@ -176,7 +176,7 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 slopeTo = span * endSlope;
     f32 from = c.m_From.x;
     f32 slopeFrom = span * startSlope;
-    // FAKE: an empty asm hides `t2x3` from the optimiser.
+    // FAKE: an empty asm hides `t2x3`, so that the terms stay in this order.
     FAKE_VALUE_FP(t2x3);
     f32 t3 = t * t2;
     f32 t3x2 = t3 + t3;
@@ -185,20 +185,20 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 h10 = t3 - t2x2;
     f32 h11 = t3 - t2;
     f32 diff = to - from;
-    // FAKE: an empty asm hides `diff` from the optimiser.
+    // FAKE: an empty asm hides `diff`, for the same reason.
     FAKE_VALUE_FP(diff);
     f32 riseTerm = diff * h01;
     f32 th = t + h10;
     f32 base = from + riseTerm;
     f32 fromTerm = th * slopeFrom;
     FAKE_VALUE_FP(slopeTo);
-    // FAKE: an empty asm hides `fromTerm` from the optimiser.
+    // FAKE: an empty asm hides `fromTerm`, for the same reason.
     FAKE_VALUE_FP(fromTerm);
     f32 sum = fromTerm + base;
     f32 toTerm = h11 * slopeTo;
     f32 value = toTerm + sum;
     f32 t2x6 = t2 * 6.0f;
-    // FAKE: an empty asm hides `t2x6` from the optimiser.
+    // FAKE: an empty asm hides `t2x6`, for the same reason.
     FAKE_VALUE_FP(t2x6);
     f32 tx6 = t * 6.0f;
     f32 rate = tx6 - t2x6;
@@ -209,7 +209,7 @@ __attribute__((always_inline)) static void EvalFollow(HermiteSpan& c, f32 t, f32
     f32 part = t2x3 + tx4;
     f32 fromRate = part + 1.0f;
     f32 fromY = slopeFrom * fromRate;
-    // FAKE: an empty asm hides `fromY` from the optimiser.
+    // FAKE: an empty asm hides `fromY`, for the same reason.
     FAKE_VALUE_FP(fromY);
     f32 toRate = t2x3 - tx2;
     f32 toY = toRate * slopeTo;
@@ -265,7 +265,7 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
             f32 span = 0.0f;
             bool moving = true;
             switch (m_FollowMode) {
-            case 0: {
+            case FOLLOW_TIME: {
                 f32 time = m_FollowTime + step;
                 span = m_FollowMs * MS_TO_FRAMES;
                 m_FollowTime = time;
@@ -275,7 +275,7 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
                 t = time / span;
                 break;
             }
-            case 1: {
+            case FOLLOW_WALKED: {
                 f32 dist = (pos - math::Vec3(m_LastPos._v)).Length();
                 m_FollowWalked = dist;
                 span = m_FollowDistance;
@@ -285,7 +285,7 @@ void CharacterBlend::update(f32 step, MainCamera* camera) {
                 t = dist / span;
                 break;
             }
-            case 2: {
+            case FOLLOW_FARTHEST: {
                 f32 dist = (pos - math::Vec3(m_StartPos._v)).Length();
                 if (m_FollowFarthest < dist) {
                     m_FollowFarthest = dist;

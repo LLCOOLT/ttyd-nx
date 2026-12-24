@@ -54,10 +54,7 @@ struct VibrationFile {
 
 class VibVoice : public Voice {
 public:
-    /**
-     * Plays `vibration` through `slot` for `actor`, or at (x, y, z). The argument lists are read
-     * from the code and not yet checked.
-     */
+    /** Plays `vibration` through `slot` for `actor`, or at (x, y, z). */
     VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
              data::VibrationInfo* info, const data::VoiceData* data, const data::VoiceBuffer* sub, Actor* actor,
              const PlayParam& param, VoiceBase* parent = nullptr);
@@ -109,10 +106,7 @@ public:
     void StopRelease(f32 time, bool force);
     void StopFade(const Fade& fade, bool force);
     bool AutoStopOutOfRange();
-    /**
-     * Finds the vibration file in the list or starts loading it, starts the player and counts its
-     * delays down.
-     */
+    /** Finds the vibration's file among the loaded groups, or starts to read it. */
     void LoadVibration();
     void StartVibration();
     void UpdateVibration();

@@ -22,6 +22,7 @@
 #include "eft/resource.h"
 #include "fade/fade.h"
 #include "font/manager.h"
+#include "math/interp.h"
 #include "mem/manager.h"
 #include "mov/manager.h"
 #include "msg/message.h"
@@ -115,7 +116,7 @@ static inline void EndSilent(snd::GogoS::Silent& silent) {
     silent.SetTargets(1.0f);
     silent.Start(0.0f);
 }
-/** The same for the silence of a cut scene. */
+/** Ends the silence of a cut scene at once: every volume goes back to normal. */
 // FAKE: EndSilent with its stores in another order, as the game has them here.
 static inline void EndSilentCinema(snd::GogoS::Silent& silent) {
     silent.m_BGM.m_Target = 1.0f;
@@ -260,7 +261,7 @@ void Manager::enterMap(const char* mapId, const char* linkId) {
 
     m_InBattle = false;
     m_NpcManager->m_BattleEntries.clear();
-    g_BattleEntryPending = false;
+    g_IsInBattle = false;
 }
 
 /** Makes a data module and loads `path` into it at once, when the file exists; replaces `module`. */
@@ -579,7 +580,7 @@ void Manager::releaseMap() {
 
     m_InBattle = false;
     m_NpcManager->m_BattleEntries.clear();
-    g_BattleEntryPending = false;
+    g_IsInBattle = false;
     if (m_InBattle || pouch::g_PouchData->inBattle) {
         EndBattle();
         pouch::g_PouchData->battleEntryFlag = false;
@@ -632,7 +633,7 @@ void Manager::releaseMap() {
         maplink->m_LastMapId = as::string(data->m_MapId != nullptr ? data->m_MapId : "");
     }
 
-    g_Wld->m_GfxObj->m_MapObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
+    g_Wld->m_GfxObj->m_MonitorScene->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
     if (sys::proc::Proc* credits = sys::proc::g_Manager->find("StaffCreditsMgr")) {
         sys::proc::g_Manager->release(credits);
     }
@@ -1006,7 +1007,7 @@ static inline void LoadItemModelFiles(const data::ModelSet* model) {
     }
 }
 
-/** The same as res::Manager::load. */
+/** The resource `path` of the present category (res::Manager::load): one user more, or loaded when it isn't there. */
 // FAKE: a copy to be inlined: the game has the code itself at two places in loadModels and calls
 // res::Manager::load everywhere else.
 template <class T>
@@ -1026,7 +1027,7 @@ static inline __attribute__((always_inline)) res::ResHandle LoadInline(res::Mana
     return res::ResHandle(res);
 }
 
-/** The same as LoadItemModelFiles, for the items of an item lot. */
+/** Loads the files of the model of an item from an item lot, and their collision meshes when they have some. */
 // FAKE: a copy, as the game has the loading code itself here.
 static inline void LoadLotItemModelFiles(const data::ModelSet* model) {
     if (model == nullptr) {
@@ -1394,8 +1395,8 @@ void Manager::setupMap() {
         as::g_Manager->executeContext(context);
     }
 
-    // The 3D camera's controller goes to mode 2, and its current state's projection back to a
-    // perspective.
+    // The 3D camera's controller takes the camera's state and the input again (mode 2), and the projection of the
+    // current state goes back to a perspective.
     g_Wld->m_GfxObj->getCamera3d()->m_Controller->setMode(2);
     gfx::cam::Projection* projection = cam::GetManager()->current()->m_Projection;
     projection->m_FovyRad = projection->m_FovyDeg * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
@@ -1412,7 +1413,7 @@ void Manager::setupMap() {
     player::Player* mario = g_Manager->m_PlayerManager->entry().get();
     cam::Manager* camera = g_Wld->m_CamManager;
     if (camera->m_Level >= 1) {
-        camera->revertState(0, 0.0f, 1.0f, 0xb);
+        camera->revertState(0, 0.0f, 1.0f, math::MOVE_TYPE_SIN);
     }
     auto* camera3d = g_Wld->m_GfxObj->getCamera3d();
     camera3d->m_Clock.m_ParentTimer = m_Timer;
@@ -1535,7 +1536,7 @@ __attribute__((always_inline)) static inline bool IsTou13BeforeStg3_30_02() {
     return result;
 }
 
-/** The same as IsMujBeforeStg0_02. */
+/** Whether the map is of the course "muj" and the story is not past STG0_02, as IsMujBeforeStg0_02 tells it. */
 // FAKE: a copy written as IsTou13BeforeStg3_30_02 is, which gives the code at the start of disposMap.
 __attribute__((always_inline)) static inline bool IsMujBeforeStg0_02AtStart() {
     const pouch::GswEvent* progress;
@@ -2490,7 +2491,7 @@ void Manager::recordMapChange() {
     }
     if (m_GobjItemParam != nullptr && m_GobjItemParam->group != nullptr) {
         bool match = false;
-        for (s32 i = 0; i < 8; i++) {
+        for (s32 i = 0; i < data::GobjItemGroup::COURSE_NUM; i++) {
             const char* name = m_GobjItemParam->group->courses[i];
             if (name != nullptr && std::strcmp(name, pouch::g_PouchData->courseName.c_str()) == 0) {
                 match = true;
@@ -2502,8 +2503,7 @@ void Manager::recordMapChange() {
     }
 }
 
-// FAKE: taking chr::ChrHandle by value makes Clang pass the temporary as an unmarked call argument
-// instead of a lifetime-bounded temporary, preventing StackColoring from merging chr1/chr2/chr3.
+// FAKE: chr::ChrHandle is taken by value, so that each of the three handles keeps its own place on the stack.
 static inline void EntryEffectWithChr(eft::Handle& outHandle, const char* label, eft::Manager* mgr,
                                         wld::chr::ChrHandle chr, const char* joint,
                                         const nn::util::Vector3fType& pos, f32 scale) {
@@ -2511,17 +2511,16 @@ static inline void EntryEffectWithChr(eft::Handle& outHandle, const char* label,
 }
 
 /**
- * Gives the effect of `handle` the name and the group of `entry`, if the handle is still valid.
- * An inline function and no lambda or static one: of those clang passes the handle's two members as values loaded at
- * the call, and the handle's id is then read before the effect's.
+ * Gives the effect of `handle` the name and the group of `entry`, if the handle is still valid. An inline function and
+ * not a static one, so that the handle is passed by its address.
  */
 inline void SetEffectInfo(const eft::Handle& handle, const data::DisposEffect& entry) {
     eft::Effect* effect = handle.m_Effect;
     if (effect != nullptr) {
         u32 effectId = effect->m_Id;
         u32 id = handle.m_Id;
-        // FAKE: FAKE_ORDER_FLAG keeps the comparison of the ids before the test for 0 and apart from the comparison
-        // below, which main makes a second time.
+        // FAKE: the comparison of the ids stays before the test for 0 and apart from the comparison below, which is made a
+        // second time.
         if (FAKE_ORDER_FLAG(effectId == id) && effectId != 0) {
             if (entry.m_Name != nullptr && entry.m_Name[0] != '\0') {
                 size_t length = strlen(entry.m_Name);
@@ -2564,8 +2563,7 @@ void Manager::disposEffects(fs::ElfFile* elf) {
         };
         if (entry.m_Chr != nullptr) {
             if (entry.m_Joint != nullptr) {
-                // FAKE: keep entry.m_Chr in x0 and prevent SimplifyCFG from hoisting entry.m_Label
-                // above the entry.m_Joint check.
+                // FAKE: an empty asm, so that entry.m_Label is read only after the test of entry.m_Joint.
                 const char* chr = entry.m_Chr;
                 FAKE_VALUE(chr);
                 const char* label = entry.m_Label;

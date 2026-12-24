@@ -11,6 +11,7 @@
 
 namespace gfx {
 
+/** Animates the shapes of a model that have the aurora film. */
 class AuroraFilmComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x22;

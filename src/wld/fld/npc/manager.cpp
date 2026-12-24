@@ -100,6 +100,7 @@ void Manager::drawDebugName() {
                 continue;
             }
         }
+        // 2 draws the names of the enemies only, 3 those of the others.
         if (m_DrawDebugName == 2) {
             if (!npc->m_IsEnemy) {
                 continue;
@@ -139,7 +140,7 @@ void Manager::drawDebugName() {
             if (!npc->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";
             }
-            if (npc->isCheckToHitMapLower() && !npc->isDrawn()) {
+            if (npc->isCheckToHitMapLower() && !npc->isGrounded()) {
                 if (state != "") {
                     state += ", ";
                 }
@@ -184,7 +185,7 @@ std::list<Npc*> Manager::getNpcList() {
     for (chr::Chr& chr : m_ChrList) {
         bool active = chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady;
         if (active) {
-            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getChrType());
             Npc* npc = static_cast<Npc*>(&chr);
             if (!type->isKindOf(Npc::GetStaticType())) {
                 npc = nullptr;
@@ -198,7 +199,7 @@ std::list<Npc*> Manager::getNpcList() {
 Npc* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         if (std::strcmp(chr.m_Name, name) == 0) {
-            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getChrType());
             const chr::ChrType* target = Npc::GetStaticType();
             if (type != target) {
                 do {
@@ -310,9 +311,7 @@ void Manager::setBattleResult(s32 result) {
     }
 }
 
-/**
- * The flag an NPC's defeat is kept in: "<map>_<name>".
- */
+/** The flag an NPC's defeat is kept in: "<map>_<name>". */
 static inline std::string DefeatFlag(const DisposNpc* dispos) {
     std::string flag;
     flag += fld::g_Manager->m_GmapManager->getGmap()->m_Name;
@@ -438,7 +437,9 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
     const std::vector<collision::hit::HitInfoUnit*>& units = obj->m_HitInfos.m_Units;
     std::vector<collision::hit::HitInfoUnit*>::const_iterator it = std::find_if(
         units.begin(), units.end(),
-        [access](const collision::hit::HitInfoUnit* unit) { return (unit->m_Self == access) & (unit->m_State != 3); });
+        [access](const collision::hit::HitInfoUnit* unit) {
+            return (unit->m_Self == access) & (unit->m_State != collision::hit::HIT_STATE_LEAVE);
+        });
     const collision::hit::HitInfo* hit = it != units.end() ? *it : nullptr;
     if (hit == nullptr) {
         return false;
@@ -448,7 +449,7 @@ bool IsAccessedByPlayer(const Npc* npc, const player::Player* player) {
 
 bool IsTalkOffered(const Npc* npc) {
     const chr::Access* access = npc->m_Access;
-    return access != nullptr && access->offered && access->offeredSeen && access->balloonSubType == ACCESS_TYPE_TALK;
+    return access != nullptr && access->offered && access->offeredSeen && access->accessType == ACCESS_TYPE_TALK;
 }
 
 /** The player's "." part (its body), or a default shape when it has none. */
@@ -466,7 +467,7 @@ __attribute__((always_inline)) static inline const collision::hit::ShapeObj* Get
     return part;
 }
 
-/** The tests of IsFindPlayer. */
+/** Whether a script has turned the NPC's search for Mario off, for good or for now. */
 static inline bool IsFindStopped(const Npc& npc) {
     return npc.m_FindDisabled || npc.m_FindPaused;
 }
@@ -496,7 +497,7 @@ bool IsFindPlayer(const Npc* npc, const player::Player* player) {
     if ((player->m_StatusFlags & chr::STATUS_MUTEKI) != 0) {
         return false;
     }
-    if (GetBodyPart(player)->m_Group == 4) {
+    if (GetBodyPart(player)->m_Group == player::VIVIAN_HIDE_GROUP) {
         return false;
     }
     if (!const_cast<player::Player*>(player)->isEnableEncount()) {
@@ -517,7 +518,6 @@ bool IsFindPlayer(const Npc* npc, const player::Player* player) {
     return IsInView(npc, player);
 }
 
-/** Whether an enemy has lost Mario: he hides or is safe, or he is neither seen nor in the chase area. */
 bool IsLostPlayer(const Npc* npc, const player::Player* player) {
     if (!npc->m_IsEnemy || IsFindStopped(*npc)) {
         return true;
@@ -525,7 +525,8 @@ bool IsLostPlayer(const Npc* npc, const player::Player* player) {
     if ((player->m_StatusFlags & chr::STATUS_MUTEKI) != 0 || (player->m_Flags->event & player::EVENT_STEALTH) != 0) {
         return true;
     }
-    if (GetBodyPart(player)->m_Group == 4 || !const_cast<player::Player*>(player)->isEnableEncount()) {
+    if (GetBodyPart(player)->m_Group == player::VIVIAN_HIDE_GROUP ||
+        !const_cast<player::Player*>(player)->isEnableEncount()) {
         return true;
     }
     bool lost = true;

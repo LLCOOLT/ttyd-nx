@@ -456,7 +456,10 @@ static inline CollisionSegment MakeSegment(const math::Vec3& start, const math::
     return segment;
 }
 
-/** The same up to `*distance` away, which then gets the distance to the hit. */
+/**
+ * Looks for the map from (x, y, z) along (dx, dy, dz), up to `*distance` away. True for a hit: hitX to hitZ get
+ * the place, `*distance` how far it is.
+ */
 static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32* hitX, f32* hitY,
                                f32* hitZ, f32* distance) {
     math::Vec3 start(x, y, z);
@@ -477,7 +480,10 @@ static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, f32*
     return true;
 }
 
-/** The same, with the position as a vector. */
+/**
+ * Looks for the map from (x, y, z) along (dx, dy, dz), up to `*distance` away. True for a hit: `*hit` gets the
+ * place, `*distance` how far it is.
+ */
 static inline bool HitCheckVec(f32 x, f32 y, f32 z, f32 dx, f32 dy, f32 dz, math::Vec3* hit, f32* distance) {
     math::Vec3 start(x, y, z);
     math::Vec3 dir(dx, dy, dz);

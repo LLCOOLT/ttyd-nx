@@ -65,7 +65,6 @@ struct SMesh {
 static_assert(sizeof(SMesh) == 0x40, "SMesh layout");
 static_assert(offsetof(SMesh, m_Center) == 0x30, "SMesh layout");
 
-
 namespace result {
 
 /** The place of a mesh hit, kept beside the ResultMeshHit. */
@@ -137,16 +136,16 @@ public:
     static void entryMeshHit(wld::chr::Chr* chr, object::ObjRoot* mesh, const char* name, HitPlace place,
                              u64 attribute, u32 word, const nn::util::Float3& pos, const nn::util::Float3& normal,
                              std::vector<result::ResultPair>& results);
-    /** Enters the mesh hit of every contact, with the place `place` gives it. */
+    /** Enters the mesh hit of every contact in `results`, with the place that the function `place` gives it. */
     void searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList& contacts,
                                std::function<HitPlace(const walker::HitContactData&)> place,
                                std::vector<result::ResultPair>& results) const;
     /** The same for one contact and a fixed place. */
     void searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitContactData& contact, HitPlace place,
                                std::vector<result::ResultPair>& results) const;
-    /** Looks for the water surface under `chr` and fills its surface fields. */
+    /** Looks for the water surface at `chr` (Mario) and fills its surface fields; with `react` he falls in. */
     void _checkWaterSurface(wld::chr::Chr* chr, bool react) const;
-    /** The map hits of `chr`. */
+    /** Moves `chr` (Mario, or a partner in a debug mode) against the map and enters what it touches in `results`. */
     void _checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& results) const;
     /**
      * Tests `segment` against the mesh data's scene (with `*faces` null) or the faces of `*faces`, and keeps

@@ -52,33 +52,9 @@ bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureV
     return true;
 }
 
-/** The font face the texture cache renders for a font file name, by its extension. */
-inline u32 GetFontFormat(const char* name) {
-    const char* end = name + strlen(name);
-    u32 format = 0;
-    if (strcmp(end - 4, ".ttf") == 0) {
-        format = 0;
-    }
-    if (strcmp(end - 4, ".otf") == 0) {
-        format = 1;
-    }
-    if (strcmp(end - 6, ".bfttf") == 0) {
-        format = 2;
-    }
-    if (strcmp(end - 6, ".bfotf") == 0) {
-        format = 3;
-    }
-    return format;
-}
-
-/**
- * The languages whose scalable fonts draw borders: Chinese and Korean (nn::settings::Language 6, 7, 11, 15
- * and 16).
- */
-inline bool IsBorderLanguage(u32 language) { return language <= 0x10 && ((1u << language) & 0x188c0) != 0; }
-
 }  // namespace
 
+/** Frees the glyph cache. */
 ScalableFontFile::~ScalableFontFile() {
     if (getData() != nullptr && isFlag(fs::File::FLAG_REGISTERED)) {
         nn::gfx::TDevice<nn::gfx::DefaultApi>* device = gfx::g_Manager->getDevice();
@@ -105,38 +81,38 @@ void ScalableFontFile::_setupTask() {
         arg->fontData[0] = getData();
         arg->fontDataSize[0] = getSize();
         switch (static_cast<s32>(sys::g_Language)) {
-        case 0:
+        case nn::settings::Language_Japanese:
             break;
-        case 6:
-        case 15:
-            arg->characterSet[0] = 2;
+        case nn::settings::Language_Chinese:
+        case nn::settings::Language_SimplifiedChinese:
+            arg->characterSet[0] = nn::font::TextureCache::InitArg::CHARACTER_SET_SIMPLIFIED_CHINESE;
             arg->disableBorder[0] = true;
             break;
-        case 7:
-            arg->characterSet[0] = 7;
+        case nn::settings::Language_Korean:
+            arg->characterSet[0] = nn::font::TextureCache::InitArg::CHARACTER_SET_KOREAN;
             break;
-        case 11:
-        case 16:
-            arg->characterSet[0] = 6;
+        case nn::settings::Language_Taiwanese:
+        case nn::settings::Language_TraditionalChinese:
+            arg->characterSet[0] = nn::font::TextureCache::InitArg::CHARACTER_SET_TRADITIONAL_CHINESE;
             break;
         default:
-            arg->characterSet[0] = 3;
+            arg->characterSet[0] = nn::font::TextureCache::InitArg::CHARACTER_SET_WESTERN;
             break;
         }
         const char* name = getName();
         // FAKE: the address is added up as an integer, with the length first.
         const char* end = reinterpret_cast<const char*>(strlen(name) + reinterpret_cast<uintptr_t>(name));
         if (strcmp(end - 4, ".ttf") == 0) {
-            arg->fontFormat[0] = 0;
+            arg->fontFormat[0] = nn::font::TextureCache::InitArg::FONT_FORMAT_TTF;
         }
         if (strcmp(end - 4, ".otf") == 0) {
-            arg->fontFormat[0] = 1;
+            arg->fontFormat[0] = nn::font::TextureCache::InitArg::FONT_FORMAT_OTF;
         }
         if (strcmp(end - 6, ".bfttf") == 0) {
-            arg->fontFormat[0] = 2;
+            arg->fontFormat[0] = nn::font::TextureCache::InitArg::FONT_FORMAT_BFTTF;
         }
         if (strcmp(end - 6, ".bfotf") == 0) {
-            arg->fontFormat[0] = 3;
+            arg->fontFormat[0] = nn::font::TextureCache::InitArg::FONT_FORMAT_BFOTF;
         }
         m_TextureCache.Initialize(device, arg, nullptr, 0, 0);
         m_TextureCache.RegisterTextureViewToDescriptorPool(RegisterTextureView, const_cast<char*>(getName()));
@@ -148,11 +124,11 @@ void ScalableFontFile::_setupTask() {
         fontArg.fontSize = 50;
         m_Font.Initialize(fontArg);
         switch (static_cast<s32>(sys::g_Language)) {
-        case 6:
-        case 7:
-        case 11:
-        case 15:
-        case 16:
+        case nn::settings::Language_Chinese:
+        case nn::settings::Language_Korean:
+        case nn::settings::Language_Taiwanese:
+        case nn::settings::Language_SimplifiedChinese:
+        case nn::settings::Language_TraditionalChinese:
             break;
         default:
             m_UsesLanguageFont = false;
@@ -175,8 +151,8 @@ void ScalableFontFile::setBaselinePos(s32 value) { m_BaselinePos = value; }
 /** The font the text writers use. */
 nn::font::Font* ScalableFontFile::getFont() { return &m_Font; }
 
-/** Not used for a scalable font. */
-void ScalableFontFile::getGlyph(s32 code, void* glyph, void* info) {}
+/** Does nothing: a scalable font keeps all its characters. */
+void ScalableFontFile::setCodeRange(s32 count, void* first, void* last) {}
 
 /** Draws the characters of `text` into the glyph cache's texture, if the font is ready. */
 void ScalableFontFile::registerText(const char* text, s32 length) {

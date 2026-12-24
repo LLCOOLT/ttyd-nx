@@ -1,7 +1,7 @@
 #pragma once
 
 // The states of the player's state machine (RTTI wld::fld::player::state::*, each derived from
-// wld::base::State<wld::fld::player::Player>). The state manager's constructor creates them.
+// wld::fld::player::PlayerState, a wld::base::State<wld::fld::player::Player>). The state manager's constructor creates them.
 
 #include <functional>
 #include <memory>
@@ -12,6 +12,7 @@
 #include "math/vector.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
+#include "util/property.h"
 #include "wld/base/state.h"
 #include "wld/fld/player/player.h"
 
@@ -21,7 +22,7 @@ namespace player {
 namespace state {
 
 /** Mario is hurt and thrown back. */
-class Damage : public State {
+class Damage : public PlayerState {
 public:
     Damage(const char* name, s32 id);
     void postCollision(Player* player) override;  // empty
@@ -31,7 +32,7 @@ public:
 };
 
 /** Mario falls. */
-class Fall : public State {
+class Fall : public PlayerState {
 public:
     Fall(const char* name, s32 id);
     void update(Player* player) override;         // empty
@@ -41,7 +42,7 @@ public:
 };
 
 /** Mario swings the hammer. */
-class Hammer : public State {
+class Hammer : public PlayerState {
 public:
     Hammer(const char* name, s32 id);
     void postCollision(Player* player) override;
@@ -55,7 +56,7 @@ public:
 };
 
 /** Does nothing. */
-class Idle : public State {
+class Idle : public PlayerState {
 public:
     Idle(const char* name, s32 id);
     void update(Player* player) override;         // empty
@@ -65,7 +66,7 @@ public:
 };
 
 /** Mario is not started yet. */
-class Init : public State {
+class Init : public PlayerState {
 public:
     Init(const char* name, s32 id);
     void enter(Player* player) override;          // empty
@@ -75,7 +76,7 @@ public:
 };
 
 /** Mario starts a jump. */
-class Jump : public State {
+class Jump : public PlayerState {
 public:
     Jump(const char* name, s32 id);
     void postCollision(Player* player) override;  // empty
@@ -85,7 +86,7 @@ public:
 };
 
 /** Mario is thrown back. */
-class KnockBack : public State {
+class KnockBack : public PlayerState {
 public:
     KnockBack(const char* name, s32 id);
     void postCollision(Player* player) override;  // empty
@@ -95,7 +96,7 @@ public:
 };
 
 /** Mario teeters on an edge. */
-class Ototo : public State {
+class Ototo : public PlayerState {
 public:
     Ototo(const char* name, s32 id);
     void postCollision(Player* player) override;
@@ -111,7 +112,7 @@ static_assert(offsetof(Ototo, m_Se) == 0x50, "Ototo layout");
 /**
  * The paper-plane state.
  */
-class PlaneMode : public State {
+class PlaneMode : public PlayerState {
 public:
     PlaneMode(const char* name, s32 id);
     ~PlaneMode() override;                        // The key function
@@ -122,12 +123,12 @@ public:
 
     /**
      * The tuning of the plane (RTTI wld::fld::player::state::PlaneMode::Params, a
-     * util::Property). Only the two property slots are declared.
+     * util::Property).
      */
-    class Params {
+    class Params : public util::Property<Params> {
     public:
-        virtual const char* GetName() const;   // ""
-        virtual const char* GetGroup() const;  // ""
+        const char* GetName() const override;   // ""
+        const char* GetGroup() const override;  // ""
 
         f32 m_SePitchMin = -1.0f;           // 0x08
         f32 m_SePitchMax = 1.0f;            // 0x0c
@@ -135,7 +136,7 @@ public:
         f32 m_SePitchUpStep = 0.02f;        // 0x14
         f32 m_SeVolumeMin = 0.5f;           // 0x18
         f32 m_SeVolumeMax = 1.0f;           // 0x1c
-        bool m_UseSubWork = true;           // 0x20
+        bool m_UseSubWork = true;           // 0x20: the plane flies by m_SubWork, not by m_Work
         bool reserved_21 = true;            // 0x21
         bool m_DebugDraw = false;           // 0x22: the debug colours of Manager; nothing sets it
         u8 pad_23;
@@ -191,38 +192,39 @@ public:
     u8 pad_4d[0x50 - 0x4d];
     s32 m_Step = 0;  // 0x50: PLANE_STEP_*
     s32 m_Side = 0;  // 0x54: PLANE_SIDE_*
-    s32 m_EndReason = 0;  // 0x58: why postCollision moved to the last step (3, 4 or 5)
+    s32 m_EndReason = 0;  // 0x58: PLANE_END_*
     u8 pad_5c[0x60 - 0x5c];
     /**
-     * The two blocks enter allocates. Guess: the names of the members, after the plane's update.
+     * The flight is worked out twice every frame, in two ways that each keep their own numbers; the position comes from
+     * one of them. The member names are invented, after what update does with them.
      */
     struct Glide {
-        f32 time = 0.0f;      // 0x00
-        f32 value = 0.0f;     // 0x04
-        f32 from = 0.0f;      // 0x08
-        f32 to = 1.0f;        // 0x0c
-        f32 duration = 2.0f;  // 0x10
-        f32 rate = 0.0f;      // 0x14: tested between 0 and 1 by update
-        f32 pull = 0.0f;      // 0x18
+        f32 rotate = 0.0f;       // 0x00: the plane's angle in degrees, below 0 with the nose down
+        f32 fallSpeed = 0.0f;    // 0x04: added to the height, 0 or below
+        f32 minRotate = 0.0f;    // 0x08: how far down the nose may point now
+        f32 speed = 1.0f;        // 0x0c: along the plane's nose
+        f32 speedGain = 2.0f;    // 0x10: what the speed gained last in a dive
+        f32 rotateSpeed = 0.0f;  // 0x14: how fast the nose rises by itself
+        f32 idleRotate = 0.0f;   // 0x18: how the nose sinks without the stick
         f32 reserved_1c = 0.0f;  // 0x1c
     };
     struct Roll {
-        f32 rotate = 0.0f;  // 0x00: the plane's rotation (player::GetPlaneModeRotate)
-        f32 speed = 0.0f;   // 0x04
-        f32 scale = 1.0f;   // 0x08
-        f32 lift = 0.0f;    // 0x0c
-        f32 minRotate = 0.0f; // 0x10
-        f32 maxScale = 0.0f;  // 0x14
+        f32 rotate = 0.0f;     // 0x00: the plane's angle (player::GetPlaneModeRotate)
+        f32 fallSpeed = 0.0f;  // 0x04
+        f32 speed = 1.0f;      // 0x08
+        f32 lift = 0.0f;       // 0x0c
+        f32 minRotate = 0.0f;  // 0x10
+        f32 maxSpeed = 0.0f;   // 0x14
     };
-    std::unique_ptr<Glide> m_Work;  // 0x60
-    std::unique_ptr<Roll> m_SubWork;  // 0x68
+    std::unique_ptr<Glide> m_Work;    // 0x60: used when Params::m_UseSubWork is off
+    std::unique_ptr<Roll> m_SubWork;  // 0x68: used when it is on, as it always is
     bool m_FrontStart = false;  // 0x70: the plane started towards PLANE_SIDE_FRONT
-    bool m_SkipChecks = false;  // 0x71: cleared by enter; while clear update may stop before its end
+    bool m_SkipChecks = false;  // 0x71: ends the flight at the next update (player::ToNormalMode)
     u8 pad_72[0x78 - 0x72];
     snd::Handle m_Se;            // 0x78: stopped by exit
-    f32 m_SeStep;                // 0x88: cleared by enter and step 6
-    f32 m_SePitch;               // 0x8c: cleared by step 6 (uninitialized by constructor)
-    f32 m_StepTime = 0.0f;       // 0x90: cleared by enter and step 8
+    f32 m_SeStep;                // 0x88: the way flown since the sound's pitch last changed
+    f32 m_SePitch;               // 0x8c: the pitch of the flight's sound
+    f32 m_StepTime = 0.0f;       // 0x90: frames not flown yet, or waited at the end
     // 0x94: the rotation is held at m_FixedRotate (player::FixPlaneModeRotate); update keeps its
     // speed while set.
     bool m_KeepSpeed = false;
@@ -241,18 +243,51 @@ static_assert(offsetof(PlaneMode::Params, m_GlideDownScale) == 0x80, "PlaneMode:
 static_assert(offsetof(PlaneMode::Params, m_FixedRotateRate) == 0xcc, "PlaneMode::Params layout");
 static_assert(offsetof(PlaneMode::Glide, reserved_1c) == 0x1c, "PlaneMode::Glide layout");
 static_assert(sizeof(PlaneMode::Roll) == 0x18, "PlaneMode::Roll layout");
-static_assert(offsetof(PlaneMode::Roll, maxScale) == 0x14, "PlaneMode::Roll layout");
+static_assert(offsetof(PlaneMode::Roll, maxSpeed) == 0x14, "PlaneMode::Roll layout");
 // The three statics are defined in wld/fld/player/plane_mode_statics.h.
 
-// PlaneMode::m_Step value the shortcut tests look for: the player may open them from the plane.
-const s32 PLANE_STEP_SHORTCUT = 7;
+/** PlaneMode::m_Step. */
+enum PlaneStep {
+    PLANE_STEP_JUMP = 1,          // up to the top of the jump
+    PLANE_STEP_PAPER = 2,         // Mario turns into a sheet of paper
+    PLANE_STEP_PAPER_ANIME = 3,   // until that animation ends
+    PLANE_STEP_FOLD = 4,          // the sheet folds into the plane
+    PLANE_STEP_FOLD_ANIME = 5,
+    PLANE_STEP_TAKE_OFF = 6,
+    PLANE_STEP_FLY = 7,           // the menu's shortcuts open in this step
+    PLANE_STEP_END = 8,
+    PLANE_STEP_END_WAIT = 9,      // stands still a moment, longer after a hit
+    PLANE_STEP_UNFOLD = 10,
+    PLANE_STEP_UNFOLD_ANIME = 11,
+    PLANE_STEP_NORMAL = 12,       // the sheet turns into Mario (here only with Params::m_SkipCancelAnime)
+    PLANE_STEP_NORMAL_ANIME = 13,
+    PLANE_STEP_LEAVE = 14,        // on to the jump or the fall
+};
+
+/** PlaneMode::m_EndReason: what ended the flight. */
+enum PlaneEndReason {
+    PLANE_END_CANCEL = 1,   // B, Y or a script
+    PLANE_END_2 = 2,        // Unknown: nothing sets it; it ends like PLANE_END_GROUND
+    PLANE_END_GROUND = 3,
+    PLANE_END_WALL = 4,     // also a door
+    PLANE_END_CEILING = 5,
+};
 
 // PlaneMode::m_Side values: from the direction the plane starts in.
 const s32 PLANE_SIDE_BACK = 1;   // 180 degrees or more
 const s32 PLANE_SIDE_FRONT = 2;  // less than 180 degrees
 
+/** KoopaBreath::m_Step. */
+enum KoopaBreathStep {
+    KOOPA_BREATH_STEP_BEGIN = -1,  // also while the state does not run
+    KOOPA_BREATH_STEP_READY = 0,   // the stance
+    KOOPA_BREATH_STEP_START = 1,
+    KOOPA_BREATH_STEP_FIRE = 2,    // as long as B is held
+    KOOPA_BREATH_STEP_END = 3,
+};
+
 /** Bowser's fire breath. */
-class KoopaBreath : public State {
+class KoopaBreath : public PlayerState {
 public:
     KoopaBreath(const char* name, s32 id);
     ~KoopaBreath() override;
@@ -264,19 +299,27 @@ public:
     /** Ends the breath (player::ResetKoopaBreath). */
     void reset(Player* player);
 
-    s32 m_Step = 0;              // 0x50: -1 after enter and exit
+    s32 m_Step = 0;              // 0x50: KOOPA_BREATH_STEP_*
     u8 pad_54[0x58 - 0x54];
     eft::Handle m_Effect;        // 0x58: the breath's effect, killed by exit
     snd::Handle m_Se;            // 0x70: the breath's sound, stopped by exit
-    f32 m_Time = 0.0f;           // 0x80: advanced by the frame time in update
+    f32 m_Time = 0.0f;           // 0x80: milliseconds the fire has burnt
     u8 pad_84[0x88 - 0x84];
 };
 static_assert(sizeof(KoopaBreath) == 0x88, "KoopaBreath layout");
 static_assert(offsetof(KoopaBreath, m_Step) == 0x50, "KoopaBreath layout");
 static_assert(offsetof(KoopaBreath, m_Time) == 0x80, "KoopaBreath layout");
 
+/** JabaraJump::m_Step: how far the bellows are charged. Only the last level gives the high jump. */
+enum JabaraJumpStep {
+    JABARA_JUMP_STEP_READY = 0,  // A is held, the stick not turned yet
+    JABARA_JUMP_STEP_CHARGE_1 = 1,
+    JABARA_JUMP_STEP_CHARGE_2 = 2,
+    JABARA_JUMP_STEP_CHARGE_3 = 3,
+};
+
 /** The spring jump. */
-class JabaraJump : public State {
+class JabaraJump : public PlayerState {
 public:
     JabaraJump(const char* name, s32 id);
     ~JabaraJump() override;
@@ -286,8 +329,8 @@ public:
     void exit(Player* player) override;
 
     f32 m_Duration = 2.0f;       // 0x50: update compares the time to it and to its half
-    s32 m_Step = 0;              // 0x54: cleared by enter, advanced by update
-    bool m_Finished = false;     // 0x58: cleared by enter, tested by exit
+    s32 m_Step = 0;              // 0x54: JABARA_JUMP_STEP_*
+    bool m_Finished = false;     // 0x58: the high jump started; exit then leaves the music low
     u8 pad_59[0x60 - 0x59];
     snd::Handle m_Se;            // 0x60: the sound enter starts
 };
@@ -295,8 +338,18 @@ static_assert(sizeof(JabaraJump) == 0x70, "JabaraJump layout");
 static_assert(offsetof(JabaraJump, m_Duration) == 0x50, "JabaraJump layout");
 static_assert(offsetof(JabaraJump, m_Se) == 0x60, "JabaraJump layout");
 
+/** BeginShipMode::m_Step. */
+enum BeginShipStep {
+    BEGIN_SHIP_STEP_JUMP = 1,         // up to the top of the jump
+    BEGIN_SHIP_STEP_PAPER = 2,        // Mario turns into paper
+    BEGIN_SHIP_STEP_PAPER_ANIME = 3,  // until that animation ends
+    BEGIN_SHIP_STEP_FOLD = 4,         // the paper folds into the boat
+    BEGIN_SHIP_STEP_FOLD_ANIME = 5,
+    BEGIN_SHIP_STEP_SHIP = 6,         // the ship mode is on
+};
+
 /** The start of the ship mode. */
-class BeginShipMode : public State {
+class BeginShipMode : public PlayerState {
 public:
     BeginShipMode(const char* name, s32 id);
     ~BeginShipMode() override;
@@ -307,7 +360,7 @@ public:
 
     math::Vec3 m_Pos;            // 0x50: cleared by the constructor
     f32 m_Angle;                 // 0x60: update takes it modulo 360
-    s32 m_Step;                  // 0x64: set by enter
+    s32 m_Step;                  // 0x64: BEGIN_SHIP_STEP_*
     f32 m_CameraRate = 0.45f;     // 0x68: enter and update hand the three to the camera
     f32 m_CameraScale = 0.08f;    // 0x6c
     f32 m_CameraEndRate = 0.03f;  // 0x70
@@ -317,7 +370,7 @@ static_assert(offsetof(BeginShipMode, m_Pos) == 0x50, "BeginShipMode layout");
 static_assert(offsetof(BeginShipMode, m_CameraEndRate) == 0x70, "BeginShipMode layout");
 
 /** The start of the slit mode. */
-class BeginSlitMode : public State {
+class BeginSlitMode : public PlayerState {
 public:
     BeginSlitMode(const char* name, s32 id);
     ~BeginSlitMode() override;
@@ -331,7 +384,7 @@ public:
 static_assert(offsetof(BeginSlitMode, m_Finished) == 0x4d, "BeginSlitMode layout");
 
 /** The end of the slit mode. */
-class EndSlitMode : public State {
+class EndSlitMode : public PlayerState {
 public:
     EndSlitMode(const char* name, s32 id);
     ~EndSlitMode() override;
@@ -342,7 +395,7 @@ public:
 };
 
 /** The start of the roll mode. */
-class BeginRollMode : public State {
+class BeginRollMode : public PlayerState {
 public:
     BeginRollMode(const char* name, s32 id);
     ~BeginRollMode() override;
@@ -362,7 +415,7 @@ static_assert(offsetof(BeginRollMode, m_AnimeChanged) == 0x4d, "BeginRollMode la
 static_assert(offsetof(BeginRollMode, m_CameraEndRate) == 0x58, "BeginRollMode layout");
 
 /** The end of the roll mode. */
-class EndRollMode : public State {
+class EndRollMode : public PlayerState {
 public:
     EndRollMode(const char* name, s32 id);
     ~EndRollMode() override;
@@ -372,8 +425,16 @@ public:
     void exit(Player* player) override;
 };
 
-/** The start of the spin hammer. */
-class HammerKaiten : public State {
+/** HammerKaiten::m_Step: how far the hammer is charged. */
+enum HammerKaitenStep {
+    HAMMER_KAITEN_STEP_READY = 0,  // B is held, the stick not turned yet
+    HAMMER_KAITEN_STEP_CHARGE_1 = 1,
+    HAMMER_KAITEN_STEP_CHARGE_2 = 2,
+    HAMMER_KAITEN_STEP_CHARGE_3 = 3,
+};
+
+/** The charge of the spin hammer. */
+class HammerKaiten : public PlayerState {
 public:
     HammerKaiten(const char* name, s32 id);
     ~HammerKaiten() override;
@@ -384,7 +445,7 @@ public:
 
     StickSpin m_Spin;            // 0x50: the stick's turning; enter clears all but the angle
     f32 m_MaxSpin = 2.0f;        // 0x64: the most turns update counts
-    s32 m_Step = 0;              // 0x68: cleared by enter, advanced by update
+    s32 m_Step = 0;              // 0x68: HAMMER_KAITEN_STEP_*
     u8 pad_6c[0x70 - 0x6c];
     snd::Handle m_Se;            // 0x70: the sound enter starts
 };
@@ -392,7 +453,7 @@ static_assert(offsetof(HammerKaiten, m_Spin) == 0x50, "HammerKaiten layout");
 static_assert(offsetof(HammerKaiten, m_Se) == 0x70, "HammerKaiten layout");
 
 /** Sinking into water. */
-class WaterDown : public State {
+class WaterDown : public PlayerState {
 public:
     WaterDown(const char* name, s32 id);
     void exit(Player* player) override;           // empty
@@ -407,7 +468,7 @@ static_assert(sizeof(WaterDown) == 0x58, "WaterDown layout");
 static_assert(offsetof(WaterDown, m_Time) == 0x50, "WaterDown layout");
 
 /** Rising out of water. */
-class WaterUp : public State {
+class WaterUp : public PlayerState {
 public:
     WaterUp(const char* name, s32 id);
     void exit(Player* player) override;           // empty
@@ -422,7 +483,7 @@ static_assert(sizeof(WaterUp) == 0x58, "WaterUp layout");
 static_assert(offsetof(WaterUp, m_Time) == 0x50, "WaterUp layout");
 
 /** The falling half of a jump. */
-class AirDown : public State {
+class AirDown : public PlayerState {
 public:
     AirDown(const char* name, s32 id);
     void exit(Player* player) override;
@@ -431,17 +492,25 @@ public:
     void postCollision(Player* player) override;
 
     f32 m_Time;              // 0x50: cleared by enter, advanced by the frame time in update
-    bool m_Once = false;     // 0x54: cleared by enter, set the first time update finds a hit
+    bool m_Splashed = false; // 0x54: Bowser's splash into the water of his 2D stages was played
     u8 pad_55[0x58 - 0x55];
 };
 static_assert(sizeof(AirDown) == 0x58, "AirDown layout");
 static_assert(offsetof(AirDown, m_Time) == 0x50, "AirDown layout");
-static_assert(offsetof(AirDown, m_Once) == 0x54, "AirDown layout");
+static_assert(offsetof(AirDown, m_Splashed) == 0x54, "AirDown layout");
 
-/**
- * The end of the ship mode.
- */
-class EndShipMode : public State {
+/** EndShipMode::m_Step. */
+enum EndShipStep {
+    END_SHIP_STEP_BEGIN = 1,
+    END_SHIP_STEP_UNFOLD = 2,        // the boat unfolds into a sheet of paper
+    END_SHIP_STEP_UNFOLD_ANIME = 3,  // until that animation ends
+    END_SHIP_STEP_PAPER = 4,         // the paper turns into Mario
+    END_SHIP_STEP_PAPER_ANIME = 5,
+    END_SHIP_STEP_NORMAL = 6,        // the ship mode is off
+};
+
+/** The end of the ship mode. */
+class EndShipMode : public PlayerState {
 public:
     EndShipMode(const char* name, s32 id);
     ~EndShipMode() override;
@@ -458,14 +527,14 @@ public:
     u8 pad_4d[0x50 - 0x4d];
     math::Vec3 m_LandPos;  // 0x50: where the ship landed
     f32 m_LandDir;         // 0x60
-    s32 m_Step;            // 0x64: 1 after enter, advanced by update
+    s32 m_Step;            // 0x64: END_SHIP_STEP_*
     u8 pad_68[0x70 - 0x68];
 };
 static_assert(offsetof(EndShipMode, m_LandPos) == 0x50, "EndShipMode layout");
 static_assert(offsetof(EndShipMode, m_Step) == 0x64, "EndShipMode layout");
 
 /** Mario stands. */
-class Stay : public State {
+class Stay : public PlayerState {
 public:
     Stay(const char* name, s32 id);
     void postCollision(Player* player) override;
@@ -485,7 +554,7 @@ static_assert(offsetof(Stay, m_DangerVoice) == 0x58, "Stay layout");
 /**
  * The rising half of a jump.
  */
-class AirUp : public State {
+class AirUp : public PlayerState {
 public:
     AirUp(const char* name, s32 id);
     void enter(Player* player) override;
@@ -494,13 +563,13 @@ public:
     void exit(Player* player) override;
 
     u8 pad_4d[0x50 - 0x4d];
-    f32 m_JabaraTime = -1.0f;  // 0x50: 0 when a jabara jump starts, -1 once the state ends
+    f32 m_JabaraTime = -1.0f;  // 0x50: frames of a spring jump, which falls after 30; -1 for other jumps
     u8 pad_54[0x58 - 0x54];
 };
 static_assert(offsetof(AirUp, m_JabaraTime) == 0x50, "AirUp layout");
 
 /** Mario runs. */
-class Run : public State {
+class Run : public PlayerState {
 public:
     Run(const char* name, s32 id);
     void exit(Player* player) override;           // empty
@@ -516,7 +585,7 @@ static_assert(offsetof(Run, m_Dir) == 0x50, "Run layout");
 static_assert(offsetof(Run, m_TurnTime) == 0x54, "Run layout");
 
 /** A script or the system stops Mario. */
-class Stop : public State {
+class Stop : public PlayerState {
 public:
     Stop(const char* name, s32 id);
     void update(Player* player) override;
@@ -532,7 +601,7 @@ static_assert(offsetof(Stop, m_EndHammer) == 0x4d, "Stop layout");
 static_assert(offsetof(Stop, m_Anime) == 0x50, "Stop layout");
 
 /** Mario walks. */
-class Walk : public State {
+class Walk : public PlayerState {
 public:
     Walk(const char* name, s32 id);
     void exit(Player* player) override;           // empty
@@ -541,8 +610,8 @@ public:
     void postCollision(Player* player) override;
 };
 
-/** The style change. */
-class StyleChange : public StyleChangeState {
+/** The style change, which knows the state it leads to. */
+class StyleChange : public PlayerState {
 public:
     StyleChange(const char* name, s32 id);
     ~StyleChange() override;
@@ -550,7 +619,10 @@ public:
     void update(Player* player) override;
     void postCollision(Player* player) override;
     void exit(Player* player) override;
+    /** The state the change goes to. */
+    const s32& getNextId() const { return m_NextId; }
 
+    s32 m_NextId;                // 0x50
     u8 pad_54[0x58 - 0x54];
     std::string m_Anime;         // 0x58: the animation enter sets
     std::string m_StartStyle;    // 0x70: the style enter gives the player
@@ -558,11 +630,20 @@ public:
     std::function<void()> m_OnEnd;  // 0xa0: called by update at the end
 };
 static_assert(sizeof(StyleChange) == 0xd0, "StyleChange layout");
+static_assert(offsetof(StyleChange, m_NextId) == 0x50, "StyleChange layout");
 static_assert(offsetof(StyleChange, m_Anime) == 0x58, "StyleChange layout");
 static_assert(offsetof(StyleChange, m_OnEnd) == 0xa0, "StyleChange layout");
 
+/** HipAttack::m_Step. */
+enum HipAttackStep {
+    HIP_ATTACK_STEP_HANG = 0,  // the turn in the air
+    HIP_ATTACK_STEP_FALL = 1,
+    HIP_ATTACK_STEP_LAND = 2,  // the impact, one frame
+    HIP_ATTACK_STEP_WAIT = 3,  // until Mario may move again
+};
+
 /** The hip attack. */
-class HipAttack : public State {
+class HipAttack : public PlayerState {
 public:
     HipAttack(const char* name, s32 id);
     void enter(Player* player) override;
@@ -571,7 +652,7 @@ public:
     void exit(Player* player) override;
 
     s64 m_Time = 0;              // 0x50: advanced by the frame time (microseconds)
-    s32 m_Step = 0;              // 0x58: 0 to 3
+    s32 m_Step = 0;              // 0x58: HIP_ATTACK_STEP_*
     bool m_NoSave = false;       // 0x5c: cleared by enter and update; postCollision saves the height only while clear
     u8 pad_5d[0x60 - 0x5d];
     f32 m_PrevY = 0.0f;          // 0x60: the player's height, saved by postCollision
@@ -591,7 +672,7 @@ static_assert(offsetof(HipAttack, m_SpeedAdd) == 0x6c, "HipAttack layout");
 static_assert(offsetof(HipAttack, m_SavedY) == 0x7c, "HipAttack layout");
 
 /** The partner's ability. */
-class PartyAbility : public State {
+class PartyAbility : public PlayerState {
 public:
     PartyAbility(const char* name, s32 id);
     ~PartyAbility() override;
@@ -600,17 +681,17 @@ public:
     void postCollision(Player* player) override;
     void exit(Player* player) override;
 
-    std::string m_Anime;         // 0x50: assigned by enter and postCollision
+    std::string m_ShadowBox;     // 0x50: the "BB_Vivian" box the hidden player was in last; "" for none
     u8 pad_68[0x70 - 0x68];
-    math::Vec3 m_StartPos;       // 0x70: the position enter keeps, given back to the player by exit
-    f32 m_Time = 0.0f;           // 0x80: advanced by the frame time in update
+    math::Vec3 m_StartHitSize;   // 0x70: the hit size enter keeps, given back to the player by exit
+    f32 m_Time = 0.0f;           // 0x80: frames hidden, since the last put-back
     u8 pad_84[0x90 - 0x84];
 };
-static_assert(offsetof(PartyAbility, m_Anime) == 0x50, "PartyAbility layout");
+static_assert(offsetof(PartyAbility, m_ShadowBox) == 0x50, "PartyAbility layout");
 static_assert(offsetof(PartyAbility, m_Time) == 0x80, "PartyAbility layout");
 
 /** Flying on Yoshi. */
-class YoshiFlying : public State {
+class YoshiFlying : public PlayerState {
 public:
     YoshiFlying(const char* name, s32 id);
     void enter(Player* player) override;
@@ -629,8 +710,19 @@ static_assert(sizeof(YoshiFlying) == 0x88, "YoshiFlying layout");
 static_assert(offsetof(YoshiFlying, m_SwingAngle) == 0x50, "YoshiFlying layout");
 static_assert(offsetof(YoshiFlying, m_Effect) == 0x70, "YoshiFlying layout");
 
+/** JabaraHitFall::m_Step. */
+enum JabaraFallStep {
+    JABARA_FALL_STEP_CRASH = 0,     // the hit's animation
+    JABARA_FALL_STEP_STICK = 1,     // 0.3 seconds flat under the ceiling
+    JABARA_FALL_STEP_COME_OFF = 2,
+    JABARA_FALL_STEP_DROP = 3,      // the fall starts
+    JABARA_FALL_STEP_FALL = 4,
+    JABARA_FALL_STEP_LAND = 5,
+    JABARA_FALL_STEP_WAIT = 6,      // 0.3 seconds on the ground, then a jump
+};
+
 /** The fall after the spring jump hit something. */
-class JabaraHitFall : public State {
+class JabaraHitFall : public PlayerState {
 public:
     JabaraHitFall(const char* name, s32 id);
     void enter(Player* player) override;
@@ -639,11 +731,11 @@ public:
     void exit(Player* player) override;
 
     s64 m_Time = 0;              // 0x50: advanced by the frame time (microseconds)
-    s32 m_Step = 0;              // 0x58
-    bool m_Landed = false;       // 0x5c: set by postCollision in step 4, which then moves to step 5
-    bool m_Played = false;       // 0x5d: set once update has played its effect in a step
+    s32 m_Step = 0;              // 0x58: JABARA_FALL_STEP_*
+    bool m_Landed = false;       // 0x5c: set by postCollision as the fall meets the ground
+    bool m_Played = false;       // 0x5d: the ground is near: the sounds of the animation were stopped
     u8 pad_5e[0x60 - 0x5e];
-    f32 m_WaitTime = 0.0f;       // 0x60: advanced by the frame time in step 4
+    f32 m_WaitTime = 0.0f;       // 0x60: the frames of the fall
     u8 pad_64[0x68 - 0x64];
 };
 static_assert(sizeof(JabaraHitFall) == 0x68, "JabaraHitFall layout");
@@ -651,7 +743,7 @@ static_assert(offsetof(JabaraHitFall, m_Time) == 0x50, "JabaraHitFall layout");
 static_assert(offsetof(JabaraHitFall, m_WaitTime) == 0x60, "JabaraHitFall layout");
 
 /** The spring jump's grab. */
-class JabaraGrab : public State {
+class JabaraGrab : public PlayerState {
 public:
     JabaraGrab(const char* name, s32 id);
     ~JabaraGrab() override;
@@ -668,8 +760,20 @@ static_assert(sizeof(JabaraGrab) == 0x70, "JabaraGrab layout");
 static_assert(offsetof(JabaraGrab, m_BarShape) == 0x50, "JabaraGrab layout");
 static_assert(offsetof(JabaraGrab, m_Side) == 0x68, "JabaraGrab layout");
 
+/** HammerKaitenSwing::m_Step. */
+enum KaitenSwingStep {
+    KAITEN_SWING_STEP_WIND_UP = 0,    // the first half of the swing's animation
+    KAITEN_SWING_STEP_SWING = 1,
+    KAITEN_SWING_STEP_HIT = 2,        // something solid stopped the hammer
+    KAITEN_SWING_STEP_HIT_WAIT = 3,
+    KAITEN_SWING_STEP_END = 4,        // the spin has run out
+    KAITEN_SWING_STEP_LAST_TURN = 5,  // the last turn at charge level 3, without a hammer
+    KAITEN_SWING_STEP_END_WAIT = 6,
+    KAITEN_SWING_STEP_LEAVE = 7,
+};
+
 /** The swing of the spin hammer. */
-class HammerKaitenSwing : public State {
+class HammerKaitenSwing : public PlayerState {
 public:
     HammerKaitenSwing(const char* name, s32 id);
     ~HammerKaitenSwing() override;
@@ -678,20 +782,20 @@ public:
     void postCollision(Player* player) override;
     void exit(Player* player) override;
 
-    s32 m_Step = 0;              // 0x50
-    f32 m_Time = 0.0f;           // 0x54: advanced by the frame time in update
+    s32 m_Step = 0;              // 0x50: KAITEN_SWING_STEP_*
+    f32 m_Time = 0.0f;           // 0x54: milliseconds spun, or waited after it
     f32 m_PrevTime = 0.0f;       // 0x58: the time of the frame before
-    bool m_Restarted = false;    // 0x5c: set as update goes back to step 1
+    bool m_Restarted = false;    // 0x5c: the spin starts this frame, from the angle 0
     u8 pad_5d[0x60 - 0x5d];
-    math::Vec3 m_HitPos;         // 0x60: positions postCollision takes from the hammer's hit
-    math::Vec3 m_HitPos2;        // 0x70
-    f32 m_Height;                // 0x80: set by postCollision
-    bool m_LowSet = false;       // 0x84: m_Low is set
+    math::Vec3 m_HitNormal;      // 0x60: the direction of the face the hammer hit
+    math::Vec3 m_HitPos;         // 0x70: where it hit
+    f32 m_HitAngle;              // 0x80: the angle Mario had turned to at the hit
+    bool m_PassedSet = false;    // 0x84: m_PassedFrame is set
     u8 pad_85[0x88 - 0x85];
-    f32 m_Low = 0.0f;            // 0x88: the lowest height postCollision saw
-    bool m_Once = false;         // 0x8c: set by postCollision on its first frame
+    f32 m_PassedFrame = 0.0f;    // 0x88: the frame of the spin at which the hammer last passed through something
+    bool m_Passing = false;      // 0x8c: it was passing through something the frame before
     u8 pad_8d[0x90 - 0x8d];
-    s32 m_Level = 0;             // 0x90: compared with 3 by enter and update
+    s32 m_Level = 0;             // 0x90: the level of the charge, 1 to 3
     u8 pad_94[0x98 - 0x94];
     eft::Handle m_Effect;        // 0x98
     std::vector<void*> m_Hits;   // 0xb0: cleared by enter; Unknown: what it holds
@@ -699,7 +803,7 @@ public:
 };
 static_assert(sizeof(HammerKaitenSwing) == 0xd0, "HammerKaitenSwing layout");
 static_assert(offsetof(HammerKaitenSwing, m_Step) == 0x50, "HammerKaitenSwing layout");
-static_assert(offsetof(HammerKaitenSwing, m_Height) == 0x80, "HammerKaitenSwing layout");
+static_assert(offsetof(HammerKaitenSwing, m_HitAngle) == 0x80, "HammerKaitenSwing layout");
 static_assert(offsetof(HammerKaitenSwing, m_Hits) == 0xb0, "HammerKaitenSwing layout");
 
 }  // namespace state

@@ -90,7 +90,7 @@ public:
     f32 CalcDistance() override;
     f32 GetPlayTime(s32 offset) override;
     bool HasLooped() override;
-    void UpdatePlayState() override;
+    void ResetLooped() override;
     f32 GetCurrentVolume() const override;
     /** CalcVolume(nullptr). */
     f32 CalcVolume() const override;
@@ -130,15 +130,15 @@ public:
     u32 CountLabel(const char* label);
     /**
      * The volume with the slot's, the actor's, the sequence's and the linked voice's, skipping
-     * `skip`, and without the output mode, link and signal factors for a vibration.
+     * `skip`, and without the field's or battle's factor and those of the link and the signal for a vibration.
      */
     f32 CalcVolume(Slot* skip);
     f32 CalcVibrationVolume(Slot* skip);
     /** The pan and the pitch with the parents'. */
     f32 CalcTotalPan();
     f32 CalcTotalPitch();
-    /** Plays the element `data` as a child; `length` gets its length. */
-    VoiceHandle PlayChild(const data::VoiceBuffer* data, data::SeqVoiceInfo::Element* element, f32* length,
+    /** Plays the element `data` as a child; `maxDistance` gets the distance at which it can still be heard. */
+    VoiceHandle PlayChild(const data::VoiceBuffer* data, data::SeqVoiceInfo::Element* element, f32* maxDistance,
                           bool layer);
 
 private:
@@ -155,7 +155,7 @@ public:
     // Its place in its slot's list of sequence voices (Slot::m_SeqVoices).
     fnd::LinkNode<SeqVoice> m_SlotSubNode;  // 0xa50
     data::SeqVoiceBuffer* m_Buffer;      // 0xa60
-    // The play state of its data. (hides VoiceBase::m_Info).
+    // The play state of its data (hides VoiceBase::m_Info).
     data::SeqVoiceInfo* m_Info;  // 0xa68
     Children* m_Children;  // 0xa70
     // Set until the first update has started the voice.

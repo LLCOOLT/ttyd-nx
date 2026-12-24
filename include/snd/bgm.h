@@ -19,6 +19,19 @@ class Voice;
 
 class BGM {
 public:
+    /** What controlled music does (PlayCtrlBGM, ChangeCtrlBGM). */
+    enum ChangeState {
+        CHANGE_NONE = 0,
+        // Loads before it starts.
+        CHANGE_LOAD = 1,
+        // Plays a part.
+        CHANGE_DONE = 2,
+        // Another part was asked for: waits for the right beat.
+        CHANGE_WAIT_BEAT = 3,
+        // Goes over to the other part, through the bridge sound.
+        CHANGE_BRIDGE = 4,
+    };
+
     /** One track of a piece of music. */
     struct Channel {
         Channel()
@@ -120,7 +133,7 @@ public:
         f32 m_ChangeTime;  // 0x2e0: restarted by ChangeCtrlBGM
         s32 m_Time;        // 0x2e4: GetTimeCtrlBGM (4 without music)
         bool m_NoBridge;   // 0x2e8: ChangeCtrlBGM's noBridge
-        // PlayCtrlBGM's sync: music started in sync is not changed.
+        // PlayCtrlBGM's sync: 1 when all parts play at once (ChangeCtrlBGM then does nothing), 0 when they take turns.
         s32 m_Sync;  // 0x2ec
         Handle reserved_2f0;  // 0x2f0
     };
@@ -129,8 +142,8 @@ public:
     virtual ~BGM();
 
     /**
-     * Plays the music `id` under control of the "ctrl" data: `no` picks the part to start with,
-     * `sync` starts it in time with the playing one.
+     * Plays the music `id` under control of the "ctrl" data. Its parts take turns, beginning with `no`; with `sync`
+     * they all play at once.
      */
     void PlayCtrlBGM(const char* id, s32 sync, s32 no, s32 skip_time);
     /** Loads the music of the list for a later Start; `ch` is the channel or -1. */
@@ -192,18 +205,17 @@ public:
     /** The per-frame update. */
     virtual void Update();
     /**
-     * The volumes of one channel of the current music, through the voice's Param::SetVolumeEx and Param::SetVolumeExEx; the music under the timer's only takes them while
-     * muted or paused.
+     * Sets the volume of one channel of the current music over `fade` frames. The music under the timer's takes it
+     * only while it is muted or paused.
      */
     virtual void SetTrackVolume(s32 ch, f32 vol, f32 fade);
+    /** The same with a second volume, which multiplies the first. */
     virtual void SetVolumeEx(s32 ch, f32 vol, f32 fade);
-    /**
-     * Slots 5-7: empty hooks. UpdateTrain is called each frame for the top entry while its train
-     * music is on (CustomBGM overrides it).
-     */
+    /** Called each frame for the current music while its train music is on. CustomBGM has its own; this does nothing. */
     virtual void UpdateTrain(Entry& entry);
-    /** Called with each voice the music prepares, and each one it starts, with its flag name. */
+    /** Called with each voice the music prepares and its flag name. Does nothing here. */
     virtual void OnPrepare(Voice* voice, const char* flag_name);
+    /** Called with each voice the music starts and its flag name. Does nothing here. */
     virtual void OnPlay(Voice* voice, const char* flag_name);
 
     /** The ctrl music's update, called by Update. */
@@ -233,8 +245,7 @@ public:
     void SetVolumeExTimer(f32 vol, f32 fade);
 
     std::vector<Entry> m_Stack;
-    // Where the ctrl music is (1: waiting to start, 3: ChangeCtrlBGM waits for its beat,
-    // 4: bridging to the next part, 2: done).
+    // Where the controlled music is: a ChangeState.
     s32 m_ChangeState;
     // Cleared when Stop pops an entry.
     s32 m_StopCount;

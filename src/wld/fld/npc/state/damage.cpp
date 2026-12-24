@@ -8,15 +8,15 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Damage::Damage(const char* name, s32 id) : State(name, id) {}
+Damage::Damage(const char* name, s32 id) : NpcState(name, id) {}
 
 void Damage::postCollision(Npc* npc) {}
 
 void Damage::exit(Npc* npc) {}
 
-/** Runs the damage script, with what hit the NPC in its private works. */
+/** Runs a script for the hit; it is the entry's one that the game starts here, not that of ACTION_TYPE_DAMAGE. */
 void Damage::enter(Npc* npc) {
-    npc->m_ActionScripts.run(2, 1);
+    npc->m_ActionScripts.run(ACTION_TYPE_ENTRY, ACTION_RUN_CTRL_LEVEL1);
     npc->m_DamageEventStarted = true;
     npc->m_DamageEventCount = 1;
     as::Context* ctx = npc->m_ActionScripts.m_Current.get();

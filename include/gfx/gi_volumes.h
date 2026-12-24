@@ -13,6 +13,7 @@
 
 namespace gfx {
 
+/** The volume textures of the global illumination, and the shadow of the light probes. */
 class GIVolumes : public RenderObj {
 public:
     static const s32 VOLUME_COUNT = 4;
@@ -25,7 +26,7 @@ public:
     /** Clears the volumes when a reset was asked for. */
     void calc() override;
     void draw(CommandBuffer& buffer) override;
-    /** Events 1 and 2 ask for the volumes to be cleared. */
+    /** EVENT_RESET_SCRIPT_SETTINGS and EVENT_LIGHT_PROBES_LOADED ask for the volumes to be cleared. */
     bool onEvent(s32 event, const void* arg) override;
     /**
      * Applies the volumes' probe shadow (wld::GfxObj hands it to the "ApplyProbeShadow" and
@@ -33,7 +34,7 @@ public:
      */
     void applyProbeShadow(CommandBuffer& buffer);
 
-    u64 pad_598[2] = {};                              // 0x598: zeroed, not read by the object's functions
+    u64 reserved_598[2] = {};                         // 0x598: the scene and its 3D camera; nothing reads them
     UniformBuffer m_VolumeBuffers[VOLUME_COUNT];       // 0x5a8
     std::unique_ptr<Texture> m_Volumes[VOLUME_COUNT];  // 0x828
     UniformBuffer m_WeightBuffer;                      // 0x848

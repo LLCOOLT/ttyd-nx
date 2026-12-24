@@ -12,6 +12,7 @@
 
 namespace gfx {
 
+/** Binds a reflection texture to the coated shapes of a model. */
 class ReflectionCoatingComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

@@ -40,20 +40,17 @@ static inline unit::BTLUNIT* FindMario() {
 /** Deletes the star item a game left in `handle`. */
 static inline void DeleteHandleObject(util::HandleBase& handle) {
     if (util::HandlePtr* object = handle.get()) {
-        // Unknown: the call is the item's `attach`, although the item goes away here.
-        static_cast<item::Item*>(object)->attach();
+        static_cast<item::Item*>(object)->remove();
         handle.reset();
     }
 }
 
-// The cheering and clapping of the audience: the frames to the next beat, the
-// frames between beats (60 at first, down to 20 by 4 a beat), whether the claps and the cheers
-// run, and the loudness (up to 100 by 5 a beat).
-static s32 s_CheerTimer;
-static s32 s_CheerInterval;
-static bool s_HandbeatActive;
-static u8 s_CheerLevel;
-static bool s_CheerActive;
+// The cheering and clapping of the audience.
+static s32 s_CheerTimer;       // the frames to the next beat
+static s32 s_CheerInterval;    // the frames between beats: 60 at first, 4 fewer each beat, down to 20
+static bool s_HandbeatActive;  // the audience claps
+static u8 s_CheerLevel;        // how loud it is: 5 more each beat, up to 100
+static bool s_CheerActive;     // the audience cheers
 
 /**
  * A beat: the next one comes after the interval (or one frame more), the interval shortens and the audience
@@ -519,13 +516,13 @@ static void get_ride_pos(s32 side, f32& x, f32& y, f32& z) {
 
 /** Makes the Crystal Star of Earth Tremor appear. */
 static void star_stone_appear_deka() {
-    g_BattleWork->m_AC->m_DekaStarStoneStep = 1;
+    g_BattleWork->m_AC->m_DekaStarStoneStep = SAC_STAR_STONE_RISE_START;
     as::Context::current()->done();
 }
 
 /** Makes the Crystal Star of Power Lift appear. */
 static void star_stone_appear_muki() {
-    g_BattleWork->m_AC->m_MukiStarStoneStep = 1;
+    g_BattleWork->m_AC->m_MukiStarStoneStep = SAC_STAR_STONE_RISE_START;
     as::Context::current()->done();
 }
 

@@ -12,7 +12,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-Dash::Dash(const char* name, s32 id) : State(name, id) {}
+Dash::Dash(const char* name, s32 id) : PartyState(name, id) {}
 
 void Dash::exit(Party* party) {}
 

@@ -11,6 +11,7 @@
 
 namespace gfx {
 
+/** Captures the floor into small textures, which other materials show. */
 class CaptureFloor : public RenderObj, private UtilMixin {
 public:
     static const s32 BUFFER_COUNT = 2;
@@ -31,11 +32,19 @@ public:
     /** Works the captured textures into their final form and binds them to the floors' materials. */
     void initializeTextures();
 
-    // 1 once findFloorMobjs found a floor.
-    s32 m_State = 0;        // 0x5b0
+    /** The steps in which one floor after the other is captured (calc). */
+    enum State {
+        STATE_IDLE = 0,
+        STATE_LOOK_DOWN = 1,    // points the camera down at the current floor; the first step
+        STATE_WAIT_CAMERA = 2,  // waits until the camera is there
+        STATE_COPY = 3,         // draw copies the frame
+        STATE_NEXT = 4,         // brings the camera back and goes on to the next floor
+    };
+    s32 m_State = STATE_IDLE;  // 0x5b0
     s32 m_FloorCount = 0;   // 0x5b4: of the "クルリン床" map objects found, at most 2
     s32 m_BufferIndex = 0;  // 0x5b8: of the texture pair drawn into
     u8 pad_5bc[0x5c0 - 0x5bc];
+    /** The textures a floor is shown with. */
     enum TextureKind {
         TEXTURE_COLOR = 0,         // 0x5c0: R8G8B8A8
         TEXTURE_MASK = 1,          // 0x6f0: R8G8

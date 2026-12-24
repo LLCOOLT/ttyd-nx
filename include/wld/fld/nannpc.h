@@ -37,7 +37,7 @@ const s32 WORK_COUNT = 6;
 struct NanNpc {
     char name[0x10];          // 0x00: the index as "%06x"
     MassNpc* paper;           // 0x10: its pose in the large crowd (MassWork::table), its paper model
-    u16 flags;                // 0x18 (nannpc::NFlagOn, NFlagOff, NFlagCheck)
+    u16 flags;                // 0x18: NANNPC_FLAG_* (nannpc::NFlagOn, NFlagOff, NFlagCheck)
     u16 reserved_1a;
     math::Vec3 pos;           // 0x20
     math::Vec3 hpos;          // 0x30 (nannpc::SetHPos)
@@ -142,7 +142,7 @@ void ReleaseWithCount();
  */
 void UpdateWithAnime();
 /**
- * A sub hook the maps install (Work::subFunc): it pushes each crowd NPC with NanNpc::flags 4 out of the
+ * A sub hook the maps install (Work::subFunc): it pushes each crowd NPC with the flag NANNPC_FLAG_Option out of the
  * others' width.
  */
 void Separate();
@@ -163,7 +163,7 @@ struct Id {
 void AddNpc(__attribute__((noescape)) const Id& id);
 /**
  * Gives `npc` one motion of `table` (ids ended by -1): the one at `rate` (0 to 1) through the table, the last
- * one for 1, or a random one for a rate outside (src/wld/fld/nannpc.cpp; not matching yet).
+ * one for 1, or a random one for a rate outside.
  */
 void SetAnimeTable(NanNpc* npc, const s16* table, f32 rate);
 // The same for the NPC `id`.
@@ -175,7 +175,7 @@ void SetAnimeTable(__attribute__((noescape)) const Id& id, const s16* table, f32
 void SetAnimeTable(const Id& id, const s16* table, f32 rate);
 #endif
 /** Sets (`clear` 0) or clears the NanNpc::flags `flag` of the NPC `id`. */
-// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
+// FAKE: noescape: the function does not keep the address, which its callers in other files have to be told.
 void SetNFlag(__attribute__((noescape)) const Id& id, s32 clear, u32 flag);
 /** Sets NanNpc::height and width of the NPC `id`. */
 void SetSize(__attribute__((noescape)) const Id& id, f32 height, f32 width);
@@ -244,7 +244,7 @@ struct MassNpc {
         setRotate = false;
         angle = 0.0f;
     }
-    // 0x00: 1 visible, 2 turned to the camera (extMain), 0x10 with its own shadowY (nannpc::PpFlagOn, PpFlagOff).
+    // 0x00: EXTPOSE_FLAG_* (nannpc::PpFlagOn, PpFlagOff): shown, turned to the camera, with its own shadowY.
     u32 flags;
     f32 dir;              // 0x04: the NPC's direction, negated (UpdateWithAnime)
     f32 shadowY;          // 0x08 (nannpc::SetShadowPos)
@@ -320,7 +320,7 @@ inline MassWork& GetMassWork() {
     return pouch::g_PouchData->inBattle ? g_MassWork[1] : g_MassWork[0];
 }
 /** The same, for callers in other files. */
-// FAKE: OUT_OF_LINE_ACCESSOR: the battle Fuzzy Horde's set-up tests its loop with a call of it, which keeps the
+// FAKE: the battle Fuzzy Horde's set-up tests its loop with a call of it, which keeps the
 // loop's shape.
 MassWork& GetMassWorkOutOfLine();
 

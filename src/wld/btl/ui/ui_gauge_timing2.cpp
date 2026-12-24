@@ -1,5 +1,4 @@
-// The display of an action command that presses buttons in time with a gauge (unit
-// wld/btl/ui/ui_gauge_timing2).
+// The display of an action command that presses buttons in time with a gauge.
 
 #include "wld/btl/ui/ui_gauge_timing2.h"
 
@@ -89,7 +88,7 @@ void UIGaugeTiming2::drawAC() {
     if (m_State == GAUGE_TIMING2_STATE_SHOWN || m_State == GAUGE_TIMING2_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-            // The gauge runs ahead of the work by one step.
+            // The gauge is drawn one step ahead of the command.
             f32 count = static_cast<f32>(ac->m_Params[3]);
             f32 unit = 100.0f / static_cast<f32>(ac->m_Params[1]);
             f32 gauge = ac->m_TimingGauge;
@@ -229,7 +228,10 @@ void UIGaugeTiming2::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIGaugeTiming2::setup() {
-    if (m_Base->isReady() && m_Gauge->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() && m_Keys[3].m_Check->isReady()) {
+    if (m_Base->isReady() && m_Gauge->isReady() && m_Keys[0].m_Button->isReady() &&
+        m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() &&
+        m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() &&
+        m_Keys[3].m_Check->isReady()) {
         m_Base->createLocator("Lct_YOSB3");
         m_Base->hide();
         m_Gauge->createLocator("Lct_Key_1");
@@ -262,14 +264,17 @@ const UIType* UIGaugeTiming2::getType() {
 
 namespace ac {
 
-/** The loops of ac::GaugeTiming2Main that test the windows and the button. */
+/**
+ * The part of ac::GaugeTiming2Main that tests the buttons: whether the gauge is in a button's window, and with a key
+ * pressed (`pressed`) which of the `count` buttons it hits or misses. `keyCount` is the same count.
+ */
 // FAKE: always_inline, and in this file rather than gauge_timing2.cpp: only then does the step count come out as in
 // the original.
-[[gnu::always_inline]] void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 zc, u32 pressed) {
-    s64 neg_step = (ac->m_Timer == 1000 ? -1 : 1);
+[[gnu::always_inline]] void GaugeTiming2StepLoops(ACWork* ac, s64 count, u64 keyCount, u32 pressed) {
+    s64 negStep = (ac->m_Timer == ui::AC_STEP_WAIT ? -1 : 1);
     f32 gauge = ac->m_TimingGauge;
     ac->m_TimingInWindow = false;
-    for (s64 i = 0; i < count; i -= neg_step) {
+    for (s64 i = 0; i < count; i -= negStep) {
         if (ac->m_TimingKeyResult[i] == 0 && gauge >= ac->m_TimingKeyPos[i] &&
             fabsf(gauge - ac->m_TimingKeyPos[i]) <= static_cast<f32>(ac->m_Params[4]) * 0.1f) {
             ac->m_TimingInWindow = true;
@@ -279,7 +284,7 @@ namespace ac {
         return;
     }
     bool done = false;
-    for (s64 i = 0; i < count; i -= neg_step) {
+    for (s64 i = 0; i < count; i -= negStep) {
         if (ac->m_TimingKeyResult[i] != 0 || done) {
             continue;
         }
@@ -288,7 +293,7 @@ namespace ac {
             if (ac->m_TimingKeyMissed[i] == 0) {
                 done = true;
                 ac->m_TimingKeyResult[i] = 1;
-                ac->m_ResultAC = 3;
+                ac->m_ResultAC = ACRESULT_SUCCESS;
                 ac->m_OutputParams[0]++;
             } else {
                 ac->m_TimingKeyResult[i] = -1;
@@ -298,12 +303,12 @@ namespace ac {
                    fabsf(gauge - pos) < fabsf(ac->m_TimingKeyPos[1] - ac->m_TimingKeyPos[0]) &&
                    ac->m_TimingKeyMissed[i] == 0) {
             ac->m_TimingKeyMissed[i] = 1;
-            if (i == static_cast<u32>(static_cast<s32>(zc) - 1)) {
+            if (i == static_cast<u32>(static_cast<s32>(keyCount) - 1)) {
                 ac->m_TimingKeyResult[i] = -1;
-                ac->m_ResultAC = 1;
+                ac->m_ResultAC = ACRESULT_FAILED_EARLY;
                 done = true;
             } else {
-                ac->m_ResultAC = 1;
+                ac->m_ResultAC = ACRESULT_FAILED_EARLY;
                 done = false;
             }
         } else {

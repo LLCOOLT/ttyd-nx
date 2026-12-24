@@ -11,6 +11,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+/** The caption that opens a battle. */
 class UICaption : public UIBase {
 public:
     using UIBase::UIBase;

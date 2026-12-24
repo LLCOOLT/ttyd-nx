@@ -58,10 +58,10 @@ public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Model, chr::Chr>(); }
 
     /** The base updates and the state machine, then the bones' world positions (slot 3). */
-    void updateVisibility() override;
+    void update() override;
     /** Plays the footstep the model's sound signal asked for, then the base updateBefore (slot 4). */
     void updateBefore() override;
-    void* getDefaultParam() override;  // the type node (GetStaticType)
+    void* getChrType() override;  // the type node (GetStaticType)
 
     /** Names the model `name` and loads the battle model `modelId`. */
     void init(const char* name, const char* modelId);
@@ -122,7 +122,7 @@ public:
     // As BTLUNIT::m_JumpStep (the same place in the move block, 0x960 bytes later).
     math::Vec3 m_JumpStep;  // 0x1010
     u8 pad_1020[0x1030 - 0x1020];
-    // 1 once a move native has started.
+    // 1 once a move script function has started.
     s32 m_MoveMode;  // 0x1030
 };
 static_assert(sizeof(Model) == 0x1040, "Model layout");

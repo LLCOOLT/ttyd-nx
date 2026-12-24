@@ -57,7 +57,7 @@ void AuroraCoatingComponent::calc() {
     }
 }
 
-/** Loads m_Shader for the shapes of m_Shapes drawn with variant 0. */
+/** Loads m_Shader for the shapes of m_Shapes drawn with the material's own shader (MODEL_SHADER_BASE). */
 void AuroraCoatingComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (m_Shapes[shapeIndex] && shaderType == MODEL_SHADER_BASE) {
         m_Shader->m_Program->Load(&buffer.current());

@@ -1,7 +1,7 @@
 #pragma once
 
-// The partners' battle events behind the btl::unit::party natives. The names are invented after
-// the natives that call them (docs/NAME_PROVENANCE.md). A step returns non-zero when it is finished.
+// The partners' battle events behind the btl::unit::party script functions. The names are invented after
+// the script functions that call them (docs/NAME_PROVENANCE.md). A step returns non-zero when it is finished.
 
 #include <cstring>
 #include <string>
@@ -40,7 +40,7 @@ inline void AddPartyWeapon(CommandWork* work, s32* num, const char* name) {
     (*num)++;
 }
 
-/** The same for entry `idx` of the partner's table `weapons`. */
+/** Adds entry `idx` of the partner's table `weapons` to the attacks of the command menu, switched off for now. */
 inline void AddPartyWeapon(CommandWork* work, s32* num, const char** weapons, s32 idx) {
     work->m_Weapons[*num].m_ItemIndex = -1;
     strcpy(work->m_Weapons[*num].m_ItemId, "ITEM_NULL");
@@ -120,7 +120,7 @@ const s32 CHRISTINE_WORK_DICTIONARY = 0;
 void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId);
 /** The message of the tattle of the unit with index `id`. */
 as::string ChristineGetTattle(u32 id, s32 partsId);
-/** Marks the kind of the unit `id` as tattled in the tattle log (the native _monosiri_flag_on). */
+/** Marks the kind of the unit `id` as tattled in the tattle log (the script function _monosiri_flag_on). */
 void ChristineSetTattleFlag(u32 id);
 
 /** The bodies of vivian_hide_start and vivian_hide_end. */
@@ -129,7 +129,7 @@ void VivianHideEnd();
 
 /**
  * The body of _shot_move: one frame of the shot of the unit `id` at `angle` with `power`, its position and
- * speed back in `*x`, `*y`, `*z` and `*speed`; non-zero once it is over (the name invented after the native).
+ * speed back in `*x`, `*y`, `*z` and `*speed`; non-zero once it is over (the name invented after the script function).
  */
 s32 ShotMove(bool isFirstCall, u32 id, s32 angle, s32 power, f32* x, f32* y, f32* z, f32* speed);
 

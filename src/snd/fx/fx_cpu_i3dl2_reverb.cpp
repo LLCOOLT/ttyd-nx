@@ -7,9 +7,14 @@
 namespace snd {
 namespace fx {
 
+/**
+ * An I3DL2 reverb called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxCpuI3dl2Reverb::FxCpuI3dl2Reverb(Manager* owner, const char* name, s32 type, const I3dl2ReverbParam* param, s32 option)
     : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxCpuI3dl2Reverb::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -18,11 +23,17 @@ void FxCpuI3dl2Reverb::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** A reverb without a work buffer yet, for two channels at 48000 Hz. */
 FxCpuI3dl2Reverb::FxCpuI3dl2Reverb()
     : m_Reverb(), m_Param(), m_Channels(), m_Buffer(nullptr), m_BufferSize(0), m_ChannelCount(2), m_SampleRate(48000) {}
 
+/** Has nothing to free. */
 FxCpuI3dl2Reverb::~FxCpuI3dl2Reverb() {}
 
+/**
+ * Adds the reverb to one block of sound, frame by frame. Called by the audio library for the bus
+ * the effect is on.
+ */
 void FxCpuI3dl2Reverb::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (m_Buffer == nullptr) {
         return;

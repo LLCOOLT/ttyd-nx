@@ -27,7 +27,7 @@ public:
     void release() override;
     void update() override;
     void draw() override;
-    // The body of draw (inlined into it).
+    // The part of draw that follows the game: the gauge, the buttons and the bomb.
     void drawAC();
     void show() override;
     void hide() override;

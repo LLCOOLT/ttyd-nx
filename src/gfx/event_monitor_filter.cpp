@@ -89,7 +89,7 @@ bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
     buffer.current().SetBlendState(&m_CopyBlend);
     buffer.current().SetDepthStencilState(&m_StencilWrite);
     Manager* manager = m_Manager;
-    manager->m_Renderer->m_Views[11] = static_cast<Camera*>(m_StencilSource)->m_RenderView;
+    manager->m_Renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = static_cast<Camera*>(m_StencilSource)->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
     return true;
@@ -100,7 +100,7 @@ bool EventMonitorFilter::_drawStencil(CommandBuffer& buffer) {
  * got far enough.
  */
 void EventMonitorFilter::draw(CommandBuffer& buffer) {
-    if ((m_Manager->m_StartupMask & 8) == 0) {
+    if ((m_Manager->m_DrawMask & Manager::DRAW_MASK_EVENT_FILTERS) == 0) {
         return;
     }
 
@@ -285,7 +285,7 @@ EventMonitorFilter::EventMonitorFilter(Manager& manager)
         front.SetDepthPassOperation(nn::gfx::StencilOperation_Zero);
         front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
     });
-    util::InitializeBlendState(&m_CopyBlend, 0, 1, 0xf, false);
+    util::InitializeBlendState(&m_CopyBlend, util::BLEND_MODE_OPAQUE, 1, 0xf, false);
 }
 
 EventMonitorFilter::~EventMonitorFilter() {

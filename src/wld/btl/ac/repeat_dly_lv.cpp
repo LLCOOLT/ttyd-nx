@@ -32,63 +32,80 @@ namespace ac {
 
 namespace {
 
+// ACWork::m_Timer from AC_STEP_START on. Names invented.
+const s32 REPEAT_LV_STEP_MASH = 1000;  // presses fill the gauge
+const s32 REPEAT_LV_STEP_STOP = 1002;  // keeps the display up for a while
+const s32 REPEAT_LV_STEP_CLOSE_WAIT = 1003;  // then closes it
+const s32 REPEAT_LV_STEP_CLOSED = 1004;
+
 inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 
 }  // namespace
 
 void RepeatDlyLvStop();
 
-/** Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise. */
+/**
+ * Runs a frame of the command: 0 once the result is drawn for a unit that plays it itself, 1 otherwise.
+ *
+ * The parameters (ACWork::m_Params):
+ * [0] ACBUTTONTYPE_*
+ * [1] the frames the command lasts
+ * [2] the number of levels (for the display)
+ * [3] the rise for a press (0.4 of it counts)
+ * [4] the gauge's fall a frame, in hundredths
+ * [5] how much of the gauge makes a level
+ * [6] how full it must be for a success
+ */
 s32 RepeatDlyLvMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
-    case 0: {
+    case AC_STEP_INIT: {
         g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>()->start();
-        ac->m_ResultAC = 0;
+        ac->m_ResultAC = ACRESULT_NONE;
         ac->m_Result = ACSTATUS_WAIT;
         ACWork* cur = g_BattleWork->m_AC;
         cur->m_RepeatLvMode = 1;
         cur->m_RepeatLvWaitKey = 0;
         switch (cur->m_Params[0]) {
-        case 2:
+        case ACBUTTONTYPE_B:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_B;
             break;
-        case 3:
+        case ACBUTTONTYPE_X:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_X;
             break;
-        case 4:
+        case ACBUTTONTYPE_Y:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_Y;
             break;
-        case 5:
+        case ACBUTTONTYPE_R:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_TRIGGERRIGHT;
             break;
-        case 11:
+        case ACBUTTONTYPE_ALTERNATE_A_B:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_A;
             cur->m_RepeatLvKeys[1] = BTLPAD_B;
             break;
-        case 12:
+        case ACBUTTONTYPE_ALTERNATE_X_Y:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_X;
             cur->m_RepeatLvKeys[1] = BTLPAD_Y;
             break;
-        case 13:
+        case ACBUTTONTYPE_ALTERNATE_U_D:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_STICK_UP;
             cur->m_RepeatLvKeys[1] = BTLPAD_STICK_DOWN;
             break;
-        case 14:
+        case ACBUTTONTYPE_ALTERNATE_L_R:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_STICK_LEFT;
             cur->m_RepeatLvKeys[1] = BTLPAD_STICK_RIGHT;
             break;
-        case 15:
+        case ACBUTTONTYPE_ALTERNATE_LR_TRIGGER:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = BTLPAD_TRIGGERLEFT;
             cur->m_RepeatLvKeys[1] = BTLPAD_TRIGGERRIGHT;
             break;
-        case 8:
+        case ACBUTTONTYPE_STICK_LEFT_KEEP_A:
             cur->m_RepeatLvWaitKey = BTLPAD_A;
             // fallthrough
-        case 7:
+        case ACBUTTONTYPE_STICK_LEFT_RELEASE:
             cur->m_RepeatLvMode = 0;
             // fallthrough
-        case 6:
+        case ACBUTTONTYPE_STICK_LEFT:
             cur->m_RepeatLvKey = cur->m_RepeatLvKeys[0] = cur->m_RepeatLvKeys[1] = BTLPAD_STICK_LEFT;
             break;
         default:
@@ -110,38 +127,38 @@ s32 RepeatDlyLvMain() {
         } else {
             cur->m_RepeatLvFull = 0;
         }
-        cur->m_OutputParams[2] = 0;
-        cur->m_OutputParams[1] = 0;
-        cur->m_OutputParams[0] = 0;
-        ac->m_Timer = 99;
+        cur->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_POWER] = 0;
+        cur->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_GAUGE_RATE] = 0;
+        cur->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_INPUT_START] = 0;
+        ac->m_Timer = AC_STEP_READY;
         return 1;
     }
-    case 100: {
-        if (!(ac->m_Flags & AC_FLAG_AUTO) || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+    case AC_STEP_START: {
+        if (!(ac->m_Flags & ACPROPERTY_CONFUSE_ACT) || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             if (ac->m_RepeatLvWaitKey != 0 && !(g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvWaitKey)) {
                 ac->m_RepeatLvGraceTime += FrameStep();
                 if (ac->m_RepeatLvGraceTime >= 150.0f) {
-                    ac->m_OutputParams[2] = 0;
-                    ac->m_ResultAC = 2;
-                    ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
-                    ac->m_Timer = 1002;
+                    ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_POWER] = 0;
+                    ac->m_ResultAC = ACRESULT_FAILED_LATE;
+                    ac->m_Result = (ac->m_Result & ~(ACSTATUS_WAIT | ACSTATUS_SUCCESS)) | ACSTATUS_SUCCESS;
+                    ac->m_Timer = REPEAT_LV_STEP_STOP;
                 }
                 return 1;
             }
         }
-        ac->m_OutputParams[0] = 1;
-        ac->m_Timer = 1000;
+        ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_INPUT_START] = 1;
+        ac->m_Timer = REPEAT_LV_STEP_MASH;
     }
         // fallthrough
-    case 1000: {
-        if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-            if (ac->m_Flags & AC_FLAG_DELAY) {
+    case REPEAT_LV_STEP_MASH: {
+        if ((ac->m_Flags & ACPROPERTY_CONFUSE_ACT) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+            if (ac->m_Flags & ACPROPERTY_CONFUSE_ACT_WAIT) {
                 ac->m_Delay -= FrameStep();
                 if (ac->m_Delay >= 0.0f) {
                     return 1;
                 }
             }
-            ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
+            ac->m_Result = (ac->m_Result & ~(ACSTATUS_WAIT | ACSTATUS_SUCCESS)) | ACSTATUS_SUCCESS;
             if (ac->m_RepeatLvStepSize == 0) {
                 ac->m_RepeatLvStepSize = 100;
             }
@@ -164,8 +181,8 @@ s32 RepeatDlyLvMain() {
             if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & ACFLAG_REPEATEDLY_LV_NO_100_PLUS)) {
                 ac->m_RepeatLvLevel++;
             }
-            ac->m_OutputParams[2] = ac->m_RepeatLvLevel;
-            ac->m_OutputParams[1] = val;
+            ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_POWER] = ac->m_RepeatLvLevel;
+            ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_GAUGE_RATE] = val;
             ac->m_ResultCountAC++;
             RepeatDlyLvStop();
             return 0;
@@ -258,7 +275,7 @@ s32 RepeatDlyLvMain() {
                         ac->m_RepeatLvFull = 1;
                         if (ac->m_Flag & ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
                             ac->m_RepeatLvFull = -1;
-                            ac->m_ResultAC = 5;
+                            ac->m_ResultAC = ACRESULT_PERFECT;
                         }
                     } else {
                         g -= step * ac->m_RepeatLvDecay;
@@ -281,7 +298,7 @@ s32 RepeatDlyLvMain() {
         }
 
         s32 gaugeInt = static_cast<s32>(ac->m_RepeatLvGauge);
-        ac->m_OutputParams[1] = gaugeInt;
+        ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_GAUGE_RATE] = gaugeInt;
         if (ac->m_RepeatLvStepSize == 0) {
             ac->m_RepeatLvStepSize = 100;
         }
@@ -298,7 +315,7 @@ s32 RepeatDlyLvMain() {
         if (ac->m_RepeatLvFull != 0 && !(ac->m_Flag & ACFLAG_REPEATEDLY_LV_NO_100_PLUS)) {
             ac->m_RepeatLvLevel++;
         }
-        ac->m_OutputParams[2] = ac->m_RepeatLvLevel;
+        ac->m_OutputParams[ACOUTPUTPARAM_REPEATEDLY_LV_POWER] = ac->m_RepeatLvLevel;
         if (ac->m_RepeatLvWaitKey != 0 && !(g_BtlPads[0].m_Hold[0] & ac->m_RepeatLvWaitKey)) {
             ac->m_RepeatLvTimeLeft = 0.0f;
         }
@@ -307,48 +324,47 @@ s32 RepeatDlyLvMain() {
             return 1;
         }
         if (ac->m_RepeatLvGauge >= static_cast<f32>(ac->m_Params[6])) {
-            ac->m_Result = (ac->m_Result & ~3) | AC_RESULT_SUCCESS;
+            ac->m_Result = (ac->m_Result & ~(ACSTATUS_WAIT | ACSTATUS_SUCCESS)) | ACSTATUS_SUCCESS;
             if (ac->m_RepeatLvGauge >= 100.0f) {
-                ac->m_ResultAC = 5;
+                ac->m_ResultAC = ACRESULT_PERFECT;
             } else {
-                ac->m_ResultAC = 3;
+                ac->m_ResultAC = ACRESULT_SUCCESS;
             }
         } else {
-            ac->m_Result &= ~3;
+            ac->m_Result &= ~(ACSTATUS_WAIT | ACSTATUS_SUCCESS);
             f32 gauge = ac->m_RepeatLvGauge;
             s32 resultAC;
             if (ac->m_Flag & ACFLAG_REPEATEDLY_LV_AC100_PENALTY) {
-                // FAKE: keeps the test below a block of its own, as in the original (a select of both tests
-                // without it).
+                // FAKE: keeps the test below apart from the one before.
                 FAKE_BARRIER();
                 if (gauge <= 0.0f) {
-                    resultAC = 4;
+                    resultAC = ACRESULT_MISS;
                 } else {
-                    resultAC = 2;
+                    resultAC = ACRESULT_FAILED_LATE;
                 }
             } else {
-                resultAC = 2;
+                resultAC = ACRESULT_FAILED_LATE;
             }
             ac->m_ResultAC = resultAC;
         }
         RepeatDlyLvStop();
-        ac->m_Timer = 1002;
+        ac->m_Timer = REPEAT_LV_STEP_STOP;
         return 1;
     }
-    case 1002:
+    case REPEAT_LV_STEP_STOP:
         ac->m_RepeatLvEndWait = 30.0f;
-        ac->m_Timer = 1003;
+        ac->m_Timer = REPEAT_LV_STEP_CLOSE_WAIT;
         return 1;
-    case 1003:
+    case REPEAT_LV_STEP_CLOSE_WAIT:
         ac->m_RepeatLvEndWait -= FrameStep();
         if (ac->m_RepeatLvEndWait <= 0.0f) {
             ui::UIRepeatDlyLv* disp = g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::REPEAT_DLY_LV_STATE_END;
-            ac->m_Timer = 1004;
+            ac->m_Timer = REPEAT_LV_STEP_CLOSED;
         }
         return 1;
-    case 1004:
+    case REPEAT_LV_STEP_CLOSED:
         ac->m_MainFunc = nullptr;
         ac->m_ResultFunc = nullptr;
         ac->m_DispFunc = nullptr;
@@ -367,14 +383,14 @@ s32 RepeatDlyLvResult() {
 /** Stops the command; a unit playing it itself closes its display first. */
 void RepeatDlyLvStop() {
     ACWork* ac = g_BattleWork->m_AC;
-    if ((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
+    if ((ac->m_Flags & ACPROPERTY_CONFUSE_ACT) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
         if (g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>()->isReady()) {
             ui::UIRepeatDlyLv* disp = g_BattleWork->m_UIManager->getUI<ui::UIRepeatDlyLv>();
             disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
             disp->m_State = ui::REPEAT_DLY_LV_STATE_END;
         }
     }
-    ac->m_Timer = 1002;
+    ac->m_Timer = REPEAT_LV_STEP_STOP;
 }
 
 }  // namespace ac

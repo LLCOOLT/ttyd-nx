@@ -1,7 +1,7 @@
 #pragma once
 
-// nn::atk::FxNone: the sound library's pass-through effect as a user effect (class name from RTTI; the library
-// puts it in the audio toolkit's namespace). It silences the samples it is given.
+// nn::atk::FxNone: the sound library's empty effect as a user effect (class name from RTTI; the library
+// puts it in the audio toolkit's namespace). It adds nothing: the samples it is given come out silent.
 
 #include "snd/fx/atk/fx_base.h"
 

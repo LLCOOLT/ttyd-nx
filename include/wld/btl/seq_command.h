@@ -7,6 +7,7 @@
 
 #include "as/handle.h"
 #include "types.h"
+#include "wld/btl/battle.h"
 #include "wld/btl/command.h"
 #include "wld/btl/seq/constants.h"
 #include "wld/btl/unit/btlunit.h"
@@ -30,9 +31,8 @@ UnitWork FindUnitData(BTLUNIT* unit, s32 index);
 class BattleWork;
 
 /** Whether the action command master mode offers a class of `mask` (BattleWork::m_ACMasterSelectAction). */
-// FAKE: the original has no function of its own for it; it is defined in another unit
-// (src/wld/btl/work.cpp) so that CommandWork::makeACMasterActClassTable's first two tests are inlined
-// only after the link.
+// FAKE: the original has no function of its own for it. It is in another file (src/wld/btl/work.cpp), so that
+// the compiler inlines it late.
 bool IsACMasterSelectAction(BattleWork* wp, u32 mask);
 
 /**
@@ -47,8 +47,8 @@ struct PartyCommandData {
 };
 const s32 PARTY_COMMAND_NUM = 8;
 
-// The weapons of the operation menu's Charge and Super Charge (Mario's, the partner's: "_P") and of the Double
-// and Triple Dip (names invented).
+// The weapons of the operation menu's Charge and Super Charge (Mario's, the partner's: "_P") and of the
+// Double and Triple Dip (names invented).
 extern const char* g_WeaponNormalCharge;
 extern const char* g_WeaponNormalChargeP;
 extern const char* g_WeaponSuperCharge;
@@ -56,29 +56,41 @@ extern const char* g_WeaponSuperChargeP;
 extern const char* g_Weapon2kaiItem;
 extern const char* g_Weapon3kaiItem;
 
-// BTLUNIT::m_MultiItemState as the phase's moves use it (GameCube TTYD's moveState): free, a
-// position change, done for the phase.
+// BTLUNIT::m_MultiItemState: what the unit's act does to its moves (GameCube TTYD's moveState). Only an act
+// that ends in NORMAL, or with the last item of a Double or Triple Dip, uses up a move.
 const s32 UNIT_MOVE_STATE_NORMAL = 0;
-const s32 UNIT_MOVE_STATE_POSITION_CHANGE = 1;
-const s32 UNIT_MOVE_STATE_DONE = 0xb;
+const s32 UNIT_MOVE_STATE_POSITION_CHANGE = 1;  // Mario and the partner change places
+const s32 UNIT_MOVE_STATE_QUICK_CHANGE = 3;     // a partner change with the Quick Change badge
+const s32 UNIT_MOVE_STATE_AUDIENCE_ACT = 4;     // an attack on the audience, or a present from it
+const s32 UNIT_MOVE_STATE_MONOSIRI = 5;         // reads the list of tattles
+const s32 UNIT_MOVE_STATE_TRIPLE_DIP_1 = 6;     // the items of a Triple Dip, then of a Double Dip
+const s32 UNIT_MOVE_STATE_TRIPLE_DIP_2 = 7;
+const s32 UNIT_MOVE_STATE_TRIPLE_DIP_3 = 8;
+const s32 UNIT_MOVE_STATE_DOUBLE_DIP_1 = 9;
+const s32 UNIT_MOVE_STATE_DOUBLE_DIP_2 = 10;
+const s32 UNIT_MOVE_STATE_DONE = 11;  // no move left in this phase
+// How many states the two badges have, from UNIT_MOVE_STATE_TRIPLE_DIP_1 on.
+const s32 UNIT_MOVE_STATE_DIP_NUM = 5;
+
+// BTLUNIT::m_AttackEventMode: how CommandWork::seqAct runs the act that was chosen.
+// The status window stays up during the act.
+const u32 ATTACK_EVENT_MODE_KEEP_STATUS = 0x1;
+// Confusion and electricity do not get in the way.
+const u32 ATTACK_EVENT_MODE_CERTAIN = 0x2;
+// The unit of kind UNITKIND_MARIO_ETC that goes with this one follows it during the act too (BTLUNIT::disp).
+const u32 ATTACK_EVENT_MODE_ETC_FOLLOW = 0x4;
+// The end of hiding with Vivian; it runs as with ATTACK_EVENT_MODE_CERTAIN.
+const u32 ATTACK_EVENT_MODE_HIDE = 0x10;
 
 // The BTLUNIT::m_Token bits that last over the moves (the GameCube release's persistent token
 // and its rally wink).
 const u32 UNITTOKEN_KEEP_MASK = 0x80002000;
-
-// BattleWork::m_BattleFlags2: the status display is up and waits, and the act is over.
-const u32 BATTLEFLAG2_STATUS_DISP = 1;
-const u32 BATTLEFLAG2_STATUS_WAIT = 2;
-const u32 BATTLEFLAG2_ACT_END = 8;
 
 // BattleWork::m_BattleFlags bit that keeps the countdown from ending the battle (CommandWork::seqAct).
 const u32 BATTLEFLAG_NO_TIME_UP = 0x1000000;
 // BATTLEFLAG_* bit: the act ends as one of Mario's does, waiting for every event, whoever acts. The end of
 // the act clears it.
 const u32 BATTLEFLAG_LECTURE_SAC_END = 0x2000;
-
-// PouchData::majinaiUsed of Merlee's defence charm.
-const u8 MAJINAI_DEFENCE_UP = 2;
 
 // The fade in msec of the noise loop when a phase starts.
 extern s32 g_AudienceNoizeFadeTime;

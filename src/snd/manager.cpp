@@ -74,10 +74,7 @@ template class FastAlloc<Actor, 0>;
 template class FastAlloc<Listener, 0>;
 template class FastAlloc<Slot, 0>;
 
-/**
- * The compiler's instances of the signals' and the play lists' creation. The voices' wait for their
- * constructors.
- */
+// Kept (possibly original): the creation of the effect signals and the play lists, for the same reason.
 template EffectSignal* FastAlloc<EffectSignal, 0>::Create<Manager*, IEffectSignal*, const char*, s32>(
     Manager*, IEffectSignal*, const char*, s32);
 template Manager::PlayList* FastAlloc<Manager::PlayList, 0>::Create<const char*, bool, bool, bool>(const char*, bool,
@@ -100,6 +97,7 @@ static char s_SoundSignalShortName[0x100];
 static char s_EffectSignalShortName[0x100];
 static char s_EffectSignalName[0x100];
 
+/** Makes room for as many objects of each kind as the game asks for. */
 Manager::Manager()
     : m_Finalized(true), m_Slots(0x8a0), m_Actors(0x8a0), m_ReleasedActors(0x8a0), m_Listeners(0x8a0),
       m_PlayingSignals(0x8a0), m_IdleSignals(0x8a0), m_StoppedSignals(0x8a0),
@@ -109,7 +107,6 @@ Manager::Manager()
       m_EvtManager(nullptr), m_TriggerManager(nullptr), m_ActionManager(nullptr), m_Setting(),
       m_DefaultMaxDistance(), m_ListenerIndex(0), m_BadgeBGMMode(0), m_MoonMode(0), m_ListenerOffset(),
       m_UseListenerOffset(false), m_MasterVolume(1.0f), m_DummySurround(), m_SurroundCenters(), m_PlayHistory() {
-    // The dummy surround's interior size is addressed once up front, before the set-up below.
     f32* interiorSize = &m_DummySurround.interiorSize;
     ClearHandles();
     // The pools take their sizes from the memory proxy (as 16-bit counts); the voice buffers serve
@@ -131,7 +128,7 @@ Manager::Manager()
     target::g_Target = target::BaseNX::Create(this);
     m_DummySurround.name = "Dummy";
     *interiorSize = 1.0f;
-    m_DummySurround.fadeTime = 340.0f;
+    m_DummySurround.sonicVelocity = 340.0f;
     m_DummySurround.maxVolumeDistance = 1.0f;
     m_DummySurround.unitDistance = 20.0f;
     memset(m_SurroundCenters, 0, sizeof(m_SurroundCenters));
@@ -140,6 +137,7 @@ Manager::Manager()
     memcpy(m_PlayHistory, emptyHistory, sizeof(m_PlayHistory));
 }
 
+/** Destroys the back end and frees the pools. */
 Manager::~Manager() {
     target::BaseNX::Destroy();
     target::g_Target = nullptr;
@@ -165,14 +163,12 @@ Manager* Manager::Create() {
     return manager;
 }
 
+/** The sound library's manager. */
 Manager* Manager::GetInstance() {
     return s_Created;
 }
 
-/**
- * Initialises the root allocator over the whole address space and carves the sub-heaps with a
- * size (s_HeapInfos) out of it; nninitStartup calls it.
- */
+/** Makes the library's own managers and the back end. */
 void Manager::Initialize() {
     s_SystemSlotData.parentName = nullptr;
     s_SystemSlotData.name = "__SystemSlot";
@@ -397,7 +393,10 @@ inline void Manager::CopySetting() {
     m_Setting = *data::GetSettingData();
 }
 
-/** The sound data archives. */
+/**
+ * Adds a sound archive. The first one brings the sound data, from which the slots, the scripts and
+ * the listeners are made.
+ */
 void Manager::AddArchive(const void* info, const char* path, bool content) {
     s_Created->m_Mutex.Lock();
     CopySetting();
@@ -477,6 +476,10 @@ Handle Manager::GetListenerHandle(s32 index) {
     return Handle();
 }
 
+/**
+ * Removes the archive `name`. With the last one the slots, the listeners and the sound data go
+ * too.
+ */
 void Manager::RemoveArchive(const char* name) {
     if (m_Finalized) {
         return;
@@ -548,7 +551,7 @@ void Manager::RemoveArchive(const char* name) {
                 ReleaseBusFx(bus, 0);
             }
         } else {
-            for (s32 ch = 0; ch < g_Proxy->GetFxChannelCount(); ch++) {
+            for (s32 ch = 0; ch < g_Proxy->GetSubMixCount(); ch++) {
                 for (s32 bus = 0; bus < FX_LIST_COUNT; bus++) {
                     ReleaseFxList(bus, ch);
                 }
@@ -586,7 +589,7 @@ void Manager::KillAllSE() {
     }
 }
 
-/** Destroying signals and actors at once. */
+/** Destroys a sound signal, whichever list it is in. */
 void Manager::DestroySoundSignal(SoundSignal* signal) {
     if (signal->m_State == SIGNAL_STOPPED) {
         s_Created->m_Mutex.Lock();
@@ -720,7 +723,7 @@ void Manager::ReleaseSlot(Slot* slot) {
     m_SlotPool.Free(slot);
 }
 
-/** Releases the effects of effect list `list`, and of bus `bus`, on channel `ch`. */
+/** Releases the effects of effect list `list` on channel `ch`. */
 void Manager::ReleaseFxList(s32 list, s32 ch) {
     s64 channel = ch;
     switch (list) {
@@ -849,7 +852,7 @@ void Manager::ReleaseBusFx(s32 bus, s32 ch) {
     }
 }
 
-/** The add-on archive `addon` of the archive `name`. */
+/** Adds the archive `data` to the archive `name`, as `addon`. */
 void Manager::AddAddonArchive(const char* name, const void* data, size_t size, const char* addon) {
     s_Created->m_Mutex.Lock();
     CopySetting();
@@ -864,28 +867,30 @@ void Manager::RemoveAddonArchive(const char* name, const char* addon) {
     s_Created->m_Mutex.Unlock();
 }
 
+/** Opens the sound archive at `path` as `name`. */
 void Manager::LoadArchive(const char* name, const char* path, bool content) {
     m_Archive->Open(path, name, content);
 }
 
-/** The master volume; resets the back end. */
+/** Sets the volume of everything. */
 void Manager::SetMasterVolume(f32 volume) {
     m_MasterVolume = volume;
     target::g_Target->SetMasterVolume(volume);
 }
 
+/** The volume of everything. */
 f32 Manager::GetMasterVolume() const {
     return m_MasterVolume;
 }
 
-/** Hands the engine to the back end. */
+/** Hands the 3D engine of an archive to the back end. */
 void Manager::SetSound3DEngine(target::Sound3DEngineNX* engine, s32 archive, s32 index) {
     target::g_Target->SetSound3DEngine(engine, archive, index);
 }
 
 /**
- * Plays the voice `name` with the replace flag `flag_name` (hashed with fnd::CalcCrc32), for
- * `actor`, or at a position.
+ * Plays the sound `name` in the slot `owner`. `flag_name` names the data to use, `sub` overrides
+ * values of it, and `parent` is the voice the new one plays under.
  */
 VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char* flag_name, const data::VoiceBuffer* sub,
                                const Handle& actor, const PlayParam& param, const Handle& parent) {
@@ -893,9 +898,8 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
 }
 
 /**
- * Plays the voice data called `flag_name` (or with id `index`, or a copy of voice data) through the
- * slot `owner` as a voice called `name`. `sub` overrides values of the data; `parent` is the voice
- * it plays under.
+ * Plays the sound data called `flag_name` in the slot `owner`, as a voice called `name`. The data
+ * can also be given by its number or as a copy.
  */
 VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char* flag_name, u32 flag_hash,
                                const data::VoiceBuffer* sub, const Handle& actor, const PlayParam& param,
@@ -913,8 +917,7 @@ VoiceHandle Manager::PlayVoice(const Handle& owner, const char* name, const char
                                    sub, const_cast<Handle&>(actor).Get<Actor>(), param,
                                    const_cast<Handle&>(parent).Get<VoiceBase>());
     }
-    // One info slot for the three data kinds, scoped to the whole function so that every return
-    // path shares its cleanup (and with it the single mutex-unlock tail).
+    // The play state of the data, whichever of the three kinds it is.
     union {
         data::SeqVoiceInfo* seq;
         data::VibrationInfo* vib;
@@ -1011,7 +1014,7 @@ void data::VoiceBuffer::SetLabels(const VoiceData* data) {
     CopyLabel(m_SlotName, data->slotName);
     CopyLabel(m_SubSlotName, data->subSlotName);
     CopyLabel(m_SubSlot2Name, data->subSlot2Name);
-    CopyLabel(m_ItemName, data->itemName);
+    CopyLabel(m_PlayerName, data->playerName);
     CopyLabel(m_SoundLabel, data->soundLabel);
     m_SoundHash = data->soundHash;
     m_SeqLoop = data->seqLoop;
@@ -1102,6 +1105,7 @@ void data::VoiceBuffer::SetLabels(const VoiceData* data) {
     memcpy(m_Options, data->options, sizeof(m_Options));
 }
 
+/** Takes every value that is left unset from `data`. */
 void data::VoiceBuffer::SetDefaults(const VoiceData* data) {
     if (m_SeqLoop <= -10000) { m_SeqLoop = data->seqLoop; }
     if (m_NoSound <= -10000) { m_NoSound = data->noSound; }
@@ -1231,10 +1235,7 @@ void Manager::CheckVoicePools() {
     s_Created->m_Mutex.Unlock();
 }
 
-/**
- * The id of the data called `label` (with the moon and badge replacements), or of a signal's
- * data.
- */
+/** The number of the sound data called `label`, or of its replacement under a badge or the moon. */
 u32 Manager::FindData(const char* label, u32 hash) {
     if (m_MoonMode != 0) {
         const data::ReplaceFlagData* replace = data::FindReplaceFlagData(label, hash, 1);
@@ -1342,7 +1343,7 @@ VoiceHandle Manager::PlayVoiceIndex(const Handle& owner, const char* name, u32 i
 }
 
 namespace {
-/** Create, or null when no slot is free. */
+/** Makes an object in `pool`; null when the pool is full. */
 template <typename T, typename... Args>
 T* TryCreate(fnd::FastAlloc<T, 0>& pool, Args... args) {
     if (!pool.HasFree()) {
@@ -1351,7 +1352,7 @@ T* TryCreate(fnd::FastAlloc<T, 0>& pool, Args... args) {
     return pool.template CreateInline<Args&...>(args...);
 }
 
-/** Holds the manager's mutex for its scope; unlocks through the global, read again. */
+/** Holds the manager's mutex as long as the object lives. */
 struct ManagerLock {
     ManagerLock() { s_Created->m_Mutex.Lock(); }
     ~ManagerLock() { s_Created->m_Mutex.Unlock(); }
@@ -1451,6 +1452,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, f32 x, f32 y, f32 z, cons
     return PlayVoicePos(owner, name, flag_name, fnd::CalcCrc32(flag_name, 0), x, y, z, sub, param);
 }
 
+/** Makes a vibration at a place in the memory `mem`. */
 static inline VibVoice* ConstructVibVoicePos(Manager* mgr, Slot* slot, const char* name,
                                              const data::VibrationData* vibData, data::VibrationInfo* vibInfo,
                                              const data::VoiceData* data, const data::VoiceBuffer* sub, PlayParam param,
@@ -1458,6 +1460,7 @@ static inline VibVoice* ConstructVibVoicePos(Manager* mgr, Slot* slot, const cha
     return new (mem) VibVoice(mgr, slot, name, vibData, vibInfo, data, sub, x, y, z, param, parent);
 }
 
+/** Makes a voice at a place in the memory `mem`. */
 static inline Voice* ConstructVoicePos(f32 x, f32 y, f32 z, Manager* mgr, Slot* slot, const char* name,
                                        const data::VoiceData* data, const data::VoiceInfo* info, const data::VoiceBuffer* sub,
                                        PlayParam param, VoiceBase* parent, Voice* mem) {
@@ -1552,10 +1555,7 @@ VoiceHandle Manager::PlayVoicePos(const Handle& owner, const char* name, const c
     return PlayVoicePos(owner, name, flag_name, fnd::CalcCrc32(flag_name, 0), x, y, z, sub, param);
 }
 
-/**
- * Stops the voice `voice` of `actor` over `fade`, without its release if `noRelease`; stops
- * every sound effect; kills a voice at once; whether a voice plays.
- */
+/** Lets the voice of `actor` fade out, without its data's release if `noRelease`. */
 void Manager::StopVoice(Handle& voice, Fade fade, Handle actor, bool noRelease) {
     if (!voice.isValid()) {
         return;
@@ -1571,6 +1571,7 @@ void Manager::StopAllSE(Fade fade, Handle actor) {
     }
 }
 
+/** Lets every sound effect fade out. */
 void Manager::StopAllSE(Fade fade) {
     for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
         slot->StopAll(Fade(fade));
@@ -1584,6 +1585,7 @@ void Manager::StopAllSE(Fade fade) {
     }
 }
 
+/** Ends the voice of `actor` at once. */
 void Manager::KillVoice(Handle& voice, Handle actor) {
     if (!voice.isValid()) {
         return;
@@ -1591,6 +1593,7 @@ void Manager::KillVoice(Handle& voice, Handle actor) {
     voice.Get<Voice>()->KillFrom(actor.Get<Actor>());
 }
 
+/** Whether a voice still plays. */
 bool Manager::IsActiveVoice(Handle& voice) {
     if (!voice.isValid()) {
         return false;
@@ -1620,24 +1623,28 @@ s32 Manager::CountVoice(const char* name) {
     return count;
 }
 
-/** The listeners: by index, -1 for the current one, and their switches, position and direction. */
+/** The listener number `index`, or the current one for -1. */
 Listener* Manager::GetListener(s32 index) {
     s32 which = index != -1 ? index : m_ListenerIndex;
     return which == 0 ? m_Listeners.Front() : m_Listeners.Back();
 }
 
+/** Lets a listener hear again. */
 void Manager::EnableListener(s32 index) {
     GetListenerHandle(index).Get<Listener>()->Enable();
 }
 
+/** Switches a listener off. */
 void Manager::DisableListener(s32 index) {
     GetListenerHandle(index).Get<Listener>()->Disable();
 }
 
+/** Puts a listener at a place. */
 void Manager::SetListenerPos(f32 x, f32 y, f32 z, s32 index) {
     GetListenerHandle(index).Get<Listener>()->SetPos(x, y, z);
 }
 
+/** Sets the direction a listener faces. */
 void Manager::SetListenerFront(f32 x, f32 y, f32 z, s32 index) {
     GetListenerHandle(index).Get<Listener>()->SetFront(x, y, z);
 }
@@ -1650,10 +1657,12 @@ void Manager::SetListenerOffset(f32 x, f32 y, f32 z) {
     m_UseListenerOffset = true;
 }
 
+/** Whether the listeners have an offset. */
 bool Manager::IsListenerOffset() const {
     return m_UseListenerOffset;
 }
 
+/** The offset added to the listeners. */
 fnd::Vec3 Manager::GetListenerOffset() const {
     return m_ListenerOffset;
 }
@@ -1715,7 +1724,7 @@ VoiceHandle Manager::GetVoiceHandle(const char* name, Handle& actor) {
     return handle;
 }
 
-/** Handles to the voice and the mixer slot called `name`. */
+/** A handle to the voice called `name`, whoever plays it. */
 VoiceHandle Manager::GetVoiceHandle(const char* name) {
     for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
         Voice* voice = slot->FindVoice(name);
@@ -1729,7 +1738,7 @@ VoiceHandle Manager::GetVoiceHandle(const char* name) {
     return handle;
 }
 
-/** Sets a parameter of every slot but the system slot. */
+/** Sets the volume of every slot but the master. */
 void Manager::SetSlotVolume(f32 vol, f32 fade) {
     for (Slot* slot = m_Slots.Front(); slot != nullptr; slot = slot->m_Node.next) {
         Handle system = m_SystemSlot;
@@ -1818,6 +1827,7 @@ void Manager::RegisterFx(fx::FxBase* fx) {
 // The ones below differ only in the back end's function and its parameters; the Cpu ones are made
 // with a priority and are left off the bus and the list when they are a part of another effect.
 
+/** Makes a reverb on `channel` of `bus`. */
 Handle Manager::CreateFxReverb(const char* name, s32 option, const fx::ReverbParam* param, s32 channel, s32 bus) {
     fx::FxBase* fx = target::g_Target->CreateFxReverb(name, option, param);
     target::g_Target->AppendEffect(channel, fx, bus);
@@ -1830,6 +1840,10 @@ Handle Manager::CreateFxReverb(const char* name, s32 option, const fx::ReverbPar
     return handle;
 }
 
+/**
+ * Makes a reverb computed by the processor on `channel` of `bus`. A `child` is only a part of
+ * another effect and does not go on the bus.
+ */
 Handle Manager::CreateFxCpuReverb(const char* name, s32 option, const fx::ReverbParam* param, s32 channel, s32 bus,
                                   s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxCpuReverb(name, option, param, priority);
@@ -1845,6 +1859,7 @@ Handle Manager::CreateFxCpuReverb(const char* name, s32 option, const fx::Reverb
     return handle;
 }
 
+/** Makes an I3DL2 reverb on `channel` of `bus`. */
 Handle Manager::CreateFxI3dl2Reverb(const char* name, s32 option, const fx::I3dl2ReverbParam* param, s32 channel, s32 bus) {
     fx::FxBase* fx = target::g_Target->CreateFxI3dl2Reverb(name, option, param);
     target::g_Target->AppendEffect(channel, fx, bus);
@@ -1857,6 +1872,10 @@ Handle Manager::CreateFxI3dl2Reverb(const char* name, s32 option, const fx::I3dl
     return handle;
 }
 
+/**
+ * Makes an I3DL2 reverb computed by the processor on `channel` of `bus`. A `child` is only a part
+ * of another effect and does not go on the bus.
+ */
 Handle Manager::CreateFxCpuI3dl2Reverb(const char* name, s32 option, const fx::I3dl2ReverbParam* param, s32 channel, s32 bus,
                                        s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxCpuI3dl2Reverb(name, option, param, priority);
@@ -1872,6 +1891,7 @@ Handle Manager::CreateFxCpuI3dl2Reverb(const char* name, s32 option, const fx::I
     return handle;
 }
 
+/** Makes a delay on `channel` of `bus`. */
 Handle Manager::CreateFxDelay(const char* name, s32 option, const fx::DelayParam* param, s32 channel, s32 bus) {
     fx::FxBase* fx = target::g_Target->CreateFxDelay(name, option, param);
     target::g_Target->AppendEffect(channel, fx, bus);
@@ -1884,6 +1904,10 @@ Handle Manager::CreateFxDelay(const char* name, s32 option, const fx::DelayParam
     return handle;
 }
 
+/**
+ * Makes a delay computed by the processor on `channel` of `bus`. A `child` is only a part of
+ * another effect and does not go on the bus.
+ */
 Handle Manager::CreateFxCpuDelay(const char* name, s32 option, const fx::DelayParam* param, s32 channel, s32 bus,
                                  s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxCpuDelay(name, option, param, priority);
@@ -1899,6 +1923,10 @@ Handle Manager::CreateFxCpuDelay(const char* name, s32 option, const fx::DelayPa
     return handle;
 }
 
+/**
+ * Makes a limiter computed by the processor on `channel` of `bus`. A `child` is only a part of
+ * another effect and does not go on the bus.
+ */
 Handle Manager::CreateFxCpuLimiter(const char* name, s32 option, const fx::LimiterParam* param, s32 channel, s32 bus,
                                    s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxCpuLimiter(name, option, param, priority);
@@ -1914,6 +1942,7 @@ Handle Manager::CreateFxCpuLimiter(const char* name, s32 option, const fx::Limit
     return handle;
 }
 
+/** Makes a light limiter on `channel` of `bus`. */
 Handle Manager::CreateFxLightLimiter(const char* name, s32 option, const fx::LightLimiterParam* param, s32 channel, s32 bus) {
     fx::FxBase* fx = target::g_Target->CreateFxLightLimiter(name, option, param);
     target::g_Target->AppendEffect(channel, fx, bus);
@@ -1926,6 +1955,7 @@ Handle Manager::CreateFxLightLimiter(const char* name, s32 option, const fx::Lig
     return handle;
 }
 
+/** Makes a compressor on `channel` of `bus`. */
 Handle Manager::CreateFxCompressor(const char* name, s32 option, const fx::CompressorParam* param, s32 channel, s32 bus) {
     fx::FxBase* fx = target::g_Target->CreateFxCompressor(name, option, param);
     target::g_Target->AppendEffect(channel, fx, bus);
@@ -1938,6 +1968,10 @@ Handle Manager::CreateFxCompressor(const char* name, s32 option, const fx::Compr
     return handle;
 }
 
+/**
+ * Makes a frequency analysis on `channel` of `bus` that drives the equaliser `eq`. A `child` is
+ * only a part of another effect and does not go on the bus.
+ */
 Handle Manager::CreateFxFFT(const char* name, Handle eq, s32 option, s32 channel, s32 bus, s32 priority,
                             bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxFFT(name, eq, option, priority);
@@ -1954,6 +1988,10 @@ Handle Manager::CreateFxFFT(const char* name, Handle eq, s32 option, s32 channel
     return handle;
 }
 
+/**
+ * Makes a frequency analysis on `channel` of `bus` that drives two equalisers. A `child` is only a
+ * part of another effect and does not go on the bus.
+ */
 Handle Manager::CreateFxFFT(const char* name, Handle eq, Handle eq2, s32 option, s32 channel, s32 bus,
                             s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxFFT(name, eq, eq2, option, priority);
@@ -1970,6 +2008,10 @@ Handle Manager::CreateFxFFT(const char* name, Handle eq, Handle eq2, s32 option,
     return handle;
 }
 
+/**
+ * Makes the control of the mid-side effect `ms` on `channel` of `bus`. A `child` is only a part of
+ * another effect and does not go on the bus.
+ */
 Handle Manager::CreateFxMSCtrl(const char* name, Handle ms, s32 option, s32 channel, s32 bus, s32 priority,
                                bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxMSCtrl(name, ms, option, priority);
@@ -1986,6 +2028,10 @@ Handle Manager::CreateFxMSCtrl(const char* name, Handle ms, s32 option, s32 chan
     return handle;
 }
 
+/**
+ * Makes an equaliser on `channel` of `bus`. A `child` is only a part of another effect and does
+ * not go on the bus.
+ */
 Handle Manager::CreateFxEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxEQ(name, option, priority);
     fx->SetBus(channel, bus);
@@ -2000,6 +2046,10 @@ Handle Manager::CreateFxEQ(const char* name, s32 option, s32 channel, s32 bus, s
     return handle;
 }
 
+/**
+ * Makes a mid-side filter on `channel` of `bus`. A `child` is only a part of another effect and
+ * does not go on the bus.
+ */
 Handle Manager::CreateFxMS(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxMS(name, option, priority);
     fx->SetBus(channel, bus);
@@ -2014,6 +2064,10 @@ Handle Manager::CreateFxMS(const char* name, s32 option, s32 channel, s32 bus, s
     return handle;
 }
 
+/**
+ * Makes a mid-side equaliser on `channel` of `bus`. A `child` is only a part of another effect and
+ * does not go on the bus.
+ */
 Handle Manager::CreateFxMSEQ(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxMSEQ(name, option, priority);
     fx->SetBus(channel, bus);
@@ -2028,6 +2082,10 @@ Handle Manager::CreateFxMSEQ(const char* name, s32 option, s32 channel, s32 bus,
     return handle;
 }
 
+/**
+ * Makes a spectrum meter on `channel` of `bus`. A `child` is only a part of another effect and
+ * does not go on the bus.
+ */
 Handle Manager::CreateFxSpectrum(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxSpectrum(name, option, priority);
     fx->SetBus(channel, bus);
@@ -2042,6 +2100,10 @@ Handle Manager::CreateFxSpectrum(const char* name, s32 option, s32 channel, s32 
     return handle;
 }
 
+/**
+ * Makes a muting effect on `channel` of `bus`. A `child` is only a part of another effect and does
+ * not go on the bus.
+ */
 Handle Manager::CreateFxMute(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxMute(name, option, priority);
     fx->SetBus(channel, bus);
@@ -2057,8 +2119,8 @@ Handle Manager::CreateFxMute(const char* name, s32 option, s32 channel, s32 bus,
 }
 
 /**
- * The makers of each kind of Fx, named `name`, on `channel` of `bus`, at `priority`; `child`
- * makes it a part of another effect.
+ * Makes an empty effect on `channel` of `bus`. A `child` is only a part of another effect and does
+ * not go on the bus.
  */
 Handle Manager::CreateFxNone(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxNone(name, option, priority);
@@ -2074,6 +2136,10 @@ Handle Manager::CreateFxNone(const char* name, s32 option, s32 channel, s32 bus,
     return handle;
 }
 
+/**
+ * Makes a waveform recorder on `channel` of `bus`. A `child` is only a part of another effect and
+ * does not go on the bus.
+ */
 Handle Manager::CreateFxWaveform(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxWaveform(name, option, priority);
     fx->SetBus(channel, bus);
@@ -2088,6 +2154,10 @@ Handle Manager::CreateFxWaveform(const char* name, s32 option, s32 channel, s32 
     return handle;
 }
 
+/**
+ * Makes a speaker filter on `channel` of `bus`. A `child` is only a part of another effect and
+ * does not go on the bus.
+ */
 Handle Manager::CreateFxSpeaker(const char* name, s32 option, s32 channel, s32 bus, s32 priority, bool child) {
     fx::FxBase* fx = target::g_Target->CreateFxSpeaker(name, option, priority);
     fx->SetBus(channel, bus);
@@ -2102,6 +2172,7 @@ Handle Manager::CreateFxSpeaker(const char* name, s32 option, s32 channel, s32 b
     return handle;
 }
 
+/** Makes a bridge of `count` effects on `channel` of `bus`. */
 Handle Manager::CreateFxMultiBridge(const char* name, s32 option, s32 channel, s32 bus, s32 priority, s32 count) {
     fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, option, priority, count);
     target::g_Target->AppendEffect(channel, fx, bus);
@@ -2207,7 +2278,7 @@ void Manager::ReleaseFx(fx::FxBase* fx) {
     Free(fx);
 }
 
-/** Makes the effect on the final mix. */
+/** Makes the filter effect of the final mix. */
 Handle Manager::CreateFinalMixFx(const char* name, s32 type, s32 option, bool detached) {
     fx::FxBase* fx = target::g_Target->CreateFxFinalMix(name, type, option);
     if (!detached) {
@@ -2227,7 +2298,7 @@ Handle Manager::CreateFinalMixSimpleLimiter(const char* name, s32 type, s32 opti
     return Handle(fx);
 }
 
-/** Always registered in the back end's list. */
+/** Makes a bridge of `count` effects on the final mix. */
 Handle Manager::CreateFinalMixMultiBridge(const char* name, s32 type, s32 option, s32 count) {
     fx::FxBase* fx = target::g_Target->CreateFxMultiBridge(name, type, option, count);
     target::g_Target->AppendFinalMixEffect(fx);
@@ -2257,7 +2328,7 @@ void Manager::ReleaseFinalMixFx(fx::FxBase* fx) {
     Free(fx);
 }
 
-/** Makes a sound signal; puts one into the list of those that play. */
+/** Makes a sound signal called `name`. */
 Handle Manager::CreateSoundSignal(const char* name, s32 group, s32 index) {
     if (m_Finalized) {
         return Handle();
@@ -2276,10 +2347,7 @@ void Manager::ReleaseSoundSignal(Handle& signal) {
     DestroySoundSignal(signal.Get<SoundSignal>());
 }
 
-/**
- * Effect signals: made and taken back. `factory` makes the effects (the effect manager's signal
- * interface); `channelNum` channels.
- */
+/** Makes an effect signal with `channelNum` channels, whose effects `factory` makes. */
 Handle Manager::CreateEffectSignal(IEffectSignal* factory, const char* name, s32 channelNum) {
     if (m_Finalized) {
         return Handle();
@@ -2292,23 +2360,27 @@ Handle Manager::CreateEffectSignal(IEffectSignal* factory, const char* name, s32
     return Handle(signal);
 }
 
+/** Destroys the effect signal behind a handle. */
 void Manager::ReleaseEffectSignal(Handle& signal) {
     DestroyEffectSignal(signal.Get<EffectSignal>());
 }
 
+/** The number of the sound data called `label`, or of its replacement under a badge or the moon. */
 u32 Manager::FindData(const char* label) {
     return FindData(label, fnd::CalcCrc32(label, 0));
 }
 
+/** The number of the sound signal data called `label`. */
 u32 Manager::FindSoundSignalData(const char* label) {
     return data::GetSoundSignalDataIndex(label, fnd::CalcCrc32(label, 0)) | DATA_SIGNAL;
 }
 
+/** The number of the effect signal data called `label`. */
 u32 Manager::FindEffectSignalData(const char* label) {
     return data::GetEffectSignalDataIndex(label, fnd::CalcCrc32(label, 0)) | DATA_SIGNAL;
 }
 
-/** The names of the signals' sounds, printed into static buffers. */
+/** The label of the sound signal for animation `name` of `type`. It is kept until the next call. */
 const char* Manager::MakeSoundSignalName(const char* type, const char* name, s32 index) {
     char* buf = s_SoundSignalName;
     if (index >= 0) {
@@ -2330,6 +2402,7 @@ const char* Manager::MakeSoundSignalLoopName(const char* type, const char* name,
     return buf;
 }
 
+/** The label of the sound signal for `name`, without a type. It is kept until the next call. */
 const char* Manager::MakeSoundSignalName(const char* name) {
     Sprintf(s_SoundSignalShortName, sizeof(s_SoundSignalShortName), "SSE_%s", name);
     return s_SoundSignalShortName;
@@ -2383,7 +2456,10 @@ void Manager::SetSurroundCenter(const SurroundCenter& center, s32 index) {
     s_Created->m_PlayMutex.Unlock();
 }
 
-/** `name`, or its replacement under the badge (type 0) or moon (type 1) mode. */
+/**
+ * What plays in place of the sound `name`: under a music badge (`type` 0) or for the moon (1). `name` itself if
+ * nothing does.
+ */
 const char* Manager::ReplaceName(const char* name, s32 type) {
     const s32* mode = &(&m_BadgeBGMMode)[type];
     if (*mode != 0) {
@@ -2401,6 +2477,7 @@ const char* Manager::ReplaceName(const char* name, s32 type) {
     return name;
 }
 
+/** Moves an actor to the released ones, which go once their voices have ended. */
 void Manager::ReleaseActor(Actor* actor) {
     s_Created->m_Mutex.Lock();
     m_Actors.Erase(actor);
@@ -2408,7 +2485,7 @@ void Manager::ReleaseActor(Actor* actor) {
     s_Created->m_Mutex.Unlock();
 }
 
-/** Move a signal between the lists of playing, idle and stopped signals. */
+/** Marks a sound signal to be destroyed at the next update. */
 void Manager::StopSoundSignal(SoundSignal* signal) {
     if (signal->m_State == SIGNAL_IDLE) {
         s_Created->m_Mutex.Lock();
@@ -2523,7 +2600,7 @@ struct SinEstConstants {
 };
 
 /** The sine of `radian`, estimated. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline f32 SinEst(const SinEstConstants& k, f32 radian) {
     f32 rounding = radian >= 0.0f ? 0.5f : -0.5f;
     f32 turns = static_cast<f32>(static_cast<s32>(radian * k.oneDivided2Pi + rounding));
@@ -2574,11 +2651,11 @@ void Manager::UpdateSurround(Voice* voice) {
          nn::util::detail::SinCoefficients[4]},
     };
     data::SurroundData surround = m_DummySurround;
-    f32 angleScale = 90.0f / surround.unused;
+    f32 angleScale = 90.0f / surround.panAngle;
 
     f32 distVolume = 1.0f;
     if (data->m_3DVolume != 0) {
-        f32 ratio = g_Proxy->GetOutputMode() == 1 ? data->m_DecayRatio[0] : data->m_DecayRatio[1];
+        f32 ratio = g_Proxy->GetPlayMode() == PLAY_MODE_FIELD ? data->m_DecayRatio[0] : data->m_DecayRatio[1];
         f32 dist = fnd::Distance(listenerPos, voicePos);
         f32 over = dist - surround.maxVolumeDistance;
         if (dist >= surround.maxVolumeDistance) {
@@ -2625,7 +2702,7 @@ void Manager::UpdateSurround(Voice* voice) {
 /** For a voice that keeps its position: does nothing. */
 void Manager::UpdateFixedPosition(Voice* voice) {}
 
-/** The play history. */
+/** Adds a sound to the history of what was played. */
 void Manager::AddPlayHistory(const char* name, bool start, bool loop, bool stop) {
     if (!g_Proxy->IsPlayHistoryEnabled()) {
         return;

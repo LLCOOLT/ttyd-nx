@@ -22,7 +22,7 @@ inline f32 WrapDeg(f32 angle) {
 class PeraCalculator {
 public:
     PeraCalculator() {}
-    virtual ~PeraCalculator() {}  // The derived classes' destructors are implicit, so their
+    virtual ~PeraCalculator() {}
 
     /**
      * Slot 2: one frame of the turn. `camDir` is the camera's direction and `dir` the
@@ -39,9 +39,9 @@ public:
     virtual void reset(f32 camDir, f32 dir);
     /** Slot 6: the model's angle for the target side. */
     virtual f32 getAngle();
-    /** Slot 7: non-zero while the model flips (chr::IsDoingPeraFlip). */
+    /** Slot 7: 1 for a type that turns by flipping the paper, else 0 (chr::IsDoingPeraFlip). */
     virtual f32 getFlipRate() = 0;
-    /** Slot 8: non-zero when the model follows the turn (Chr::applyDir). */
+    /** Slot 8: 1 for a type whose front and back models change with the side shown, else 0 (Chr::applyDir). */
     virtual f32 getTurnRate() = 0;
 
     /** Ends the turn on the target side (chr::FinishPera). */
@@ -52,6 +52,8 @@ public:
     }
 
     f32 m_Rest = 0.0f;         // 0x8: the angle still to turn
+    // The sides: 0, 1 and 4 with the model at 90, 270 and 180 degrees, which counts as its front (Chr::getFaceAngle),
+    // and 2, 3 and 5 a whole turn on, at 450, 630 and 540 degrees.
     s32 m_CurrentSide = 0;     // 0xc
     s32 m_TargetSide = 0;      // 0x10
     f32 m_RotY = 0.0f;         // 0x14: the model's rotation
@@ -92,7 +94,7 @@ public:
     f32 getTurnRate() override { return 0.0f; }
 };
 
-/** PeraType_PaperMode. */
+/** PeraType_PaperMode: Mario's thin paper, which keeps facing the camera and changes its side at once. */
 class PeraCalculator_PaperMode : public PeraCalculator {
 public:
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,
@@ -113,7 +115,7 @@ public:
     f32 getTurnRate() override { return 1.0f; }
 };
 
-/** PeraType_DotMode. */
+/** PeraType_DotMode: Mario as pixels, which only keeps facing the camera. */
 class PeraCalculator_DotMode : public PeraCalculator {
 public:
     void calc(f32 camDir, f32 dir, f32 viewAngle, f32 correctAngle, f32 baseAngle, f32 frameStep,

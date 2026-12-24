@@ -20,7 +20,7 @@ namespace btl {
 namespace ui {
 
 /** Moves the shown star points by `delta`, for UIStarPoint::update. */
-// FAKE: an invented function: the original has its code inlined there.
+// FAKE: a function of its own in another file: the original has only its code, inside UIStarPoint::update.
 void AddShownExp(BattleWork* work, s32 delta) { work->m_ShownExp += delta; }
 
 UIResultStarPoint::UIResultStarPoint(Manager* manager) : UIBase(manager), m_FlyStars{}, m_State(0) {}
@@ -50,7 +50,7 @@ void UIResultStarPoint::release() {
     }
 }
 
-/** A frame of the window's stage: the result, the bonus, or closing. */
+/** Runs the window's state: the stars of the result, the bonus, or the closing. */
 void UIResultStarPoint::update() {
     UIBase::update();
     if (!m_Ready) {
@@ -59,7 +59,7 @@ void UIResultStarPoint::update() {
     updateState();
 }
 
-/** The frame of m_State: the stars of the result and the wait for the closing. */
+/** Goes from the opening animation to the loop, moves the stars and hides the window once it has slid out. */
 void UIResultStarPoint::updateState() {
     switch (m_State) {
     case RESULT_STAR_POINT_STATE_RESULT:
@@ -148,7 +148,7 @@ void UIResultStarPoint::startResult() {
                 eft::g_Manager->killEffect(effect->m_Handle.m_Effect);
                 effect->m_Handle.m_Effect = nullptr;
             }
-            // Stores m_Index before m_Serial to match original instruction ordering.
+            // Lets go of the effect.
             fly.m_Effect->m_Index = util::HANDLE_INDEX_NONE;
             fly.m_Effect->m_Serial = 0;
             fly.m_Effect->m_Type = util::HANDLE_TYPE_NONE;
@@ -268,8 +268,9 @@ void UIResultStarPoint::updateStars() {
                         m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_LINEAR;
                         break;
                     }
-                    *m_FlyStars[index].m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point",
-                                                  star.m_Position, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+                    *m_FlyStars[index].m_Effect = effect::Entry(
+                        g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point", star.m_Position, 1.0f,
+                        math::Vec3(0.0f, 0.0f, 0.0f));
                     snd::se::Play("move", "SE_BTL_SYS_StarPoint_Move", snd::Fade(0.0f), 0.0f, 1.0f);
                     m_Moving = true;
                 }
@@ -329,8 +330,9 @@ void UIResultStarPoint::updateStars() {
                     m_FlyStars[index].m_MoveTypeX = math::MOVE_TYPE_LINEAR;
                     break;
                 }
-                *m_FlyStars[index].m_Effect = effect::Entry(g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point",
-                                              star.m_Position, 1.0f, math::Vec3(0.0f, 0.0f, 0.0f));
+                *m_FlyStars[index].m_Effect = effect::Entry(
+                    g_BattleWork->m_EffectManager, "star_point", "Eff_CMN_BTL_Star_Point", star.m_Position, 1.0f,
+                    math::Vec3(0.0f, 0.0f, 0.0f));
                 snd::se::Play("move", "SE_BTL_SYS_StarPoint_Move", snd::Fade(0.0f), 0.0f, 1.0f);
                 m_Moving = true;
             }
@@ -344,8 +346,10 @@ void UIResultStarPoint::updateStars() {
         if (fly.m_Active) {
             if (!(fly.m_Time >= 20.0f)) {
                 fly.m_Time += pouch::g_PouchData->fieldTimeStep;
-                f32 x = IntplValue(fly.m_From.get_x(), 558.0f, fly.m_MoveTypeX, static_cast<s32>(fly.m_Time), 20, false);
-                f32 y = IntplValue(fly.m_From.get_y(), 491.0f, fly.m_MoveTypeY, static_cast<s32>(fly.m_Time), 20, false);
+                f32 x = IntplValue(fly.m_From.get_x(), 558.0f, fly.m_MoveTypeX,
+                                   static_cast<s32>(fly.m_Time), 20, false);
+                f32 y = IntplValue(fly.m_From.get_y(), 491.0f, fly.m_MoveTypeY,
+                                   static_cast<s32>(fly.m_Time), 20, false);
                 math::Vec3 pos(x, y, fly.m_From.get_z());
                 effect::Effect* effect = fly.m_Effect->get();
                 if (effect != nullptr) {

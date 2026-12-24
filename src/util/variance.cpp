@@ -1,5 +1,5 @@
-// The handle tables' set-up and the worker pool (between ui::Layer and wld::Manager, in the middle of the
-// as/context unit): start-up calls both before it makes the managers.
+// The tables of the handles, and the pool of worker threads that share out large jobs. Start-up sets both up before it
+// makes the managers.
 
 #include <string.h>
 
@@ -19,10 +19,7 @@ u32 g_HandleNext[HANDLE_TYPE_COUNT];
 s32 g_HandleCounts[HANDLE_TYPE_COUNT];
 u32 g_HandleCapacity[HANDLE_TYPE_COUNT] = {0x2000, 0x2000, 0xc00, 0x400, 0x4000};
 
-/**
- * Names `object`, which must not be null, if it still owns its slot; leaves the handle as it is
- * otherwise. Out of line (util/variance.cpp beside the tables).
- */
+/** Makes the handle name `object`, which must not be null, if that still owns its slot; else leaves it as it is. */
 void HandleBase::set(HandlePtr* object) {
     u32 index = object->m_Index;
     if (index != HANDLE_INDEX_NONE) {
@@ -61,6 +58,7 @@ namespace gfx {
 
 WorkerPool* g_WorkerPool;
 
+/** Starts a worker thread on every processor core the game may use, except the one it runs on. */
 WorkerPool::WorkerPool()
     : m_Core(nn::os::GetCurrentCoreNumber()), m_CoreMask(nn::os::GetThreadAvailableCoreMask()) {
     for (u32 core = 0; core < 64; core++) {

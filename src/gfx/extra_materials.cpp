@@ -21,8 +21,7 @@ struct GpuEntries {
 }  // namespace
 
 ExtraMaterials::ExtraMaterials(Manager& manager, Renderer& renderer) : m_Manager(&manager), m_Renderer(&renderer) {
-    // A storage buffer: 0x40 is the unordered access flag.
-    m_Buffer.initialize(m_Manager->m_BufferMemory, 0x8000, 0x40);
+    m_Buffer.initialize(m_Manager->m_BufferMemory, 0x8000, nn::gfx::GpuAccess_UnorderedAccessBuffer);
     m_Buffer.clear<GpuEntries>();
     for (s32 i = 0; i < FIXED_COUNT; i++) {
         Entry& entry = m_Entries[i];

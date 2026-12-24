@@ -39,7 +39,7 @@ public:
         Base::operator++();
         return *this;
     }
-    /** The same. The script gets this iterator, not a copy of the old one. */
+    /** Goes to the next entry. The script gets this iterator, not a copy of the old one. */
     DictionaryStrU64Iterator& opPostInc() {
         Base::operator++(0);
         return *this;
@@ -49,7 +49,7 @@ public:
         Base::operator--();
         return *this;
     }
-    /** The same. The script gets this iterator, not a copy of the old one. */
+    /** Goes back one entry. The script gets this iterator, not a copy of the old one. */
     DictionaryStrU64Iterator& opPostDec() {
         Base::operator--(0);
         return *this;
@@ -146,7 +146,7 @@ public:
         Base::operator++();
         return *this;
     }
-    /** The same. The script gets this iterator, not a copy of the old one. */
+    /** Goes to the next entry. The script gets this iterator, not a copy of the old one. */
     DictionaryStrS32Iterator& opPostInc() {
         Base::operator++(0);
         return *this;
@@ -156,7 +156,7 @@ public:
         Base::operator--();
         return *this;
     }
-    /** The same. The script gets this iterator, not a copy of the old one. */
+    /** Goes back one entry. The script gets this iterator, not a copy of the old one. */
     DictionaryStrS32Iterator& opPostDec() {
         Base::operator--(0);
         return *this;
@@ -229,6 +229,7 @@ public:
     Map m_Map;
 };
 
+/** What scripts run to make and destroy the two dictionaries and their iterators. */
 static void ConstructDictionaryStrU64Iterator(DictionaryStrU64Iterator* self) { new (self) DictionaryStrU64Iterator(); }
 static void DestructDictionaryStrU64Iterator(DictionaryStrU64Iterator* self) { self->~DictionaryStrU64Iterator(); }
 static void ConstructDictionaryStrU64(DictionaryStrU64* self) { new (self) DictionaryStrU64(); }
@@ -238,7 +239,7 @@ static void DestructDictionaryStrS32Iterator(DictionaryStrS32Iterator* self) { s
 static void ConstructDictionaryStrS32(DictionaryStrS32* self) { new (self) DictionaryStrS32(); }
 static void DestructDictionaryStrS32(DictionaryStrS32* self) { self->~DictionaryStrS32(); }
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 ExtNpcID_KRNG = 0;
 const s32 ExtNpcID_GDNN = 1;
 const s32 ExtNpcID_GDNM = 2;

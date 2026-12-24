@@ -50,7 +50,7 @@ namespace ui {
  */
 class BindModel {
 public:
-    // A model of `obj` with an identity transform (inlined into Layer::createModel).
+    // A model of `obj` with an identity transform.
     explicit BindModel(gfx::models::DefaultObj* obj);
     // Releases the sound signal and its target.
     virtual ~BindModel();
@@ -69,23 +69,28 @@ public:
     SoundSignalTarget* m_SignalTarget;  // 0x48: what the signal follows
     snd::Handle m_SoundSignal;          // 0x50: the snd::SoundSignal
 
-    // By value: the caller's createModel then keeps the returned handle in a variable of its own.
     void setSoundSignal(snd::Handle signal) { m_SoundSignal = signal; }
 };
 static_assert(sizeof(BindModel) == 0x60, "BindModel layout");
 
-/** The text locator setup build gives each part's "Txt_" node. */
+/** Sets the text node `ui` up as its record `part` says: font, scale, place, colour and first message. */
 void SetupTextUI(UI* ui, const UIModelData::Part* part);
 
+/** A layout of the HUD: its model, the models on its locators, its texts and the layers put on it. */
 class Layer {
 public:
+    // m_State: waits for the layout's own file, then for those of its parts; all are loaded.
+    static const s32 LOAD_STATE_LAYOUT = 0;
+    static const s32 LOAD_STATE_PARTS = 1;
+    static const s32 LOAD_STATE_DONE = 2;
+
     ~Layer();
 
     // Releases the loaded layout.
     void finalize();
     // Starts loading the layout named m_Name.
     void load();
-    // Whether the layout finished loading, and builds it once it has.
+    // Whether the layout's files are loaded; and makes its models from them.
     bool isLoaded();
     void build();
     // Plays animation `name` on channel `channel`, or on the part on locator `part`.
@@ -108,7 +113,7 @@ public:
     void setText(const char* part, const char* node, const char* msgLabel, const char* text0,
                  const char* text1, const char* text2, const char* text3);
     // Prints message `msgLabel` at (x, y) of node `node`, and message `msgLabel2` (if any) on the line below.
-    // FAKE: the parameter order of the two floats is a guess.
+    // Guess: which of the two floats comes first.
     void setText(const char* node, const char* msgLabel, const char* msgLabel2, f32 x, f32 y);
     // The four-text setText and its `part` form, printed from (x, y).
     void setText(const char* node, const char* msgLabel, const char* text0, const char* text1,
@@ -151,18 +156,16 @@ public:
     // Puts layer `child` on locator `locator` of this layout.
     void attach(const char* locator, Layer* child, math::Vec3 offset = math::Vec3Static::Zero());
 
-    // Defined in src/ui/layer.cpp, so that loops over arrays of layers are compiled with a call.
     Layer();
 
     // Releases what the layer held and starts loading layout `name` under `root` in `scene`.
-    // Defined in src/ui/layer.cpp and inlined at link time, like the constructor.
     void setup(const char* name, SceneNode* root, gfx::SceneObj* scene, bool visible = true);
 
     // Calls `onLoaded` once the layout is built.
     void setOnLoaded(const std::function<void()>& onLoaded);
 
-    // The locator node of the scene called `name` on the layout's model, or on the model on locator `part`
-    // (null: the layout's own model).
+    // The text node called `name` of the layout's own model, or of the model on locator `part` (null: the
+    // layout's own).
     UI* findUI(const char* name);
     UI* findUI(const char* part, const char* name);
     // The model on locator `part`.
@@ -208,9 +211,7 @@ public:
     // The layout is built and none of its model's hide flags is set.
     bool isShown() const { return m_Model != nullptr && !m_Model->m_Obj->isHidden(); }
 
-    // isShown as a call: defined in src/ui/layer.cpp and inlined at link time (as hide), so that a loop
-    // skipping hidden layers has one skip edge while its unit is optimised.
-    // FAKE: a second name for isShown, defined in another file.
+    // FAKE: a second name for isShown, defined in src/ui/layer.cpp, so that it is a call until the link.
     bool isVisible() const;
 
     // A layer put on a locator of this one (attach).
@@ -229,7 +230,7 @@ public:
         s32 m_Channel;       // 0x30
     };
 
-    // The locator node called `name` on `model`.
+    // The text node called `name` of `model`.
     UI* findUI(BindModel* model, const char* name);
 
     // Makes the model of layout file `file`.
@@ -248,7 +249,7 @@ public:
     bool m_Visible;                    // 0x38
     u8 pad_39[0x40 - 0x39];
     BindModel* m_Model = nullptr;      // 0x40: once built
-    s32 m_State = 0;                   // 0x48
+    s32 m_State = LOAD_STATE_LAYOUT;   // 0x48: LOAD_STATE_*
     u8 pad_4c[0x50 - 0x4c];
     std::vector<fs::File*> m_Files;    // 0x50: the layout's model files, while loading
     // The models of the layout's parts, the layout's own model first; owned.

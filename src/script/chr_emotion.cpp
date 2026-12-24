@@ -582,8 +582,7 @@ HIDDEN void DirectEmotionBalloonCtrl(const math::Vec3& pos, wld::chr::EmotionBal
         new (balloon) wld::chr::EmotionBalloon();
         as::Context::current()->m_NativeWork.setPointer(balloon);
         balloon->start(frame, type, view, false);
-        // DirectEmotionBalloonCtrl's $_0: an abort fades the balloon's effect
-        // out and frees the work.
+        // A script that is stopped early fades the balloon's effect out and frees the balloon.
         {
             as::Context* context = as::Context::current();
             std::function<void()> onAbort = [balloon]() {

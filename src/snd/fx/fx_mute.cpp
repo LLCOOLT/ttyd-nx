@@ -6,8 +6,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A muting effect called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxMute::FxMute(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxMute::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -16,8 +21,10 @@ void FxMute::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Has no state of its own. */
 FxMute::FxMute() {}
 
+/** Has nothing to free. */
 FxMute::~FxMute() {}
 
 /** Silences one block of sound. */

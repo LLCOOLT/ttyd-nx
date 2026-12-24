@@ -246,8 +246,7 @@ private:
             m_Dimension = dimension;
             m_Storage = STORAGE_VECTOR;
         } else {
-            // FAKE: main keeps this store apart from the copy's (no merged
-            // phi): only a store of a differently typed null blocks the sink.
+            // FAKE: a null pointer of another type, so that this store stays apart from the one of the copy.
             *reinterpret_cast<const std::vector<T>**>(&m_Values) = nullptr;
             m_Dimension = 0;
             m_Storage = STORAGE_NONE;

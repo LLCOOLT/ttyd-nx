@@ -28,7 +28,7 @@ namespace {
  * The sine of two angles at once: VectorSinCosEst's range reduction and sine polynomial on a float32x2_t,
  * without the cosine. Slerp and Squad compute sin((1 - t) * theta) and sin(t * theta) this way.
  */
-// FAKE: an invented local helper standing for the SDK's 2-lane form.
+// FAKE: a helper of our own for two numbers at a time; the SDK has it for four.
 inline float32x2_t SinEst2(float32x2_t radian) {
     using namespace ::nn::util::detail;
     float32x2_t turnsFloat = vmul_n_f32(radian, Float1Divided2Pi);
@@ -52,10 +52,9 @@ inline float32x2_t SinEst2(float32x2_t radian) {
 
 }  // namespace
 
-/** Yaw, pitch and roll. */
+/** The rotation as three angles: about z (`yaw`), y (`pitch`) and x (`roll`). */
 void Quat::ToEulerianAngle(f32& yaw, f32& pitch, f32& roll) const {
-    // FAKE: the assume (x is not NaN) sits between the first vector load and its lane extracts, so
-    // VectorCombine keeps main's ldr q + lane moves for the first block only.
+    // FAKE: a promise to the compiler without any code: the quaternion is loaded once as a whole.
     float32x4_t q = _v;
     FAKE_KEEP_VECTOR(q);
     f64 ysqr = q[1] * q[1];
@@ -80,7 +79,7 @@ Vec3 Quat::ToEulerianAngle() const {
     return Vec3(roll, pitch, yaw);
 }
 
-/** Spherical interpolation and spherical cubic interpolation through `b` and `c`. */
+/** The rotation `t` of the way from `a` to `b`, the shorter way round. */
 Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
     float32x4_t va = a._v;
     float32x4_t vb = b._v;
@@ -106,7 +105,7 @@ Quat Quat::Slerp(const Quat& a, const Quat& b, f32 t) {
 namespace {
 
 /** The rotation `t` of the way from `a` to `b`, the shorter way round. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline Quat SlerpInline(const Quat& a, const Quat& b, f32 t) {
     float32x4_t va = a._v;
     float32x4_t vb = b._v;
@@ -129,8 +128,8 @@ __attribute__((always_inline)) inline Quat SlerpInline(const Quat& a, const Quat
     return Quat(vfmaq_n_f32(vmulq_n_f32(va, scale0), vb, scale1));
 }
 
-// FAKE: a copy of SlerpInline for Squad's final slerp only, with `sign * t` computed after scale1
-// (main's register choice for the tail there; the first two copies need the other order).
+/** SlerpInline for the last step of Squad. */
+// FAKE: a copy of its own, because `sign * t` is worked out later than in the other two steps.
 __attribute__((always_inline)) inline Quat SlerpInlineLast(const Quat& a, const Quat& b, f32 t) {
     float32x4_t va = a._v;
     float32x4_t vb = b._v;
@@ -156,8 +155,8 @@ __attribute__((always_inline)) inline Quat SlerpInlineLast(const Quat& a, const 
 
 }  // namespace
 
-/** The spherical spline from `a` (t = 0) to `b` (t = 1) with the control rotations `c` and `d`. */
-// FAKE: noinline: the game calls it.
+/** The spherical spline from `a` (t = 0) to `d` (t = 1) with the control rotations `b` and `c`. */
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) Quat Quat::Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t) {
     f32 t2 = 2.0f * t * (1.0f - t);
     Quat qa = a;

@@ -21,7 +21,7 @@ static inline void InsertDebugMarker(CommandBuffer& buffer, const Element* eleme
                                       element->m_Name ? element->m_Name : "(unknown)");
 }
 
-/** Adds an element to the list. */
+/** Appends `element` to the list. */
 void List::add(const Element* element) {
     m_Elements.emplace_back(element);
 }
@@ -40,7 +40,7 @@ s32 List::draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType
     }
     const Manager* manager = m_Manager;
     for (; it != end; ++it) {
-        if (m_DrawStep == 1 && !(*it)->m_IsSorted) {
+        if (m_DrawStep == SUB_RENDER_PASS_DEPTH && !(*it)->m_IsSorted) {
             continue;
         }
         InsertDebugMarker(buffer, *it);
@@ -55,7 +55,10 @@ s32 List::draw(CommandBuffer& buffer, s32 variant, s32 stateMask, u64 shaderType
     return count;
 }
 
-/** Gathers the elements `filter` accepts into the picked list and returns their number. */
+/**
+ * Gathers the elements `filter` accepts into the picked list, farthest first with PICKUP_SORTED in `mode`, and
+ * returns their number.
+ */
 s32 Manager::pickup(const Filter& filter, s32 mode) {
     m_DrawsAll = false;
     m_Picked.clear();
@@ -67,14 +70,16 @@ s32 Manager::pickup(const Filter& filter, s32 mode) {
             count++;
         }
     }
-    if (mode & 1) {
+    if (mode & PICKUP_SORTED) {
         std::sort(m_Picked.begin(), m_Picked.end(),
                   [](const Element* a, const Element* b) { return a->m_Depth > b->m_Depth; });
     }
     return count;
 }
 
-/** The same, then sorts the picked list with `compare`. */
+/**
+ * Gathers the elements `filter` accepts into the picked list, sorts it with `compare` and returns their number.
+ */
 s32 Manager::pickup(const Filter& filter, const Compare& compare) {
     m_DrawsAll = false;
     m_Picked.clear();
@@ -122,7 +127,7 @@ s32 Manager::pickup(List* list, const Filter& filter, const Compare& compare) co
     return list->m_Elements.size();
 }
 
-/** The same, sorted farthest first. */
+/** Gathers the elements `filter` accepts into `list`, farthest first, and returns their number. */
 s32 Manager::pickup(List* list, const Filter& filter) const {
     list->m_Elements.clear();
     list->m_Manager = this;
@@ -139,7 +144,7 @@ s32 Manager::pickup(List* list, const Filter& filter) const {
     return list->m_Elements.size();
 }
 
-/** Fills `list` with the elements `filter` accepts, without a sort: it keeps the manager's order. */
+/** Gathers the elements `filter` accepts into `list` in the order they were collected; returns their number. */
 s32 Manager::pickupUnsorted(List* list, const Filter& filter) const {
     list->m_Elements.clear();
     list->m_Manager = this;
@@ -154,14 +159,17 @@ s32 Manager::pickupUnsorted(List* list, const Filter& filter) const {
     return list->m_Elements.size();
 }
 
-/** Draws the picked elements with model shader `shaderType`; returns how many were drawn. */
+/**
+ * Draws the picked elements (or all of them, with m_DrawsAll) with model shader `shaderType`, leaving
+ * alone the states in `stateMask` (KEEP_*); returns how many were drawn.
+ */
 s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
     const Element* previous = nullptr;
     s32 count = 0;
     if (m_DrawsAll) {
         for (s32 i = 0; i < m_ElementCount; i++) {
             const Element* element = &m_Elements[i];
-            if (m_DrawStep == 1 && !element->m_IsSorted) {
+            if (m_DrawStep == SUB_RENDER_PASS_DEPTH && !element->m_IsSorted) {
                 continue;
             }
             NVNcommandBuffer* nvn = buffer.current().GetNvnCommandBuffer();
@@ -173,7 +181,7 @@ s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
         }
     } else {
         for (auto it = m_Picked.begin(), end = m_Picked.end(); it != end; ++it) {
-            if (m_DrawStep == 1 && !(*it)->m_IsSorted) {
+            if (m_DrawStep == SUB_RENDER_PASS_DEPTH && !(*it)->m_IsSorted) {
                 continue;
             }
             InsertDebugMarker(buffer, *it);
@@ -192,10 +200,10 @@ s32 Manager::drawPicked(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
 ElementArg::ElementArg() : ElementArgHead(), ElementArgDepth() {
     m_CollectType = COLLECT_DEFAULT;
     m_BlendType = BLEND_TYPE_OPAQUE;
-    m_CullMode = 2;
+    m_CullMode = 2;  // models::ModelMaterial::CULL_BACK
     m_Depth = 0.0f;
     m_RenderFlags = 0;
-    m_DepthMode = 0;
+    m_DepthMode = DEPTH_MODE_BY_BLEND;
     m_RenderCategory = RENDER_CATEGORY_DEFAULT;
     m_Flags = 0;
     m_IsSorted = true;
@@ -204,7 +212,10 @@ ElementArg::ElementArg() : ElementArgHead(), ElementArgDepth() {
     m_Owner = {};
 }
 
-/** Adds an element drawn by `draw`. */
+/**
+ * Adds an element drawn by `draw`, with the depth of its position in the camera's view (m_ViewMode), or
+ * `arg`'s own depth when it has no position. Nothing when the manager is full.
+ */
 void Manager::add(DrawFunc&& draw, const ElementArg& arg) {
     if (m_ElementCount >= m_Capacity) {
         return;
@@ -231,17 +242,17 @@ void Manager::add(DrawFunc&& draw, const ElementArg& arg) {
         depth = arg.m_Depth;
     } else {
         switch (m_ViewMode) {
-        case 0:
+        case VIEW_MODE_MATRIX:
             depth = m_ViewProjMtx.m[0][2] * position->get_x() + m_ViewProjMtx.m[1][2] * position->get_y() +
                     m_ViewProjMtx.m[2][2] * position->get_z();
             depth = m_ViewProjMtx.m[3][2] + depth;
             break;
-        case 1: {
+        case VIEW_MODE_EYE: {
             float32x4_t point = nn::util::neon::VectorClearW(position->_v);
             depth = nn::util::neon::VectorLengthSquared(vsubq_f32(m_Eye._v, point));
             break;
         }
-        case 2:
+        case VIEW_MODE_ORTHOGRAPHIC:
             depth = position->get_z();
             break;
         default:
@@ -251,13 +262,11 @@ void Manager::add(DrawFunc&& draw, const ElementArg& arg) {
     element->m_Depth = depth;
 }
 
-}  // namespace element
-}  // namespace gfx
-
-namespace gfx {
-namespace element {
-
-/** Sets the depth and stencil tests of `state` for `element` drawn in `drawStep`. */
+/**
+ * Sets the depth and stencil tests of `state` for `element` drawn in `drawStep` (a SUB_RENDER_PASS_*): the
+ * colour pass draws where the depth is the element's own, the others where nothing nearer is. Elements write
+ * their render flags into the stencil; the default and after-reflection ones without any write 0.
+ */
 void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, const Element* element, bool depthTest) {
     bool depthWrite;
     if (element->m_BlendType == BLEND_TYPE_G_TRANS) {
@@ -270,7 +279,7 @@ void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, con
     nvnDepthStencilStateSetDepthWriteEnable(state->GetNvnDepthStencilState(), depthWrite);
     nvnDepthStencilStateSetDepthTestEnable(state->GetNvnDepthStencilState(), depthTest);
     state->ToData()->nvnStencilMask = 0xff;
-    if (drawStep == 2 && element->m_IsSorted) {
+    if (drawStep == SUB_RENDER_PASS_COLOR && element->m_IsSorted) {
         nvnDepthStencilStateSetDepthFunc(state->GetNvnDepthStencilState(), NVN_DEPTH_FUNC_EQUAL);
         nvnDepthStencilStateSetDepthWriteEnable(state->GetNvnDepthStencilState(), false);
     } else {
@@ -295,21 +304,21 @@ void SetupDepthStencilState(s32 drawStep, nn::gfx::DepthStencilState* state, con
         nvnDepthStencilStateSetStencilTestEnable(state->GetNvnDepthStencilState(), false);
     }
     switch (element->m_DepthMode) {
-    case 2:
+    case DEPTH_MODE_READ:
         nvnDepthStencilStateSetDepthTestEnable(state->GetNvnDepthStencilState(), true);
-        if (drawStep == 0) {
+        if (drawStep == SUB_RENDER_PASS_ALL) {
             nvnDepthStencilStateSetDepthWriteEnable(state->GetNvnDepthStencilState(), false);
         }
         break;
-    case 1:
+    case DEPTH_MODE_NO_TEST:
         nvnDepthStencilStateSetDepthTestEnable(state->GetNvnDepthStencilState(), false);
-        if (drawStep == 0) {
+        if (drawStep == SUB_RENDER_PASS_ALL) {
             nvnDepthStencilStateSetDepthWriteEnable(state->GetNvnDepthStencilState(), true);
         }
         break;
-    case 3:
+    case DEPTH_MODE_READ_WRITE:
         nvnDepthStencilStateSetDepthTestEnable(state->GetNvnDepthStencilState(), true);
-        if (drawStep == 0) {
+        if (drawStep == SUB_RENDER_PASS_ALL) {
             nvnDepthStencilStateSetDepthWriteEnable(state->GetNvnDepthStencilState(), true);
         }
         break;
@@ -409,13 +418,10 @@ void Manager::applyStates(CommandBuffer& buffer, const Element* element, const E
     }
 }
 
-}  // namespace element
-}  // namespace gfx
-
-namespace gfx {
-namespace element {
-
-/** Makes room for the elements; a parallel manager also starts its two worker threads. */
+/**
+ * Makes room for the elements and builds the states they are drawn with; a parallel manager also starts its two
+ * worker threads.
+ */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     : m_Capacity(arg.m_Capacity),
@@ -425,9 +431,9 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
       m_List(nullptr),
       m_ElementCount(0),
       m_DrawsAll(false),
-      m_ViewMode(0),
+      m_ViewMode(VIEW_MODE_MATRIX),
       m_Eye(),
-      m_DrawStep(0),
+      m_DrawStep(SUB_RENDER_PASS_ALL),
       m_TaskStateMask(0),
       m_TaskShaderType(MODEL_SHADER_AUTO),
       m_IsParallel(arg.m_IsParallel),
@@ -535,7 +541,7 @@ __attribute__((noinline)) Manager::Manager(const InitArg& arg)
     nn::os::StartThread(&m_Threads[1]);
 }
 
-/** Ends the worker threads of a parallel manager. */
+/** Ends the worker threads of a parallel manager and deletes the states and the elements. */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) Manager::~Manager() {
     if (m_IsParallel) {
@@ -572,7 +578,11 @@ __attribute__((noinline)) Manager::~Manager() {
     m_Elements.reset();
 }
 
-/** The same on the worker pool when the manager is parallel. */
+/**
+ * Draws the picked elements. A parallel manager has its two worker threads record half of them each (or of
+ * m_List's elements when that is set) and plays both halves into `buffer`; any other one leaves it to
+ * drawPicked.
+ */
 void Manager::drawPickedParallel(CommandBuffer& buffer, s32 stateMask, u64 shaderType) {
     if (!m_IsParallel) {
         drawPicked(buffer, stateMask, shaderType);
@@ -634,7 +644,7 @@ void Manager::drawTask(void* arg) {
             const Element* previous = nullptr;
             for (s32 i = begin; i < end; i++) {
                 const Element* element = elements.at(i);
-                if (manager->m_DrawStep == 1 && !element->m_IsSorted) {
+                if (manager->m_DrawStep == SUB_RENDER_PASS_DEPTH && !element->m_IsSorted) {
                     continue;
                 }
                 manager->applyStates(*manager->m_TaskBuffers[taskIndex], element, previous, manager->m_TaskStateMask,

@@ -59,7 +59,7 @@ __attribute__((noinline))
 static bool IsTurnToAccess(chr::Chr* chr) {
     mobj::Mobj* mobj = nullptr;
     if (chr != nullptr) {
-        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
         const chr::ChrType* target = mobj::Mobj::GetStaticType();
         mobj = static_cast<mobj::Mobj*>(chr);
         if (type != target) {
@@ -101,7 +101,7 @@ static inline float32x4x4_t InverseMatrix(float32x4x4_t m) {
     float32x4_t p0 = vmulq_f32(r0_r1, r2_zxyw);
     float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: hides r0 from the compiler, so that the product below keeps the order it is written in.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -142,7 +142,7 @@ static inline float32x4x4_t InverseMatrix(float32x4x4_t m) {
     return inverse;
 }
 
-/** What the lambda of IsAccessBoxHit captures by reference (it does not read the last). */
+/** What IsInAccessShape needs to know, by reference, as a lambda would hold it; the last is not read. */
 struct AccessShapeContext {
     chr::Chr*& chr;
     const collision::shape::YAOBB*& chrDotBox;
@@ -152,8 +152,9 @@ struct AccessShapeContext {
 
 /**
  * Whether the player stands in a cell of the box of `chr`'s "." shape that `indices` (the 4x4
- * cells around the box, row by row from the -Z side) allows from where it faces: the player's
- * facing, taken to the view, falls in one of four quarter turns of the box's space.
+ * cells around the box, row by row from the -Z side) allows from where it faces: each cell has a bit for
+ * each quarter turn of the box's space the player's facing may fall in (1 from 90 to 180 degrees, 2 from 180,
+ * 4 from 0 and 8 from 270).
  */
 // FAKE: noinline, so that it stays a call, as in the game.
 __attribute__((noinline))
@@ -415,7 +416,7 @@ void PlayerParam::update() {
         if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_CHRISTINE &&
             m_Player->isEnablePartyAbility()) {
             as::Context* ctx = party->m_DamageEvent.get();
-            keepMonosiri = ctx == nullptr || ctx->m_State != 1;
+            keepMonosiri = ctx == nullptr || ctx->m_State != as::Context::STATE_RUNNING;
         }
     }
     if (!keepMonosiri) {
@@ -576,17 +577,18 @@ bool PlayerParam::canAccess(s32 balloon) {
     if (stateId == STATE_PARTY_ABILITY) {
         return false;
     }
-    bool paperOk = balloon == 11 || balloon == 13 || ship;
+    bool paperOk = balloon == ACTION_BALLOON_TYPE_SHIPMODE || balloon == ACTION_BALLOON_TYPE_PLANEMODE || ship;
     party::Party* party = fld::g_Manager->m_PartyManager->m_Following;
     if (party != nullptr) {
         if (party->m_StateManager->m_Current != nullptr) {
-            if (party->m_StateManager->m_Current->m_Id == 0xb) {
+            if (party->m_StateManager->m_Current->m_Id == party::STATE_COMMAND) {
                 if (party->m_PartyMemberType == pouch::PARTY_BARREL) {
                     if (!m_Player->isBarrelLift()) {
                         goto check_pera;
                     }
                 } else if (party->m_PartyMemberType == pouch::PARTY_NOKOTARO) {
-                    if ((m_Player->m_Flags->action & (ACTION_KOURA_ATTACK_RET | ACTION_KOURA_ATTACK_HOLD)) != 0 && (balloon == 11 || balloon == 13)) {
+                    if ((m_Player->m_Flags->action & (ACTION_KOURA_ATTACK_RET | ACTION_KOURA_ATTACK_HOLD)) != 0 &&
+                        (balloon == ACTION_BALLOON_TYPE_SHIPMODE || balloon == ACTION_BALLOON_TYPE_PLANEMODE)) {
                         goto check_pera;
                     }
                 }
@@ -636,7 +638,7 @@ after_pera:
         return false;
     }
     if (!(ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN)) {
-        if ((ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) ||
+        if ((ui::hud::g_WinWork.openStep != 0 && ui::hud::g_WinWork.openStep < 200) ||
             ui::hud::g_WinWork.openRequested) {
             return false;
         }
@@ -672,8 +674,8 @@ void PlayerParam::cancelYAccess(chr::Chr* chr) {
 }
 
 /**
- * Takes the access waited for once the player is free (the partner of type 1 waits for its
- * ability).
+ * Looks for the character Goombella can tell something about: the one whose access is offered, when it has a help
+ * text and she follows and is free. While she speaks, the balloon of her tattle is hidden.
  */
 void PlayerParam::updateAccessWait() {
     chr::Chr* target = nullptr;
@@ -684,7 +686,7 @@ void PlayerParam::updateAccessWait() {
             if (party != nullptr && party->m_PartyMemberType == pouch::PARTY_CHRISTINE &&
                 m_Player->isEnablePartyAbility()) {
                 as::Context* ctx = party->m_DamageEvent.get();
-                if (ctx == nullptr || ctx->m_State != 1) {
+                if (ctx == nullptr || ctx->m_State != as::Context::STATE_RUNNING) {
                     if (wait.get() != nullptr && wait.get()->isVisible() && wait.get()->m_Access != nullptr &&
                         wait.get()->m_Access->balloonType != 0) {
                         // FAKE: hides the serial, so that the lookup below tests it again.
@@ -717,14 +719,17 @@ bool PlayerParam::isYAccessWalk() const {
     return on && walk;
 }
 
-/** Whether the action balloon of the access `name` is shown: the Y access named so and hit. */
+/**
+ * Whether the player uses the access `name` this frame: it is the one offered, its button is pressed and he stands
+ * where it can be taken. The menus, the hammer and the jump are then off.
+ */
 bool PlayerParam::isActionBalloon(std::string_view name) {
     if (!m_YAccess) {
         return false;
     }
     s32 type = m_YAccessType;
     const chr::ActionBalloonData* data = FindActionBalloon(type);
-    if (data->subType == ACCESS_TYPE_MONOSIRI_ONLY) {
+    if (data->accessType == ACCESS_TYPE_MONOSIRI_ONLY) {
         return false;
     }
     bool differs = true;
@@ -786,17 +791,16 @@ bool PlayerParam::hasAccess(std::string_view name) {
     return true;
 }
 
-/**
- * The mobj the player touches in front (the first contact of group 2, else of group 0), or
- * none.
- */
+/** The map object the player touches in front, or else the one under his feet, or none. */
 chr::ChrHandle PlayerParam::getFrontMobj() {
-    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findObjType(2, 0)) {
+    if (collision::hit::RelayPoint* point =
+        collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_FRONT, collision::hit::HITOBJTYPE_MOBJ)) {
         if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
             return chr::ChrHandle(mobj, util::Handle<chr::Chr>::DeferredTag{});
         }
     }
-    if (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().findObjType(0, 0)) {
+    if (collision::hit::RelayPoint* point =
+        collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_FOOT, collision::hit::HITOBJTYPE_MOBJ)) {
         if (mobj::Mobj* mobj = chr::DynamicCast<mobj::Mobj>(cases::ContactChr(point))) {
             return chr::ChrHandle(mobj);
         }
@@ -898,11 +902,11 @@ static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision
         return false;
     }
     if (hasLimit) {
-        dirType = 2;
+        dirType = ACCESS_DIR_TYPE_FRONT;
     }
     AccessShapeContext ctx{chr, chrDotBox, player, chrAccessBox};
     switch (dirType) {
-    case 0: {
+    case ACCESS_DIR_TYPE_AROUND: {
         collision::hit::ShapeObj* base =
             chr->m_HitShape->m_Shapes[0].get();
         if (base->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
@@ -917,64 +921,64 @@ static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 1: {
+    case ACCESS_DIR_TYPE_FRONT_BACK: {
         const AccessCells cells(1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 4, 12, 12, 8);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 2:
-    case 12:
+    case ACCESS_DIR_TYPE_FRONT:
+    case ACCESS_DIR_TYPE_NPC_LIKE:
     default: {
         const AccessCells cells(0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 4, 12, 12, 8);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 3: {
+    case ACCESS_DIR_TYPE_BACK: {
         const AccessCells cells(1, 3, 3, 2, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 4: {
+    case ACCESS_DIR_TYPE_LEFT_HAND: {
         const AccessCells cells(0, 0, 0, 2, 0, 0, 10, 10, 0, 0, 10, 10, 0, 0, 0, 8);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 5: {
+    case ACCESS_DIR_TYPE_RIGHT_HAND: {
         const AccessCells cells(1, 0, 0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 4, 0, 0, 0);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 6: {
+    case ACCESS_DIR_TYPE_FRONT_BACK_TIGHT: {
         const AccessCells cells(0, 3, 3, 0, 0, 3, 3, 0, 0, 12, 12, 0, 0, 12, 12, 0);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 7: {
+    case ACCESS_DIR_TYPE_FRONT_TIGHT: {
         const AccessCells cells(0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 0, 12, 12, 0);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 8: {
+    case ACCESS_DIR_TYPE_BACK_TIGHT: {
         const AccessCells cells(0, 3, 3, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 9: {
+    case ACCESS_DIR_TYPE_LEFT_HAND_TIGHT: {
         const AccessCells cells(0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 10, 10, 0, 0, 0, 0);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 10: {
+    case ACCESS_DIR_TYPE_RIGHT_HAND_TIGHT: {
         const AccessCells cells(0, 0, 0, 0, 5, 5, 0, 0, 5, 5, 0, 0, 0, 0, 0, 0);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 11: {
+    case ACCESS_DIR_TYPE_FRONT_LEFT_RIGHT: {
         const AccessCells cells(0, 0, 0, 0, 5, 5, 10, 10, 5, 12, 12, 10, 4, 12, 12, 8);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 13: {
+    case ACCESS_DIR_TYPE_AROUND_OMOTE_OK: {
         collision::hit::ShapeObj* base =
             chr->m_HitShape->m_Shapes[0].get();
         if (base->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
@@ -989,12 +993,12 @@ static inline bool IsAccessBoxHit(chr::Chr* chr, Player* player, const collision
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 14: {
+    case ACCESS_DIR_TYPE_FRONT_BACK_OMOTE_OK: {
         const AccessCells cells(1, 3, 3, 2, 0, 3, 3, 0, 0, 12, 12, 0, 5, 15, 15, 10);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
     }
-    case 15: {
+    case ACCESS_DIR_TYPE_FRONT_OMOTE_OK: {
         const AccessCells cells(0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 12, 0, 5, 15, 15, 10);
         hit = IsInAccessShape(ctx, cells.sides);
         break;
@@ -1015,7 +1019,7 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
     bool hasAccessBox = false;
     if (chrAccess->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         chrAccess->MarkChanged();
-        hasAccessBox = chr->m_AccessDirType != 12;
+        hasAccessBox = chr->m_AccessDirType != ACCESS_DIR_TYPE_NPC_LIKE;
     }
 
     bool hit = true;
@@ -1064,7 +1068,7 @@ bool PlayerParam::isAccessHit(Player* player, chr::Chr* chr) {
            hit;
 }
 
-/** Offers the access of the case `name` at its locator `locate`. */
+/** Offers the access of the case `name` at its locator `locate`; whether it is the one the button takes now. */
 bool PlayerParam::requestAccess(std::string_view name, std::string_view locate, s32 balloon,
                                 const math::Vec3* pos, const math::Vec3* prevPos, std::string_view text) {
     AccessEntry entry;
@@ -1098,7 +1102,7 @@ bool PlayerParam::requestAccess(std::string_view name, std::string_view locate, 
     return taken;
 }
 
-/** Offers the access of `chr` (chr::Access::update). */
+/** Offers the access of `chr` (chr::Access::update); whether it is the one the button takes now. */
 bool PlayerParam::entryAccess(chr::Chr* chr) {
     bool isNpc = chr::DynamicCast<npc::Npc>(chr) != nullptr;
 
@@ -1142,10 +1146,7 @@ bool PlayerParam::entryAccess(chr::Chr* chr) {
     return ok;
 }
 
-/**
- * `view == text` as libc++ writes it, with the compare length taken from the view's side: the
- * empty-text test is then loop-invariant and CancelAccess's loop is unswitched on it.
- */
+/** Whether `text` and `view` are the same. */
 static bool SameText(const std::string& text, std::string_view view) {
     if (text.size() != view.size()) {
         return false;

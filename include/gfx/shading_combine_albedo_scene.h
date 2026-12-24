@@ -11,9 +11,10 @@ namespace gfx {
 
 class CombineAlbedoScene;
 
+/** Runs the shading pass of a gfx::CombineAlbedoScene at a place of its own in the drawing order. */
 class ShadingCombineAlbedoScene : public RenderObj {
 public:
-    /** Inlined into wld::GfxObj::initialize ("CombineAlbedo_Shading"). */
+    /** Made by wld::GfxObj::initialize ("CombineAlbedo_Shading"). */
     explicit ShadingCombineAlbedoScene(Manager& manager) : RenderObj(manager), m_Scene(nullptr) {}
     ~ShadingCombineAlbedoScene() override;
     /** Hands the object to the manager's delayed deletion. */

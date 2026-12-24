@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::MaskedOffscreenRenderer: marks the stencil with the models of the
-// "offScreenScene" scene, then draws the elements of RENDER_CATEGORY_MASKED_OFFSCREEN of its own scene where
-// the stencil is (or, with element flag 0x40, is not) marked. Member names are invented.
+// gfx::MaskedOffscreenRenderer: marks the stencil with the models of the "offScreenScene" scene, then draws
+// the elements of RENDER_CATEGORY_MASKED_OFFSCREEN of its own scene where the stencil is (or, with
+// SPECIAL_MASK_MASKED_OFFSCREEN_INVERSE, is not) marked. Member names are invented.
 
 #include <memory>
 
@@ -20,6 +20,7 @@ namespace element {
 class Manager;
 }  // namespace element
 
+/** Draws elements only where (or where not) the off-screen scene marked the stencil. */
 class MaskedOffscreenRenderer : public RenderObj, private UtilMixin {
 public:
     explicit MaskedOffscreenRenderer(Manager& manager);

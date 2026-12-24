@@ -94,7 +94,7 @@ public:
     math::Vec3 m_Translate;    // 0xe0
     // The point the segment queries take as the mesh's centre (moved back by ApplyTranslate).
     math::Vec3 m_Origin;       // 0xf0
-    // The third vector of the file's mesh header, after the move (CMeshWiiU::Load).
+    // Unknown: a third vector of the file's mesh header, moved with the mesh (CMeshWiiU::Load).
     math::Vec3 m_OriginExtra;  // 0x100
     math::Mtx43 m_InvMatrix;   // 0x110: the inverse of m_Matrix
     math::Mtx43 m_Matrix;      // 0x150
@@ -110,8 +110,7 @@ public:
     u16 m_Group = 0;  // 0x198
     u8 pad_19a[0x19c - 0x19a];
     /** Set while the mesh's collision is switched off (the default mesh starts with it set). */
-    // FAKE: union reads the full 32-bit word while writes update bit 0 (matches
-    // HitObj::checkMeshPassThrough, SetDisableMeshCollision, and CollisionMap::createYLimit).
+    // FAKE: a union, because the original reads all 32 bits but writes only the first of them.
     struct DisabledFlag {
         union {
             u32 raw = 0;
@@ -128,7 +127,8 @@ public:
         }
     };
     DisabledFlag m_Disabled;  // 0x19c
-    // 1 for a mesh that CollisionMap::addMesh moves into the field's model.
+    // KIND_SHARED for a mesh that CollisionMap::addMesh lists among the extra meshes of the map's model.
+    static const s32 KIND_SHARED = 1;
     s32 m_Kind = 0;  // 0x1a0
     u8 pad_1a4[0x1a8 - 0x1a4];
 };

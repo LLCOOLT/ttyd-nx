@@ -1,7 +1,6 @@
 #pragma once
 
-// gfx::models::EffectModelObj (RTTI; derived from gfx::models::DefaultObj), the model object an
-// eft::ModelEmitter shows.
+// gfx::models::EffectModelObj, the model object an eft::ModelEmitter shows.
 
 #include <stddef.h>
 
@@ -14,9 +13,10 @@ class ModelEmitter;
 namespace gfx {
 namespace models {
 
+/** The model an eft::ModelEmitter shows. */
 class EffectModelObj : public DefaultObj {
 public:
-    /** Inlined into eft::ModelEmitter's constructor. */
+    /** Makes the model of an effect. */
     EffectModelObj(Manager& manager, SceneObj* scene, const CreateArg& arg) : DefaultObj(manager, scene, arg) {}
     /**
      * Runs the animations and attachments once, as the emitter's constructor does after adding the model to
@@ -31,7 +31,7 @@ public:
         calcAttachments();
         m_IsWorldCalculated = false;
     }
-    /** Slots 4, 18 and 19 are empty overrides. */
+    /** The emitter calculates the model itself, so the scene's update has nothing to do. */
     void calcWorld() override {}
     void calc() override {}
     void draw(CommandBuffer& buffer) override {}

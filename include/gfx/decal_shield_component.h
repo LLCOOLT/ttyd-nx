@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Keeps the decals off chosen shapes of a model. */
 class DecalShieldComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

@@ -29,8 +29,6 @@ template class FastAlloc<Wind::Pos, 0>;
 
 namespace snd {
 
-// The plane and space distances between two points, the angle in degrees from the first point to
-// the second on the plane, and a step of `dist` along `angle` (snd/fnd/vec3.h).
 using fnd::Angle;
 using fnd::Distance;
 using fnd::AddPolar;
@@ -62,6 +60,7 @@ fnd::Vec3 GetListenerPos() {
     return pos;
 }
 
+/** Stops every group and frees its elements. */
 Wind::~Wind() {
     Stop(0.0f);
     while (m_Groups.size() != 0) {
@@ -93,10 +92,7 @@ void Wind::Update() {
     }
 }
 
-/**
- * Adds an empty group `name` unless there is one; removes it, stopping it; removes every group
- * and forgets the last wind.
- */
+/** Adds an empty group called `name`, unless there is one. */
 void Wind::AddGroup(const char* name) {
     Group* found = nullptr;
     for (Group* group : m_Groups) {
@@ -142,6 +138,7 @@ void Wind::Stop(Group* group, f32 fade) {
     ClearGroup(group);
 }
 
+/** Stops and removes every group, and forgets the last wind. */
 void Wind::RemoveAllGroups() {
     while (m_Groups.size() != 0) {
         RemoveGroup(m_Groups.back()->m_Name);
@@ -171,7 +168,7 @@ void Wind::Play(const data::WindData* data) {
         element->m_RateStep = 0.0f;
         element->m_Tag = static_cast<s32>(elementData.tag);
         for (const data::WindPosData& posData : elementData.positions) {
-            if (posData.type == 0) {
+            if (posData.type == Env::POS_NONE) {
                 continue;
             }
             Pos* pos = m_PosAlloc.Create(posData.type,
@@ -211,7 +208,7 @@ void Wind::ClearGroup(Group* group) {
     group->m_Elements.shrink_to_fit();
 }
 
-/** Pauses every element's voice and resumes them. */
+/** Pauses the wind over `fade` milliseconds. */
 void Wind::Pause(f32 fade) {
     for (Group* group : m_Groups) {
         for (Element* element : group->m_Elements) {
@@ -223,6 +220,7 @@ void Wind::Pause(f32 fade) {
     m_Paused = true;
 }
 
+/** Lets the wind go on over `fade` milliseconds. */
 void Wind::ResumePause(f32 fade) {
     for (Group* group : m_Groups) {
         for (Element* element : group->m_Elements) {
@@ -276,7 +274,7 @@ void Wind::UpdateElement(Element* element) {
             if (evt::TriggerSet* trigger = element->m_TriggerSet.Get<evt::TriggerSet>()) {
                 trigger->SetId(element->m_Tag);
                 trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
-                if (pos->m_Type == 5) {
+                if (pos->m_Type == Env::POS_CIRCLE) {
                     trigger->SetRange(
                         fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
                 }
@@ -292,7 +290,7 @@ void Wind::UpdateElement(Element* element) {
             element->m_Pos = pos->m_Start;
             if (evt::TriggerSet* trigger = element->m_TriggerSet.Get<evt::TriggerSet>()) {
                 trigger->SetHeight(pos->m_Start.y, pos->m_End.y);
-                if (pos->m_Type == 5) {
+                if (pos->m_Type == Env::POS_CIRCLE) {
                     trigger->SetRange(
                         fnd::Distance(pos->m_Start.x, pos->m_Start.z, pos->m_End.x, pos->m_End.z));
                 }
@@ -437,19 +435,20 @@ void Wind::UpdateElement(Element* element) {
 
 namespace wind {
 
-/** The library's Env: created, destroyed. */
+/** Makes the library's wind player. */
 Wind* Create() {
     Wind* wind = new Wind();
     s_Instance = wind;
     return wind;
 }
 
+/** Deletes the library's wind player. */
 void Destroy() {
     delete s_Instance;
     s_Instance = nullptr;
 }
 
-/** Environment music (snd::EnvBGM). */
+/** Plays the wind called `name`. */
 void Play(const char* name) {
     Wind* wind = s_Instance;
     if (const data::WindData* data = data::GetWindData(name)) {
@@ -457,6 +456,7 @@ void Play(const char* name) {
     }
 }
 
+/** Stops the wind over `fade` milliseconds. */
 void Stop(f32 fade) {
     Wind* wind = s_Instance;
     for (Wind::Group* group : wind->m_Groups) {
@@ -465,6 +465,7 @@ void Stop(f32 fade) {
     wind->m_Current = nullptr;
 }
 
+/** Plays the wind again that played last. */
 void Resume() {
     Wind* wind = s_Instance;
     if (wind->m_Last != nullptr) {

@@ -95,7 +95,7 @@ extern __attribute__((visibility("hidden"))) f32 g_LeaveDistance;
 // A vector the unit zeroes at start-up that no code of the game reads.
 __attribute__((visibility("hidden"))) math::Vec3 g_UnreadVec;
 
-// The crowd's own generator, seeded by the script so the crowd stands the same each time
+// The crowd's own generator, seeded by the script so the crowd stands the same each time.
 __attribute__((visibility("hidden"))) std::mt19937 g_Random(1);
 
 // NanNpc::mode of the crowd: fading in after a lag, waiting (3), hit by the body attack (4),
@@ -115,7 +115,7 @@ const s32 MODE_LEAVE_END = 203;
 
 }  // namespace muj_20
 
-/** The thousand Elmoses' crowd: the frames of their wait. */
+/** The frames of the Embers' wait, the only motion of the crowd. */
 static const wld::fld::nannpc::Entry s_Entries[] = {
     {"エルモス", "N_WaitB1", 0.0f},  {"エルモス", "N_WaitB1", 1.0f},  {"エルモス", "N_WaitB1", 2.0f},
     {"エルモス", "N_WaitB1", 3.0f},  {"エルモス", "N_WaitB1", 4.0f},  {"エルモス", "N_WaitB1", 5.0f},
@@ -463,8 +463,7 @@ static void elmos1000tai_start() {
 
 /** Waits until all Embers have appeared. */
 static void elmos1000tai_wait_start() {
-    // FAKE: the guard keeps the table's load out of the size's block, so the two are addressed
-    // separately as in the game
+    // FAKE: the extra test of the size makes the game read the table apart from the size.
     if (wld::fld::nannpc::g_Work.tableSize > 0) {
         wld::fld::nannpc::NanNpc* table = wld::fld::nannpc::g_Work.table;
         for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
@@ -496,8 +495,8 @@ static void elmos1000tai_body_attack(const math::Vec3& hit_pos, const math::Vec3
     math::Vec3 origin = hit_pos;
 
     f32 farthest = 0.0f;
-    // FAKE: the guards of this loop and the next keep the table's load out of the size's block, so
-    // the two are addressed separately as in the game
+    // FAKE: the extra tests of the size, here and at the next loop, make the game read the table apart from the
+    // size.
     if (wld::fld::nannpc::g_Work.tableSize > 0) {
         wld::fld::nannpc::NanNpc* table = wld::fld::nannpc::g_Work.table;
         for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {
@@ -617,7 +616,7 @@ static void elmos1000tai_leave_start(f32 nDistance) {
 static bool elmos1000tai_is_all_leave() {
     as::Context::current()->done();
     s32 leaving = 0;
-    // FAKE: the guard, as in elmos1000tai_wait_start
+    // FAKE: the extra test of the size, as in elmos1000tai_wait_start.
     if (wld::fld::nannpc::g_Work.tableSize > 0) {
         wld::fld::nannpc::NanNpc* table = wld::fld::nannpc::g_Work.table;
         for (s32 i = 0; i < wld::fld::nannpc::g_Work.tableSize; i++) {

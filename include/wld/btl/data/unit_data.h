@@ -1,7 +1,7 @@
 #pragma once
 
 // The battle's fixed data tables (wld::btl::data, RTTI names from snd::fnd::StringFind
-// instances). Only the members the natives use are mapped.
+// instances): the unit kinds and their parts, the weapons, the items and the tables that find them by name.
 
 #include "math/vector.h"
 #include "snd/fnd/string_find.h"
@@ -126,7 +126,7 @@ struct BATTLEPOSE {
     const char* m_Pose;
 };
 
-/** A weapon (the attack data the btl::weapon natives name by string). Only its name is mapped. */
+/** A weapon (the attack data the btl::weapon natives name by string). */
 struct WEAPON {
     const char* m_Name;
     const char* m_MsgName;     // 0x8: the message of its name (the party menu's moves)
@@ -171,7 +171,7 @@ struct WEAPON {
     u32 m_AttackFlags;
     u32 m_Element;        // 0xc8: WEAPON_ELEMENT_*
     s32 m_DamagePattern;  // 0xcc: weapon::ATTACKPATTERN_* (BattleCheckDamage, BattleDamageDirect)
-    // Nonzero when the target can counter (superguard) it (BattleActionCommandCheckDefence).
+    // WEAPON_SUPERGUARD_*; 0 when the target cannot Superguard it (BattleActionCommandCheckDefence).
     s32 m_CounterAllowed;  // 0xd0
     u32 m_SpecialFlags;        // 0xd4: WEAPON_SPECIAL_FLAG_*
     u32 m_CounterResistFlags;  // 0xd8: WEAPON_COUNTER_RESIST_*
@@ -286,8 +286,8 @@ static_assert(offsetof(WEAPON, m_AllergyRate) == 0x1e0, "WEAPON layout");
 static_assert(offsetof(WEAPON, m_CurePoisonRate) == 0x23c, "WEAPON layout");
 static_assert(offsetof(WEAPON, m_SubScriptFunc) == 0x280, "WEAPON layout");
 
-// WEAPON::m_TargetFlags: the units and parts the weapon can hit (btl::SamplingEnemy). SIDE_OWN and SIDE_OTHER are
-// swapped for a confused unit.
+// WEAPON::m_TargetFlags: the units and parts the weapon can hit (btl::SamplingEnemy). SIDE_OWN and SIDE_OTHER
+// are swapped for a confused unit.
 const u32 WEAPON_TARGET_FLAG_NO_MARIO = 1 << 0;        // not Mario or his UNITKIND_MARIO_ETC units
 const u32 WEAPON_TARGET_FLAG_NO_PARTY = 1 << 1;
 const u32 WEAPON_TARGET_FLAG_NO_ENEMY = 1 << 4;
@@ -304,13 +304,13 @@ const u32 WEAPON_TARGET_FLAG_ONLY_MAPOBJ = 1 << 17;
 const u32 WEAPON_TARGET_FLAG_ONLY_BODY = 1 << 20;      // one body part of each unit
 const u32 WEAPON_TARGET_FLAG_ONLY_BODIES = 1 << 21;    // only body parts
 const u32 WEAPON_TARGET_FLAG_SOUND_SOURCE = 1 << 22;   // PARTSATTR_SOUND_SOURCE parts count as body parts too
-const u32 WEAPON_TARGET_FLAG_SINGLE = 1 << 24;         // one target (CheckWeaponPluralTarget tests the bit clear)
+const u32 WEAPON_TARGET_FLAG_SINGLE = 1 << 24;         // one target
 const u32 WEAPON_TARGET_FLAG_MULTIPLE = 1 << 25;       // all targets at once
 const u32 WEAPON_TARGET_FLAG_COUNT_MASK = WEAPON_TARGET_FLAG_SINGLE | WEAPON_TARGET_FLAG_MULTIPLE;
 const u32 WEAPON_TARGET_FLAG_NONE = 1u << 31;          // no target at all
 
-// WEAPON::m_AttackFlags: what a target must be like for the weapon to reach it (btl::SamplingEnemy), and where the
-// cursor starts.
+// WEAPON::m_AttackFlags: what a target must be like for the weapon to reach it (btl::SamplingEnemy), and
+// where the cursor starts.
 const u32 WEAPON_ATTACK_FLAG_TATTLE = 1 << 0;          // only parts that can be tattled
 const u32 WEAPON_ATTACK_FLAG_NO_FLY_2 = 1 << 1;        // no flying units; the same test as NO_FLY
 const u32 WEAPON_ATTACK_FLAG_NO_CEIL = 1 << 2;         // no units on the ceiling
@@ -320,7 +320,7 @@ const u32 WEAPON_ATTACK_FLAG_JUMP = 1 << 12;           // a jump attack
 const u32 WEAPON_ATTACK_FLAG_HAMMER = 1 << 13;         // a hammer attack
 const u32 WEAPON_ATTACK_FLAG_NO_HIGH = 1 << 14;        // no parts with PARTSATTR_HighPosition
 const u32 WEAPON_ATTACK_FLAG_ONLY_HIGH = 1 << 15;      // only parts with PARTSATTR_HighPosition
-const u32 WEAPON_ATTACK_FLAG_HAMMER_SELF = 1 << 20;    // a hammer attack that can still target the attacker itself
+const u32 WEAPON_ATTACK_FLAG_HAMMER_SELF = 1 << 20;    // a hammer attack that may target the attacker
 const u32 WEAPON_ATTACK_FLAG_ONLY_FRONT = 1 << 24;     // only the nearest part of each side, no corpses
 const u32 WEAPON_ATTACK_FLAG_NO_KOURA_GUARD = 1 << 25; // no units under the shell shield
 const u32 WEAPON_ATTACK_FLAG_ONLY_SHADOW = 1 << 26;    // no parts with PARTSATTR_ShadowOff
@@ -336,13 +336,23 @@ const u32 WEAPON_ELEMENT_FIRE = 1;
 const u32 WEAPON_ELEMENT_COLD = 2;
 const u32 WEAPON_ELEMENT_EXPLOSION = 3;
 const u32 WEAPON_ELEMENT_THUNDER = 4;
+// No element: which of the hit sounds the attack makes (names invented).
+const u32 WEAPON_ELEMENT_HAMMER = 5;
+const u32 WEAPON_ELEMENT_JUMP = 6;
+const u32 WEAPON_ELEMENT_PARTY = 7;
+
+// WEAPON::m_CounterAllowed: what a Superguard against the attack does (names invented). With 0 there is none.
+const s32 WEAPON_SUPERGUARD_DAMAGE = 1;     // ends the attack and takes 1 HP from the attacker
+const s32 WEAPON_SUPERGUARD_BLOCK = 2;      // blocks this hit only
+const s32 WEAPON_SUPERGUARD_BLOCK_ALL = 3;  // ends the attack
+const s32 WEAPON_SUPERGUARD_EVENT = 4;      // ends it and runs the attacker's m_CounteredEvent, else as 1
 
 // WEAPON::m_SpecialFlags. The bits are those of the GameCube release's BattleWeapon.special.
 const u32 WEAPON_SPECIAL_FLAG_BADGE_POWER = 1 << 0;         // the attacker's badges change the power
 const u32 WEAPON_SPECIAL_FLAG_STATUS_POWER = 1 << 1;        // its statuses and Merlee's charm change the power
 const u32 WEAPON_SPECIAL_FLAG_CHARGEABLE = 1 << 2;          // uses up a charge
 const u32 WEAPON_SPECIAL_FLAG_CANNOT_MISS = 1 << 3;
-const u32 WEAPON_SPECIAL_FLAG_DIMINISH_BY_HIT = 1 << 4;     // less power for each hit the target took in this attack
+const u32 WEAPON_SPECIAL_FLAG_DIMINISH_BY_HIT = 1 << 4;     // less power for each hit the target took in it
 const u32 WEAPON_SPECIAL_FLAG_DIMINISH_BY_TARGET = 1 << 5;  // less power for each hit the attacker made in it
 const u32 WEAPON_SPECIAL_FLAG_PIERCE_DEFENCE = 1 << 6;
 const u32 WEAPON_SPECIAL_FLAG_CRUSH_ICE = 1 << 7;           // meant to break frozen targets
@@ -356,6 +366,7 @@ const u32 WEAPON_SPECIAL_FLAG_MISS_HIDDEN = 1 << 15;        // misses a hidden u
 const u32 WEAPON_SPECIAL_FLAG_CONFUSE = 1 << 16;            // a confused unit may pick it
 const u32 WEAPON_SPECIAL_FLAG_UNGUARDABLE = 1 << 17;
 const u32 WEAPON_SPECIAL_FLAG_HIT_MIRAGE = 1 << 18;         // hits parts with PARTSATTR_MirageBody
+const u32 WEAPON_SPECIAL_FLAG_VIBRATE = 1 << 19;            // its hits make the controller vibrate
 
 // WEAPON::m_CounterResistFlags: the counters the weapon is safe from (btl::BattleCheckCounter).
 const u32 WEAPON_COUNTER_RESIST_THUNDER = 1 << 0;
@@ -387,12 +398,35 @@ const u32 WEAPON_CHOICE_FLAG_RANDOM = 1u << 31;       // at random by weight, el
 /** The function a damage function name stands for, or null. */
 weapon::DamageFunction GetDamageFunction(const char* name);
 
+/** The places of the statuses in a REGISTSTATUS (GetRegistStatus). */
+const s32 REGIST_SLEEP = 0;
+const s32 REGIST_STAN = 1;
+const s32 REGIST_GURUGURU = 2;
+const s32 REGIST_POISON = 3;
+const s32 REGIST_CONFUSION = 4;
+const s32 REGIST_BIRIBIRI = 5;
+const s32 REGIST_FIRE = 6;
+const s32 REGIST_FREEZE = 7;
+const s32 REGIST_BIG = 8;
+const s32 REGIST_SMALL = 9;
+const s32 REGIST_TUYOTUYO = 10;
+const s32 REGIST_YOWAYOWA = 11;
+const s32 REGIST_HARD = 12;
+const s32 REGIST_SOFT = 13;
+const s32 REGIST_ALLERGY = 14;
+const s32 REGIST_TERROR = 15;
+const s32 REGIST_BLOW = 16;
+const s32 REGIST_QUICK = 17;
+const s32 REGIST_SLOW = 18;
+const s32 REGIST_DODGE = 19;
+const s32 REGIST_TRANS = 20;
+const s32 REGIST_DEAD = 21;
 /** The number of values of a REGISTSTATUS. */
 const s32 REGIST_NUM = 22;
 /** A unit's resistances. */
 struct REGISTSTATUS {
     union {
-        // The resistance to each status, out of 100 (wld::btl::GetRegistStatus maps the status).
+        // The resistance to each status, out of 100 by REGIST_*.
         s32 m_Values[REGIST_NUM];
         struct {
             u8 pad_0[0x40];
@@ -404,7 +438,8 @@ static_assert(sizeof(REGISTSTATUS) == 0x58, "REGISTSTATUS layout");
 
 // The tables, by name: the weapons, the defences and the defence attributes of the parts (five values each,
 // by DEFENCE_*), the pose tables and the parts' fixed data.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<WEAPON> g_WeaponTable;
 // The units' resistances.
 extern __attribute__((visibility("hidden"))) snd::fnd::StringFind<REGISTSTATUS> g_RegistTable;
@@ -514,8 +549,8 @@ struct NamedTable {
 // The handle of the module that holds the coin drop tables. Name invented.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_DropDataRes;
 
-// The battle unit data modules that SetupTables reads, loaded with the battle: data_BattleUnit_enemy, _mapobj,
-// _mario, _npc and _party (0x20 apart), data_BattleUnitParts and data_BattlePoseTable.
+// The battle unit data modules that SetupTables reads, loaded with the battle: data_BattleUnit_enemy,
+// _mapobj, _mario, _npc and _party (0x20 apart), data_BattleUnitParts and data_BattlePoseTable.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitEnemyDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitMapObjDataRes;
 extern __attribute__((visibility("hidden"))) res::ResHandle g_UnitMarioDataRes;
@@ -542,7 +577,8 @@ void LoadData();
 
 /**
  * Empties the unit, parts, pose, resistance, defence, data table and entry unit tables and fills them again:
- * the unit kinds' fixed data, then the loaded modules' entries, then the unit's own defences and resistances.
+ * the unit kinds' fixed data, then the loaded modules' entries, then the defences and resistances data.cpp
+ * holds.
  */
 void SetupTables();
 
@@ -553,14 +589,14 @@ extern __attribute__((visibility("hidden"))) res::ResHandle g_DisposCommonRes;
 extern __attribute__((visibility("hidden"))) std::string g_DisposArea;
 
 /**
- * Loads the battle placements (dispos) of `area` and the common ones into resource category 5 when the pouch's
- * battle entry flag is set, keeping the area, and those a battle setup table's area uses.
+ * Loads the battle placements (dispos) of `area` and the common ones into resource category 5 when the
+ * pouch's battle entry flag is set, keeping the area, and those a battle setup table's area uses.
  */
 void LoadDispos(const char* area);
 void LoadDisposForSetupTable(const char* table);
 /**
- * The same without the flag, for the field's battle setup (category 5) and the map preload (category 10);
- * nothing is loaded for a null area.
+ * Loads the battle placements of `area` and the common ones whatever the flag, for the field's battle setup
+ * (category 5) and the map preload (category 10); nothing for a null area.
  */
 void LoadMapDispos(const char* area);
 void PreloadDispos(const char* area);

@@ -88,7 +88,7 @@ inline void nvnCommandBufferInsertDebugMarker(NVNcommandBuffer* commandBuffer, c
 
 // The NVN states at the start of nn::gfx's rasterizer and depth-stencil state objects. The game
 // changes them in place between draws (element::Manager::applyStates). The pointers' names are
-// those main's loader asks the driver for.
+// those that the game asks the driver for.
 struct NVNpolygonState;
 typedef unsigned char NVNboolean;
 struct NVNdepthStencilState {
@@ -312,7 +312,7 @@ inline void nvnSamplerGetBorderColor(const NVNsampler* sampler, float* borderCol
 inline float nvnSamplerGetMaxAnisotropy(const NVNsampler* sampler) { return pfnc_nvnSamplerGetMaxAnisotropy(sampler); }
 inline NVNsamplerReduction nvnSamplerGetReductionFilter(const NVNsampler* sampler) { return pfnc_nvnSamplerGetReductionFilter(sampler); }
 
-// For gfx::Manager::draw and main. The pointers are named after their arguments there: a command
+// For gfx::Manager::draw and gfx::Manager::main. The pointers are named after their arguments there: a command
 // buffer, a memory pool, an offset and 6 MB given each frame (shader scratch memory), and the
 // swap chain's window with the rectangle (0, 0, width, height) of the screen (the crop).
 struct NVNmemoryPool;
@@ -374,7 +374,7 @@ inline void nvnCommandBufferBindChannelMaskState(NVNcommandBuffer* commandBuffer
 }
 
 // Device and queue set-up (gfx::Manager::initialize). Names are NVN's; the pointers' arguments were read
-// off the call sites, their names off the strings main's loader looks each pointer up by.
+// off the call sites; their names are the strings by which the game asks the driver for them.
 struct NVNqueue;
 struct NVNqueueBuilder {
     char reserved[0x40];

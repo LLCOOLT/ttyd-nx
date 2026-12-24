@@ -8,7 +8,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Escaped::Escaped(const char* name, s32 id) : State(name, id) {}
+Escaped::Escaped(const char* name, s32 id) : NpcState(name, id) {}
 
 void Escaped::postCollision(Npc* npc) {}
 

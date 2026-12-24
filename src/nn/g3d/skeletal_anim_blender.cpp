@@ -200,38 +200,18 @@ public:
 /** The bind pose of a bone (0x60 bytes of the skeleton's resource). */
 struct BindBone {
     u8 pad_00[0x34];
-    u32 flag;           // 0x34: rotation mode in bits 4-6 (0: the quaternion as stored)
+    u32 flag;           // 0x34: the rotation mode in bits 12 to 14 (0: `rotate` is a quaternion)
     f32 scale[3];       // 0x38
     f32 rotate[4];      // 0x44 (Euler angles, or a quaternion)
     f32 translate[3];   // 0x54
 };
 
-/** The first two rows of the rotation matrix of the quaternion `q`. */
-inline void QuaternionToAxes(const f32* q, f32* axisX, f32* axisY) {
-    f32 x = q[0], y = q[1], z = q[2], w = q[3];
-    axisX[0] = 1.0f - 2.0f * (y * y + z * z);
-    axisX[1] = 2.0f * (x * y + z * w);
-    axisX[2] = 2.0f * (x * z - y * w);
-    axisX[3] = 0.0f;
-    axisY[0] = 2.0f * (x * y - z * w);
-    axisY[1] = 1.0f - 2.0f * (x * x + z * z);
-    axisY[2] = 2.0f * (y * z + x * w);
-    axisY[3] = 0.0f;
-}
-
+/** The numbers of a vector. */
 inline f32* Floats(nn::util::Vector3fType& v) { return reinterpret_cast<f32*>(&v._v); }
 inline f32* Floats(nn::util::Vector4fType& v) { return reinterpret_cast<f32*>(&v._v); }
 
-/** Mixes four values into `dst` by `weight`, or copies them. */
-inline void Lerp4(f32* dst, const f32* src, f32 weight, bool overwrite) {
-    for (int i = 0; i < 4; ++i) {
-        dst[i] = overwrite ? src[i] : dst[i] * (1.0f - weight) + src[i] * weight;
-    }
-}
-
-
-/** The sine of two angles at once (as math::Quat::Slerp's SinEst2 in src/math/quat.cpp). */
-// FAKE: an invented local helper standing for the SDK's 2-lane form.
+/** The sine of two angles at once, estimated. */
+// FAKE: a helper of our own for what the SDK's VectorSinEst does with four.
 inline float32x2_t SinEst2(float32x2_t radian) {
     using namespace ::nn::util::detail;
     float32x2_t turnsFloat = vmul_n_f32(radian, Float1Divided2Pi);
@@ -253,9 +233,8 @@ inline float32x2_t SinEst2(float32x2_t radian) {
 }
 
 /**
- * SlerpImpl<1>'s copy: the SDK's MatrixSetRotateXyz as Mtx43::SetRotate builds it, with
- * VectorSinCosEst's sine polynomial finished before the cosine's. Each step is `vfmaq(coefficient, poly,
- * x2)` and the cosine starts from its first coefficient.
+ * The rotation by the angles `radian` about x, then y, then z, as the SDK's MatrixSetRotateXyz makes it. This
+ * copy is SlerpImpl's; the one below does the same with its steps in another order.
  */
 inline float32x4x4_t RotateXyzForSlerp(float32x4_t radian) {
     using namespace ::nn::util::detail;
@@ -309,11 +288,7 @@ inline float32x4x4_t RotateXyzForSlerp(float32x4_t radian) {
     return m;
 }
 
-/**
- * SlerpImpl<1> keeps the form above (this order costs it lines). czsz is one shuffle of c and s (not a
- * zip of their high halves): one level less of Reassociate rank, so the post-link pass puts it left of
- * sinYY in their product.
- */
+/** The rotation by the angles `radian` about x, then y, then z, for the bind pose in BlendImpl. */
 inline float32x4x4_t RotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -368,10 +343,8 @@ inline float32x4x4_t RotateXyz(float32x4_t radian) {
 }  // namespace
 
 /**
- * The spherical interpolation of the result's quaternion towards the
- * animation's. Mode 1 takes the target as Euler angles. The body is math::Quat::Slerp's (AcosEst,
- * SinEst, the 2-lane sine) with t = weight / ((1 - weight) + weight). The whole-vector copy of the
- * weight-1 path and the vst1q of the blend have different alignments.
+ * Turns the result's quaternion towards the animation's by `weight` (a spherical interpolation, as
+ * math::Quat::Slerp). Mode 1 takes the target as Euler angles.
  */
 template <int Mode>
 void SkeletalAnimBlender::SlerpImpl(void* pResult, const void* pTarget, f32 weight) {
@@ -416,10 +389,7 @@ void SkeletalAnimBlender::SlerpImpl(void* pResult, const void* pTarget, f32 weig
 
 namespace {
 
-/**
- * (x, y, z, 0) from three packed floats: x and y as one 8-byte load, z zero-extended into the upper
- * half.
- */
+/** The vector (x, y, z, 0) from three floats in a row. */
 inline float32x4_t LoadFloat3(const f32* value) {
     u32 z;
     std::memcpy(&z, &value[2], sizeof(z));
@@ -427,8 +397,8 @@ inline float32x4_t LoadFloat3(const f32* value) {
 }
 
 /**
- * sin and cos by the SDK's sample table (nn::util::SinTable, CosTable and RadianToAngleIndex): the
- * top 8 bits of the angle index pick the sample, the low 24 interpolate.
+ * The angle `radian` as an index for the SDK's sine table (a full turn is 2^32): the top 8 bits pick the sample,
+ * the low 24 lie between two samples.
  */
 inline u32 RadianToAngleIndex(f32 radian) {
     using namespace nn::util::detail;
@@ -477,6 +447,7 @@ inline void QuaternionToRows(const f32* q, float32x4_t* pRow0, float32x4_t* pRow
     *pRow1 = nn::util::neon::VectorSet(xy + zw, 1.0f - xx - zz, yz - xw, 0.0f);
 }
 
+/** `current` times `from` plus `target` times `to`. */
 inline float32x4_t BlendVector(float32x4_t current, float32x4_t target, f32 from, f32 to) {
     float32x4_t weighted = vmulq_n_f32(target, to);
     return vaddq_f32(vmulq_n_f32(current, from), weighted);
@@ -517,7 +488,6 @@ void SkeletalAnimBlender::BlendImpl(SkeletalAnimObj* anim, f32 weight) {
             } else {
                 float32x4_t row0, row1;
                 if constexpr ((Mode & 1) != 0) {
-                    // Each angle is read just before its sine, the cosines come after the three sines.
                     u32 angleX = RadianToAngleIndex(animResult->rotate[0]);
                     f32 sx = SinTable(angleX);
                     u32 angleY = RadianToAngleIndex(animResult->rotate[1]);

@@ -7,7 +7,7 @@ namespace fld {
 namespace gmap {
 namespace state {
 
-Idle::Idle(const char* name, GmapStateId id) : State(name, id) {}
+Idle::Idle(const char* name, GmapStateId id) : GmapState(name, id) {}
 
 void Idle::enter(Gmap* gmap) {}
 

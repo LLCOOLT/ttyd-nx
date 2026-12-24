@@ -20,7 +20,8 @@
 namespace gfx {
 
 OffscreenComponent::OffscreenComponent()
-    : m_TargetModel(nullptr), m_RenderType(0), m_DepthCompType(0), m_BlendPixelPattern(0),
+    : m_TargetModel(nullptr), m_RenderType(RENDER_TYPE_ALL),
+      m_DepthCompType(DEPTH_COMP_TYPE_OWN), m_BlendPixelPattern(0),
       m_NonBlendPixelAlphaType(0) {
     m_Clip.m_EveryTime = false;
     m_Clip.m_Dirty = false;
@@ -39,8 +40,8 @@ OffscreenComponent::OffscreenComponent()
         m_Shaders.m_Shaders[i]->addOption("type", i - 1);
         m_Shaders.m_Shaders[i]->selectProgram();
     }
-    util::InitializeBlendState(&m_AlphaBlend, 0, 1, 8, false);
-    util::InitializeBlendState(&m_FrameBufferBlend, 1, 1, 0xf, false);
+    util::InitializeBlendState(&m_AlphaBlend, util::BLEND_MODE_OPAQUE, 1, 8, false);
+    util::InitializeBlendState(&m_FrameBufferBlend, util::BLEND_MODE_ALPHA, 1, 0xf, false);
     util::InitializeDepthStencilState(&m_DepthTest, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);
         info.SetDepthTestEnabled(true);
@@ -250,10 +251,10 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
     }
     if (shaderType == MODEL_SHADER_BASE) {
         switch (m_DepthCompType) {
-        case 1:
+        case DEPTH_COMP_TYPE_TEST:
             buffer.current().SetDepthStencilState(&m_DepthTest);
             break;
-        case 2:
+        case DEPTH_COMP_TYPE_ALWAYS:
             buffer.current().SetDepthStencilState(&m_DepthAlways);
             break;
         }
@@ -262,7 +263,7 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         }
     }
     switch (m_RenderType) {
-    case 1: {
+    case RENDER_TYPE_CAPTURE: {
         const nn::g3d::ResShaderAssign* assign;
         std::shared_ptr<Shader> shader;
         if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
@@ -292,7 +293,7 @@ void OffscreenComponent::beginShape(CommandBuffer& buffer, u64 shaderType, Model
         buffer.current().SetBlendState(&m_AlphaBlend);
         break;
     }
-    case 2: {
+    case RENDER_TYPE_MASK: {
         const nn::g3d::ResShaderAssign* assign;
         if (IsOffscreenMaterial(m_TargetModel, shapeIndex, &assign)) {
             std::shared_ptr<Shader> shader = std::string(assign->GetShadingModelName()) == "offscreen_tear"
@@ -423,10 +424,10 @@ bool OffscreenComponent::isShapeVisible(s32 shapeIndex, ModelShaderType type) {
     if (type == COLLECT_TYPE_OFFSCREEN_SHADOW && shadingModel == "offscreen_background") {
         return false;
     }
-    if (m_RenderType == 0) {
+    if (m_RenderType == RENDER_TYPE_ALL) {
         return true;
     }
-    if (m_RenderType != 1) {
+    if (m_RenderType != RENDER_TYPE_CAPTURE) {
         return false;
     }
     if (shadingModel == "offscreen_clouda") {

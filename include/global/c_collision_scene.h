@@ -3,7 +3,7 @@
 // The collision scene of a map (global-namespace classes from RTTI: CCollisionScene and the
 // CCollisionSceneWiiU that reads the Wii U collision format): the bounding shapes, a list of named
 // parts, a mesh, the model of the map's meshes and a table of collision groups. Member names are
-// invented (NAME_PROVENANCE.md).
+// invented (docs/NAME_PROVENANCE.md).
 
 #include <string.h>
 
@@ -74,7 +74,8 @@ struct MemAllocator {
     void construct(U* p, U&& v) {
         ::new (static_cast<void*>(p)) U(static_cast<U&&>(v));
         if (MemAllocatorCaptures<U>::VALUE) {
-            FAKE_CAPTURE_ALIGNED16(this);  // FAKE: counts as a capture of the vector (see above)
+            // FAKE: counts as a capture of the vector (see above).
+            FAKE_CAPTURE_ALIGNED16(this);
         }
     }
 
@@ -86,6 +87,9 @@ struct MemAllocator {
 
 class CCollisionScene {
 public:
+    // The attribute bit of faces that are hit from both sides.
+    static const u64 ATTRIBUTE_TWO_SIDED = 1ull << 5;
+
     /** The scene's own pointers are cleared in the body, after the members are built. */
     CCollisionScene() {
         m_Parts.m_Count = 0;
@@ -205,7 +209,7 @@ public:
         /** The meshes of every cell the box from `min` to `max` touches. */
         List GetEntries(const math::Vec3& min, const math::Vec3& max) const;
 
-        u32 m_Dimension = 0;  // 0x00: 2 for an octree, otherwise the axes are x and z (1) or x and y
+        u32 m_Dimension = 0;  // 0x00: the grid's axes, a COcTree::Dimension of two axes
         u8 pad_04[0x10 - 0x04];
         math::Vec3 m_Max;          // 0x10
         math::Vec3 m_Min;          // 0x20
@@ -355,7 +359,7 @@ static_assert(offsetof(CCollisionSceneWiiU, m_Buffer) == 0x370, "CCollisionScene
 
 /**
  * The object behind the field's collision (CollisionWorld::m_Scene; the name is invented,
- * NAME_PROVENANCE.md): only the places the player is put back at after falling are mapped
+ * docs/NAME_PROVENANCE.md): only the places the player is put back at after falling are mapped
  * (hit::GetSafetyZone).
  */
 class CollisionMap {
@@ -413,6 +417,7 @@ static_assert(offsetof(CollisionMap::ObjTree, m_Cells) == 0x48, "CollisionMap::O
 
 static_assert(offsetof(CCollisionScene, m_FaceWork) == 0x2e0, "CCollisionScene layout");
 
+// The face filters (FaceFilter) of the segment tests: true for a face the test leaves out.
 bool IsNotFloorFace(const math::Vec3& normal);
 bool IsUpwardFace(const math::Vec3& normal);
 bool IsNotWallFace(const math::Vec3& normal);
@@ -464,20 +469,22 @@ struct CapsuleTriangleHit {
 static_assert(sizeof(CapsuleTriangleHit) == 0x30, "CapsuleTriangleHit layout");
 
 /**
- * Tests the capsule of `radius` and `height` at the origin against the triangle a, b, c with normal
- * `normal` (the name is invented). The same for a sphere of `radius` (the name is invented).
+ * Whether the sphere of `radius` around `center` touches the triangle a, b, c with the normal `normal`; `hit` gets
+ * the place. `up` is the direction the sphere stands in (the name is invented).
  */
-bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vector3fType* velocity,
+bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vector3fType* center,
                        const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                        const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal,
                        const nn::util::Vector3fType* up);
+/** The same for the upright cylinder of `radius` and `height` that stands at `foot` (the name is invented). */
 bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit,
-                        const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
+                        const nn::util::Vector3fType* foot, const nn::util::Vector3fType* a,
                         const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
                         const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up);
-// FAKE: calls HitCapsuleTriangle for CFaceHitQuery::HitCapsule, so that it is inlined only at the link.
+/** HitCapsuleTriangle, for CFaceHitQuery::HitCapsule. */
+// FAKE: a function of its own in another file, so that it is inlined only at the link.
 bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) CapsuleTriangleHit* hit,
-                         const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
+                         const nn::util::Vector3fType* foot, const nn::util::Vector3fType* a,
                          const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
                          const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up);
 

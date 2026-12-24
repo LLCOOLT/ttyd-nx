@@ -7,6 +7,7 @@
 
 #include <string>
 
+#include "math/interp.h"
 #include "math/vector.h"
 #include "msg/message.h"
 #include "msg/text_writer.h"
@@ -78,7 +79,7 @@ public:
     bool m_PosSet;     // 0xbf0
     u8 pad_bf1[0xbf4 - 0xbf1];
     f32 m_MuteVolume;  // 0xbf4: the music's volume during the jingle (0.2)
-    s32 m_KeyStarKind;  // 0xbf8: the key star's look (0 none, 1, 2 key item, 5, 6)
+    s32 m_KeyStarKind;  // 0xbf8: KEY_STAR_*
     bool m_Quick;          // 0xbfc: OpenNotification's quick (a shorter wait)
     bool m_Full;           // 0xbfd: OpenNotification's isFull
     bool m_Under;          // 0xbfe: OpenNotification's isTransparent: "Info_GetItem_Pos_Under"
@@ -86,20 +87,34 @@ public:
 };
 static_assert(sizeof(NotificationItem) == 0xc00, "NotificationItem layout");
 
-/**
- * NotificationItem::m_State: load, build, show, open, wait for the key star, show it, wait for close, close,
- * wait for the exit, done.
- */
+/** NotificationItem::m_State. */
 const s32 NOTIFICATION_STATE_LOAD = 0;
-const s32 NOTIFICATION_STATE_BUILD = 1;
+const s32 NOTIFICATION_STATE_BUILD = 1;  // waits for the files
 const s32 NOTIFICATION_STATE_SHOW = 2;
 const s32 NOTIFICATION_STATE_OPEN = 3;
-const s32 NOTIFICATION_STATE_WAIT = 4;
-const s32 NOTIFICATION_STATE_KEY_STAR = 5;
-const s32 NOTIFICATION_STATE_SHOWN = 6;
+const s32 NOTIFICATION_STATE_WAIT = 4;  // before the key star shows
+const s32 NOTIFICATION_STATE_KEY_STAR = 5;  // the star comes in
+const s32 NOTIFICATION_STATE_SHOWN = 6;  // until close is called
 const s32 NOTIFICATION_STATE_CLOSE = 7;
 const s32 NOTIFICATION_STATE_CLOSING = 8;
 const s32 NOTIFICATION_STATE_END = 9;
+
+/** The star behind an item got, and the frame of its corner window (NotificationItem::m_KeyStarKind). */
+const s32 KEY_STAR_NONE = 0;
+const s32 KEY_STAR_FIELD = 1;      // ItemData::statField and fieldUse are set
+const s32 KEY_STAR_KEY_ITEM = 2;
+const s32 KEY_STAR_ACCESSORY = 3;  // no item gets it
+const s32 KEY_STAR_ICON = 5;       // ITEM_KIND_ICON
+const s32 KEY_STAR_FIELD_NO_USE = 6;  // statField is set and fieldUse is not
+
+/** NotificationNews::m_State. */
+const s32 NEWS_STATE_LOAD = 0;
+const s32 NEWS_STATE_SHOW = 1;
+const s32 NEWS_STATE_OPENING = 2;
+const s32 NEWS_STATE_WAIT = 3;
+const s32 NEWS_STATE_LEAVE = 4;
+const s32 NEWS_STATE_CLOSING = 5;
+const s32 NEWS_STATE_END = 6;
 
 /** The corner window of a key item got. A new one pushes the open ones up. */
 class NotificationNews : public Item {
@@ -121,7 +136,7 @@ public:
     void setMessage(const char* label, const char* itemId, bool flag);
 
     // Moves the notice a quarter of the way to m_TargetPos and starts a fade to shown, or to
-    // hidden while the menu is open (inlined into each state of update).
+    // hidden while the menu is open (every state of update calls it).
     void step();
 
     math::Vec3 m_Offset = nn::util::Vector3f::ConstantZero;  // 0x60
@@ -138,7 +153,7 @@ public:
     s32 m_Frame = 0;    // 0xa40
     s32 m_Timer = 0;    // 0xa44: the frames it stays (60; the third newer notice clears it)
     s32 m_Row = 0;      // 0xa48: the newer notices opened below it
-    s32 m_State = 0;    // 0xa4c: 0 load, 1 show, 2 open, 3 wait, 4 leave, NEWS_STATE_CLOSING, 6 done
+    s32 m_State = NEWS_STATE_LOAD;  // 0xa4c
     msg::pm2::InsertValues m_Values;  // 0xa50: the item's name
     std::string m_Label;   // 0xb98
     std::string m_ItemId;  // 0xbb0
@@ -153,15 +168,13 @@ public:
         f32 from = 1.0f;
         f32 to = 1.0f;
         f32 value = 1.0f;
-        s32 type = 11;
+        s32 type = math::MOVE_TYPE_SIN;
     };
     Fade m_Fade;  // 0xbe4
     u8 pad_bfc[0xc00 - 0xbfc];
 };
 static_assert(sizeof(NotificationNews) == 0xc00, "NotificationNews layout");
 
-/** NotificationNews::m_State once close has run. */
-const s32 NEWS_STATE_CLOSING = 5;
 
 }  // namespace hud
 }  // namespace ui

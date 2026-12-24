@@ -19,14 +19,16 @@
 
 namespace snd {
 
+/** No music yet; Play starts it. */
 Battle::Battle()
     : m_State(STATE_NONE), m_Data(), m_Start(), m_Intro(), m_Main(), m_Command(), m_FanfareWin(),
-      m_Fanfare2(), m_StageSuffix(), m_Volume(1.0f), m_VolumeEx(1.0f), m_VolumeExTarget(1.0f), m_Lpf(0.0f),
+      m_FanfareWinPartyDown(), m_StageSuffix(), m_Volume(1.0f), m_VolumeEx(1.0f), m_VolumeExTarget(1.0f), m_Lpf(0.0f),
       m_LpfTarget(0.0f), m_CrossFadeTime(1000.0f), m_StateTime(0), m_RequestCommand(false),
       m_RequestMain(false), reserved_2ae(false), m_NormalBGM(false), m_SavedBgmVolume(0.0f),
       m_SavedMonoBgmRate(0.0f), m_SavedMonoBgmLpf(0.0f), m_SavedMonoPeraRate(0.0f), m_SavedMonoPeraLpf(0.0f),
       m_SavedAmbLpf(0.0f) {}
 
+/** Stops the music at once. */
 Battle::~Battle() {
     StopAll();
 }
@@ -54,42 +56,42 @@ void Battle::StartTracks() {
     if (m_IntroVoice.isValid()) {
         m_IntroVoice.Get<Voice>()->Start();
     }
-    if (m_Voice.isValid()) {
-        m_Voice.Get<Voice>()->Start();
-        static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolume(0.0f, Fade(0.0f));
+    if (m_CommandVoice.isValid()) {
+        m_CommandVoice.Get<Voice>()->Start();
+        static_cast<Param&>(*m_CommandVoice.Get<Voice>()).SetVolume(0.0f, Fade(0.0f));
     }
-    if (m_SubVoice.isValid()) {
-        m_SubVoice.Get<Voice>()->Start();
-        static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(1.0f, Fade(0.0f));
-        static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolumeEx(1.0f, 0.0f);
+    if (m_MainVoice.isValid()) {
+        m_MainVoice.Get<Voice>()->Start();
+        static_cast<Param&>(*m_MainVoice.Get<Voice>()).SetVolume(1.0f, Fade(0.0f));
+        static_cast<Param&>(*m_MainVoice.Get<Voice>()).SetVolumeEx(1.0f, 0.0f);
     }
 }
 
 /** Fades the command music out, and the main music in. */
 void Battle::CrossFadeToMain() {
-    if (!m_Voice.isValid()) {
-        m_SubVoice.isValid();
+    if (!m_CommandVoice.isValid()) {
+        m_MainVoice.isValid();
     } else {
-        static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolume(0.0f, Fade(m_CrossFadeTime));
-        if (m_SubVoice.isValid()) {
-            static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(m_VolumeEx, Fade(m_CrossFadeTime));
+        static_cast<Param&>(*m_CommandVoice.Get<Voice>()).SetVolume(0.0f, Fade(m_CrossFadeTime));
+        if (m_MainVoice.isValid()) {
+            static_cast<Param&>(*m_MainVoice.Get<Voice>()).SetVolume(m_VolumeEx, Fade(m_CrossFadeTime));
         }
     }
 }
 
 /** Fades the command music in, and the main music out if both are playing. */
 void Battle::CrossFadeToCommand() {
-    bool main = m_SubVoice.isValid();
-    bool command = m_Voice.isValid();
+    bool main = m_MainVoice.isValid();
+    bool command = m_CommandVoice.isValid();
     if (main) {
         if (command) {
-            if (m_SubVoice.isValid()) {
-                static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolume(0.0f, Fade(m_CrossFadeTime));
+            if (m_MainVoice.isValid()) {
+                static_cast<Param&>(*m_MainVoice.Get<Voice>()).SetVolume(0.0f, Fade(m_CrossFadeTime));
             }
-            static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolume(1.0f, Fade(m_CrossFadeTime));
+            static_cast<Param&>(*m_CommandVoice.Get<Voice>()).SetVolume(1.0f, Fade(m_CrossFadeTime));
         }
     } else if (command) {
-        Voice* voice = m_Voice.Get<Voice>();
+        Voice* voice = m_CommandVoice.Get<Voice>();
         f32 frames = m_CrossFadeTime;
         static_cast<Param&>(*voice).SetVolume(1.0f, Fade(frames));
     }
@@ -105,12 +107,12 @@ void Battle::UpdateState(s32 state) {
                 SetupTrack(m_IntroVoice);
             }
             if (m_Command[0] != '\0') {
-                m_Voice = PrepareVariant("btlBGM_Command", m_Command);
-                SetupTrack(m_Voice);
+                m_CommandVoice = PrepareVariant("btlBGM_Command", m_Command);
+                SetupTrack(m_CommandVoice);
             }
             if (m_Main[0] != '\0') {
-                m_SubVoice = PrepareVariant("btlBGM_Main", m_Main);
-                SetupTrack(m_SubVoice);
+                m_MainVoice = PrepareVariant("btlBGM_Main", m_Main);
+                SetupTrack(m_MainVoice);
             }
             m_State = STATE_START;
             break;
@@ -119,10 +121,10 @@ void Battle::UpdateState(s32 state) {
             if (m_IntroVoice.isValid() && !m_IntroVoice.Get<Voice>()->IsPrepared()) {
                 break;
             }
-            if (m_Voice.isValid() && !m_Voice.Get<Voice>()->IsPrepared()) {
+            if (m_CommandVoice.isValid() && !m_CommandVoice.Get<Voice>()->IsPrepared()) {
                 break;
             }
-            if (m_SubVoice.isValid() && !m_SubVoice.Get<Voice>()->IsPrepared()) {
+            if (m_MainVoice.isValid() && !m_MainVoice.Get<Voice>()->IsPrepared()) {
                 break;
             }
             StartTracks();
@@ -138,7 +140,7 @@ void Battle::UpdateState(s32 state) {
             if (!m_RequestMain) {
                 break;
             }
-            m_Voice.isValid();
+            m_CommandVoice.isValid();
             m_RequestMain = false;
             m_State = STATE_TO_MAIN;
             break;
@@ -171,29 +173,33 @@ void Battle::UpdateState(s32 state) {
     }
 }
 
-// FAKE: noinline: GogoS::Update calls it.
+/**
+ * The work of a frame: runs the steps of the music, and moves the volume and the filter of the
+ * command menu's music.
+ */
+// FAKE: noinline: the original has it as a function of its own, called from GogoS::Update.
 __attribute__((noinline)) void Battle::Update() {
     UpdateState(m_State);
 
-    if (g_Proxy->GetOutputMode() != 2) {
+    if (g_Proxy->GetPlayMode() != PLAY_MODE_BATTLE) {
         return;
     }
     if (m_VolumeExTarget != m_VolumeEx) {
         m_VolumeEx = m_VolumeExTarget;
-        if (m_SubVoice.isValid()) {
-            static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
+        if (m_MainVoice.isValid()) {
+            static_cast<Param&>(*m_MainVoice.Get<Voice>()).SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
         }
-        if (m_Voice.isValid()) {
-            static_cast<Param&>(*m_Voice.Get<Voice>()).SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
+        if (m_CommandVoice.isValid()) {
+            static_cast<Param&>(*m_CommandVoice.Get<Voice>()).SetVolumeEx(m_VolumeEx, m_CrossFadeTime);
         }
     }
     if (m_LpfTarget != m_Lpf) {
         m_Lpf = m_LpfTarget;
-        if (m_SubVoice.isValid()) {
-            static_cast<Param&>(*m_SubVoice.Get<Voice>()).SetLpf(m_Lpf, m_CrossFadeTime);
+        if (m_MainVoice.isValid()) {
+            static_cast<Param&>(*m_MainVoice.Get<Voice>()).SetLpf(m_Lpf, m_CrossFadeTime);
         }
-        if (m_Voice.isValid()) {
-            static_cast<Param&>(*m_Voice.Get<Voice>()).SetLpf(m_Lpf, m_CrossFadeTime);
+        if (m_CommandVoice.isValid()) {
+            static_cast<Param&>(*m_CommandVoice.Get<Voice>()).SetLpf(m_Lpf, m_CrossFadeTime);
         }
     }
 }
@@ -203,22 +209,22 @@ void Battle::Stop(f32 fade) {
     if (m_IntroVoice.isValid()) {
         m_IntroVoice.Get<Voice>()->Stop(Fade(fade), false);
     }
-    if (m_Voice.isValid()) {
-        m_Voice.Get<Voice>()->Stop(Fade(fade), false);
+    if (m_CommandVoice.isValid()) {
+        m_CommandVoice.Get<Voice>()->Stop(Fade(fade), false);
     }
-    if (m_SubVoice.isValid()) {
-        m_SubVoice.Get<Voice>()->Stop(Fade(fade), false);
+    if (m_MainVoice.isValid()) {
+        m_MainVoice.Get<Voice>()->Stop(Fade(fade), false);
     }
     m_IntroVoice.clear();
-    m_Voice.clear();
-    m_SubVoice.Invalidate();
+    m_CommandVoice.clear();
+    m_MainVoice.Invalidate();
     m_Data = nullptr;
     m_State = STATE_NONE;
 }
 
 /**
- * Plays the battle music `flag_name`, or the stage's when null. `start` picks the intro: 0 a
- * normal start, 1 Mario's first strike, 2 the enemy's.
+ * Plays the battle music `flag_name`, or the stage's when null. `start` (a
+ * Start) picks the intro.
  */
 void Battle::Play(const char* flag_name, s32 start) {
     m_FanfareWin[0] = '\0';
@@ -227,7 +233,7 @@ void Battle::Play(const char* flag_name, s32 start) {
     reserved_2ae = false;
     m_NormalBGM = true;
     m_Data = nullptr;
-    m_Fanfare2[0] = '\0';
+    m_FanfareWinPartyDown[0] = '\0';
     m_Intro[0] = '\0';
     m_Main[0] = '\0';
     m_Command[0] = '\0';
@@ -245,7 +251,7 @@ void Battle::Play(const char* flag_name, s32 start) {
         return;
     }
     // FAKE: the annotations hide the two addresses from the optimiser, so that they are taken before the loop.
-    char* fanfare2Buf = reinterpret_cast<char*>(__builtin_annotation(reinterpret_cast<uintptr_t>(m_FanfareWin) + sizeof(m_FanfareWin), "fake"));
+    char* partyDownBuf = reinterpret_cast<char*>(__builtin_annotation(reinterpret_cast<uintptr_t>(m_FanfareWin) + sizeof(m_FanfareWin), "fake"));
     s64 count = list->num;
     const BattleData* data = list->data;
     const u8* command = reinterpret_cast<const u8*>(__builtin_annotation(reinterpret_cast<uintptr_t>(data) + offsetof(BattleData, command), "fake"));
@@ -265,12 +271,12 @@ void Battle::Play(const char* flag_name, s32 start) {
         m_Data = data;
         m_Start = start;
         m_Volume = ENTRY_FIELD(f32, volume);
-        if (start == 0) {
+        if (start == START_NORMAL) {
             const char* intro = ENTRY_FIELD(const char*, intro);
             if (intro != nullptr) {
                 strcpy(m_Intro, intro);
             }
-        } else if (start == 1) {
+        } else if (start == START_FIRST_ATTACK) {
             const char* intro = ENTRY_FIELD(const char*, introFirstAttack);
             if (intro != nullptr) {
                 strcpy(m_Intro, intro);
@@ -294,10 +300,10 @@ void Battle::Play(const char* flag_name, s32 start) {
         if (fanfare != nullptr) {
             strcpy(m_FanfareWin, fanfare);
         }
-        fanfare2Buf[0] = '\0';
-        const char* fanfare2 = ENTRY_FIELD(const char*, fanfare2);
-        if (fanfare2 != nullptr) {
-            strcpy(fanfare2Buf, fanfare2);
+        partyDownBuf[0] = '\0';
+        const char* fanfarePartyDown = ENTRY_FIELD(const char*, fanfarePartyDown);
+        if (fanfarePartyDown != nullptr) {
+            strcpy(partyDownBuf, fanfarePartyDown);
         }
         const char* suffix0 = ENTRY_FIELD(const char*, stageSuffix[0]);
         if (suffix0 != nullptr) {
@@ -329,8 +335,8 @@ void Battle::Play(const char* flag_name, s32 start) {
         m_Lpf = 0.0f;
         m_LpfTarget = 0.0f;
         m_IntroVoice.clear();
-        m_Voice.clear();
-        m_SubVoice.clear();
+        m_CommandVoice.clear();
+        m_MainVoice.clear();
         m_State = STATE_PREPARE;
         m_CrossFadeTime = cross_fade;
         return;
@@ -340,11 +346,11 @@ void Battle::Play(const char* flag_name, s32 start) {
 
 /** Sets the volume of the battle music. */
 void Battle::SetVolume(f32 vol, f32 fade) {
-    if (m_Voice.isValid()) {
-        m_Voice.Get<Voice>()->ApplySilent(vol, Fade(fade));
+    if (m_CommandVoice.isValid()) {
+        m_CommandVoice.Get<Voice>()->ApplySilent(vol, Fade(fade));
     }
-    if (m_SubVoice.isValid()) {
-        m_SubVoice.Get<Voice>()->ApplySilent(vol, Fade(fade));
+    if (m_MainVoice.isValid()) {
+        m_MainVoice.Get<Voice>()->ApplySilent(vol, Fade(fade));
     }
 }
 
@@ -421,7 +427,7 @@ Handle Battle::PrepareVariant(const char* slot, const char* name) {
     return handle;
 }
 
-/** Plays the fanfare `name`, and the battle's two fanfares after stopping the music. */
+/** Plays the fanfare `name` beside the battle music. */
 void Battle::PlayFanfare(const char* name) {
     Battle* battle = g_Battle;
     battle->m_Fanfare = battle->PlayVariant("btlFF", name);
@@ -444,12 +450,14 @@ void Battle::PlayWinFanfare() {
     }
 }
 
-/** Stops the battle music and plays the second fanfare, if one is set. */
-void Battle::PlayFanfare2() {
+/**
+ * Stops the battle music and plays the fanfare of a battle won while Mario's partner is down, if one is set.
+ */
+void Battle::PlayWinFanfarePartyDown() {
     Battle* battle = g_Battle;
-    if (battle->m_Fanfare2[0] != '\0') {
+    if (battle->m_FanfareWinPartyDown[0] != '\0') {
         battle->Stop(100.0f);
-        battle->m_Fanfare = battle->PlayVariant("btlFF", battle->m_Fanfare2);
+        battle->m_Fanfare = battle->PlayVariant("btlFF", battle->m_FanfareWinPartyDown);
         if (Voice* voice = battle->m_Fanfare.Get<Voice>()) {
             voice->m_Switches[2].m_On = true;
             voice->SetFlags(VOICE_FLAG_BATTLE);

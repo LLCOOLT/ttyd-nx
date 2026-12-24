@@ -37,7 +37,7 @@ public:
     /** Starts effect `type` on `owner` for `frames` frames, or for good when it is -1. */
     void start(chr::Chr* owner, s32 type, s32 frames);
     /**
-     * Counts a timed effect down and goes back to the base motion when it runs out (Party::updateVisibility).
+     * Counts a timed effect down and goes back to the base motion when it runs out (Party::update).
      */
     void update(chr::Chr* owner);
     /** Goes back to the base motion from an effect without a time limit. */
@@ -157,15 +157,15 @@ public:
     void setup();
     /** Changes to the state `id`; `force` enters it again when it is the current one. */
     void changeState(PartyStateId id, bool force);
-    /** Slot 86: m_StateReady. */
+    /** Whether the states run already (m_StateReady). */
     virtual bool isStateReady();
-    void updateVisibility() override;
+    void update() override;
     void updateBefore() override;
     void updateMove() override;
     void updateHit() override;
     /** A badge colour change replays the slit model's animations. */
     void onEvent(const chr::ChrEvent& event) override;
-    void notifyEvent(const std::function<void(chr::ModelCtrl&)>& func) override;
+    void forEachModelLoads(const std::function<void(chr::ModelCtrl&)>& func) override;
     /**
      * Pushes the partner out of `chr`'s hit width times `range`, at `rate` of the way (all of it when not
      * above 0 or while m_StrongStopResolve); `keepCount` keeps m_SeparateTime.
@@ -184,10 +184,10 @@ public:
     /** Neither of the partner's scripts runs and Mario's action flags let it be called. */
     bool canBeCalled();
     void onUpdateBegin() override;   // empty
-    void updateChildren() override;
+    void updateModel() override;
     void show() override;
     void hide() override;
-    void updateDispModel(bool on) override;
+    void playLanding(bool checkGround) override;
     void setCheckToHitMap(bool enable) override;
     void setCheckToHitMapUpper(bool enable) override;
     void setCheckToHitMapLower(bool enable) override;
@@ -206,13 +206,13 @@ public:
     }
 
     /** In the init and stay states always; else the base's answer. */
-    bool isDrawn() override;
+    bool isGrounded() override;
     math::Vec3 getPos() override;     // Mario's
     void* getKeyControl() override;
-    void* getDefaultParam() override;  // The type node (GetStaticType)
+    void* getChrType() override;  // The type node (GetStaticType)
     /**
      * The collision kinds the partner's segment tests use: the field's, less what Koops's shell or Flurrie
-     * pass through, and the slit mode's (slot 45).
+     * pass through, and the slit mode's.
      */
     u64 getCollisionMask() override;
     /**
@@ -223,11 +223,11 @@ public:
     /** In the slit mode these play on the slit model. */
     void startTalk(const char* name) override;
     void startTalkLoop(const char* name) override;
-    bool hasTalkAnime(const char* name) override;  // slot 83 (chr.h: stopAnime)
-    f32 getModelAlpha() override;
-    f32 getModelFrame() override;
-    /** Slot 87: a null 16-byte object; slot 88: empty. */
+    bool hasTalkAnime(const char* name) override;    f32 getMainAnimeEndFrame() override;
+    f32 getMainAnimeLooped() override;
+    /** Null. Unknown: what a partner would return here. */
     virtual std::shared_ptr<void> getExtension();
+    /** Empty. */
     virtual void updateAbility();
 
     /**
@@ -333,7 +333,7 @@ public:
     u8 pad_12f8[0x1300 - 0x12f8];
     Target m_Target;              // 0x1300 (GetTargetChr)
     u8 pad_1318[0x1320 - 0x1318];
-    // The target's position as last seen drawn (updateVisibility; a floating partner follows its height).
+    // The target's position as last seen on the ground (Party::update; a floating partner follows its height).
     math::Vec3 m_TargetGroundPos;  // 0x1320
     // The partner that follows this one (party::Manager::add), null for the last.
     Party* m_NextFollower;        // 0x1330
@@ -343,11 +343,11 @@ public:
     u8 pad_133c[0x1340 - 0x133c];
     // Where the partner heads: its target's position, or the follow point it jumps to.
     math::Vec3 m_FollowDest;      // 0x1340
-    // The last safe place beside the target (or under the partner) updateVisibility found.
+    // The last safe place beside the target (or under the partner) that Party::update found.
     math::Vec3 m_HomePosCandidate;  // 0x1350
     math::Vec3 m_ValidHomePos;    // 0x1360 (CalcHomePos, GetValidHomePos, SetValidHomePos)
     f32 m_PrevMoveDir;            // 0x1370: the follow move's direction last frame
-    f32 m_GroundY;                // 0x1374: the height the partner was last drawn at
+    f32 m_GroundY;                // 0x1374: the height the partner last stood at
     f32 m_StepDistance;           // 0x1378: how far the partner moved (or is from its target)
     f32 m_FollowHeight;           // 0x137c: half the hit height plus 1 (Party::init)
     f32 m_NowDir;                 // 0x1380 (Update_m_nowDir)
@@ -380,7 +380,7 @@ public:
     u8 pad_2432[0x2434 - 0x2432];
     // The speed the moving state set (checkStep restores m_MoveSpeed from it).
     f32 m_BaseSpeed;              // 0x2434
-    // Counted down by updateVisibility while the partner may jump; the BeginSlitMode state only falls once it
+    // Counted down by Party::update while the partner may jump; the BeginSlitMode state only falls once it
     // is 0.
     u32 m_JumpWait;               // 0x2438
     s32 m_StepCount;              // 0x243c
@@ -487,9 +487,25 @@ inline PartyHandle::PartyHandle(const chr::ChrHandle& h) : Handle<Party>(chr::Dy
 /** The partner called `name`, among those of `owner`'s script. */
 PartyHandle GetHandle(const char* name, PartyHandle owner);
 
+// The guests who follow Mario for a while (script constants party::EXPARTY_*), numbered on after the partners.
+const s32 EXPARTY_NONE = 8;
+const s32 EXPARTY_EGG = 9;
+const s32 EXPARTY_MARCO = 10;
+const s32 EXPARTY_GUIDE = 11;
+const s32 EXPARTY_FRANKLI = 12;
+const s32 EXPARTY_TOUZOKUDAN_KOBUN = 13;
+const s32 EXPARTY_CHRISTINE = 14;
+const s32 EXPARTY_NOKOTARO = 15;
+const s32 EXPARTY_BARREL = 16;
+const s32 EXPARTY_YOSHI = 17;
+const s32 EXPARTY_CLOUD = 18;
+const s32 EXPARTY_VIVIAN = 19;
+const s32 EXPARTY_CHUCHULINA = 20;
+const s32 EXPARTY_MAX = 21;
+
 // The partners' debug names, by party id ("なし", "クリスチーヌ", ...), and the extra partners', from EXPARTY_NONE
-// (8) on. Every unit reaches them directly.
-const s32 EX_PARTY_NAME_COUNT = 13;
+// on.
+const s32 EX_PARTY_NAME_COUNT = EXPARTY_MAX - EXPARTY_NONE;
 // Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_PartyNames[pouch::PARTY_COUNT];
 extern __attribute__((visibility("hidden"))) const char* const g_ExPartyNames[EX_PARTY_NAME_COUNT];

@@ -1,6 +1,6 @@
 #pragma once
 
-// Reads of the map's light probes. gfx::GridLightProbe itself is declared in gfx/manager.h.
+// Functions that read the map's light probes. gfx::GridLightProbe itself is declared in gfx/manager.h.
 
 #include <string>
 

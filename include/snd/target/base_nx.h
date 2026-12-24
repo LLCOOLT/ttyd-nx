@@ -45,19 +45,20 @@ class Sound3DListener {
 public:
     virtual ~Sound3DListener() {}
 
-    /**
-     * The toolkit listener's parameters (slots 2-5, read back by 7-9), under the sound thread's
-     * lock; slot 6 sets the speed of sound of its 3D manager through the back end (per frame),
-     * slot 10 takes a snd::Listener's position and direction.
-     */
+    /** How strong the filter for far sounds gets at most. */
     virtual void SetMaxBiquadFilterValue(f32 value) = 0;
+    /** The distance within which sounds do not fade. */
     virtual void SetInteriorSize(f32 size) = 0;
+    /** The distance up to which sounds keep their full volume. */
     virtual void SetMaxVolumeDistance(f32 distance) = 0;
+    /** The distance over which sounds fall by one step. */
     virtual void SetUnitDistance(f32 distance) = 0;
+    /** The speed of sound for the Doppler effect, in world units a frame. */
     virtual void SetSonicVelocity(f32 velocity) = 0;
     virtual f32 GetInteriorSize() = 0;
     virtual f32 GetMaxVolumeDistance() = 0;
     virtual f32 GetUnitDistance() = 0;
+    /** Takes the position and the direction of `listener`. */
     virtual void UpdateMatrix(Listener* listener) = 0;
 
 protected:
@@ -105,7 +106,7 @@ class Sound3DActor {
 public:
     virtual ~Sound3DActor() {}
 
-    /** Starts a voice's sound through the actor (slot 2); 0 or the toolkit's start result. */
+    /** Starts a voice's sound through the actor; 0 or the toolkit's start result. */
     virtual s32 StartSound(SoundHandle* handle, StartInfo* info, Voice* voice) = 0;
     /** How fast it moves, by hand; SetPosition also works it out from the last position. */
     virtual fnd::Vec3 GetVelocity() = 0;
@@ -164,10 +165,10 @@ public:
 /** The flags of StartInfo::AddFlags: which of its parts the back end applies. */
 enum StartFlag {
     START_FLAG_START_OFFSET = 1 << 0,
-    START_FLAG_SOUND_ID = 1 << 1,
-    START_FLAG_DELAY = 1 << 3,
-    START_FLAG_CALLBACK = 1 << 5,
-    START_FLAG_SOUND_NAME = 1 << 10,
+    START_FLAG_PLAYER = 1 << 1,
+    START_FLAG_ACTOR_PLAYER = 1 << 3,
+    START_FLAG_STREAM_INFO = 1 << 5,
+    START_FLAG_STREAM_PARAMS = 1 << 10,
     START_FLAG_LISTENER = 1 << 16,
     START_FLAG_FADE = 1 << 17,
 };
@@ -181,19 +182,19 @@ public:
     virtual ~StartInfo() {}
     virtual void SetFlags(u32 flags) = 0;
     virtual void AddFlags(u32 flags) = 0;
-    virtual void SetPriority(s32 priority) = 0;
+    virtual void SetStartOffsetType(s32 type) = 0;
+    virtual void SetStartOffset(s32 offset) = 0;
+    virtual s32 GetStartOffset() = 0;
+    virtual void SetPlayerId(const char* name) = 0;
+    virtual s32 GetPlayerId() = 0;
+    virtual void ReadStreamParams(s32 id, s32 archive, const char* addon, bool useHardware) = 0;
+    virtual void SetUserCallback(void* handle) = 0;
     virtual void SetActorPlayerId(s32 id) = 0;
     virtual s32 GetActorPlayerId() = 0;
-    virtual void SetSoundId(const char* name) = 0;
-    virtual s32 GetSoundId() = 0;
-    virtual void SetSoundName(s32 id, s32 archive, const char* addon, bool prepare) = 0;
-    virtual void SetUserCallback(void* handle) = 0;
-    virtual void SetDelayTime(s32 time) = 0;
-    virtual s32 GetDelayTime() = 0;
     virtual void ResetFade() = 0;
-    virtual void SetSoundInfo(void* handle) = 0;
+    virtual void SetCachedStream(void* handle) = 0;
     virtual void SetListener(s32 index) = 0;
-    virtual void SetParams(void* params) = 0;
+    virtual void SetStreamPath(void* params) = 0;
 };
 
 class StartInfoNX : public StartInfo {
@@ -234,7 +235,7 @@ public:
                 track.m_Flags[2] = 0;
             }
             m_Tracks[7].m_Flags[3] = 0;
-            m_ReadMode = 0;
+            m_DecodeMode = 0;
             m_PlayerId = -1;
             m_UserData = 0;
             m_Flags = 0;
@@ -251,8 +252,8 @@ public:
         u8 m_Hold;
         u8 pad_0f;
         Track m_Tracks[8];
-        // How SetSoundName read them: 1, or 2 for a prepared sound.
-        s32 m_ReadMode;  // 0x80
+        // What decodes the stream: 2 is the hardware, 1 is not.
+        s32 m_DecodeMode;  // 0x80
         s32 m_PlayerId;
         u64 m_UserData;
     };
@@ -263,14 +264,14 @@ public:
 
     void SetFlags(u32 flags) override;
     void AddFlags(u32 flags) override;
-    void SetPriority(s32 priority) override;
+    void SetStartOffsetType(s32 type) override;
+    void SetStartOffset(s32 offset) override;
+    s32 GetStartOffset() override;
+    /** Chooses the archive's player called `name` for the sound; no change if there is none. */
+    void SetPlayerId(const char* name) override;
+    s32 GetPlayerId() override;
     void SetActorPlayerId(s32 id) override;
     s32 GetActorPlayerId() override;
-    /** The id of the item called `name`; kept unchanged if there is none. */
-    void SetSoundId(const char* name) override;
-    s32 GetSoundId() override;
-    void SetDelayTime(s32 time) override;
-    s32 GetDelayTime() override;
     void ResetFade() override;
     /** Plays the sound for the back end's listener `index`. */
     void SetListener(s32 index) override;
@@ -278,31 +279,31 @@ public:
      * Reads the parameters of sound `id` of archive `archive` (or its add-on archive `addon`) into
      * m_Params.
      */
-    void SetSoundName(s32 id, s32 archive, const char* addon, bool prepare) override;
+    void ReadStreamParams(s32 id, s32 archive, const char* addon, bool useHardware) override;
     /**
      * Hands the back end the voice's user parameter through StartInfoNX_GetUserParamCallback, and the cached
      * stream of a voice's sound.
      */
     void SetUserCallback(void* handle) override;
-    void SetSoundInfo(void* handle) override;
+    void SetCachedStream(void* handle) override;
     /**
      * For a stream whose sound user parameter names a localized path ("stream/<a>_<b>..."), builds
      * that path under the sound and stream directories into m_StreamPathBuffer.
      */
-    void SetParams(void* params) override;
+    void SetStreamPath(void* params) override;
 
     // The toolkit's start info starts here (Sound3DActor::StartSound takes &m_Flags).
-    u32 m_Flags = 0;      // 0x08
-    s32 m_Priority;       // 0x0c
-    s32 m_ActorPlayerId;  // 0x10
-    s32 m_SoundId;        // 0x14
+    u32 m_Flags = 0;        // 0x08
+    s32 m_StartOffsetType;  // 0x0c
+    s32 m_StartOffset;      // 0x10
+    s32 m_PlayerId;         // 0x14
     u8 pad_18[0x1c - 0x18];
-    s32 m_DelayTime;  // 0x1c
+    s32 m_ActorPlayerId;  // 0x1c
     // Unknown: what the toolkit keeps in the m_Toolkit* members, more options of its start info; the sound library
     // never sets them.
     u64 m_ToolkitDefaults[2] = {};  // 0x20
     s64 m_ToolkitIds[2] = {-1, -1};  // 0x30
-    // The external path of the stream (m_StreamPathBuffer once SetParams built one).
+    // The external path of the stream (m_StreamPathBuffer once SetStreamPath built one).
     const char* m_StreamPath = nullptr;  // 0x40
     // The cached stream's data and size.
     void* m_StreamData = nullptr;  // 0x48
@@ -325,7 +326,7 @@ public:
     char m_StreamPathBuffer[0x100];  // 0x170
 };
 static_assert(sizeof(StartInfoNX::Params) == 0x90, "StartInfoNX::Params layout");
-static_assert(offsetof(StartInfoNX::Params, m_ReadMode) == 0x80, "StartInfoNX::Params layout");
+static_assert(offsetof(StartInfoNX::Params, m_DecodeMode) == 0x80, "StartInfoNX::Params layout");
 
 /**
  * A voice of the back end (class names from RTTI): a voice slot of the nn::audio renderer that
@@ -457,41 +458,41 @@ class SoundHandle {
 public:
     virtual ~SoundHandle() {}
 
-    /** Lets the sound go (2); whether it has one (3), loaded (4), and starts a prepared one (5). */
+    /** Lets the sound go; whether it has one, loaded, and starts a prepared one. */
     virtual void Detach() = 0;
     virtual bool IsAttached() = 0;
     virtual bool IsPrepared() = 0;
     virtual void StartPrepared() = 0;
-    /** Mute, pause and stop over `frames` frames (6-8). */
+    /** Mute, pause and stop over `frames` frames. */
     virtual void Mute(bool mute, s32 frames) = 0;
     virtual void Pause(bool pause, s32 frames) = 0;
     virtual void Stop(s32 frames) = 0;
-    /** The volume of the tracks in `tracks` (9). */
+    /** The volume of the tracks in `tracks`. */
     virtual void SetTrackVolume(u32 tracks, f32 volume, s32 frames) = 0;
-    /** The play position in milliseconds, less `offset` frames (10). */
+    /** The play position in milliseconds, less `offset` frames. */
     virtual f32 GetPlayPosition(s32 offset) = 0;
-    /** Whether the sound has looped since it started (11), forgets that it has (12), whether its data loops (13). */
+    /** Whether the sound has looped since it started, forgets that it has, whether its data loops. */
     virtual bool HasLooped() = 0;
     virtual void ResetLooped() = 0;
     virtual bool IsLoop() = 0;
-    /** Whether another handle still has a sound (14). */
+    /** Whether another handle still has a sound. */
     virtual bool IsHandleAttached(SoundHandle* handle) = 0;
     virtual void ApplyPriority(s32 priority) = 0;
-    /** Counts the play time from now (16), and adds this frame's (17). */
+    /** Counts the play time from now, and adds this frame's. */
     virtual void StartTimer() = 0;
     virtual void Update() = 0;
     virtual f32 GetPlayTime() = 0;
 
-    SoundHandle() : m_Archive(0), m_GroupName(nullptr), m_SoundId(0xffffffff), m_Voice(nullptr) {}
+    SoundHandle() : m_Archive(0), m_AddonName(nullptr), m_SoundId(0xffffffff), m_Voice(nullptr) {}
 
     void SetArchive(s32 archive) { m_Archive = archive; }
-    void SetGroupName(const char* name) { m_GroupName = name; }
+    void SetAddonName(const char* name) { m_AddonName = name; }
     void SetSoundId(u32 id) { m_SoundId = id; }
 
-    // The back end's item: the archive the sound is in, the add-on archive (group) it names, the
+    // The back end's item: the archive the sound is in, the add-on archive that holds it (or null), the
     // item's id, and the voice that plays it.
     s32 m_Archive;            // 0x08
-    const char* m_GroupName;  // 0x10
+    const char* m_AddonName;  // 0x10
     u32 m_SoundId;            // 0x18
     Voice* m_Voice;           // 0x20
 };
@@ -513,16 +514,16 @@ public:
     void Stop(s32 frames) override;
     void SetTrackVolume(u32 tracks, f32 volume, s32 frames) override;
     f32 GetPlayPosition(s32 offset) override;
-    /** Whether the play position has gone back since the sound started, that is the sound has looped (11). */
+    /** Whether the play position has gone back since the sound started, that is the sound has looped. */
     bool HasLooped() override;
-    /** Forgets that the sound has looped (12). */
+    /** Forgets that the sound has looped. */
     void ResetLooped() override;
     bool IsLoop() override;
     bool IsHandleAttached(SoundHandle* handle) override;
     void ApplyPriority(s32 priority) override;
     void StartTimer() override;
     void Update() override;
-    /** The milliseconds played so far (slot 18). */
+    /** The milliseconds played so far. */
     f32 GetPlayTime() override;
 
     nn::atk::SoundHandle m_Handle;
@@ -634,7 +635,7 @@ public:
         bool m_IsOpen = false;                              // 0x3d01
     };
 
-    /** Slot 6: the frame's work for the archives' players when the update thread does not do it. */
+    /** The frame's work for the archives' players when the update thread does not do it. */
     void Update() override;
     void Sleep(s32 msec) override;
     void UpdateFrameTime() override;
@@ -651,7 +652,7 @@ public:
     s32 GetItemId(const char* name) override;
     s32 GetItemIdArchive(const char* name, s32* archive, void** data) override;
     void* GetFileAddress(u32 id, s32 archive) override;
-    bool IsLoadedInGroup(u32 id, s32 archive, const char* name) override;
+    bool IsStreamSound(u32 id, s32 archive, const char* addon) override;
     bool IsLoaded(u32 id, s32 archive) override;
     s32 GetHeapLevel() override;
     void LoadHeapLevel(s32 level) override;
@@ -677,8 +678,8 @@ public:
     void SetSound3DEngine(Sound3DEngine* engine, s32 archive, s32 index) override;
     void LockSoundThread() override;
     void UnlockSoundThread() override;
-    f32 GetReleaseTime(const char* name) override;
-    f32 GetReleaseVolume(const char* voice, f32 x, f32 y, f32 z) override;
+    f32 GetMaxDistance(const char* name) override;
+    f32 GetVolumeAt(const char* voice, f32 x, f32 y, f32 z) override;
     void SetSonicVelocity(f32 velocity, s32 archive, s32 index) override;
     s32 StartSound(SoundHandleNX* handle) override;
     s32 HoldSound(SoundHandleNX* handle) override;
@@ -771,15 +772,14 @@ public:
     s32 GetVoiceCountMax() override;
     s32 GetReleasedMemoryPoolCount() override;
 
-    /**
-     * Slots 143-148: whether the archive `archive` is open, whether `name` is the second archive
-     * and not the first, the number of archives added, an archive's name, and an add-on archive's
-     * state and name.
-     */
+    /** Whether the archive number `archive` is open. */
     bool IsArchiveOpen(s32 archive);
+    /** Whether `name` is the second archive and not the first. */
     s32 IsSubArchive(const char* name);
+    /** The number of open archives. */
     s32 GetArchiveCount();
     const char* GetArchiveName(s32 archive);
+    /** Whether the add-on archive number `addon` of an archive is open. */
     bool IsAddonArchiveOpen(s32 archive, s32 addon);
     const char* GetAddonArchiveName(s32 archive, s32 addon);
 
@@ -795,7 +795,7 @@ public:
     /** The back end. */
     static BaseNX* GetInstance();
 
-    /** Slots 128-142: set, get and address of each of the five switches. */
+    /** Set, get and address of each of the five switches that send every voice to one bus alone. */
     void SetSwitch0(bool on);
     bool GetSwitch0();
     bool* GetSwitch0Address();
@@ -816,14 +816,13 @@ public:
     explicit BaseNX(Manager* owner);
     ~BaseNX() override;
 
-    /**
-     * Slots 2-5: opens the audio output and sets up the sound system, the sound heap and the two
-     * audio memory pools; starts the audio output and the load and update threads; stops the
-     * threads; takes the rest down again.
-     */
+    /** Opens the audio output and sets up the sound system, the sound heap and the two audio memory pools. */
     void Initialize() override;
+    /** Starts the audio output and the load and update threads. */
     void Start() override;
+    /** Stops the threads. */
     void Stop() override;
+    /** Takes down what Initialize has set up. */
     void Finalize() override;
 
     /** Makes the back end for `owner` and takes it down. */

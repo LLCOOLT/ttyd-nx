@@ -463,7 +463,7 @@ static void AnimeChangePoseForce(s32 id, s32 parts, const as::string& pose, f32 
 static void AnimeChangePoseType(s32 id, s32 parts, s32 type) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePoseType(p, type, 0.0f, 3, false);
+        ChangePoseType(p, type, 0.0f, ANIME_FLAGS_SET_POSE, false);
     }
     as::Context::current()->done();
 }
@@ -475,7 +475,7 @@ static void AnimeChangePoseType(s32 id, s32 parts, s32 type) {
 static void AnimeChangePoseTypeBlend(s32 id, s32 parts, s32 type, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePoseType(p, type, blend, 0x403, false);
+        ChangePoseType(p, type, blend, ANIME_FLAGS_SET_POSE | ANIME_FLAG_BLEND, false);
     }
     as::Context::current()->done();
 }
@@ -484,7 +484,7 @@ static void AnimeChangePoseTypeBlend(s32 id, s32 parts, s32 type, f32 blend) {
 static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePoseType(p, type, 0.0f, 0x203, true);
+        ChangePoseType(p, type, 0.0f, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE, true);
     }
     as::Context::current()->done();
 }
@@ -496,7 +496,8 @@ static void AnimeChangePoseTypeForce(s32 id, s32 parts, s32 type) {
 static void AnimeChangePoseTypeForceBlend(s32 id, s32 parts, s32 type, f32 blend) {
     UNITPARTS* p = GetParts(id, parts);
     if (p != nullptr) {
-        ChangePoseType(p, type, blend, 0x603, true);
+        ChangePoseType(p, type, blend, ANIME_FLAGS_SET_POSE | wld::btl::disp::BTL_ANMFLG_FORCE_POSE_CHANGE |
+                       ANIME_FLAG_BLEND, true);
     }
     as::Context::current()->done();
 }
@@ -1243,9 +1244,9 @@ static inline f32 GetPartsAnimeFrame(UNITPARTS* p) {
 }
 
 /**
- * Applies step `step` of a bake fade to the part's model at the fade's `rate` (0 to 1). (Not static, like
- * GetBlendMMRate: as a static function its fields are read before the call.)
+ * Applies step `step` of a bake fade to the part's model at the fade's `rate` (0 to 1).
  */
+// Not static, like GetBlendMMRate: the game reads the step's fields inside the function and not before the call.
 inline void ApplyBlendMMStep(UNITPARTS* p, const BlendMMStep& step, f32 rate) {
     p->setBakeFadeSrcTexture(step.material, step.src);
     p->setBakeFadeDstTexture(step.material, step.dst);
@@ -1724,8 +1725,8 @@ static void AnimeChangePoseCh(s32 id, s32 parts, s32 ch, const as::string& pose)
 }
 
 /**
- * Plays the animation `pose` on the part's model at once, bypassing the pose table and the blend; the model
- * is drawn see-through under STATUS_TRANS.
+ * Plays the animation `pose` on the part's model at once instead of asking for it through the anime flags, of
+ * which it takes `clear` away. The part is drawn see-through while the unit is under STATUS_TRANS.
  */
 static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::string& pose, f32 blend, u32 clear) {
     std::strcpy(p->m_PoseName, pose.c_str());
@@ -1735,7 +1736,7 @@ static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::strin
             model->changeAnime(pose.c_str(), 0, blend, true, false);
         }
     }
-    p->m_DispMode = 1;
+    p->m_DispMode = PARTS_DISP_MODE_NORMAL;
     s32 turn;
     s32 power;
     // FAKE: the call is made through a type that promises not to keep the two pointers; without the promise
@@ -1743,7 +1744,7 @@ static inline void ChangePoseDirect(BTLUNIT* unit, UNITPARTS* p, const as::strin
     using NoEscapeGetStatus = void (BTLUNIT::*)(s32, __attribute__((noescape)) s32*, __attribute__((noescape)) s32*);
     (unit->*reinterpret_cast<NoEscapeGetStatus>(&BTLUNIT::getStatus))(STATUS_TRANS, &turn, &power);
     if (turn != 0) {
-        p->m_DispMode = 7;
+        p->m_DispMode = PARTS_DISP_MODE_TRANS;
     }
 }
 
@@ -1752,18 +1753,20 @@ static void AnimeChangePoseDirect(s32 id, s32 parts, const as::string& pose) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
         if (UNITPARTS* p = unit->getParts(parts)) {
-            ChangePoseDirect(unit, p, pose, 0.0f, 0x90);
+            ChangePoseDirect(unit, p, pose, 0.0f,
+                             wld::btl::disp::BTL_ANMFLG_BURNED | wld::btl::disp::BTL_ANMFLG_COMMAND);
         }
     }
     as::Context::current()->done();
 }
 
-/** AnimeChangePoseDirect with the blend `blend`; it also clears bit 10 of the anime flags. */
+/** Changes the animation of a unit's part to `pose` at once, blending into it over `blend`. */
 static void AnimeChangePoseDirect(s32 id, s32 parts, const as::string& pose, f32 blend) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
         if (UNITPARTS* p = unit->getParts(parts)) {
-            ChangePoseDirect(unit, p, pose, blend, 0x490);
+            ChangePoseDirect(unit, p, pose, blend, wld::btl::disp::BTL_ANMFLG_BURNED |
+                             wld::btl::disp::BTL_ANMFLG_COMMAND | ANIME_FLAG_BLEND);
         }
     }
     as::Context::current()->done();

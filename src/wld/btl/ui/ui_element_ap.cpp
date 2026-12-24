@@ -1,4 +1,4 @@
-// The elements' AP display.
+// The stars that fly from the audience to the star power gauge.
 
 #include <algorithm>
 #include <cmath>
@@ -66,8 +66,8 @@ static inline void ResetStar(UIElementAP::Star* star) {
 
 /** Clears the hundred stars that carry star power to the gauge. */
 void UIElementAP::entry() {
-    m_State = 0;
-    for (s32 i = 0; i < 100; i++) {
+    m_State = UI_STATE_NONE;
+    for (s32 i = 0; i < ELEMENT_AP_STAR_MAX; i++) {
         Star* star = &m_Stars[i];
         ResetStar(star);
     }
@@ -103,23 +103,25 @@ static inline math::Vec3 GetScreenPosition(const math::Vec3& world) {
  * Lets one more star leave a member of the audience; the star power it carries (0 when every star is in use,
  * 1 when nobody is seated).
  */
-// FAKE: not static: update then has it inlined last, which decides the order of its variables on the stack.
+// FAKE: not static, which gives update the original's code.
 s32 AppearStar(UIElementAP* ui) {
     AudienceWork* audience = g_BattleWork->m_Audience;
     UIElementAP::Star* star = ui->m_Stars;
     s32 no;
-    for (no = 0; no < 100; no++, star++) {
+    for (no = 0; no < ELEMENT_AP_STAR_MAX; no++, star++) {
         if (!(star->m_Active & 1)) {
             break;
         }
     }
-    if (no >= 100) {
+    if (no >= ELEMENT_AP_STAR_MAX) {
         return 0;
     }
-    s32 members[200];
+    s32 members[AUDIENCE_MAX];
     s32 count = 0;
-    for (s32 i = 0; i < 200; i++) {
-        if ((audience->m_Members[i].m_Flags & 0x103) == 1) {
+    for (s32 i = 0; i < AUDIENCE_MAX; i++) {
+        if ((audience->m_Members[i].m_Flags &
+             (audience::BATTLE_AUDIENCE_FLAG_ENABLE | audience::BATTLE_AUDIENCE_FLAG_YAKUTATAZU |
+              audience::BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == audience::BATTLE_AUDIENCE_FLAG_ENABLE) {
             members[count++] = i;
         }
     }
@@ -160,12 +162,12 @@ s32 AppearStar(UIElementAP* ui) {
 }
 
 /**
- * Moves the stars on their way to the star power gauge. A function of its own: its temporaries share the
- * slots of the ones in update.
+ * Moves the stars: each pops up from the audience, waits, circles into the gauge and fades, adding its star power as it
+ * goes out.
  */
 static void UpdateStars(UIElementAP* ui) {
     const math::Vec3 gauge(94.0f, 493.0f, 0.0f);
-    for (s32 i = 0; i < 100; i++) {
+    for (s32 i = 0; i < ELEMENT_AP_STAR_MAX; i++) {
         UIElementAP::Star* star = &ui->m_Stars[i];
         if (!(star->m_Active & 1)) {
             continue;
@@ -221,7 +223,7 @@ static void UpdateStars(UIElementAP* ui) {
                 star->m_AngleSpeed = (static_cast<f32>(math::Randi(0x7fff)) * 0.2f / 32767.0f + 0.05f) * 2.0f;
                 // The vortex sound stops once no other star is still on its way to the vortex.
                 bool waiting = false;
-                for (s32 j = 0; j < 100; j++) {
+                for (s32 j = 0; j < ELEMENT_AP_STAR_MAX; j++) {
                     if ((ui->m_Stars[j].m_Active & 1) && i != j && ui->m_Stars[j].m_State < ELEMENT_AP_STAR_VORTEX) {
                         waiting = true;
                         break;
@@ -309,7 +311,7 @@ void UIElementAP::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State == 1) {
+    if (m_State == UI_STATE_READY) {
         AudienceWork* audience = g_BattleWork->m_Audience;
         // The star power gauge, where the stars fly to (the vortex takes its distances from (98, 493)).
         const math::Vec3 gauge(94.0f, 493.0f, 0.0f);
@@ -317,12 +319,12 @@ void UIElementAP::update() {
         if ((audience->m_BaseFlags & 0x100002) == 2) {
             for (f32 step = GetFieldTimeStep(); step > 0.0f; step += -1.0f) {
                 s32 active = 0;
-                for (s32 i = 0; i < 100; i++) {
+                for (s32 i = 0; i < ELEMENT_AP_STAR_MAX; i++) {
                     active += m_Stars[i].m_Active & 1;
                 }
                 if (audience->m_UpDownPP <= 0) {
                     bool any = false;
-                    for (s32 i = 0; i < 100; i++) {
+                    for (s32 i = 0; i < ELEMENT_AP_STAR_MAX; i++) {
                         if (m_Stars[i].m_Active & 1) {
                             any = true;
                             break;
@@ -372,11 +374,10 @@ void UIElementAP::update() {
 
 /** Each flying star's effect follows the star. */
 void UIElementAP::draw() {
-    if (m_State == 1) {
-        // The counter and the pointer advance together at the top of the body, as in the original.
+    if (m_State == UI_STATE_READY) {
         s32 i = 0;
         Star* next = m_Stars;
-        while (i < 100) {
+        while (i < ELEMENT_AP_STAR_MAX) {
             Star* star = next;
             i++;
             next++;
@@ -404,7 +405,7 @@ void UIElementAP::hide() {
 /** Once the layouts are loaded, readies the object. */
 void UIElementAP::setup() {
     m_Position = math::Vec3();
-    m_State = 1;
+    m_State = UI_STATE_READY;
     m_Ready = true;
 }
 

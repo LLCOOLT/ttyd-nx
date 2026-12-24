@@ -153,15 +153,15 @@ void ReflectionMapComponent::addShape(models::DefaultObj* model, s32 shapeIndex)
             }
         } else if (key == "Face") {
             if (value == "Back") {
-                shape.m_Face = 1;
+                shape.m_Face = FACE_BACK;
             } else if (value == "Both") {
-                shape.m_Face = 2;
+                shape.m_Face = FACE_BOTH;
             }
         } else if (key == "Range") {
             if (value == "Short") {
-                shape.m_Range = 1;
+                shape.m_Range = RANGE_SHORT;
             } else if (value == "NoFade") {
-                shape.m_Range = 2;
+                shape.m_Range = RANGE_NO_FADE;
             }
         }
     }
@@ -267,7 +267,7 @@ static inline f32 GetForwardAngle(const nn::util::MatrixRowMajor4x3fType& mtx) {
     return DirectionAngle(vgetq_lane_f32(direction, 0), vgetq_lane_f32(direction, 2));
 }
 
-/** The same for a bone's local matrix. */
+/** The angle about y of the -z axis of a bone's local matrix. */
 static inline f32 GetLocalForwardAngle(const nn::util::MatrixRowMajor4x3fType& mtx) {
     float32x4_t forward = nn::util::neon::VectorNegate(nn::util::Vector3f::ConstantUnitZ._v);
     float32x4_t direction = nn::util::neon::VectorTransformNormal(forward, mtx._m);

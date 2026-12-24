@@ -164,8 +164,8 @@ public:
     /** The same, out of line in the game's code. */
     ResShadingModel* FindShadingModel(const char* name);
     /**
-     * Sets the archive up on `device`: the memory pool and its offset (main passes null and 0 in x2
-     * and x3).
+     * Sets the archive up on `device`, with its data in `memoryPool` from `memoryPoolOffset` on. The game gives no
+     * pool.
      */
     void Setup(nn::gfx::Device* device, void* memoryPool, ptrdiff_t memoryPoolOffset);
 

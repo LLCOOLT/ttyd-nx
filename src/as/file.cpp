@@ -12,6 +12,7 @@ namespace as {
 /** A recursive mutex that nothing takes. */
 nn::os::Mutex g_FileMutex(true);
 
+/** Gives the file back to the file manager. */
 File::~File() {
     fs::g_Manager->release(m_File);
     m_File = nullptr;

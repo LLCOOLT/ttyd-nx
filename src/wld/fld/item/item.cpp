@@ -273,13 +273,14 @@ Item::Item(Manager* manager)
 }
 
 Item::~Item() {
+    // A badge thrown by an enemy and not picked up can be found in the badge shop later.
     if (!m_GetItem && m_FromType == FROM_TYPE_ENEMY &&
         static_cast<u32>(m_Data->kind - ITEM_KIND_BADGE_JUMP) < 6) {
         badgeshop::ThrowIncByName(m_Data->id);
     }
 }
 
-void Item::updateVisibility() {
+void Item::update() {
     if (!m_UpdateEnabled) {
         return;
     }
@@ -298,7 +299,7 @@ void Item::updateVisibility() {
     if (IsFieldTimeRunning()) {
         m_EntryStopped = false;
     }
-    Chr::updateVisibility();
+    Chr::update();
     if (IsFieldTimeRunning() && m_NoGetCounter > 0 && !m_ItemGetFlagTaken &&
         sys::GetActiveSystemFlags() == 0) {
         if (--m_NoGetCounter == 0) {
@@ -382,7 +383,7 @@ void EnterStayEffect(Item* item, const char* name) {
 }
 
 void Item::setup(const SetupParam* param) {
-    m_AttributeFlags |= 0x40;
+    m_AttributeFlags |= 1 << 6;  // Unknown: what the bit is
     m_ReactionFlags |=
         collision::hit::HIT_PLACE_FLAG_FOOT | collision::hit::HIT_PLACE_FLAG_HEAD | collision::hit::HIT_PLACE_FLAG_FRONT |
         collision::hit::HIT_PLACE_FLAG_BACK | collision::hit::HIT_PLACE_FLAG_STAMP | collision::hit::HIT_PLACE_FLAG_KNOCKUP |
@@ -493,10 +494,10 @@ void Item::setup(const SetupParam* param) {
     } else {
         model->m_CastShadow = false;
         model->m_CastStencilShadow = false;
-        m_FollowFlags |= 0x14;
+        m_FollowFlags |= 0x14;  // Unknown: what these flags are; nothing in the game reads them
     }
 
-    m_FollowFlags |= 2;
+    m_FollowFlags |= 2;  // Unknown, as above
     if (m_Data->kind == ITEM_KIND_IMMEDIATELY) {
         m_GetEventType = GET_EVENT_NONE;
         if (model != nullptr) {
@@ -583,7 +584,7 @@ void Item::setup(const SetupParam* param) {
 
     m_HitOffsetPos = math::Vec3(modelData->m_HitOffset.x, modelData->m_HitOffset.y,
                                 modelData->m_HitOffset.z);
-    m_HitShapeKind = modelData->m_HitObjType;
+    m_HitShapeKind = modelData->m_HitShapeKind;
     m_HitObject = GetHitObject(
         (m_HitShapeKind != collision::hit::SHAPE_KIND_NONE) ? g_Wld->m_ShapeObjManager->m_Ctrls[static_cast<u32>(m_HitShapeKind)]
                                : g_Wld->m_ShapeObjManager->m_NoShapeCtrl);
@@ -664,7 +665,7 @@ void Item::setup(const SetupParam* param) {
         as::ContextHandle ctx;
         ctx = as::g_Manager->createNamedContext(
             ContextName(m_Name, "init").c_str(), itemDefault, VoidFuncDecl(m_Data->initFunc).c_str(), 0,
-            0x10, 2);
+            RUN_CTRL_FIELD_ENV, 2);
         if (ctx.get() != nullptr) {
             ctx.get()->m_Item = ItemHandle(this);
             ctx.get()->m_Gmap = gmap::GmapHandle(gmap);
@@ -709,7 +710,7 @@ void Item::runGetEvent(const char* name, bool async) {
     }
     m_GetEvent = as::g_Manager->createNamedContext(ContextName(m_Name, "get").c_str(),
                                                    gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
-                                                   VoidFuncDecl(name).c_str(), 0, 0x40, 2);
+                                                   VoidFuncDecl(name).c_str(), 0, RUN_CTRL_MENU, 2);
     if (m_GetEvent.get() != nullptr) {
         m_GetEvent.get()->m_Item = ItemHandle(this);
         as::g_Manager->executeContext(m_GetEvent);
@@ -729,7 +730,7 @@ __attribute__((noinline)) void Item::runGetFuncForMobj() {
     m_GetFuncForMobjEvent = as::g_Manager->createNamedContext(
         ContextName(m_Name, "get_mobj").c_str(),
         as::ScriptHandle(static_cast<mobj::Mobj*>(m_Mobj)->m_Script.get()),
-        VoidFuncDecl("item_get_func_mobj").c_str(), 0, 0x40, 2);
+        VoidFuncDecl("item_get_func_mobj").c_str(), 0, RUN_CTRL_MENU, 2);
     if (m_GetFuncForMobjEvent.get() != nullptr) {
         m_GetFuncForMobjEvent.get()->m_Item = ItemHandle(this);
         m_GetFuncForMobjEvent.get()->m_Mobj = mobj::MobjHandle(static_cast<mobj::Mobj*>(m_Mobj));
@@ -745,6 +746,7 @@ bool Item::getItem(bool useEffect, bool useSe) {
         m_GetItem = m_TypeHandler->canGet(m_Data, this);
     }
     if (useEffect && (m_ItemFlags & ITEM_FLG_EFFECT)) {
+        // The things used at once and the icons (ITEM_TYPE_IMMEDIATELY, ITEM_TYPE_ICON) show the effect.
         playGetEffect(m_GetEventType != GET_EVENT_NONE && m_Type - 1u < 2, true);
     }
     if (useSe && (m_ItemFlags & ITEM_FLG_DISP_UI)) {
@@ -780,7 +782,7 @@ bool Item::getItem(bool useEffect, bool useSe) {
                 return as::string(ctxName);
             }().c_str(),
             gmap->m_ScriptRes.getAs<res::ResScript>()->getScript(),
-            VoidFuncDecl(m_GetFunc.c_str()).c_str(), 0, 0x40, 2);
+            VoidFuncDecl(m_GetFunc.c_str()).c_str(), 0, RUN_CTRL_MENU, 2);
         if (ctx.get() != nullptr) {
             ctx.get()->m_Item = ItemHandle(this);
             as::g_Manager->executeContext(ctx);
@@ -959,7 +961,7 @@ bool GetVanishTime(const Item* item, std::string& out) {
     return active;
 }
 
-void* Item::getDefaultParam() {
+void* Item::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 

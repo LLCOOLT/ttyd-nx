@@ -1098,8 +1098,8 @@ void UpdateTerritory() {
 }
 
 /**
- * The same in the battle area: the Punies (the first 110) and the Jabbies part among themselves, both
- * of a pair moving.
+ * Rebuilds the lines and keeps the characters apart in the battle area: the Punies (the first 110) and the
+ * Jabbies part among themselves, both of a pair moving.
  */
 void UpdateTerritoryBattle() {
     wld::fld::g_Manager->m_PuniManager->buildLines();
@@ -1340,7 +1340,7 @@ void UpdatePuniCallback() {
         u32 action = mario->m_Flags->action;
         math::Vec3 hammerPos(head.get_x(), head.get_y(), head.get_z());
         Puni* cur = &g_Punis[1];
-        for (s32 i = 1; i < 110; i++, cur++) {
+        for (s32 i = 1; i < TEKI_NUM; i++, cur++) {
             if (!(cur->m_Flags & PUNI_FLAG_Active)) {
                 continue;
             }
@@ -1444,7 +1444,7 @@ void UpdatePuniCallback() {
     puniSound();
 }
 
-/** The Puni system's memory and the callbacks CreatePunis takes. */
+/** Gives the Puni system its memory and starts it. */
 void InitPuniMemory() {
     g_PuniSystem = static_cast<PuniSystem*>(g_ScriptAllocator.Allocate(sizeof(PuniSystem), 0x20));
     std::memset(g_PuniSystem, 0, sizeof(PuniSystem));
@@ -1598,7 +1598,7 @@ void DrawPuniCallback() {
         if ((puni.m_Flags & (PUNI_FLAG_Event | PUNI_FLAG_Dead | PUNI_FLAG_Active)) != PUNI_FLAG_Active) {
             continue;
         }
-        // FAKE: the annotation hides `&puni.m_Flags2` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `&puni.m_Flags2`.
         u32* flags2Ptr = reinterpret_cast<u32*>(__builtin_annotation(reinterpret_cast<u64>(&puni.m_Flags2), "fake"));
         u32 flags2 = *flags2Ptr;
         const u8* posAddr = reinterpret_cast<const u8*>(
@@ -1615,7 +1615,7 @@ void DrawPuniCallback() {
             if (!puni.m_Effect.isValid()) {
                 eft::Handle h = eft::g_Manager->entry(
                     "Eff_chTGE_FLD_Star", math::Vec3(0.0f, -1000.0f, 0.0f), nn::util::Vector3f::ConstantZero, 1.0f, false);
-                // FAKE: the annotation hides `&puni.m_Effect` from the optimiser.
+                // FAKE: no code; from here on the compiler may not use what it knew about `&puni.m_Effect`.
                 eft::Handle* effPtr =
                     reinterpret_cast<eft::Handle*>(__builtin_annotation(reinterpret_cast<u64>(&puni.m_Effect), "fake"));
                 effPtr->assignInPieces(h);

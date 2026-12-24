@@ -48,9 +48,9 @@ static inline gfx::models::DefaultObj* GetMobjObj(Mobj* mobj) {
 }
 
 /**
- * Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1). (Not static, like
- * GetBlendMMRate: as a static function its fields are read before the call.)
+ * Applies step `step` of a bake fade to `mobj` at the fade's `rate` (0 to 1).
  */
+// Not static, like GetBlendMMRate: the game reads the step's fields inside the function and not before the call.
 template <bool fromRes>
 inline void ApplyBlendMMStep(Mobj* mobj, const BlendMMStep& step, f32 rate) {
     if (fromRes) {
@@ -233,7 +233,7 @@ static void WaitEntry(const MobjHandle& handle) {
 static void Delete(const MobjHandle& handle) {
     if (Mobj* mobj = handle.get()) {
         // Slot 2: hands the object back to its manager.
-        mobj->attach();
+        mobj->remove();
     }
     as::Context::current()->done();
 }
@@ -656,9 +656,8 @@ static void JumpContinue(const MobjHandle& handle) {
         mobj->m_Moving = 1;
         mobj->m_MovePos = mobj->m_Position;
     }
-    // Falls on along the jump until it is below the floor (the audience's floor past the
-    // stage's depth). The inner loop is rotated (its test at the bottom); the outer test is the
-    // guard.
+    // Falls on along the jump, one step of up to a frame after the other, until the time is used up or it is
+    // below the floor (the audience's floor past the stage's depth).
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
         while (true) {

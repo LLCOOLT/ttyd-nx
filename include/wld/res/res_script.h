@@ -32,14 +32,14 @@ public:
         m_Script = as::g_Manager->openScript(path, persistent, globalSearch);
     }
     /**
-     * The same with the script's m_Persistent and m_GlobalSearch, read at once but not built
+     * Reads the script `path` at once, with its m_Persistent and m_GlobalSearch, but does not build it
      * (wld::res::Manager::loadNow).
      */
     void loadNow(const char* path, bool persistent, bool globalSearch) {
         strcpy(m_Name, path);
         m_Script = as::g_Manager->openScriptNow(path, persistent, globalSearch);
     }
-    /** The same, loaded and built before it returns. */
+    /** Loads the script `path` and builds it before it returns. */
     // FAKE: noinline: the game calls it, where the compiler would copy it into the callers.
     __attribute__((noinline)) void loadNow(const char* path) override;
     /** Drops the resource's use of the script. */

@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::models::FillObj (RTTI; derived from gfx::ModelObj): a model object that fills the screen
-// with one colour, drawn with the "final" archive's "fill" shader from a GPU memory of its own
-// ("Pool_FillObj"). Member names are invented.
+// gfx::models::FillObj: a model object that fills the screen with one colour, drawn with the "final"
+// archive's "fill" shader from a GPU memory of its own ("Pool_FillObj"). Member names are invented.
 
 #include <memory>
 
@@ -25,14 +24,15 @@ struct StateWithMemory {
     State m_State;
 };
 
+/** Fills the screen with one colour. */
 class FillObj : public ModelObj {
 public:
-    /** `name` is the object's, "<noname>" for null. */
+    /** Makes the fill, called `name` ("<noname>" for null). */
     FillObj(Manager* manager, SceneObj* scene, const char* const& name);
     ~FillObj() override;
     void calcWorld() override {}
     bool collect(element::Manager& manager, CollectType type) const override;
-    /** Drawn with blending, never opaque. */
+    /** The quad has two triangles. */
     u32 getTriangleCount() const override { return 2; }
     void calc() override {}
     /** Draws the full-screen quad in the fill colour. */

@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::ParamArchive: what a render object's exchangeParams (RenderObj slot 14) reads its parameters from or
-// writes them to: a property set of an archive (fs::ArchiveProperties, keys below a directory prefix) or a
-// table of values by hashed name. No RTTI names either class; the names are invented.
+// gfx::ParamArchive: what a render object's exchangeParams reads its parameters from or writes them to: a
+// property set of an archive (fs::ArchiveProperties, keys below a directory prefix) or a table of values by
+// hashed name. The names are invented.
 
 #include <string>
 
@@ -20,14 +20,17 @@ namespace gfx {
  */
 class ParamTable {
 public:
+    /** A number, by the CRC-32 of its name. */
     struct Entry {
         u32 m_Hash;
         f32 m_Value;
     };
+    /** Three numbers, by the CRC-32 of their name. */
     struct Vector3Entry {
         u32 m_Hash;
         nn::util::Float3 m_Value;
     };
+    /** Four numbers, by the CRC-32 of their name. */
     struct Vector4Entry {
         u32 m_Hash;
         nn::util::Float4 m_Value;
@@ -92,10 +95,10 @@ public:
 };
 static_assert(offsetof(ParamTable, m_Prefix) == 0xe00, "ParamTable layout");
 
+/** Where the render objects read their parameters from, or write them to. */
 class ParamArchive {
 public:
-    // FAKE: the push and pop read m_Property afresh each time. With a plain load the optimiser reuses the
-    // value one pop read in the next pop or push, where the original loads it again.
+    // FAKE: a volatile read, so that each push and pop reads m_Property again.
     fs::ArchiveProperties::Property* loadProperty() const {
         return *const_cast<fs::ArchiveProperties::Property* const volatile*>(&m_Property);
     }
@@ -115,10 +118,10 @@ public:
         }
     }
 
-    /** The same, for the numbered directories of a list ("eventData0"). */
-    // FAKE: a second copy of pushPrefix that reads m_Property plainly. The volatile load of the other is
-    // scheduled after the name's c_str() in DarknessFilter::exchangeParams, where the original loads the
-    // property first.
+    /**
+     * Enters directory `name`, one of the numbered directories of a list ("eventData0"), as pushPrefix does.
+     */
+    // FAKE: a second copy of pushPrefix with a plain read of m_Property.
     void pushItemPrefix(const char* name) {
         fs::ArchiveProperties::Property* property = m_Property;
         if (property != nullptr) {

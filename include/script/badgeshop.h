@@ -95,7 +95,7 @@ void Init();
 s16 AddCount(u8* bits, const ItemKey& item, s32 add);
 /**
  * The restocks Setup runs once the pouch asks for them: the special badges of the cleared stages and the
- * bargains, and the Bottakuru's four goods.
+ * bargains, and Charlieton's four goods.
  */
 void UpdateSpecialTable();
 void UpdateBottakuruTable();
@@ -116,7 +116,7 @@ void BottakuruInc(const ItemKey& item);
 void BottakuruDec(const ItemKey& item);
 void BunnyTeresaInc(const ItemKey& item);
 void BunnyTeresaDec(const ItemKey& item);
-/** How many kinds the Bottakuru (the badge seller of Rogueport) has. */
+/** How many kinds Charlieton (the travelling merchant, "bottakuru" in the game's names) has. */
 s32 GetBottakuruKinds();
 /** The two bits of badge `index` in `bits`. */
 // FAKE: defined in src/script/muj_10.cpp, so that OpenSelectWindow gets it from link-time inlining.

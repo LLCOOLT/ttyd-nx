@@ -14,6 +14,7 @@ namespace gfx {
 
 class Manager;
 
+/** A material's sampler, copied at several levels of anisotropy. */
 struct ExtraSampler {
     // The anisotropy levels the copies are made with (1 to 4; level 3 is not made).
     static const s32 LEVEL_COUNT = 4;

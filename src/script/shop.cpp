@@ -398,7 +398,7 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         wld::fld::item::SetupParam param;
         // The first field of SetupParam holds the map; it has no name yet.
         std::memcpy(param.pad_0, &gmap, sizeof(gmap));
-        param.fromType = 1;
+        param.fromType = wld::fld::item::FROM_TYPE_STAY;
         param.name = name;
         param.itemId = work.m_Goods[i].m_ItemNo.c_str();
         param.pos = math::Vec3(mtx._m.val[3]);
@@ -407,8 +407,8 @@ void Setup_core(CScriptArray* objList, const as::string& goodsList, shop::Shoppe
         // FAKE: no code; keeps the tests for a missing item, which the first store through it would make
         // unneeded.
         FAKE_BARRIER();
-        item->m_GetEventType = 2;
-        item->m_StateManager->change(static_cast<wld::fld::item::ItemStateId>(8));
+        item->m_GetEventType = wld::fld::item::GET_EVENT_SHOP;
+        item->m_StateManager->change(wld::fld::item::ITEM_STATE_WAIT);
         item->m_StatusFlags &= ~wld::chr::STATUS_NO_TOUCH;
         item->m_ItemFlags |= wld::fld::item::ITEM_FLG_NO_GET;
         item->setCheckToHitMap(false);
@@ -915,7 +915,7 @@ static inline wld::fld::item::Item* FindItem(const wld::fld::item::ItemHandle& h
 
 /**
  * Shows the price unit "Unit_Price<i>" over each goods, bound to its item "shp<i>": a unit not bound yet is
- * set up in the scene "fldScene3d" under "root" and shown once it is built ($_1).
+ * set up in the scene "fldScene3d" under "root" and shown once it is built.
  */
 // FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) static void name_disp_all() {
@@ -1039,7 +1039,7 @@ static void ShopList() {
         }
         {
             as::Context* context = as::Context::current();
-            // The context's exit hook $_3 closes the window if the script is stopped.
+            // The context's exit function closes the window if the script is stopped.
             std::function<void()> onExit = []() {
                 ui::Layer* window = ui::g_Manager->findBind("Wdw_ShopPoint");
                 window->playAnim("Wdw_ShopPoint_Out", 0, false, false, false);
@@ -1142,7 +1142,7 @@ static void OpenItemBalloon(s32 index) {
     snd::se::Play("", "SE_SYS_Shop_Info_Cursor", snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0);
 }
 
-/** The same over the sold-out goods (the first), without the sound. */
+/** Shows the balloon over the sold-out goods (the first one), without the cursor's sound. */
 static void OpenSoldOutBalloon() {
     math::Vec3 pos = math::Vec3Static::Zero();
     char name[0x20];
@@ -1298,7 +1298,7 @@ static void ShopMain() {
         ui::hud::Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = false;
+        explain->m_HeldByMenu = false;
         explain->m_Shown = true;
         OpenCounterEntry(g_ShopWork.m_Windows[0]);
         OpenCounterEntry(g_ShopWork.m_Windows[1]);
@@ -1342,8 +1342,9 @@ static void ShopMain() {
  */
 // FAKE: noinline: the game calls it out of line, and clang would inline it.
 __attribute__((noinline)) void UIStartLayout(bool usu) {
-    if (pouch::g_PouchData->side == 0) {
-        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x8) | 0x404;
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~ui::hud::STATUS_CLOSE_PENDING) |
+                                      ui::hud::STATUS_COIN_HOLD | ui::hud::STATUS_OPEN_PENDING;
         ui::hud::g_StatusWork.stayFrames = 1.0f;
     }
     ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal");
@@ -1376,7 +1377,7 @@ static inline sys::proc::Proc* FindProcNoCse(sys::proc::Manager* mgr, const char
     }
     if (!mgr->m_Lists[1].empty()) {
         const char* n = name;
-        // FAKE: an empty asm hides `n` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `n`.
         FAKE_VALUE(n);
         for (sys::proc::Proc& proc : mgr->m_Lists[1]) {
             const char* s = proc.m_Name;
@@ -1390,8 +1391,10 @@ static inline sys::proc::Proc* FindProcNoCse(sys::proc::Manager* mgr, const char
 
 /** Ends the shop's layout and its processes. */
 void UIEndLayout(bool usu) {
-    if (pouch::g_PouchData->side == 0) {
-        ui::hud::g_StatusWork.flags = (ui::hud::g_StatusWork.flags & ~0x404) | 0x8;
+    if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
+        ui::hud::g_StatusWork.flags =
+            (ui::hud::g_StatusWork.flags & ~(ui::hud::STATUS_COIN_HOLD | ui::hud::STATUS_OPEN_PENDING)) |
+            ui::hud::STATUS_CLOSE_PENDING;
     }
     if (ui::Layer* layer = ui::g_Manager->findBind("Shop_Normal")) {
         layer->playPartAnim("Lct_Info_Shop_01", "Info_Shop_Out", 0, false, false, false);
@@ -1446,9 +1449,9 @@ static void ListWinMain(ui::hud::CounterEntry* win) {
     }
     u32 trigger = pouch::g_PouchData->stickTrigger;
     s32 cursor;
-    if ((trigger & 0x100000) != 0) {
+    if ((trigger & ui::hud::WIN_KEY_SUBSTICK_UP) != 0) {
         cursor = win->scroll - 2 < 0 ? 0 : win->scroll - 2;
-    } else if ((trigger & 0x200000) != 0) {
+    } else if ((trigger & ui::hud::WIN_KEY_SUBSTICK_DOWN) != 0) {
         if (static_cast<s32>((win->lines + 1u) / 2 - 1) <= (win->scroll + 1) / 2) {
             return;
         }
@@ -1475,7 +1478,7 @@ static void ListWinDisp(ui::hud::CounterEntry* win) {
     msg::pm2::SetHelpText(data->contentsLabel);
     win->text.assign(g_HelpText);
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
-    if (explain != nullptr && !explain->m_Ending) {
+    if (explain != nullptr && !explain->m_HeldByMenu) {
         explain->m_NeedBp = static_cast<u32>(data->kind - 13) < 6 ? data->needBp : -1;
         explain->m_ShowHands = true;
         explain->m_ShowShine = false;

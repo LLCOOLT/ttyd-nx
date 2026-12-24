@@ -11,6 +11,7 @@
 
 namespace gfx {
 
+/** Draws the shapes of a model as the hands of the darkness. */
 class DarknessHandComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x3f;

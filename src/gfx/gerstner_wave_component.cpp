@@ -135,7 +135,7 @@ void GerstnerWaveComponent::addShape(models::DefaultObj* model, s32 shapeIndex) 
     }
 }
 
-/** Writes the waves and the fogs into each shape's constants and its draw's parameters . */
+/** Writes the waves and the fogs into each shape's constants and its draw's parameters. */
 void GerstnerWaveComponent::calc() {
     for (Shape& shape : m_Shapes) {
         shape.m_Uniform->m_Current ^= 1;
@@ -172,7 +172,7 @@ void GerstnerWaveComponent::calc() {
     }
 }
 
-/** Binds the shape's constants and the scene's depth for the draws of type 9. */
+/** Binds the shape's constants and the scene's depth for the draws of COLLECT_TYPE_DEFAULT. */
 void GerstnerWaveComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (collectType != COLLECT_TYPE_DEFAULT) {
         return;

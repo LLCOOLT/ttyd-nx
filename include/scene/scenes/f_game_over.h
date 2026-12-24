@@ -10,6 +10,7 @@ namespace scenes {
 class F_GameOver : public Scene {
 public:
     explicit F_GameOver(Manager* manager) : Scene(manager), m_NextStep(0), m_Object(nullptr) {}
+    /** Gives back the scene's resources and stops the music. */
     ~F_GameOver() override;
     /** The game over's steps: its scripts, the choice, and the change of scene. */
     bool exec() override;

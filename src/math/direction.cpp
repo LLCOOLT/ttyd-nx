@@ -24,6 +24,7 @@ f32 AngleABf(const Vec3& va, const Vec3& vb) {
     return CalcDir(vb.get_x() - a.get_x(), vb.get_z() - a.get_z());
 }
 
+/** Moves the point `spd` units in the direction `dir`, in degrees. */
 void MoveDir(f32& x, f32& z, f32 spd, f32 dir) {
     f32 rad = nn::util::DegreeToRadian(dir);
     f32 s = nn::util::SinEst(rad);
@@ -32,6 +33,7 @@ void MoveDir(f32& x, f32& z, f32 spd, f32 dir) {
     z = z - c * spd;
 }
 
+/** Moves the point `spd` units in the direction `dir`, in degrees. */
 void MoveDir(Vec3& pos, f32 spd, f32 dir) {
     f32 rad = nn::util::DegreeToRadian(dir);
     f32 s = nn::util::SinEst(rad);

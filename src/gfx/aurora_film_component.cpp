@@ -32,7 +32,7 @@ void AuroraFilmComponent::calc() {
     }
 }
 
-/** Binds m_Constants to the vertex and pixel stages for type 9. */
+/** Binds m_Constants to the vertex and pixel stages for COLLECT_TYPE_DEFAULT. */
 void AuroraFilmComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (collectType != COLLECT_TYPE_DEFAULT || m_Constants == nullptr) {
         return;

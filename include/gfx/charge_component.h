@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Shows the charge effect: binds the texture of gfx::CharaEnvObj to chosen shapes of a model. */
 class ChargeComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x3b;

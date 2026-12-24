@@ -224,7 +224,7 @@ static void CheckAllShapes(CollisionStep* step, u32 flags, u32 gridFlags) {
     }
 }
 
-/** Files the active shapes in the emptied grid by their bounding spheres in the world. */
+/** Empties the grid and files the active shapes in it by their bounding spheres in the world. */
 static void EntryGrid(CollisionStep* step) {
     if (step->m_Grid == nullptr) {
         return;
@@ -243,7 +243,7 @@ static void EntryGrid(CollisionStep* step) {
     }
 }
 
-/** entryResults(false): the characters are moved out of what they hit. */
+/** The same as entryResults(false), written out for the first pass: moves the player out of what it hit. */
 inline void EntryPositionResults(CollisionStep* step) {
     for (result::ResultPair& pair : step->m_Results) {
         ShapeObj* self = pair.m_Self;
@@ -282,7 +282,10 @@ inline void CollectAllShapes(CollisionStep::ShapeList& all, const CollisionStep*
     }
 }
 
-/** The frame's tests. */
+/**
+ * The frame's tests: sorts the active shapes, pushes the player out of what it stands in, moves the characters
+ * against the map, enters what everything touches, then does the same tests again at the new positions.
+ */
 void CollisionStep::run() {
     ClearLists(this);
     if (!m_Objects.empty()) {
@@ -738,8 +741,8 @@ void CollisionStep::checkPair(ShapeObj* a, ShapeObj* b, u32 flags) {
     }
     if (position) {
         // Each must stop the other.
-        // FAKE: the probabilities of these four tests only choose the registers of checkShapes, which inlines this.
-        // The empty asms keep each result a value of its own.
+        // FAKE: the probabilities of these four tests change only the order of the code in checkShapes, which this is
+        // copied into. The empty asms keep each result a value of its own.
         if (__builtin_expect_with_probability((a->m_BlockedMask & b->m_Group) == 0, 0, 0.85)) {
             return;
         }

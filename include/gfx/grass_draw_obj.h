@@ -1,10 +1,9 @@
 #pragma once
 
-// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward: the grass of the map's graphics objects
-// (GobjManager), drawn in the deferred pass and again, through GrassDrawObjOnForward, in the forward pass.
-// Things that touch the grass (GobjInfluencerComponent) leave influencers that bend it for a number of
-// frames. Member names are invented; the members the constructor sets up are mapped from it, their use is not
-// all traced.
+// gfx::GrassDrawObj, gfx::GrassDrawObjOnForward: the grass of the map's graphics objects (GobjManager), drawn
+// in the deferred pass and again, through GrassDrawObjOnForward, in the forward pass. Things that touch the
+// grass (GobjInfluencerComponent) leave influencers that bend it for a number of frames. Member names are
+// invented.
 
 #include <array>
 #include <memory>
@@ -24,6 +23,7 @@ class Camera;
 class SceneObj;
 class Shader;
 
+/** Draws the grass of the map's graphics objects and keeps what bends it. */
 class GrassDrawObj : public RenderObj {
 public:
     /** Something that bends the grass around it (0x20 bytes). */
@@ -50,19 +50,22 @@ public:
 
     /**
      * Loads the "grass" shaders (shader_pass 0 and 1), the constant buffers, the two 256x256 textures and the
-     * render states (written in part).
+     * render states.
      */
     explicit GrassDrawObj(Manager& manager);
     ~GrassDrawObj() override;
     /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    /** Writes the influencers to their constant buffers (written in part). */
+    /**
+     * Works out the influence map's place, the crushed grass and the batched models of every group for this
+     * frame.
+     */
     void calc() override;
-    /** Draws the deferred grass (written in part). */
+    /** Draws the influencers into the influence map, then the deferred grass. */
     void draw(CommandBuffer& buffer) override;
     /** Ages the influencers by a frame and drops the spent ones. */
     void drawHidden(CommandBuffer& buffer) override;
-    /** Event 1 sets m_EventFlag; true when handled. */
+    /** EVENT_RESET_SCRIPT_SETTINGS has the influence maps cleared at the next draw; true for that event. */
     bool onEvent(s32 event, const void* arg) override;
 
     /** Draws the grass into a shadow map; true when something was drawn. */
@@ -107,7 +110,7 @@ public:
     // Whether the influence maps are kept up to date; without it they are cleared every frame
     // (nothing in this class sets it).
     bool m_UpdatesInfluence = false;   // 0x3178
-    // Set by event 1: the maps are cleared at the next draw.
+    // Set by EVENT_RESET_SCRIPT_SETTINGS: the maps are cleared at the next draw.
     bool m_EventFlag = false;          // 0x3179
     u8 pad_317a[0x317c - 0x317a];
     // The grass constants' second row. Unknown: what the shader uses it for.
@@ -125,9 +128,10 @@ static_assert(offsetof(GrassDrawObj::Influencer, m_Frames) == 0x10, "GrassDrawOb
 static_assert(sizeof(GrassDrawObj::GrassConstants) == 0x1c, "GrassDrawObj::GrassConstants layout");
 static_assert(offsetof(GrassDrawObj::GrassConstants, m_Reach) == 0x18, "GrassDrawObj::GrassConstants layout");
 
+/** Draws the grass of a gfx::GrassDrawObj again in the forward pass. */
 class GrassDrawObjOnForward : public RenderObj {
 public:
-    /** Inlined into wld::GfxObj::initialize ("GrassForward"). */
+    /** Made by wld::GfxObj::initialize ("GrassForward"). */
     GrassDrawObjOnForward(Manager& manager, GrassDrawObj* owner) : RenderObj(manager), m_Owner(owner) {}
     ~GrassDrawObjOnForward() override;
     /** Nothing to wait for: the caller may delete the object at once. */
@@ -142,8 +146,8 @@ public:
 static_assert(sizeof(GrassDrawObjOnForward) == 0x5a0, "GrassDrawObjOnForward layout");
 static_assert(offsetof(GrassDrawObjOnForward, m_Owner) == 0x598, "GrassDrawObjOnForward layout");
 
-// FAKE: (not a function in the original) copies a position for addInfluencer as two 8-byte words with the
-// high word read first; a plain Vector3f copy reads the low word first.
+// Copies the position `from` for addInfluencer.
+// FAKE: an invented function: it copies two 8-byte words, the high one first.
 inline void CopyInfluencerPos(nn::util::Vector3f& to, const nn::util::Vector3f& from) {
     const u64* words = reinterpret_cast<const u64*>(&from);
     u64 high = words[1];

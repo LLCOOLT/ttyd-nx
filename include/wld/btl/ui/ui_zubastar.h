@@ -13,6 +13,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+/** UIZubastarLine::m_Step: plays the glow, waits for its end, then loops. */
+const s32 ZUBASTAR_LINE_STEP_START = 0;
+const s32 ZUBASTAR_LINE_STEP_GLOW = 1;
+
 /** One of the display's star lines and the state of its drawing. */
 struct UIZubastarLine {
     UILayer* m_Layer = nullptr;  // SpSkill8_Line
@@ -23,7 +27,7 @@ struct UIZubastarLine {
     f32 m_FromY = 0.0f;  // 0x10
     f32 m_ToX = 0.0f;    // 0x14
     f32 m_ToY = 0.0f;    // 0x18
-    s32 m_Step = 0;
+    s32 m_Step = 0;      // 0x1c: ZUBASTAR_LINE_STEP_*; it stays one past the last while the line loops
 };
 static_assert(sizeof(UIZubastarLine) == 0x20, "UIZubastarLine layout");
 static_assert(offsetof(UIZubastarLine, m_ToY) == 0x18, "UIZubastarLine layout");
@@ -57,7 +61,7 @@ public:
     void drawGauge();
     // Opens the display when the game starts.
     void start();
-    // Closes the gauge and stops its sound (inlined in sac::ZubaStarMain).
+    // Closes the gauge and stops its sound (sac::ZubaStarMain calls it).
     void end() {
         m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
         if (m_Sound.isValid()) {

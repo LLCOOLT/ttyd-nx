@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxMultiBridgeNX: the multi-bus bridge in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of the sound library.
+// snd::target::FxMultiBridgeNX: the multi-bus bridge in the back end (class name from RTTI), a user effect
+// (nn::atk::EffectAux) of the sound library.
 
 #include "nn/atk/atk_EffectBase.h"
 #include "snd/fx/atk/fx_multi_bridge.h"

@@ -28,8 +28,9 @@ public:
     void hide() override;
     // Once the layouts are loaded, creates their locators and hides them.
     virtual void setup();
-    // Opens the display when the game starts, and sends the panels out when it ends.
+    // Opens the display when the game starts.
     void start();
+    // Closes the panels and hides the cursor when the game ends.
     void end();
 
     static const UIType* GetStaticType() {

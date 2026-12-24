@@ -40,7 +40,7 @@ using gfx::models::DefaultObj;
 using gfx::models::ModelMaterial;
 using gfx::models::StencilShadow;
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 UpdateOptimizeMode_Disable = 0;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV = 1;
 static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt = 2;
@@ -692,7 +692,7 @@ static void SetDefaultDrawType(ChrHandle handle) {
 static void UsePlayerSilhouette(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
-            model->m_PlayerSilhouette = 0xff;
+            model->m_PlayerSilhouette = gfx::models::DefaultObj::SILHOUETTE_PLAYER;
         }
     }
     as::Context::current()->done();
@@ -803,7 +803,6 @@ static void SetLightVisible(ChrHandle handle, const as::string& light_name, bool
 static void SetLightVisibleAll(ChrHandle handle, bool visible) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
-            // The lambda
             // FAKE: the game converts the captured flag to bool again inside the lambda; a byte capture
             // gives the conversion.
             model->forEachLight([shown = static_cast<u8>(visible)](const std::string& light, gfx::LightInfo& info) {
@@ -1037,7 +1036,7 @@ static void ChangeDisplayTypeToOceanClip(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
-            clip->m_Mode = 1;
+            clip->m_Mode = 1;  // cuts the sea away
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_OCEAN_CLIP;
             s32 count = static_cast<nn::g3d::ModelObj*>(clip->m_Model->getG3dModel())->GetShapeCount();
             for (s32 i = 0; i < count; i++) {
@@ -1054,7 +1053,7 @@ static void ChangeDisplayTypeToOceanClipAsFillColor(ChrHandle handle, math::Vec3
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
             clip->m_FillColor = color;
-            clip->m_Mode = 2;
+            clip->m_Mode = 2;  // cuts the sea away and fills the hole
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_OCEAN_CLIP;
             nn::util::Vector3fType fill = color;
             f32 blue = fill._v[2];
@@ -1073,7 +1072,7 @@ static void ChangeDisplayTypeToDefault(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             gfx::OceanClipComponent* clip = model->getComponent<gfx::OceanClipComponent>();
-            clip->m_Mode = 0;
+            clip->m_Mode = 0;  // off
             clip->m_Model->m_DisplayType = DefaultObj::DISPLAY_TYPE_DEFAULT;
         }
     }
@@ -1184,7 +1183,7 @@ static void EnableModelFade_OriginalOpacity(ChrHandle handle) {
             wld::base::ModelUnit* unit = base->m_Objs.empty() ? nullptr : base->m_Objs[base->m_CurrentObj];
             if (unit != nullptr) {
                 UnitComponent<gfx::ModelFadeComponent>(unit->obj);
-                unit->obj->m_FadeType = 4;
+                unit->obj->m_FadeType = DefaultObj::FADE_ORIGINAL_OPACITY;
             }
             i++;
         }
@@ -1217,11 +1216,11 @@ static void StartModelFadeOut(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-/** Whether one of the character's render objects is fading out. */
+/** The model a handle points at, or null once it is gone. */
 static inline wld::base::Model* GetModelDup(const gfx::Handle<wld::base::Model>& h) {
     ::util::HandleSlot& slot = ::util::g_HandleSlots[h.m_Type][h.m_Index];
     u64 serial = h.m_Serial;
-    // FAKE: an empty asm hides `serial` from the optimiser.
+    // FAKE: no code; from here on the compiler may not use what it knew about `serial`.
     FAKE_VALUE(serial);
     wld::base::Model* ptr = slot.serial == serial ? static_cast<wld::base::Model*>(slot.object) : nullptr;
     FAKE_VALUE(ptr);
@@ -1246,8 +1245,7 @@ static bool IsModelFadeOut(ChrHandle handle) {
         // FAKE: the object shown now is read after the two ends of the list.
         FAKE_CLOBBER();
         u32 current = loopModel->m_CurrentObj;
-        // FAKE: no code; `current` is used once more here, which decides the order in which the compiler
-        // gives out the registers.
+        // FAKE: no code; one more use of `current`, so that it is kept ready up to here.
         FAKE_VALUE(current);
         s32 size = static_cast<s32>(last - first);
         // FAKE: the annotations here and below keep `fading` the result of a comparison instead of a constant
@@ -1260,13 +1258,13 @@ static bool IsModelFadeOut(ChrHandle handle) {
                 wld::base::Model* base = chr->m_ModelLoads.m_Model.operator->();
                 wld::base::ModelUnit* unit = base->m_Objs.empty() ? nullptr : base->m_Objs[base->m_CurrentObj];
                 if (unit != nullptr && gfx::FindComponent<gfx::ModelFadeComponent>(unit->obj) != nullptr &&
-                    unit->obj->m_FadeType == 2) {
+                    unit->obj->m_FadeType == DefaultObj::FADE_OUT) {
                     restoreModel = GetModelDup(chr->m_ModelLoads.m_Model);
                     break;
                 }
                 i++;
                 loopModel = GetModelDup(chr->m_ModelLoads.m_Model);
-                // FAKE: an empty asm hides `loopModel` from the optimiser.
+                // FAKE: no code; from here on the compiler may not use what it knew about `loopModel`.
                 FAKE_VALUE(loopModel);
                 bool cond = i < static_cast<s32>(loopModel->m_Objs.size());
                 fading = __builtin_annotation(cond, "fake");
@@ -1282,14 +1280,14 @@ static bool IsModelFadeOut(ChrHandle handle) {
     return fading & 1;
 }
 
-/** Gives the model its fade component and blocks the fades (type 3), keeping the type it had. */
+/** Keeps a character's model from fading until UnlockModelFade; the fade it had is remembered. */
 static void LockModelFade(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->getComponent<gfx::ModelFadeComponent>();
-            if (model->m_FadeType != 3) {
+            if (model->m_FadeType != DefaultObj::FADE_LOCKED) {
                 model->m_PrevFadeType = model->m_FadeType;
-                model->m_FadeType = 3;
+                model->m_FadeType = DefaultObj::FADE_LOCKED;
             }
         }
     }
@@ -1301,9 +1299,9 @@ static void UnlockModelFadeOut(ChrHandle handle) {
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             model->getComponent<gfx::ModelFadeComponent>();
-            if (model->m_FadeType == 3) {
+            if (model->m_FadeType == DefaultObj::FADE_LOCKED) {
                 model->m_FadeType = model->m_PrevFadeType;
-                model->m_PrevFadeType = 3;
+                model->m_PrevFadeType = DefaultObj::FADE_LOCKED;
             }
         }
     }
@@ -1671,10 +1669,7 @@ static void SetDisableAllModel_AlbedoAndEmission(ChrHandle handle) {
     as::Context::current()->done();
 }
 
-/**
- * The component T of `model`, or null (a call when the natives are simplified, so they keep getCurrentObj's
- * empty test).
- */
+/** The component T of `model`, or null. A function of its own, so that its callers keep the test for no model. */
 template <class T>
 static T* FindModelComponent(DefaultObj* model) {
     return gfx::FindComponent<T>(model);
@@ -1912,16 +1907,18 @@ static void SetDecalVisible(ChrHandle handle, const as::string& decal_name, bool
     as::Context::current()->done();
 }
 
-/** Registered as returning void; the native returns the decal's hidden flag. */
+/**
+ * Whether the picture `decal_name` on a character's model is hidden (not, as the name says, visible). Scripts
+ * never get the answer: they know the function as one that returns nothing.
+ */
 static bool IsDecalVisible(ChrHandle handle, const as::string& decal_name) {
     bool hidden = false;
     if (Chr* chr = GetObject(handle)) {
         if (DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj()) {
             if (gfx::DecalComponent* decal = gfx::FindComponent<gfx::DecalComponent>(model)) {
                 std::string name(decal_name.c_str());
-                // BUG: the lookup is not checked, so an unknown name reads past the end; and the
-                // hidden flag is returned, the opposite of what the native's name says.
-                // The map is read through a const reference.
+                // BUG: the lookup is not checked, so an unknown name reads past the end; and the flag for
+                // hidden is returned, the opposite of what the function's name says.
                 const std::map<std::string, s32>& indices = decal->m_DecalIndices;
                 hidden = decal->m_Decals[indices.find(name)->second].m_Hidden != 0;
             }

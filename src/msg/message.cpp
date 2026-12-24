@@ -1,8 +1,10 @@
-// msg::Message: the states of a message window and the queries on them.
+// msg::Message, one message window: its states, its tail, the tags of its text, and the functions that expand and
+// measure message texts.
 
 #include "fake.h"
 #include "msg/message.h"
 #include "msg/pm2.h"
+#include "msg/tag.h"
 #include "msg/manager.h"
 #include "msg/text_writer.h"
 
@@ -61,11 +63,7 @@
 
 namespace msg {
 
-/** The tag of a page break: group 0 (the system tags), type 4. */
-static const u16 TAG_GROUP_SYSTEM = 0;
-static const u16 TAG_PAGE_BREAK = 4;
-
-/** The timer the page timer reads. */
+/** The timer that the page timer and the scrolling follow (sys::time::TimeManager::m_Timers). */
 static const s32 MESSAGE_TIMER = 1;
 
 /** The parameter of a tag that starts at `params`. */
@@ -167,12 +165,14 @@ void Message::Star::stateSetup() {
     if (m_Owner->m_Model == nullptr) {
         return;
     }
-    if (gfx::lct::FindBoneIndex(static_cast<nn::g3d::ModelObj*>(m_Owner->m_Model->getG3dModel())->GetSkeleton(), "Pos_Star") != -1) {
+    if (gfx::lct::FindBoneIndex(static_cast<nn::g3d::ModelObj*>(m_Owner->m_Model->getG3dModel())->GetSkeleton(),
+                                "Pos_Star") != -1) {
         m_Locator = m_Owner->m_Model->m_Locators->find("Pos_Star");
         hideLocator();
     }
     if (m_Locator == nullptr) {
-        if (gfx::lct::FindBoneIndex(static_cast<nn::g3d::ModelObj*>(m_Owner->m_Model->getG3dModel())->GetSkeleton(), "Lct_KeyStar") != -1) {
+        if (gfx::lct::FindBoneIndex(static_cast<nn::g3d::ModelObj*>(m_Owner->m_Model->getG3dModel())->GetSkeleton(),
+                                    "Lct_KeyStar") != -1) {
             m_Locator = m_Owner->m_Model->m_Locators->find("Lct_KeyStar");
             hideLocator();
         }
@@ -242,7 +242,7 @@ void Message::Star::stateOutWait() {
 
 TextWriter::~TextWriter() {}
 
-/** Sets value `no` of the message to `text`. */
+/** Sets value `no`, which a tag of the message puts into its text, to `text`. */
 void Message::setValue(s32 no, const char* text) { m_Values[no] = Value(text); }
 
 /**
@@ -345,7 +345,8 @@ void Message::stateKey() {
 /** Ends the text once the page has shown for its time. */
 void Message::statePageTimer() {
     if (m_PageTimerMsec != 0) {
-        nn::os::Tick elapsed = {sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_TotalTicks - m_PageTimerStart.m_Value};
+        nn::os::Tick elapsed = {
+            sys::time::g_TimeManager->m_Timers[MESSAGE_TIMER].m_TotalTicks - m_PageTimerStart.m_Value};
         s64 msec = nn::os::ConvertToTimeSpan(elapsed).GetMilliSeconds();
         if (msec < m_PageTimerExtraMsec + m_PageTimerMsec) {
             return;
@@ -453,7 +454,7 @@ void Message::stateNextPage() {
     }
     pane->m_Clip = false;
     // The page is in place: print on from it.
-    memset(getTextPane()->m_CharWork, 0, sizeof(gfx::shapes::TextPane::m_CharWork));
+    memset(getTextPane()->m_CharScales, 0, sizeof(gfx::shapes::TextPane::m_CharScales));
     m_PageTop = m_TextPos;
     m_ScrollY = 0.0f;
     m_ScrollFrame = 0.0f;
@@ -465,7 +466,7 @@ void Message::stateNextPage() {
     m_State = STATE_PRINT;
 }
 
-/** Does nothing. */
+/** The text has stopped at a tag: nothing to do until the script or a scene lets it go on. */
 void Message::stateIdle() {}
 
 /** Waits until the selection the text opened is made and its window has closed. */
@@ -531,7 +532,7 @@ void Message::stateScrollKey() {
     m_State = STATE_SCROLL_DELAY;
 }
 
-/** Waits a few frames after the key. */
+/** Waits a few frames after the key, then lets the text or the window go out. */
 void Message::stateScrollDelay() {
     if (m_WaitFrame != 0) {
         m_WaitFrame--;
@@ -552,7 +553,7 @@ void Message::stateScrollOut() {
     m_State = STATE_SCROLL_OUT_WAIT;
 }
 
-/** Waits for that animation, then clears the text and hides the window. */
+/** Waits until the text or the window has gone, then clears the text and hides the window. */
 void Message::stateScrollOutWait() {
     gfx::ModelAnim* anim = m_Model->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && !anim->isEnd()) {
@@ -605,7 +606,7 @@ void Message::stateScrollIn() {
     m_State = STATE_SCROLL_IN_WAIT;
 }
 
-/** Waits for that animation, then prints on. */
+/** Waits until the text or the window has come back, then prints on. */
 void Message::stateScrollInWait() {
     gfx::ModelAnimSet* animSet = m_Model->m_AnimSet;
     gfx::ModelAnim* anim = animSet->m_Anims[0].get();
@@ -782,10 +783,10 @@ void Message::setPosAuto() {
     // A target low on the screen puts the window at the top, the tail pointing down.
     if (screen.get_y() < 0.2f) {
         setPos(0.0f, 350.0f);
-        m_Toge.setDir(1);
+        m_Toge.setDir(Toge::DIR_DOWN);
     } else {
         setPos(0.0f, -300.0f);
-        m_Toge.setDir(0);
+        m_Toge.setDir(Toge::DIR_UP);
     }
 }
 
@@ -880,7 +881,7 @@ bool Message::isFinish() const { return m_State == STATE_FINISH; }
 /** Whether a selection that the text opened is running. */
 bool Message::isSelect() const { return m_State == STATE_SELECT_WAIT || m_State == STATE_SELECT; }
 
-/** The character after the end of the line at `text` (a line feed or the terminator). */
+/** Where the line after the one at `text` starts: behind the line feed or the terminator. */
 static inline const u16* NextLine(const u16* text) {
     nn::font::CharStrmReader reader = font::g_Manager->m_Font.GetCharStrmReader(0);
     reader.Set(text);
@@ -906,7 +907,7 @@ static inline const u16* NextLine(const u16* text) {
     }
 }
 
-/** Reads the lines of the text with this label. */
+/** Reads the first three lines of the text with this label, as UTF-8: a motion and two animation names. */
 void Message::Lines::load(const char* label) {
     count = 0;
     const u16* text = g_Manager->getText(label);
@@ -1099,7 +1100,7 @@ inline s32 StyleFontIndex(const LMS_ProjectBinary* prj, u32 index) {
     return font < 0 ? 0 : font;
 }
 
-/** The unit after the character at `text`, a whole tag counting as one character. */
+/** Where the character after the one at `text` starts; a whole tag counts as one character. */
 inline const u16* SkipChar(const u16* text) {
     u16 c = text[0];
     s64 step = c == LMS_CHAR_TAG ? text[3] / 2 + 4 : 1;
@@ -1250,7 +1251,7 @@ f32 CalcLinesWidth(TextWriter* writer, const u16* text, s32 length, s32 first, s
 }
 
 /** Stores `text` as insert value `i`. */
-// FAKE: an inline helper, so that its temporary Value lies at the caller's highest stack address.
+// FAKE: a function of its own: written in place, its Value takes another place on the stack.
 static inline void SetTextValue(pm2::InsertValues& values, s32 i, const char* text) {
     values.values[i] = Message::Value(text);
 }
@@ -1291,8 +1292,8 @@ f32 CalcPageWidth(TextWriter* writer, const u16* text, s32 length, s32 page) {
     s32 printLength;
     while (true) {
         if (end <= p) {
-            // FAKE: the extra uses of `p` make it live longer than `end`, which decides which of the two gets its
-            // register first.
+            // FAKE: extra uses of `p`, which change nothing: with them the compiler treats `p` and `end` as in the
+            // original.
             FAKE_USE_VOLATILE(p);
             FAKE_USE_VOLATILE(p);
             FAKE_USE_VOLATILE(p);
@@ -1377,8 +1378,8 @@ __attribute__((noinline)) math::Vec2 CalcTextSize(TextWriter* writer, const char
     return math::Vec2(rect.GetWidth(), rect.GetHeight());
 }
 
-/** IntersectPlane with the two points as vector registers: where their line meets the plane y = -`height`. */
-// FAKE: takes the points as plain vectors by value: that is how the original's compiler passes them here.
+/** Where the line through the points `fromVec` and `toVec` meets the plane y = -`height`, for Message::update. */
+// FAKE: a second IntersectPlane that takes the points as plain vectors, as the original passes them here.
 __attribute__((noinline)) static void IntersectPlaneVec(math::Vec3* out, float32x4_t fromVec,
                                                         float32x4_t toVec, f32 height) {
     math::Vec3 from(fromVec);
@@ -1401,12 +1402,12 @@ void IntersectPlane(math::Vec3 from, math::Vec3 to, f32 height, math::Vec3* out)
 
 namespace {
 
-/** The world position `p` of a locator, by reference: saves a copy. */
+/** The world position `p` of a locator as a math::Vec3. */
 inline const math::Vec3& WorldPosVec(const math::Vec3& p) {
     return p;
 }
 
-/** Returns the part of @p unit that speaks (talk body if set, else the body part). */
+/** The part of `unit` that speaks: the one set for talking, else its body. */
 inline wld::btl::unit::UNITPARTS* GetTalkParts(wld::btl::unit::BTLUNIT* unit) {
     s32 id = unit->m_TalkBodyId;
     if (id == -1) {
@@ -1455,7 +1456,7 @@ void Message::startTalk() {
             wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
             if (chr != nullptr && chr->hasTalkAnime(anime)) {
                 m_Toge.m_TargetChr.get()->startTalk(anime);
-                m_Toge.m_TalkWait = static_cast<s32>(m_Toge.m_TargetChr.get()->getModelAlpha() * 0.5f * 1.5f);
+                m_Toge.m_TalkWait = static_cast<s32>(m_Toge.m_TargetChr.get()->getMainAnimeEndFrame() * 0.5f * 1.5f);
             }
         } else if (m_Toge.m_TargetType == TARGET_UNIT) {
             // FAKE: makes the compiler read the target handle again for the second lookup.
@@ -1572,26 +1573,21 @@ inline void ShowTail(gfx::lct::Locator* locator, bool show) {
     }
 }
 
-/**
- * The frame of the Tail_Pos animation for each fixed direction (Toge::m_Fix), with the automatic one
- * (TOGE_FIX_AUTO) placed by where the target is on screen.
- */
-const s32 TOGE_FIX_AUTO = 7;
-/** The frame of the Tail_Pos animation for a fixed tail's place `fix`. */
-// FAKE: annotations: each test reads the place anew, so that the tests stay a chain of selects, not a table.
+/** The frame of the Tail_Pos animation for a fixed tail's place `fix` (Toge::m_Fix). */
+// FAKE: annotations: each test reads the place anew, so that the tests are not turned into a table.
 inline s32 TogeFixFrame(s32 fix) {
     s32 frame = 1;
-    // FAKE: the annotations hide `fix` from the optimiser, here and below.
-    if (__builtin_annotation(fix, "fake") == 3) frame = 4;
-    if (__builtin_annotation(fix, "fake") == 4) frame = 2;
-    if (__builtin_annotation(fix, "fake") == 5) frame = 3;
-    if (__builtin_annotation(fix, "fake") == 6) frame = 2;
-    if (__builtin_annotation(fix, "fake") == 8) frame = 0;
-    if (__builtin_annotation(fix, "fake") == 9) frame = 5;
-    if (__builtin_annotation(fix, "fake") == 10) frame = 9;
-    if (__builtin_annotation(fix, "fake") == 11) frame = 6;
-    if (__builtin_annotation(fix, "fake") == 12) frame = 8;
-    if (__builtin_annotation(fix, "fake") == 13) frame = 7;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_RIGHT) frame = 4;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_MIDDLE_LEFT) frame = 2;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_MIDDLE_RIGHT) frame = 3;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_CENTER) frame = 2;
+    // FAKE: annotations, as above.
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_SIDE_LEFT) frame = 0;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_SIDE_RIGHT) frame = 5;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_LEFT) frame = 9;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_RIGHT) frame = 6;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_MIDDLE_LEFT) frame = 8;
+    if (__builtin_annotation(fix, "fake") == Toge::FIX_UP_MIDDLE_RIGHT) frame = 7;
     return frame;
 }
 
@@ -1608,7 +1604,7 @@ void Toge::updateFixed() {
         if (animSet->hasAnime("Tail_Pos")) {
             s32 frame;
             // FAKE: annotation: as in TogeFixFrame.
-            if (__builtin_annotation(m_Fix, "fake") != TOGE_FIX_AUTO) {
+            if (__builtin_annotation(m_Fix, "fake") != FIX_AUTO) {
                 frame = TogeFixFrame(m_Fix);
             } else {
                 // Left, middle or right of the window by where the target is on screen.
@@ -1701,8 +1697,9 @@ void CalcPaneBox(gfx::shapes::TextPane* pane, math::Vec3* min, math::Vec3* max);
 /** The page break and the text addText appends. */
 static char16_t s_AddText[0x2000];
 
-// FAKE: a parameter passed by value, so that the copy has its own place on the stack apart from addText's
-// min and max.
+/** Stores `v` as insert value `n`. */
+// FAKE: a function of its own that takes the value by value: the copy then has the place on the stack it has in the
+// original.
 static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) { values.values[n] = v; }
 
 /**
@@ -1710,7 +1707,6 @@ static inline void SetValue(pm2::InsertValues& values, s32 n, Value v) { values.
  * text scrolls on to it.
  */
 void Message::addText(const MessageParam& param) {
-    // Declared first: the order gives the original's stack layout.
     nn::util::Vector3fType min;
     nn::util::Vector3fType max;
     nn::util::Strlcpy(m_Label, param.label != nullptr ? param.label : "<noname>", sizeof(m_Label));
@@ -1832,11 +1828,6 @@ static void RunCallback(as::Context* context, const char* decl) {
 
 namespace {
 
-/** The languages whose windows place the text at the style's second position. */
-inline bool UsesAltTextPos() {
-    return static_cast<u32>(sys::g_Language) <= 14 && ((1u << sys::g_Language) & 0x773e) != 0;
-}
-
 /** The end of the page at `text`: the start of its page break, or the character after its terminator. */
 inline const u16* FindPageEnd(const u16* text, const nn::font::Font& font) {
     nn::font::CharStrmReader reader = font.GetCharStrmReader(0);
@@ -1864,7 +1855,7 @@ inline const u16* FindPageEnd(const u16* text, const nn::font::Font& font) {
     }
 }
 
-/** The unit after the end of the line at `text` (a line feed, a page break or the terminator). */
+/** Where the line at `text` ends: behind its line feed, its page break or the terminator. */
 inline const u16* FindLineEnd(nn::font::CharStrmReader& reader, const u16* text) {
     reader.Set(text);
     for (;;) {
@@ -1900,7 +1891,7 @@ inline void TextRect(nn::font::Rectangle* rect, const nn::font::TextWriterBase<u
     writer.CalcStringRect(rect, text, length);
 }
 
-/** The width and the height of the same. */
+/** The width of `length` units of `text` printed with `writer`, in whole pixels. */
 inline s32 TextWidth(const nn::font::TextWriterBase<u16>& writer, const u16* text, s32 length) {
     nn::font::Rectangle rect;
     TextRect(&rect, writer, text, length);
@@ -1916,7 +1907,10 @@ inline s32 TextHeight(const nn::font::TextWriterBase<u16>& writer, const u16* te
 
 }  // namespace
 
-/** Where the window's text starts. */
+/**
+ * Where the window's text starts: at the style's place, with the page centred vertically and a small talk's first line
+ * centred horizontally where the message asks for it.
+ */
 void Message::calcTextPos(f32* x, f32* y) {
     const f32* srcX;
     const f32* srcY;
@@ -1994,8 +1988,6 @@ void Message::calcTextPos(f32* x, f32* y) {
                     if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
                         break;
                     }
-                    static const u16 TAG_FONT = 1;
-                    static const u16 TAG_SIZE = 2;
                     if (group == TAG_GROUP_SYSTEM && type == TAG_SIZE) {
                         f32 scale = static_cast<f32>(params[0]) * 0.01f;
                         bool plusX = writer.GetScaleX() >= 0.0f;
@@ -2132,9 +2124,8 @@ inline math::Vec2 CalcWindowScreenPos(math::Vec3 target) {
  * Gives a window that shows the text with this label its size and its place above `target` (or in the middle
  * when the target is not on screen).
  */
-// The heights are declared before the widths, here and in CalcWindowScreenPos: the order decides the registers.
 void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char* label) {
-    // The expanded text (declared first: the order gives the original's stack layout).
+    // The expanded text.
     char16_t text[0x1000];
     // A writer of the message font with its own tag processor, to measure the text.
     TagProcessor tagProcessor;
@@ -2175,18 +2166,6 @@ void CalcWindow(math::Vec2& pos, math::Vec2& size, math::Vec3 target, const char
 }
 
 /**
- * The tags of the message texts the tag processor handles: group 0 (system) type 1 (font), type 2 (size,
- * percent), type 4 (page break); group 2 type 0-2 (centre, left and right alignment up to the matching 0xf
- * end tag).
- */
-static const u16 TAG_FONT = 1;
-static const u16 TAG_SIZE = 2;
-static const u16 TAG_GROUP_ALIGN = 2;
-static const u16 TAG_ALIGN_CENTER = 0;
-static const u16 TAG_ALIGN_LEFT = 1;
-static const u16 TAG_ALIGN_RIGHT = 2;
-
-/**
  * Moves the writer's cursor to the start of the next line (nn::font::TagProcessorBase::ProcessLinefeed of the
  * SDK). It reads the context's writer again, after the rectangle's stores.
  */
@@ -2211,8 +2190,7 @@ static inline void NormalizeRect(nn::font::Rectangle* rect) {
 
 /**
  * The rectangle that a tag or a line feed takes while a text is measured: alignment, size, page break and line
- * feed. The context's writer is read at each use, and the tests stand in the order that gives the original's
- * block order.
+ * feed.
  */
 TagProcessor::Operation TagProcessor::CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
                                                     u32 code) {
@@ -2302,10 +2280,12 @@ InsertValues::InsertValues() : InsertValuesBase() {}
 /** All values empty. Defined here, not in the class: see include/msg/pm2.h. */
 PrintValues::PrintValues() : values() {}
 
-/** The language writes digits full width (Japanese, the Chinese and Korean languages). */
+/** Whether the language writes digits full width: Japanese and Chinese. */
 static inline bool FullwidthDigits() {
     s32 language = sys::g_Language;
-    return language == 0 || language == 6 || language == 11 || language == 15 || language == 16;
+    return language == nn::settings::Language_Japanese || language == nn::settings::Language_Chinese ||
+           language == nn::settings::Language_Taiwanese || language == nn::settings::Language_SimplifiedChinese ||
+           language == nn::settings::Language_TraditionalChinese;
 }
 
 /** Formats `value` as `fmt` says and writes it at `p`, in full-width digits when the language uses them; the
@@ -2332,7 +2312,7 @@ static inline char16_t* EmitNumber(char16_t* p, char16_t* out, size_t size, char
     return EmitNumber(p, out, size, buf, bufSize, fmt.c_str(), value);
 }
 
-/** Makes the first letter of `s` a small one; false when there is none. */
+/** Makes the first letter of the `len` units at `s` a small one (Dutch "IJ" as a pair); true when there is none. */
 static inline bool LowerFirstLetter(char16_t* s, s32 len) {
     s32 language = sys::g_Language;
     for (s32 i = 0; i < len; i++) {
@@ -2353,7 +2333,7 @@ static inline bool LowerFirstLetter(char16_t* s, s32 len) {
         // from i.
         s32 at = i - __builtin_constant_p(i);
         if (s[i] >= 'A' && s[i] <= 'Z') {
-            if (language == 8 && at + 1 < len && s[i] == 'I' && s[at + 1] == 'J') {
+            if (language == nn::settings::Language_Dutch && at + 1 < len && s[i] == 'I' && s[at + 1] == 'J') {
                 s[i] = 'i';
                 s[at + 1] = 'j';
             } else {
@@ -2365,7 +2345,7 @@ static inline bool LowerFirstLetter(char16_t* s, s32 len) {
     return true;
 }
 
-/** Upper-cases the first letter of `len` units at `s` (Dutch 'ij' as a pair); true when there was none. */
+/** Makes the first letter of the `len` units at `s` a capital (Dutch "ij" as a pair); true when there is none. */
 static inline bool UpperFirstLetter(char16_t* s, s32 len) {
     s32 language = sys::g_Language;
     for (s32 i = 0; i < len; i++) {
@@ -2385,7 +2365,7 @@ static inline bool UpperFirstLetter(char16_t* s, s32 len) {
         // FAKE: __builtin_constant_p is 0, as in LowerFirstLetter.
         s32 at = i - __builtin_constant_p(i);
         if (s[i] >= 'a' && s[i] <= 'z') {
-            if (language == 8 && at + 1 < len && s[i] == 'i' && s[at + 1] == 'j') {
+            if (language == nn::settings::Language_Dutch && at + 1 < len && s[i] == 'i' && s[at + 1] == 'j') {
                 s[i] = 'I';
                 s[at + 1] = 'J';
             } else {
@@ -2397,10 +2377,12 @@ static inline bool UpperFirstLetter(char16_t* s, s32 len) {
     return true;
 }
 
+/** A picture of the message font that TAG_BUTTON_ICON names, and its character. */
 struct ExpandIcon {
     const char* name;
     u16 code;
 };
+/** The pictures of TAG_BUTTON_ICON: the pad's buttons and sticks, a heart and a star. */
 static const ExpandIcon s_ExpandIcons[14] = {
     {"PAD_A", 0xe0e0},    {"PAD_B", 0xe0e1},     {"STICK", 0xe101},         {"HM", 0x2665},
     {"PAD_X_ON", 0xe0e2}, {"PAD_Y_ON", 0xe0e3},  {"PAD_Z_OFF", 0xe0e7},     {"BUTTON_L", 0xe0e4},
@@ -2408,7 +2390,7 @@ static const ExpandIcon s_ExpandIcons[14] = {
     {"AC_ON", 0x2605},    {"black_key", 0x2605},
 };
 
-/** Writes the button icon called `name` at `p`; nothing when there is none. */
+/** Writes the character of the picture called `name` at `p`; nothing when there is none. */
 static inline void LookupIcon(char16_t* p, const u16* name) {
     char name8[0x40];
     nn::util::ConvertStringUtf16NativeToUtf8(name8, 0x40, name);
@@ -2419,8 +2401,8 @@ static inline void LookupIcon(char16_t* p, const u16* name) {
             break;
         }
     }
-    // FAKE: the last icon is compared apart, as an unlikely one. The stated chance changes which values the
-    // compiler keeps in registers in ExpandText, where this is inlined.
+    // FAKE: the last icon is compared apart, as an unlikely one. The stated chance only
+    // steers the compiler in ExpandText, where this is inlined.
     if (idx == -1 && __builtin_expect_with_probability(std::strcmp(s_ExpandIcons[13].name, name8) == 0, 1, 0.009)) {
         idx = 13;
     }
@@ -2429,11 +2411,11 @@ static inline void LookupIcon(char16_t* p, const u16* name) {
     }
 }
 
-/** Writes the Yoshi's name between two tags; returns the position of the last one's parameter. */
+/** Writes the Yoshi's name in font 1, then the tag back to font 0; returns the position of its parameter. */
 static inline char16_t* EmitYoshi(char16_t* p) {
     p[0] = LMS_CHAR_TAG;
-    p[1] = 0;
-    p[2] = 1;
+    p[1] = TAG_GROUP_SYSTEM;
+    p[2] = TAG_FONT;
     p[3] = 2;
     p[4] = 1;
     char16_t* name = p + 5;
@@ -2443,13 +2425,15 @@ static inline char16_t* EmitYoshi(char16_t* p) {
     nn::util::ConvertStringUtf8ToUtf16Native(AsU16(name), 0x40, yoshi, std::strlen(yoshi));
     p = name + length;
     p[0] = LMS_CHAR_TAG;
-    p[1] = 0;
-    p[2] = 1;
+    p[1] = TAG_GROUP_SYSTEM;
+    p[2] = TAG_FONT;
     p[3] = 2;
     p[4] = 0;
     return p + 4;
 }
 
+// The labels of the articles in German (De), French (Fr), Spanish (Es) and Dutch (Nl), by the gender of the name
+// (GenderOfTag). In German 0 is masculine, 1 feminine and 2 neuter, and 3 to 5 are the plurals.
 static const char* const s_DeEinLower[6] = {"Article_ein", "Article_eine", "Article_ein"};
 static const char* const s_DeEinenUpper[6] = {"Article_Einen", "Article_Eine", "Article_Ein"};
 static const char* const s_DeEinem[6] = {"Article_einem", "Article_einer", "Article_einem",
@@ -2465,7 +2449,10 @@ static const char* const s_DeEinUpper[6] = {"Article_Ein", "Article_Eine", "Arti
 static const char* const s_DeEinenLower[6] = {"Article_einen", "Article_eine", "Article_ein",
                                              "Article_die",   "Article_die",  "Article_die"};
 
-/** The gender the group 6 tag `type` gives (`gender` for the others). */
+/**
+ * The gender that the tag `type` of the group TAG_GROUP_GRAMMAR gives a name, an index into the tables of articles;
+ * `gender` for the types that give none. These types only stand in the names; which language uses which is unknown.
+ */
 static inline s32 GenderOfTag(u16 type, s32 gender) {
     switch (type) {
     case 6: return 0;
@@ -2486,7 +2473,7 @@ static inline s32 GenderOfTag(u16 type, s32 gender) {
     }
 }
 
-/** The grammatical gender of the text with this label, from its "gender" attribute. */
+/** The grammatical gender of the text with this label, which its own tags give. */
 static inline s32 ReadGender(const char* label) {
     const u16* p = g_Manager->getText(label);
     s32 gender = 0;
@@ -2495,7 +2482,7 @@ static inline s32 ReadGender(const char* label) {
         u32 n = 1;
         if (c == LMS_CHAR_TAG) {
             n = 4 + p[3] / 2;
-            if (p[1] == 6) {
+            if (p[1] == TAG_GROUP_GRAMMAR) {
                 gender = GenderOfTag(p[2], gender);
             }
         }
@@ -2530,7 +2517,7 @@ static inline s32 GenderOfValueTag(u16 type, s32 gender) {
     }
 }
 
-/** The gender of the name a text inserts. */
+/** The grammatical gender of the text with this label, for a value of the message (ExpandText). */
 static inline s32 ReadValueGender(const char* label) {
     const u16* p = g_Manager->getText(label);
     s32 gender = 0;
@@ -2539,7 +2526,7 @@ static inline s32 ReadValueGender(const char* label) {
         u32 n = 1;
         if (c == LMS_CHAR_TAG) {
             n = 4 + p[3] / 2;
-            if (p[1] == 6) {
+            if (p[1] == TAG_GROUP_GRAMMAR) {
                 gender = GenderOfValueTag(p[2], gender);
             }
         }
@@ -2660,23 +2647,23 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
     }
     s64 nameGender = ReadGender(name.c_str());
 
-    // The tags in effect; the colors are set only when hasColor is.
-    bool shake = false;
+    // The tags in effect, written again after each page break; the colours are set only when hasColor is.
+    bool wave = false;
     u8 color0, color1, color2, color3;
     bool hasColor = false;
-    bool wave = false;
-    f32 activeFloat = 1.0f;
-    bool newlineTag = false;
+    bool shake = false;
+    f32 grow = 1.0f;
+    bool aligned = false;
     char16_t* p = out;
     u8 lower = false;
     u16 scale = 100;
     u8 upper = false;
     for (;; p++, text++) {
-        if (newlineTag && *text == '\n') {
+        if (aligned && *text == '\n') {
             text++;
             p[0] = '\n';
             p[1] = LMS_CHAR_TAG;
-            p[2] = 4;
+            p[2] = TAG_GROUP_LINE;
             p[3] = 0;
             p[4] = 0;
             p += 5;
@@ -2687,9 +2674,9 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             u16 paramUnits = text[3] / 2;
             s32 written;
             switch (text[1]) {
-            case 0:
+            case TAG_GROUP_SYSTEM:
                 switch (text[2]) {
-                case 3: {
+                case TAG_COLOR: {
                     const u8* bytes = reinterpret_cast<const u8*>(&text[4]);
                     color0 = bytes[0];
                     color1 = bytes[1];
@@ -2698,36 +2685,36 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     hasColor = true;
                     break;
                 }
-                case 2: scale = text[4]; break;
+                case TAG_SIZE: scale = text[4]; break;
                 }
                 break;
-            case 2:
-                if (text[2] < 3) {
-                    newlineTag = true;
+            case TAG_GROUP_ALIGN:
+                if (text[2] <= TAG_ALIGN_RIGHT) {
+                    aligned = true;
                 }
                 break;
-            case 3: {
+            case TAG_GROUP_VALUE: {
                 u16 type = text[2];
-                if (type == 9) {
-                    wave = TagParam<u32>(&text[4]) != 0;
-                } else if (type == 7) {
-                    std::memcpy(&activeFloat, &text[4], sizeof(f32));
-                } else if (type == 10) {
+                if (type == TAG_SHAKE) {
                     shake = TagParam<u32>(&text[4]) != 0;
+                } else if (type == TAG_GROW) {
+                    std::memcpy(&grow, &text[4], sizeof(f32));
+                } else if (type == TAG_WAVE) {
+                    wave = TagParam<u32>(&text[4]) != 0;
                 }
-                if (type == 0x11) {
+                if (type == TAG_LOWER_CASE) {
                     lower = true;
                 }
-                if (type == 0x12) {
+                if (type == TAG_UPPER_CASE) {
                     upper = true;
                 }
                 break;
             }
-            case 6: {
+            case TAG_GROUP_GRAMMAR: {
                 const u16* nameText = g_Manager->getText(name.c_str());
                 switch (sys::g_Language) {
-                case 1:
-                case 12: {
+                case nn::settings::Language_AmericanEnglish:
+                case nn::settings::Language_BritishEnglish: {
                     const char16_t* en;
                     if (g_Manager->getTextSize(name.c_str()) != 0 &&
                         (nameText[0] == 'A' || nameText[0] == 'E' || nameText[0] == 'I' || nameText[0] == 'O' ||
@@ -2738,14 +2725,14 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         en = u"a ";
                     }
                     switch (text[2]) {
-                    case 0:
+                    case TAG_ARTICLE:
                         if (nameGender == 0) {
                             for (const char16_t* a = en; *a != 0; a++) {
                                 *p++ = *a;
                             }
                         }
                         goto inserted;
-                    case 1:
+                    case TAG_ARTICLE_NAME:
                         if (nameGender == 0) {
                             for (const char16_t* a = en; *a != 0; a++) {
                                 *p++ = *a;
@@ -2755,7 +2742,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                             *p++ = *n;
                         }
                         goto inserted;
-                    case 2:
+                    case TAG_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, name.c_str(), lower != 0,
                                                           upper != 0);
                         upper = false;
@@ -2764,57 +2751,57 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     }
                     break;
                 }
-                case 3:
+                case nn::settings::Language_German:
                     switch (text[2]) {
-                    case 2:
+                    case TAG_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, name.c_str(), lower != 0,
                                                           upper != 0);
                         upper = false;
                         lower = false;
                         goto inserted;
-                    case 17:
+                    case TAG_EINEN_UPPER:
                         written = g_Manager->copyLabelCaseText(p, 100,
                                                                s_DeEinenUpper[nameGender], false, false);
                         goto copied;
-                    case 18:
+                    case TAG_EIN_UPPER_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_DeEinUpper[nameGender],
                                                           false, false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 19:
+                    case TAG_EIN_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_DeEinLower[nameGender],
                                                           false, false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 20:
+                    case TAG_EINEN_UPPER_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_DeEinenUpper[nameGender],
                                                           false, false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 21:
+                    case TAG_EINEN_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_DeEinenLower[nameGender],
                                                           false, false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 23:
+                    case TAG_EINEM:
                         written = g_Manager->copyLabelCaseText(p, 100, s_DeEinem[nameGender],
                                                                false, false);
                         goto copied;
-                    case 24:
+                    case TAG_EINEM_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_DeEinem[nameGender], false,
                                                           false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 29:
+                    case TAG_EINEM_OF:
                         written = g_Manager->copyLabelCaseText(p, 100,
                                                                s_DeEinem[subGenders[text[4]]], false, false);
                         goto copied;
-                    case 31: {
+                    case TAG_NAME_OF: {
                         s32 index = text[4];
                         p += g_Manager->copyLabelCaseText(p, 100, subLabels[index].c_str(),
                                                           lower != 0, upper != 0);
@@ -2824,36 +2811,36 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     }
                     }
                     break;
-                case 2:
-                case 13:
+                case nn::settings::Language_French:
+                case nn::settings::Language_CanadianFrench:
                     switch (text[2]) {
-                    case 2:
+                    case TAG_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, name.c_str(), lower != 0,
                                                           upper != 0);
                         upper = false;
                         lower = false;
                         goto inserted;
-                    case 3:
+                    case TAG_UN:
                         written = g_Manager->copyLabelCaseText(p, 100, s_FrLower[nameGender],
                                                                false, false);
                         goto copied;
-                    case 4:
+                    case TAG_UN_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_FrLower[nameGender], false,
                                                           false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 5:
+                    case TAG_UN_UPPER_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_FrUpper[nameGender], false,
                                                           false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 30:
+                    case TAG_UN_OF:
                         written = g_Manager->copyLabelCaseText(p, 100,
                                                                s_FrLower[subGenders[text[4]]], false, false);
                         goto copied;
-                    case 31: {
+                    case TAG_NAME_OF: {
                         s32 index = text[4];
                         p += g_Manager->copyLabelCaseText(p, 100, subLabels[index].c_str(),
                                                           lower != 0, upper != 0);
@@ -2863,8 +2850,8 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     }
                     }
                     break;
-                case 4:
-                    if (text[2] == 2) {
+                case nn::settings::Language_Italian:
+                    if (text[2] == TAG_NAME) {
                         p += g_Manager->copyLabelCaseText(p, 100, name.c_str(), lower != 0,
                                                           upper != 0);
                         upper = false;
@@ -2872,36 +2859,36 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                         goto inserted;
                     }
                     break;
-                case 5:
-                case 14:
+                case nn::settings::Language_Spanish:
+                case nn::settings::Language_LatinAmericanSpanish:
                     switch (text[2]) {
-                    case 2:
+                    case TAG_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, name.c_str(), lower != 0,
                                                           upper != 0);
                         upper = false;
                         lower = false;
                         goto inserted;
-                    case 3:
+                    case TAG_UN:
                         written = g_Manager->copyLabelCaseText(p, 100, s_EsLower[nameGender],
                                                                false, false);
                         goto copied;
-                    case 4:
+                    case TAG_UN_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_EsLower[nameGender], false,
                                                           false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 5:
+                    case TAG_UN_UPPER_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, s_EsUpper[nameGender], false,
                                                           false);
                         written =
                             g_Manager->copyLabelCaseText(p, 100, name.c_str(), false, false);
                         goto copied;
-                    case 30:
+                    case TAG_UN_OF:
                         written = g_Manager->copyLabelCaseText(p, 100,
                                                                s_EsLower[subGenders[text[4]]], false, false);
                         goto copied;
-                    case 31: {
+                    case TAG_NAME_OF: {
                         s32 index = text[4];
                         p += g_Manager->copyLabelCaseText(p, 100, subLabels[index].c_str(),
                                                           lower != 0, upper != 0);
@@ -2911,17 +2898,17 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     }
                     }
                     break;
-                case 8:
+                case nn::settings::Language_Dutch:
                     switch (text[2]) {
-                    case 26:
+                    case TAG_DE:
                         p += g_Manager->copyLabelCaseText(p, 100, s_NlDe[nameGender], false,
                                                           false);
                         goto inserted;
-                    case 27:
+                    case TAG_EEN:
                         p += g_Manager->copyLabelCaseText(p, 100, s_NlEen[nameGender], false,
                                                           false);
                         goto inserted;
-                    case 2:
+                    case TAG_NAME:
                         p += g_Manager->copyLabelCaseText(p, 100, name.c_str(), lower != 0,
                                                           upper != 0);
                         upper = false;
@@ -2932,35 +2919,35 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 }
                 break;
             }
-            case 7: {
+            case TAG_GROUP_NUMBER: {
                 switch (text[2]) {
-                case 0: {
+                case TAG_NUMBER: {
                     char buf[0x100];
                     p = EmitNumber(p, out, size, buf, sizeof(buf), "%d", firstInt);
                     goto inserted;
                 }
-                case 1:
+                case TAG_COINS:
                     if (firstInt == 1) {
                         p += g_Manager->copyLabelCaseText(p, 100, "Plural_COIN", false, false);
                         goto inserted;
                     }
                     p += g_Manager->copyLabelCaseText(p, 100, "Plural_COINS", false, false);
                     goto inserted;
-                case 2:
+                case TAG_POINTS:
                     if (firstInt == 1) {
                         p += g_Manager->copyLabelCaseText(p, 100, "Plural_POINT", false, false);
                         goto inserted;
                     }
                     p += g_Manager->copyLabelCaseText(p, 100, "Plural_POINTS", false, false);
                     goto inserted;
-                case 3:
+                case TAG_PLURAL_S:
                     if (firstInt != 1) {
                         written =
                             g_Manager->copyLabelCaseText(p, 100, "Plural_S", false, false);
                         goto copied;
                     }
                     break;
-                case 4:
+                case TAG_PLURAL_X:
                     if (firstInt != 1) {
                         written =
                             g_Manager->copyLabelCaseText(p, 100, "Plural_X", false, false);
@@ -2972,8 +2959,8 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             }
             }
             switch (text[1]) {
-            case 1:
-                if (text[2] == 9) {
+            case TAG_GROUP_CONTROL:
+                if (text[2] == TAG_BUTTON_ICON) {
                     size_t nameUnits = text[4] / 2;
                     u16 wide[0x40];
                     for (u16 k = 0; k < nameUnits; k++) {
@@ -2986,9 +2973,9 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     continue;
                 }
                 break;
-            case 3:
+            case TAG_GROUP_VALUE:
                 switch (text[2]) {
-                case 13: {
+                case TAG_GAME_VALUE: {
                     s32 kind = static_cast<u8>(text[4]);
                     s32 paramLength = text[5] / 2;
                     char paramName[0x100] = {};
@@ -3000,7 +2987,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     text += paramUnits;
                     continue;
                 }
-                case 12: {
+                case TAG_JUMP_RECORD: {
                     char buf[0x40];
                     p = EmitNumber(p, out, size, buf, 0x40, pouch::g_PouchData->renzokuJumpRecord, std::string("%d")) -
                         1;
@@ -3008,14 +2995,14 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     text += paramUnits;
                     continue;
                 }
-                case 15: {
+                case TAG_TWENTY: {
                     char buf[0x40];
                     p = EmitNumber(p, out, size, buf, 0x40, 20, std::string("%d")) - 1;
                     text += 3;
                     text += paramUnits;
                     continue;
                 }
-                case 16: {
+                case TAG_LOTTERY_NUMBER: {
                     char buf[0x40];
                     p = EmitNumber(p, out, size, buf, 0x40, pouch::g_PouchData->lottery.buynum, std::string("%04d")) -
                         1;
@@ -3023,11 +3010,11 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     text += paramUnits;
                     continue;
                 }
-                case 11: {
+                case TAG_YOSHI_NAME: {
                     if (!values.set) {
                         p[0] = LMS_CHAR_TAG;
-                        p[1] = 0;
-                        p[2] = 1;
+                        p[1] = TAG_GROUP_SYSTEM;
+                        p[2] = TAG_FONT;
                         p[3] = 2;
                         p[4] = 1;
                         p += 5;
@@ -3040,8 +3027,8 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     p += length - 1;
                     if (!values.set) {
                         p[1] = LMS_CHAR_TAG;
-                        p[2] = 0;
-                        p[3] = 1;
+                        p[2] = TAG_GROUP_SYSTEM;
+                        p[3] = TAG_FONT;
                         p[4] = 2;
                         p[5] = 0;
                         p += 5;
@@ -3050,8 +3037,8 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     text += paramUnits;
                     continue;
                 }
-                case 0:
-                case 14: {
+                case TAG_VALUE:
+                case TAG_VALUE2: {
                     s32 idx = TagParam<s32>(&text[4]);
                     s32 width = std::min(TagParam<s32>(&text[6]), 6);
                     const Value& value = values.values[idx];
@@ -3102,7 +3089,7 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                     continue;
                 }
                 default:
-                    if (sys::g_Language == 7 && text[2] == 5) {
+                    if (sys::g_Language == nn::settings::Language_Korean && text[2] == TAG_KOREAN_PARTICLE) {
                         // Korean particle: the form after a final consonant, or the one after a vowel.
                         s32 idx = TagParam<s32>(&text[4]);
                         const u16* q = &text[6];
@@ -3150,13 +3137,13 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             goto copyTag;
         copied:  // a label's text was written at p
             p += written;
-        inserted:  // p is behind the text of a tag of the groups 6 and 7
+        inserted:  // p is behind the text of a grammar or number tag
             text += 3;
             text += paramUnits;
             p--;
             continue;
         copyTag:
-            // Any other tag is copied; a reset tag restores the tags in effect.
+            // Any other tag is copied; after a page break the tags in effect are written again.
             p[1] = text[1];
             p[2] = text[2];
             p[3] = paramUnits * 2;
@@ -3165,10 +3152,10 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
             for (u16 k = 0; k < paramUnits; k++) {
                 *++p = *++src;
             }
-            if (text[1] == 0 && text[2] == 4 && hasColor) {
+            if (text[1] == TAG_GROUP_SYSTEM && text[2] == TAG_PAGE_BREAK && hasColor) {
                 p[1] = LMS_CHAR_TAG;
-                p[2] = 0;
-                p[3] = 3;
+                p[2] = TAG_GROUP_SYSTEM;
+                p[3] = TAG_COLOR;
                 p[4] = 4;
                 u8* bytes = reinterpret_cast<u8*>(&p[5]);
                 bytes[0] = color0;
@@ -3177,36 +3164,36 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
                 bytes[3] = color3;
                 p += 6;
             }
-            if (text[1] == 0 && text[2] == 4 && scale != 100) {
+            if (text[1] == TAG_GROUP_SYSTEM && text[2] == TAG_PAGE_BREAK && scale != 100) {
                 p[1] = LMS_CHAR_TAG;
-                p[2] = 0;
-                p[3] = 2;
+                p[2] = TAG_GROUP_SYSTEM;
+                p[3] = TAG_SIZE;
                 p[4] = 2;
                 p[5] = scale;
                 p += 5;
             }
-            if (text[1] == 0 && text[2] == 4 && wave) {
+            if (text[1] == TAG_GROUP_SYSTEM && text[2] == TAG_PAGE_BREAK && shake) {
                 p[1] = LMS_CHAR_TAG;
-                p[2] = 3;
-                p[3] = 9;
+                p[2] = TAG_GROUP_VALUE;
+                p[3] = TAG_SHAKE;
                 p[4] = 2;
                 p[5] = 1;
                 p += 5;
             }
-            if (text[1] == 0 && text[2] == 4 && shake) {
+            if (text[1] == TAG_GROUP_SYSTEM && text[2] == TAG_PAGE_BREAK && wave) {
                 p[1] = LMS_CHAR_TAG;
-                p[2] = 3;
-                p[3] = 10;
+                p[2] = TAG_GROUP_VALUE;
+                p[3] = TAG_WAVE;
                 p[4] = 2;
                 p[5] = 1;
                 p += 5;
             }
-            if (text[1] == 0 && text[2] == 4 && activeFloat != 1.0f) {
+            if (text[1] == TAG_GROUP_SYSTEM && text[2] == TAG_PAGE_BREAK && grow != 1.0f) {
                 p[1] = LMS_CHAR_TAG;
-                p[2] = 3;
-                p[3] = 7;
+                p[2] = TAG_GROUP_VALUE;
+                p[3] = TAG_GROW;
                 p[4] = 2;
-                std::memcpy(&p[5], &activeFloat, sizeof(f32));
+                std::memcpy(&p[5], &grow, sizeof(f32));
                 p += 5;
             }
             text = src;
@@ -3215,9 +3202,9 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
         if (ch == LMS_CHAR_TAG_END) {
             p[1] = text[1];
             p[2] = text[2];
-            if (text[1] == 2) {
-                if (text[2] < 3) {
-                    newlineTag = false;
+            if (text[1] == TAG_GROUP_ALIGN) {
+                if (text[2] <= TAG_ALIGN_RIGHT) {
+                    aligned = false;
                 }
             }
             p += 2;
@@ -3239,19 +3226,19 @@ __attribute__((noinline)) size_t ExpandText(const InsertValues& values, char16_t
 
 }  // namespace pm2
 
-/** The writer flags the group 3 tags switch (CharWriter::m_HitPlaceFlags). */
-static const u8 DRAW_FLAG_TAG_2 = 0x1;
-static const u8 DRAW_FLAG_TAG_3 = 0x2;
-static const u8 DRAW_FLAG_TAG_4 = 0x4;
-static const u8 DRAW_FLAG_TAG_9 = 0x20;
-static const u8 DRAW_FLAG_TAG_10 = 0x40;
-static const u8 DRAW_FLAG_TAG_7 = 0x80;
-static const u16 TAG_GROUP_DRAW = 3;
-static const u16 TAG_GROUP_CURSOR = 1;
-static const u16 TAG_CURSOR_SET = 0xb;
-static const u16 TAG_GROUP_LINE = 4;
+/** How a letter is drawn (nn::font::CharWriter's m_DrawFlags, which gfx::shapes::TextPane reads for each letter). */
+static const u8 LETTER_TILT = 0x1;
+static const u8 LETTER_RAINBOW = 0x2;
+static const u8 LETTER_SHADOW = 0x4;
+static const u8 LETTER_RUBY = 0x8;
+static const u8 LETTER_SHAKE = 0x20;
+static const u8 LETTER_WAVE = 0x40;
+static const u8 LETTER_GROW = 0x80;
 
-/** Carries out the tag `code` while a text is printed: colour, size, position, icons, ruby. */
+/**
+ * Carries out a tag, or a line feed, while a text is printed (`code` is the character the writer has met): the ruby,
+ * font, size and colour, the alignment, the look of the letters and the place of the cursor.
+ */
 TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u16>* context) {
     nn::font::CharStrmReader reader = context->writer->GetFont()->GetCharStrmReader(0);
     reader.Set(context->str);
@@ -3268,22 +3255,22 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
         }
         context->str = static_cast<const u16*>(reader.GetCurrentPos());
         switch (group) {
-        case TAG_GROUP_DRAW:
-            if (type == 9) {
-                context->writer->SetDrawFlags(DRAW_FLAG_TAG_9, TagParam<u32>(params) != 0);
-            } else if (type == 10) {
-                context->writer->SetDrawFlags(DRAW_FLAG_TAG_10, TagParam<u32>(params) != 0);
-            } else if (type == 7) {
+        case TAG_GROUP_VALUE:
+            if (type == TAG_SHAKE) {
+                context->writer->SetDrawFlags(LETTER_SHAKE, TagParam<u32>(params) != 0);
+            } else if (type == TAG_WAVE) {
+                context->writer->SetDrawFlags(LETTER_WAVE, TagParam<u32>(params) != 0);
+            } else if (type == TAG_GROW) {
                 if (TagParam<f32>(params) == 1.0f) {
-                    context->writer->ClearDrawFlags(DRAW_FLAG_TAG_7);
+                    context->writer->ClearDrawFlags(LETTER_GROW);
                 } else {
-                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() | DRAW_FLAG_TAG_7);
+                    context->writer->SetDrawFlagsRaw(context->writer->GetDrawFlags() | LETTER_GROW);
                 }
             }
             break;
         case TAG_GROUP_SYSTEM:
             switch (type) {
-            case 0: {
+            case TAG_RUBY: {
                 if (!m_RubyEnabled) {
                     break;
                 }
@@ -3329,7 +3316,7 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
                 f32 y = (yCur - context->writer->GetFontAscent()) +
                         g_Manager->m_RubyOffsetY * context->writer->GetFontHeight();
                 u8 oldFlags = rubyWriter.GetDrawFlags();
-                rubyWriter.SetDrawFlagsRaw(oldFlags | 0x8);
+                rubyWriter.SetDrawFlagsRaw(oldFlags | LETTER_RUBY);
                 rubyWriter.SetCursorX(x);
                 rubyWriter.SetCursorY(y);
                 rubyWriter.Print(text, rubyLen);
@@ -3365,7 +3352,7 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
                 context->writer->SetScale(oldScaleX >= 0.0f ? posScale : negScale, newScaleY);
                 break;
             }
-            case 3:
+            case TAG_COLOR:
                 context->writer->SetTextColor(TagParam<nn::util::Color4u8>(params));
                 break;
             case TAG_PAGE_BREAK:
@@ -3402,14 +3389,14 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
             }
             break;
         }
-        if (group == TAG_GROUP_CURSOR && type == TAG_CURSOR_SET) {
+        if (group == TAG_GROUP_CONTROL && type == TAG_CURSOR_POS) {
             const s32* position = &TagParam<s32>(params);
             s32 x = position[0];
             s32 y = -position[1];
             context->writer->SetCursorX(static_cast<f32>(x));
             context->writer->SetCursorY(static_cast<f32>(y));
         }
-        if (group == TAG_GROUP_LINE && type == 0) {
+        if (group == TAG_GROUP_LINE && type == TAG_LINE_START) {
             context->writer->SetCursorX(m_LineX);
         }
     } else if (code == LMS_CHAR_TAG_END) {
@@ -3417,14 +3404,14 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
         u32 type = reader.Next();
         context->str = static_cast<const u16*>(reader.GetCurrentPos());
         switch (group) {
-        case TAG_GROUP_DRAW:
-            if (type == 2) {
-                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_2);
-            } else if (type == 3) {
-                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_3);
-            } else if (type == 4) {
-                context->writer->ClearDrawFlags(DRAW_FLAG_TAG_4);
-                // The end of a ruby: back to the writer state before it.
+        case TAG_GROUP_VALUE:
+            if (type == TAG_TILT) {
+                context->writer->ClearDrawFlags(LETTER_TILT);
+            } else if (type == TAG_RAINBOW) {
+                context->writer->ClearDrawFlags(LETTER_RAINBOW);
+            } else if (type == TAG_SHADOW) {
+                context->writer->ClearDrawFlags(LETTER_SHADOW);
+                // Back to the writer as it was saved. Nothing in the game saves it.
                 if (m_SavedFont != nullptr) {
                     context->writer->SetCursorX(m_SavedCursorX);
                     context->writer->SetCursorY(m_SavedCursorY);
@@ -3450,17 +3437,14 @@ TagProcessor::Operation TagProcessor::Process(u32 code, nn::font::PrintContext<u
 
 namespace as {
 
-/**
- * Takes a script object handle as the variable's value: the TYPE_HANDLE case of setVariable, which calls it as
- * a function.
- */
+/** Takes a script object handle as the variable's value (setVariable's case TYPE_HANDLE). */
 void Variable::setHandle(const ContextHandle& handle) {
     refHandle() = handle;
 }
 
 /**
- * Copies the value of `variable`, whatever its type. The types are tested one by one, not in a switch: that
- * decides which of the setters are inlined and which stay calls as in the original.
+ * Copies the value of `variable`, whatever its type. The types are tested one by one, not in a switch: with
+ * a switch the code differs from the original.
  */
 void Variable::setVariable(const Variable& variable) {
     if (variable.isInt()) {
@@ -3515,7 +3499,7 @@ s32 CompareItemSortIndex(const void* a, const void* b) {
     return 0;
 }
 
-/** Orders two items as CompareItemSortIndex does, but last to first. */
+/** Orders two items (by index in the item table) by their names' places in the message sort table, last to first. */
 s32 CompareItemSortIndexReverse(const void* a, const void* b) {
     s16 idA = *static_cast<const s16*>(a);
     s16 idB = *static_cast<const s16*>(b);
@@ -3530,6 +3514,7 @@ s32 CompareItemSortIndexReverse(const void* a, const void* b) {
     return 0;
 }
 
+/** Makes the window for `param`: takes the style of the label, and the speaker's voice and place for the tail. */
 Message::Message(Manager* manager, const MessageParam& param)
     : m_Icons(),
       m_Manager(manager),
@@ -3590,7 +3575,7 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_ScrollFrom(0.0f),
       m_ScrollTo(0.0f),
       m_ScrollY(0.0f),
-      m_ScrollInterp(0xb),
+      m_ScrollInterp(math::MOVE_TYPE_SIN),
       m_OpenRequest(false),
       m_CloseRequest(false),
       m_StopOnFinish(false),
@@ -3599,7 +3584,7 @@ Message::Message(Manager* manager, const MessageParam& param)
       m_Rot(0.0f, 0.0f, 0.0f),
       m_Priority(false),
       m_TextColor(nn::util::Color4u8::ConstantWhite),
-      m_PrintSpeed(0x18),
+      m_PrintSpeed(24),
       m_PrintAccum(0.0f),
       m_WindowIndex(-1),
       m_Callback(param.callback),
@@ -3793,11 +3778,11 @@ Message::Message(Manager* manager, const MessageParam& param)
             if (ch == 0) {
                 break;
             }
-            if (ch == 0xf) {
+            if (ch == LMS_CHAR_TAG_END) {
                 text += 2;
-            } else if (ch == 0xe) {
+            } else if (ch == LMS_CHAR_TAG) {
                 text += 3;
-                if ((text[-2] == 1) & (text[-1] == 0)) {
+                if ((text[-2] == TAG_GROUP_CONTROL) & (text[-1] == TAG_WAIT)) {
                     hasWaitTag = true;
                 }
                 text += text[0] / 2;
@@ -3805,6 +3790,7 @@ Message::Message(Manager* manager, const MessageParam& param)
             text++;
         }
         if (!hasWaitTag) {
+            // A small talk without a pause of its own goes on after a second.
             m_PageWaitMsec = 1000;
         }
     }
@@ -3818,7 +3804,7 @@ Message::~Message() {
     if (m_VoiceHandle.isValid()) {
         snd::se::Stop(m_VoiceHandle, snd::Fade(0.0f));
     }
-    // The selection window's handle, looked up as Handle::get does.
+    // Stops the selection window that the text opened.
     // Kept (possibly original): the likely hint; without it the handle table's address is loaded later.
     if (__builtin_expect(m_SelectMessage.m_Index != util::HANDLE_INDEX_NONE, 1)) {
         util::HandleSlot& slot = util::g_HandleSlots[m_SelectMessage.m_Type][m_SelectMessage.m_Index];
@@ -3879,6 +3865,7 @@ Message::~Message() {
 
 namespace {
 
+/** The random numbers that tilt and shake the letters (gfx::shapes::TextPane::m_ShaderParams). */
 const f32 SHADER_PARAMS[0x20] = {
     -0.204906f, -0.314239f, 0.622509f,  0.874008f,  -0.632071f, 0.684859f,  -0.452685f, -0.911474f,
     -0.197121f, -0.067316f, 0.958105f,  -0.985369f, 0.420201f,  -0.682914f, 0.246397f,  0.485023f,
@@ -3886,12 +3873,14 @@ const f32 SHADER_PARAMS[0x20] = {
     -0.988523f, 0.059364f,  0.763762f,  0.49934f,   -0.301624f, 0.233806f,  -0.241339f, -0.632147f,
 };
 
+/** The paper model of a partner that speaks in a window with a face. */
 struct PeraCharaInfo {
-    const char* holder;
-    const char* locator;
+    const char* holder;   // the speaker's name
+    const char* locator;  // where the window has the model
     const char* model;
 };
 
+/** The paper models of the seven partners. */
 const PeraCharaInfo s_PeraCharaInfos[7] = {
     {"Cloud", "Lct_CLDA", "CLDA"},
     {"Barrel", "Lct_BOMB", "BOMB"},
@@ -3902,11 +3891,13 @@ const PeraCharaInfo s_PeraCharaInfos[7] = {
     {"Yoshi", "Lct_YOSB", "YOSB"},
 };
 
+/** The icon of a speaker. */
 struct SpeakerIconInfo {
-    const char* holder;
+    const char* holder;  // the speaker's name
     const char* texture;
 };
 
+/** The icons of the seven partners. */
 const SpeakerIconInfo s_SpeakerIconInfos[7] = {
     {"Cloud", "Fullbody_CLDA"},
     {"Barrel", "Fullbody_BOMB"},
@@ -3917,6 +3908,7 @@ const SpeakerIconInfo s_SpeakerIconInfos[7] = {
     {"Yoshi", "Fullbody_YOSB01"},
 };
 
+/** The front, back and spots models of the Yoshi, by its colour (pouch::PARTY_COLOR_*). */
 const char* const s_YoshiColorModels[7][3] = {
     {"YOSB", "YOSB_Back", "YOSB_Dot"},
     {"YOSBR", "YOSBR_Back", "YOSBR_Dot"},
@@ -3982,17 +3974,17 @@ inline void SetUpToge(Toge& toge) {
 
 /** Builds the window from its style: model, texts, tail, star and scissors. */
 void Message::stateCreate() {
-    if (!m_LayoutFile->isFlag(4)) {
+    if (!m_LayoutFile->isFlag(fs::File::FLAG_READY)) {
         return;
     }
     bool left = m_FaceLeft;
     bool right = m_FaceRight;
-    if ((left || right) && !m_SpeakerIconFile->isFlag(4)) {
+    if ((left || right) && !m_SpeakerIconFile->isFlag(fs::File::FLAG_READY)) {
         return;
     }
     gfx::models::DefaultObj::CreateArg arg;
     if (m_Star.m_File != nullptr) {
-        if (!m_Star.m_File->isFlag(4)) {
+        if (!m_Star.m_File->isFlag(fs::File::FLAG_READY)) {
             return;
         }
         arg.m_MemoryPoolSet = nullptr;
@@ -4064,7 +4056,7 @@ void Message::stateCreate() {
     m_PageTop = 0;
     m_TextColor = g_Manager->getTextColor(m_Label);
 
-    if (sys::g_Language == 0 && strcmp(m_Style->name, "SignBoard") == 0) {
+    if (sys::g_Language == nn::settings::Language_Japanese && strcmp(m_Style->name, "SignBoard") == 0) {
         m_AnimeLines.load(m_Label);
         m_AnimeLines.count = 0;
     }
@@ -4093,11 +4085,11 @@ void Message::stateCreate() {
 
     {
         gfx::shapes::TextPane* pane = getTextPane();
-        std::memset(pane->m_CharWork, 0, sizeof(pane->m_CharWork));
+        std::memset(pane->m_CharScales, 0, sizeof(pane->m_CharScales));
         // FAKE: the address goes through an integer, so that the compiler does not reorder the copy with the load
         // of g_Manager.
         std::memcpy(reinterpret_cast<f32*>(reinterpret_cast<uintptr_t>(getTextPane()) +
-                                           offsetof(gfx::shapes::TextPane, m_ShaderParams)),
+                                           offsetof(gfx::shapes::TextPane, m_Jitter)),
                     SHADER_PARAMS, sizeof(SHADER_PARAMS));
         TextWriter* writer = getTextWriter();
         ApplyTextStyle(writer, m_Label);
@@ -4114,7 +4106,7 @@ void Message::stateCreate() {
         case '\n':
             end = true;
             break;
-        case 0x0e: {
+        case LMS_CHAR_TAG: {
             u32 group = reader.Next();
             u32 type = reader.Next();
             u32 byteSize = reader.Next();
@@ -4122,7 +4114,7 @@ void Message::stateCreate() {
             for (u32 i = 0; i < byteSize / 2; i++) {
                 reader.Next();
             }
-            if (group == 1 && type == 0xe) {
+            if (group == TAG_GROUP_CONTROL && type == TAG_WINDOW_POS) {
                 s32 x = posArgs[0];
                 s32 y = posArgs[1];
                 m_Pos.set_x(static_cast<f32>(x));
@@ -4130,7 +4122,7 @@ void Message::stateCreate() {
             }
             break;
         }
-        case 0x0f:
+        case LMS_CHAR_TAG_END:
             reader.Next();
             reader.Next();
             break;
@@ -4150,7 +4142,7 @@ void Message::stateCreate() {
 
 namespace {
 
-/** The locator and the model file of the paper character that speaks for @p holder. */
+/** The locator and the model file of the paper model of the speaker `holder`. */
 inline void FindPeraChara(const char* holder, std::string& locName, std::string& bfresPath) {
     if (holder == nullptr) {
         return;
@@ -4167,7 +4159,7 @@ inline void FindPeraChara(const char* holder, std::string& locName, std::string&
     }
 }
 
-/** The icon texture of the speaker @p holder, or null. */
+/** The icon texture of the speaker `holder`, or null. */
 inline const char* FindSpeakerIcon(const char* holder) {
     if (holder != nullptr) {
         for (s32 i = 0; i < 7; i++) {
@@ -4238,7 +4230,7 @@ inline void SetUpFaceSmallTalk(Message& message) {
             if (!message.m_PeraChara->m_KeepsYFlipBits) {
                 message.m_PeraChara->m_YFlipBits[7] = true;
             }
-            message.m_PeraChara->m_MenuDrawMode = 3;
+            message.m_PeraChara->m_MenuDrawMode = gfx::models::DefaultObj::MENU_DRAW_MODE;
             message.m_PeraChara->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_SCRIPT;
             gfx::models::DefaultObj* window = message.m_Model;
             const char* name = locName.c_str();
@@ -4251,7 +4243,7 @@ inline void SetUpFaceSmallTalk(Message& message) {
     }
 }
 
-/** The width of the first @p length characters of @p text. */
+/** The width of the first `length` characters of `text`. */
 inline f32 CalcTextWidth(TextWriter* writer, const u16* text, s32 length) {
     nn::font::Rectangle rect = {0.0f, 0.0f, 0.0f, 0.0f};
     writer->CalcStringRect(&rect, text, length);
@@ -4360,7 +4352,7 @@ void Message::stateOpen() {
             if (ch == 0) {
                 break;
             }
-            if (ch == 0x0e) {
+            if (ch == LMS_CHAR_TAG) {
                 u32 group = reader.Next();
                 u32 type = reader.Next();
                 u32 byteSize = reader.Next();
@@ -4371,7 +4363,7 @@ void Message::stateOpen() {
                     pages++;
                 }
             }
-            if (ch == 0x0f) {
+            if (ch == LMS_CHAR_TAG_END) {
                 reader.Next();
                 reader.Next();
             }
@@ -4390,7 +4382,7 @@ void Message::stateOpen() {
             if (ch == 0 || iswprint(ch)) {
                 break;
             }
-            if (ch == 0x0e) {
+            if (ch == LMS_CHAR_TAG) {
                 u32 group = reader.Next();
                 u32 type = reader.Next();
                 u32 byteSize = reader.Next();
@@ -4401,14 +4393,14 @@ void Message::stateOpen() {
                 if (group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK) {
                     break;
                 }
-                if (group == 1 && type == 3) {
+                if (group == TAG_GROUP_CONTROL && type == TAG_SPEED) {
                     m_PrintSpeed = *speedArg;
                     if (m_PrintSpeed == 0) {
                         m_PrintAtOnce = true;
                         break;
                     }
                 }
-            } else if (ch == 0x0f) {
+            } else if (ch == LMS_CHAR_TAG_END) {
                 reader.Next();
                 reader.Next();
             }
@@ -4452,7 +4444,7 @@ static inline bool HasTextAhead(nn::font::CharStrmReader lookahead, u32 ch) {
                 for (u32 n = byteSize >> 1; n > 0; n--) {
                     lookahead.Next();
                 }
-                if (group == 0 && (type == 1 || type == 4)) {
+                if (group == TAG_GROUP_SYSTEM && (type == TAG_FONT || type == TAG_PAGE_BREAK)) {
                     return false;
                 }
                 continue;
@@ -4468,7 +4460,7 @@ static inline bool HasTextAhead(nn::font::CharStrmReader lookahead, u32 ch) {
     return true;
 }
 
-/** The small-talk voice for one printed character. */
+/** Plays the short voice of a small talk for one printed character, at the speaker's place when it has one. */
 static inline void PlaySmallTalkVoice(Message* msg) {
     std::string se = "SE_SYS_MSG_System_Mini";
     if (!msg->m_Voice.empty()) {
@@ -4493,7 +4485,7 @@ static inline void PlaySmallTalkVoice(Message* msg) {
     }
 }
 
-/** The voice of a word, played once when its text starts. */
+/** Plays the short voice of a page that is printed at once. */
 static inline void PlayShortVoice(const Message* msg) {
     if (msg->m_Voice.empty()) {
         playSe2D("SE_SYS_MSG_System_Short");
@@ -4502,7 +4494,7 @@ static inline void PlayShortVoice(const Message* msg) {
     }
 }
 
-/** Shows the page's event icons: reads the icon tags between the page's start and end. */
+/** Takes the event icons of the page from its tags up to the text printed so far, and plays the first one's sound. */
 static inline void SetUpIcons(Message& message, bool& iconSePlayed) {
     message.clearIcons();
     nn::font::CharStrmReader iconReader = font::g_Manager->m_Font.GetCharStrmReader(0);
@@ -4518,7 +4510,7 @@ static inline void SetUpIcons(Message& message, bool& iconSePlayed) {
                 for (u32 n = byteSize >> 1; n > 0; n--) {
                     iconReader.Next();
                 }
-                if (group == 1 && type == 8) {
+                if (group == TAG_GROUP_CONTROL && type == TAG_EVENT_ICON) {
                     u16 nameBytes = *params++;
                     s32 nameUnits = nameBytes >> 1;
                     const u16* textEnd = params + nameUnits;
@@ -4611,7 +4603,7 @@ static inline void SetSelectorKeyWait(ui::hud::Selector* selector, s32 keyLock, 
  * is.
  */
 static inline void SetSelectorDefaultChoice(ui::hud::Selector* selector, s32 choice) {
-    selector->m_NoDefault = choice >= 0;
+    selector->m_CanCancel = choice >= 0;
     if (choice >= 0) {
         u32 mask = selector->m_Choices;
         s32 index = -1;
@@ -4622,7 +4614,7 @@ static inline void SetSelectorDefaultChoice(ui::hud::Selector* selector, s32 cho
         }
         choice = index;
     }
-    selector->m_DefaultChoice = choice;
+    selector->m_CancelRow = choice;
 }
 
 /** Puts the cursor on row `row`, kept inside the list. */
@@ -4632,7 +4624,7 @@ static inline void SetSelectorCursorRow(ui::hud::Selector* selector, s32 row) {
     }
 }
 
-/** The list scrolls with more than six rows. */
+/** Lets the list scroll when it has more than six rows. */
 static inline void SetSelectorScrolls(ui::hud::Selector* selector) {
     selector->m_Scrolls = selector->m_RowCount > 6;
 }
@@ -4712,9 +4704,9 @@ void Message::statePrint() {
                             if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
                                  strcmp(name, "Scrap") == 0) &&
                                 !m_Skippable) {
-                                keyLock = 0x1e;
+                                keyLock = 30;
                             } else {
-                                keyLock = 0x10;
+                                keyLock = 16;
                             }
                         } else {
                             keyLock = g_Manager->m_KeyLockFrames;
@@ -4829,9 +4821,9 @@ void Message::statePrint() {
                                 if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
                                      strcmp(name, "Scrap") == 0) &&
                                     !m_Skippable) {
-                                    keyLock = 0x1e;
+                                    keyLock = 30;
                                 } else {
-                                    keyLock = 0x10;
+                                    keyLock = 16;
                                 }
                             } else {
                                 keyLock = g_Manager->m_KeyLockFrames;
@@ -4848,9 +4840,9 @@ void Message::statePrint() {
                             if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
                                  strcmp(name, "Scrap") == 0) &&
                                 !m_Skippable) {
-                                keyLock = 0x1e;
+                                keyLock = 30;
                             } else {
-                                keyLock = 0x10;
+                                keyLock = 16;
                             }
                         } else {
                             keyLock = g_Manager->m_KeyLockFrames;
@@ -4864,9 +4856,9 @@ void Message::statePrint() {
                     goto CharLoopEnd;
                 }
 
-                if (group == 1) {
+                if (group == TAG_GROUP_CONTROL) {
                     switch (type) {
-                    case 0: {
+                    case TAG_WAIT: {
                         m_NextKeyWait = false;
                         if (!m_Skip) {
                             stopTalk();
@@ -4875,27 +4867,27 @@ void Message::statePrint() {
                         }
                         goto CharLoopEnd;
                     }
-                    case 1:
+                    case TAG_STOP:
                         m_NextKeyWait = false;
                         stopTalk();
                         m_State = STATE_IDLE;
                         goto CharLoopEnd;
-                    case 2: {
+                    case TAG_CALLBACK: {
                         if (m_Callback) {
                             m_Callback(TagParam<s32>(params));
                         }
                         break;
                     }
-                    case 3: {
+                    case TAG_SPEED: {
                         s32 speed = TagParam<s32>(params);
                         printSpeed = speed < 0 ? 0x18 : speed;
                         break;
                     }
-                    case 0x11:
+                    case TAG_NO_KEY_WAIT:
                         m_NextKeyWait = false;
                         goto CharLoopEnd;
                     default:
-                        if (type == 4) {
+                        if (type == TAG_SELECT) {
                         stopTalk();
                         u16 strBytes = *params++;
                         char labelBuf[0x100] = {};
@@ -4934,7 +4926,7 @@ void Message::statePrint() {
                         goto CharLoopEnd;
                         }
                         switch (type) {
-                    case 5: {
+                    case TAG_KEY: {
                         m_NextKeyWait = false;
                         stopTalk();
                         s32 keyLock;
@@ -4943,9 +4935,9 @@ void Message::statePrint() {
                             if ((strcmp(name, "SignBoard") == 0 || strcmp(name, "Ancient") == 0 ||
                                  strcmp(name, "Scrap") == 0) &&
                                 !m_Skippable) {
-                                keyLock = 0x1e;
+                                keyLock = 30;
                             } else {
-                                keyLock = 0x10;
+                                keyLock = 16;
                             }
                         } else {
                             keyLock = g_Manager->m_KeyLockFrames;
@@ -4957,24 +4949,24 @@ void Message::statePrint() {
                         m_State = STATE_KEY;
                         goto CharLoopEnd;
                     }
-                    case 6: {
+                    case TAG_MOTION: {
                         u16 strBytes = *params++;
                         char buf[0x100] = {};
                         nn::util::ConvertStringUtf16NativeToUtf8(buf, sizeof(buf), params, strBytes >> 1);
                         lines.load(buf);
                         break;
                     }
-                    case 10:
+                    case TAG_KEY_X:
                         m_KeyX = true;
                         goto CharLoopEnd;
-                    case 0xf:
+                    case TAG_NO_CLOSE_SE:
                         m_CloseSE = "";
                         goto CharLoopEnd;
-                    case 0x10:
+                    case TAG_NO_SKIP:
                         m_Skip = false;
                         m_SkipLocked = true;
                         goto CharLoopEnd;
-                    case 0x12: {
+                    case TAG_VOICE: {
                         u16 strBytes = *params++;
                         s32 len = 0;
                         nn::util::GetLengthOfConvertedStringUtf16NativeToUtf8(&len, params, strBytes >> 1);
@@ -4991,13 +4983,13 @@ void Message::statePrint() {
                         }
                         break;
                     }
-                } else if (group == TAG_GROUP_ALIGN && type == 3) {
+                } else if (group == TAG_GROUP_ALIGN && type == TAG_ALIGN_MIDDLE) {
                     m_CenteringY = true;
                 }
                 } else if (ch == LMS_CHAR_TAG_END) {
                     u32 group = reader.Next();
                     u32 type = reader.Next();
-                    if (group == 1 && type == 0x10) {
+                    if (group == TAG_GROUP_CONTROL && type == TAG_NO_SKIP) {
                         m_SkipLocked = false;
                         goto CharLoopEnd;
                     }
@@ -5041,7 +5033,7 @@ void Message::statePrint() {
 
 namespace {
 
-/** Starts a 4-frame sinusoidal transition of the tail scale if not already targeting @p targetScale. */
+/** Lets the tail grow or shrink to `targetScale` in four frames, unless it is on its way there already. */
 inline void SetTogeScaleTarget(Toge& toge, f32 targetScale) {
     if (toge.m_ScaleTo != targetScale) {
         toge.m_ScaleFrame = 0.0f;
@@ -5052,7 +5044,7 @@ inline void SetTogeScaleTarget(Toge& toge, f32 targetScale) {
     }
 }
 
-/** Puts the screen position of the tail's target in @p screen, for the 1920x1080 layout. */
+/** Puts the screen position of the tail's target in `screen`, in the 1920 x 1080 layout; off the screen when hidden. */
 inline void CalcTargetScreenPos(Toge& toge, math::Vec3* screen) {
     static const math::Vec3 s_ScreenCenter(nn::util::Vector3f::ConstantZero);
     gfx::Camera* cam = GetCamera3d();
@@ -5072,7 +5064,7 @@ inline void CalcTargetScreenPos(Toge& toge, math::Vec3* screen) {
     }
 }
 
-/** Draws in @p color, not filled. */
+/** Lets the debug drawing use `color` and draw shapes that are not filled. */
 inline void SetDebugColor(dbg::DrawManager::Style* style, const nn::util::Color4f& color) {
     style->m_Enabled = false;
     *reinterpret_cast<nn::util::Float4*>(&style->m_Color) =
@@ -5093,13 +5085,13 @@ inline void SetTogeDebugStyle(Toge& toge, const Message& message) {
     }
 }
 
-/** Advances @p model's animation once and marks it to skip the main pass. */
+/** Advances the animation of `model` now; it is not advanced a second time in this frame. */
 inline void CalcAnimAndSkip(gfx::models::DefaultObj* model) {
     model->calcAnim();
     model->m_SkipsAnim = true;
 }
 
-/** Advances the window model's animation once and marks it to skip the main pass. */
+/** Advances the animation of the window's model now, so that its locators are where they will be drawn. */
 inline void CalcOwnerAnim(Message* owner) {
     // FAKE: an empty asm makes the compiler read the model through `owner` again.
     FAKE_VALUE(owner);
@@ -5113,6 +5105,7 @@ inline const MessageStyle* GetTogeStyle(Message* message) {
 
 }  // namespace
 
+/** The function of each state, in the order of Message::State. */
 static void (Message::* const s_StateFuncs[Message::STATE_COUNT])() = {
     &Message::stateLoad,          &Message::stateCreate,     &Message::stateReady,
     &Message::stateOpen,          &Message::stateOpenWait,   &Message::statePrint,
@@ -5126,8 +5119,9 @@ static void (Message::* const s_StateFuncs[Message::STATE_COUNT])() = {
 };
 
 /**
- * Steps the active message state, then updates the tail, star prompt, scripts, event icons, speaker talk-end
- * pose, and scissor bounds.
+ * One frame of the window: runs its state, then points the tail at the speaker, runs the star that asks for the key
+ * and the scripts of the talk animation, shows the event icon, ends the speaker's talk animation and places the
+ * area that cuts the speaker's paper model.
  */
 void Message::update() {
     if (m_Stopped) {
@@ -5238,7 +5232,7 @@ void Message::update() {
                 math::Vec3 blnWorld(WorldPosVec(toge.m_BalloonLocator->m_WorldPos));
                 math::Vec3 tailWorld(WorldPosVec(tailLoc->m_WorldPos));
                 if (!GetTogeStyle(this)->autoDepth && !GetTogeStyle(this)->fixedToge) {
-                    if (toge.m_ShownDir == 0 || toge.m_ShownDir == 1) {
+                    if (toge.m_ShownDir == Toge::DIR_UP || toge.m_ShownDir == Toge::DIR_DOWN) {
                         math::Vec3 from = blnWorld;
                         from.set_z(0.0f);
                         // FAKE: raw storage: a Vec3 would be cleared first, unlike in the original.
@@ -5264,26 +5258,26 @@ void Message::update() {
                         }
                         toge.m_DirSign = (offsetX > 0.0f) - (offsetX < 0.0f);
                         switch (toge.m_Fix) {
-                        case 2:
+                        case Toge::FIX_LEFT:
                             offset.set_x(-320.0f);
                             break;
-                        case 3:
+                        case Toge::FIX_RIGHT:
                             offset.set_x(320.0f);
                             break;
-                        case 4:
+                        case Toge::FIX_MIDDLE_LEFT:
                             offset.set_x(-200.0f);
                             break;
-                        case 5:
+                        case Toge::FIX_MIDDLE_RIGHT:
                             offset.set_x(200.0f);
                             break;
-                        case 6:
+                        case Toge::FIX_CENTER:
                             offset.set_x(0.0f);
                             break;
                         default:
                             break;
                         }
                         toge.m_TailOrders[toge.m_ShownDir]->setX(offset.get_x());
-                        if (toge.m_Shrink && toge.m_ShownDir == 1 && offset.get_x() >= 200.0f) {
+                        if (toge.m_Shrink && toge.m_ShownDir == Toge::DIR_DOWN && offset.get_x() >= 200.0f) {
                             if (toge.m_ShrinkDelay > 0) {
                                 toge.m_ShrinkDelay--;
                             } else {
@@ -5292,7 +5286,7 @@ void Message::update() {
                         } else {
                             SetTogeScaleTarget(toge, 1.0f);
                         }
-                    } else if (toge.m_ShownDir == 2 || toge.m_ShownDir == 3) {
+                    } else if (toge.m_ShownDir == Toge::DIR_LEFT || toge.m_ShownDir == Toge::DIR_RIGHT) {
                         SetTogeScaleTarget(toge, 1.0f);
                     }
                 }
@@ -5302,13 +5296,13 @@ void Message::update() {
                 f32 deg = nn::util::RadianToDegree(
                     atan2f(screenPos.get_y() - tailPos.get_y(), screenPos.get_x() - tailPos.get_x()));
                 switch (toge.m_ShownDir) {
-                case 0:
+                case Toge::DIR_UP:
                     deg -= 90.0f;
                     break;
-                case 1:
+                case Toge::DIR_DOWN:
                     deg -= 270.0f;
                     break;
-                case 2:
+                case Toge::DIR_LEFT:
                     deg -= 180.0f;
                     break;
                 default:
@@ -5320,18 +5314,18 @@ void Message::update() {
                 while (deg >= 180.0f) {
                     deg -= 360.0f;
                 }
-                if (toge.m_ShownDir == 0 || toge.m_ShownDir == 1) {
+                if (toge.m_ShownDir == Toge::DIR_UP || toge.m_ShownDir == Toge::DIR_DOWN) {
                     switch (toge.m_Fix) {
-                    case 8:
+                    case Toge::FIX_SIDE_LEFT:
                         deg = std::min(std::max(deg, -115.0f), -65.0f);
                         break;
-                    case 9:
+                    case Toge::FIX_SIDE_RIGHT:
                         deg = std::min(std::max(deg, 65.0f), 115.0f);
                         break;
-                    case 10:
-                    case 11:
-                    case 12:
-                    case 13:
+                    case Toge::FIX_UP_LEFT:
+                    case Toge::FIX_UP_RIGHT:
+                    case Toge::FIX_UP_MIDDLE_LEFT:
+                    case Toge::FIX_UP_MIDDLE_RIGHT:
                         if (deg >= 0.0f) {
                             deg = std::min(std::max(deg, 135.0f), 180.0f);
                         } else {
@@ -5343,7 +5337,7 @@ void Message::update() {
                         break;
                     }
                     tailLoc->m_Rotate->setZ(deg);
-                } else if (toge.m_ShownDir == 2 || toge.m_ShownDir == 3) {
+                } else if (toge.m_ShownDir == Toge::DIR_LEFT || toge.m_ShownDir == Toge::DIR_RIGHT) {
                     deg = std::min(std::max(deg, -25.0f), 25.0f);
                     tailLoc->m_Rotate->setZ(deg);
                 }
@@ -5470,7 +5464,7 @@ void Message::update() {
             break;
         case TARGET_CHR: {
             wld::chr::Chr* chr = m_Toge.m_TargetChr.get();
-            if (chr != nullptr && (m_Toge.m_TalkWait > 0 || chr->getModelFrame() == 0.0f)) {
+            if (chr != nullptr && (m_Toge.m_TalkWait > 0 || chr->getMainAnimeLooped() == 0.0f)) {
                 goto DoneTalkEnd;
             }
             found = chr != nullptr;
@@ -5560,7 +5554,7 @@ DoneTalkEnd:
 
 namespace {
 
-/** The SDK's VectorSinCosEst with the sine's polynomial before the cosine's, as updateToge has it. */
+/** The sine and cosine of each element of `radian`: the SDK's VectorSinCosEst, which computes the cosine first. */
 inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -5592,11 +5586,7 @@ inline void VectorSinCosEst(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x
     *pOutCos = c;
 }
 
-/**
- * The SDK's MatrixSetRotateXyz (radians about x, then y, then z), inlined into updateToge for its zero
- * rotations.
- */
-// The order of the statements decides the order of the instructions.
+/** The matrix that rotates by `radian` about x, then y, then z: the SDK's MatrixSetRotateXyz. */
 inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
     float32x4_t s, c;
     VectorSinCosEst(&s, &c, radian);
@@ -5630,7 +5620,7 @@ inline float32x4x4_t MatrixSetRotateXyz(float32x4_t radian) {
     return m;
 }
 
-/** The SDK's MatrixSetScaleRotateXyz: the same rotation with its rows times the scale. */
+/** The matrix that scales by `scale`, then rotates by `radian` about x, y and z: the SDK's MatrixSetScaleRotateXyz. */
 inline float32x4x4_t MatrixSetScaleRotateXyz(float32x4_t scale, float32x4_t radian) {
     float32x4_t s, c;
     VectorSinCosEst(&s, &c, radian);
@@ -5676,7 +5666,10 @@ inline void CalcTextSize(TextWriter* writer, const u16* text, s32 length, s32* w
     *height = static_cast<s32>(rect.bottom - rect.top);
 }
 
-/** Places the tail: points it at the target's place on the screen, and shrinks or hides it. */
+/**
+ * Places the window's model: at its target when it follows one, shaking, or out of sight for a small talk while the
+ * menu is open; then the speaker's icon and paper model in it.
+ */
 void Message::updateToge() {
     if (m_Model == nullptr) {
         return;

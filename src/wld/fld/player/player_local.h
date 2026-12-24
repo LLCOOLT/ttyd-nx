@@ -12,6 +12,24 @@ namespace wld {
 namespace fld {
 namespace player {
 
+// The attributes of the map's faces that Player::getCollisionMask changes, by what they do to Mario. The tests go
+// through a face when the mask holds one of its attributes. The *_SOLID ones stop only the form they are named after,
+// the *_THROUGH ones let only that form (or move) through.
+const u64 ATTRIBUTE_PLANE_SOLID = 1ull << 11;
+const u64 ATTRIBUTE_PLANE_THROUGH = 1ull << 29;
+const u64 ATTRIBUTE_SLIT_SOLID = 1ull << 8;
+const u64 ATTRIBUTE_SLIT_THROUGH = 1ull << 50;
+const u64 ATTRIBUTE_ROLL_SOLID = 1ull << 9;
+const u64 ATTRIBUTE_ROLL_THROUGH = 1ull << 51;
+const u64 ATTRIBUTE_SHIP_THROUGH = 1ull << 30;
+const u64 ATTRIBUTE_JABARA_JUMP_SOLID = 1ull << 42;
+const u64 ATTRIBUTE_JABARA_JUMP_THROUGH = 1ull << 55;
+const u64 ATTRIBUTE_JABARA_GRAB_THROUGH = 1ull << 24;
+const u64 ATTRIBUTE_KAITEN_HAMMER_THROUGH = 1ull << 12;
+const u64 ATTRIBUTE_KOOPA_SOLID = 1ull << 0;
+const u64 ATTRIBUTE_KOOPA_THROUGH = 1ull << 28;
+const u64 ATTRIBUTE_SLIT_OUT_SOLID = 1ull << 39;  // while g_MoveWork.slitOutTime runs
+
 namespace {
 
 /** The HUD's window is being opened (it is not hidden, and its opening runs or was asked for). */
@@ -20,7 +38,7 @@ bool IsWinOpening() {
     if (win.flags & ui::hud::WIN_HIDDEN) {
         return false;
     }
-    return (win.openTimer != 0 && win.openTimer < 200) || win.openRequested;
+    return (win.openStep != 0 && win.openStep < 200) || win.openRequested;
 }
 
 /**
@@ -71,9 +89,8 @@ __attribute__((visibility("hidden"))) bool IsKoopaSwimming(Player* player);
 __attribute__((visibility("hidden"))) bool IsMapEki04();
 
 /**
- * Bowser in the water at his height scaled by `scale` (PlayerStateManager and Run::update).
- * Not static: a file-local helper gets its `const f32&` turned into a value, loaded before the height,
- * and the multiply then takes its operands the other way round.
+ * Whether Bowser is in the water of the 2D stages at `scale` of his height (PlayerStateManager and Run::update).
+ * Not static, so that `scale` is read where the original reads it.
  */
 inline bool IsKoopaInWater(Player* player, const f32& scale) {
     if (!player->m_Koopa2D) {

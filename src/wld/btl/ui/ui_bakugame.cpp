@@ -87,7 +87,9 @@ void UIBakugame::hide() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIBakugame::setup() {
-    if (m_Base->isReady() && m_Keys[0].m_Mash->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[1].m_Mash->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[2].m_Mash->isReady() && m_Keys[2].m_Button->isReady() && m_Bomb->isReady()) {
+    if (m_Base->isReady() && m_Keys[0].m_Mash->isReady() && m_Keys[0].m_Button->isReady() &&
+        m_Keys[1].m_Mash->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[2].m_Mash->isReady() &&
+        m_Keys[2].m_Button->isReady() && m_Bomb->isReady()) {
         m_Base->createLocator("Lct_Key_Enemy");
         m_Base->createLocator("Lct_Key_Party");
         m_Base->createLocator("Lct_Key_Audience");
@@ -111,8 +113,7 @@ namespace {
 
 // One grow step of the bomb: inside the ten frames from `at`, the bomb grows from one size to the next once
 // (with its sound at the bomb) and then loops the new size.
-// FAKE: a macro instead of an inline function: the original has the four steps written out, each with a Fade of
-// its own on the stack.
+// FAKE: a macro instead of an inline function: the original has the four steps written out.
 #define GROW_BOMB(ui, ac, at, stage, grow, loop, sound)                                                             \
     do {                                                                                                          \
         s32 startFrame = (at);                                                                                    \

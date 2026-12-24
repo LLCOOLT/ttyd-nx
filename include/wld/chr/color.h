@@ -1,7 +1,7 @@
 #pragma once
 
 // wld::chr::color: the badge colours a character's model can be drawn with. The names, except the namespace
-// and SetGoldTexture, are invented after the chr natives that wrap them.
+// and SetGoldTexture, are invented after the chr script functions that wrap them.
 
 #include "types.h"
 #include "wld/chr/handle.h"

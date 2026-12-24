@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Plays a vertex animation stored in a texture on one shape of a model. */
 class VatComponent : public ModelComponent, private UtilMixin {
 public:
     // The key of the component in gfx::ModelObj::m_Components.

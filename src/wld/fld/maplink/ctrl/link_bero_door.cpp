@@ -42,13 +42,10 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
-// The access balloon the door's case shows (script chr::BalloonType_*).
-static const s32 BERO_DOOR_BALLOON = 8;
-// The hit place of a character that the case answers to, and the places of its hit it takes.
-static const s32 BERO_DOOR_HIT_TYPE = 0xd;
-static const u32 BERO_DOOR_HIT_PLACES = 0x1200c03;
+// The hit place of a character that the case answers to.
+static const s32 BERO_DOOR_HIT_PLACE = collision::hit::HIT_PLACE_BUTTON;
 
-// FAKE: a second, kept user of GetDefaultExitFunc's switch table (as in link_door.cpp).
+// FAKE: a second, kept user of the table of GetDefaultExitFunc (as in link_door.cpp).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
 /**
@@ -56,19 +53,20 @@ __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return G
  * like a bero.
  */
 void LinkBeroDoor::entry(LinkNode* link) {
-    cases::Check_Access::Param* param = new cases::Check_Access::Param(BERO_DOOR_BALLOON);
+    cases::Check_Access::Param* param = new cases::Check_Access::Param(ACTION_BALLOON_TYPE_IN);
     cases::EntryData data;
     static cases::Check_Access s_Check;
     data.m_Check = &s_Check;
     data.m_Param.reset();
     data.m_Param = cases::any_unique(param);
-    data.m_Flags = 0x20;
+    data.m_Flags = cases::Obj::FLG_LOCK;
     data.m_Name = link->nameOrNull();
     data.m_Locate = link->locateOrNull();
     data.m_Func = link->getExitFunc();
-    data.m_Type = BERO_DOOR_HIT_TYPE;
+    data.m_Type = BERO_DOOR_HIT_PLACE;
     as::ScriptHandle script = g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
-    // FAKE: dead store of the cached pointer before the assignment.
+    // FAKE: the assignment below sets this pointer again; without this store the compiler shortens the
+    // assignment.
     data.m_Script.m_Ptr = script.m_Ptr;
     data.m_Script = script;
     data.m_Callback = ExitByCase;
@@ -78,7 +76,7 @@ void LinkBeroDoor::entry(LinkNode* link) {
     const char* func = data.m_Func;
     cases::Obj* obj = g_Manager->m_CasesManager->find(name, arg, func);
     if (obj != nullptr) {
-        obj->m_TypeMask |= BERO_DOOR_HIT_PLACES;
+        obj->m_TypeMask |= BERO_HIT_PLACES;
     }
 }
 
@@ -105,6 +103,19 @@ namespace ui {
 namespace hud {
 
 namespace {
+
+/** The pages of the memo (WinWork::memoPage). */
+enum MemoPage {
+    MEMO_PAGE_QUEST = 0,      // the request from the Trouble Center
+    MEMO_PAGE_NEXT = 1,       // the fortune teller's word on the way on
+    MEMO_PAGE_STARPIECE = 2,  // the star pieces she told of
+    MEMO_PAGE_SHINE = 3,      // the shine sprites she told of
+};
+
+// Which of them can be turned to.
+const s32 MEMO_PAGES_REQUESTS = 0;  // the request alone
+const s32 MEMO_PAGES_FORTUNES = 1;  // all but the request
+const s32 MEMO_PAGES_ALL = 2;
 
 /** Plays a menu sound effect. */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
@@ -209,27 +220,27 @@ inline std::vector<std::string> MemoPageAnims(bool in) {
 /** Whether the list of the memo's page `page` has no rows; the two text pages have no list. */
 static inline bool MemoListEmpty(const WinWork* wp, s32 page) {
     switch (page) {
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return wp->memoStarPieces.empty();
-    case 3:
+    case MEMO_PAGE_SHINE:
         return wp->memoShines.empty();
     }
     return true;
 }
 
 /**
- * Whether the memo's page `page` has more than it shows: the texts of pages 0 and 1 scroll, the
+ * Whether the memo's page `page` has more than it shows: the texts of the first two scroll, the
  * star piece and shine sprite lists hold more than 8 rows.
  */
 bool winMemoCanScroll(WinWork* wp, s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return wp->memoScrollMax[0] > 0.0f;
-    case 1:
+    case MEMO_PAGE_NEXT:
         return wp->memoScrollMax[1] > 0.0f;
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return wp->memoStarPieces.size() > 8;
-    case 3:
+    case MEMO_PAGE_SHINE:
         return wp->memoShines.size() > 8;
     default:
         return false;
@@ -280,7 +291,7 @@ __attribute__((weak)) void winMemoPagesOut(WinWork* wp, s32 page) {
 
 /**
  * Shows memo page `page`: the request tip of the current request at its hint level (sliding in
- * on page 0, out on the others), and the page's scroll bar.
+ * on the request's page, out on the others), and the page's scroll bar.
  */
 void winMemoPageSet(WinWork* wp, s32 page) {
     wp->memoScroll = 0.0f;
@@ -292,24 +303,24 @@ void winMemoPageSet(WinWork* wp, s32 page) {
         // The request tips, by request and hint level.
         std::string tip = level < 1 ? "" : gor_Irai::g_HintTips[request][level - 1];
         if (tip.size() != 0) {
-            std::string anim = page != 0 ? "MainMenu_Log_Memo_Quest_Tips_Out" : "MainMenu_Log_Memo_Quest_Tips_In";
+            std::string anim = page != MEMO_PAGE_QUEST ? "MainMenu_Log_Memo_Quest_Tips_Out" : "MainMenu_Log_Memo_Quest_Tips_In";
             g_WinModel.m_LogMemo.playAnim(anim.c_str(), 3, false, false, false);
         }
     }
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         g_WinModel.m_LogMemo.setAnimFrame(9, 0.0f);
         break;
-    case 1:
+    case MEMO_PAGE_NEXT:
         g_WinModel.m_LogMemo.setAnimFrame(10, 0.0f);
         break;
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         if (wp->memoStarPieces.size() >= 9) {
             winMemoScrollBar(wp, "Lct_Scroll_Starpiece_Select", wp->memoStarPieceTop,
                              static_cast<s32>(wp->memoStarPieces.size()), 8);
         }
         break;
-    case 3:
+    case MEMO_PAGE_SHINE:
         if (wp->memoShines.size() >= 9) {
             winMemoScrollBar(wp, "Lct_Scroll_Shine_Select", wp->memoShineTop, static_cast<s32>(wp->memoShines.size()),
                              8);
@@ -323,13 +334,13 @@ void winMemoPageSet(WinWork* wp, s32 page) {
 /** The channel of the scroll arrows on memo page `page`. */
 static inline s32 MemoScrollAnim(s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return 9;
-    case 1:
+    case MEMO_PAGE_NEXT:
         return 10;
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return 11;
-    case 3:
+    case MEMO_PAGE_SHINE:
         return 12;
     default:
         return 0;
@@ -339,7 +350,7 @@ static inline s32 MemoScrollAnim(s32 page) {
 /** Whether memo page `page` is the quest's. */
 static inline bool MemoPageIsQuest(s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return true;
     default:
         return false;
@@ -349,9 +360,9 @@ static inline bool MemoPageIsQuest(s32 page) {
 /** How far the text of page `page` scrolls. */
 static inline f32 MemoScrollMax(const WinWork* wp, s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return wp->memoScrollMax[0];
-    case 1:
+    case MEMO_PAGE_NEXT:
         return wp->memoScrollMax[1];
     }
     return 0.01f;
@@ -375,25 +386,25 @@ static inline void MemoScrollBarFrames(s32 scrollTo, s32 pageHeight, s32 height,
 /** The text style of the body text on memo page `page`. */
 static inline const char* MemoBodyStyle(s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return "MainMenuLog_Memo_Quest_Body";
-    case 1:
+    case MEMO_PAGE_NEXT:
         return "MainMenuLog_Memo_Next_Body";
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return "MainMenuLog_Memo_Starpiece_Body";
-    case 3:
+    case MEMO_PAGE_SHINE:
         return "MainMenuLog_Memo_Shine_Body";
     default:
         return "";
     }
 }
 
-/** Whether the text of page `page` (0 the quest, 1 the way on) is longer than its window. */
+/** Whether the text of page `page` (the request's or the next goal's) is longer than its window. */
 static inline bool MemoTextScrolls(const WinWork* wp, s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return wp->memoScrollMax[0] > 0.0f;
-    case 1:
+    case MEMO_PAGE_NEXT:
         return wp->memoScrollMax[1] > 0.0f;
     }
     return false;
@@ -402,13 +413,13 @@ static inline bool MemoTextScrolls(const WinWork* wp, s32 page) {
 /** The height in pixels of memo page `page`'s text window. */
 static inline s32 MemoPageHeight(s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return 490;
-    case 1:
+    case MEMO_PAGE_NEXT:
         return 630;
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return 420;
-    case 3:
+    case MEMO_PAGE_SHINE:
         return 420;
     default:
         return 0;
@@ -418,13 +429,13 @@ static inline s32 MemoPageHeight(s32 page) {
 /** The scroll bar's locator on memo page `page`. */
 static inline std::string MemoScrollBarPart(s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return "Lct_Scroll_Quest";
-    case 1:
+    case MEMO_PAGE_NEXT:
         return "Lct_Scroll_Next";
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return "Lct_Scroll_Starpiece";
-    case 3:
+    case MEMO_PAGE_SHINE:
         return "Lct_Scroll_Shine";
     default:
         return "";
@@ -434,13 +445,13 @@ static inline std::string MemoScrollBarPart(s32 page) {
 /** The body text's node on memo page `page`. */
 static inline std::string MemoBodyNode(s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return "Txt_Body_Quest";
-    case 1:
+    case MEMO_PAGE_NEXT:
         return "Txt_Body_Next";
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return "Txt_Body_Starpiece";
-    case 3:
+    case MEMO_PAGE_SHINE:
         return "Txt_Body_Shine";
     default:
         return "";
@@ -450,13 +461,13 @@ static inline std::string MemoBodyNode(s32 page) {
 /** The label of the body text on memo page `page`. */
 static inline std::string MemoMessage(WinWork* wp, s32 page) {
     switch (page) {
-    case 0:
+    case MEMO_PAGE_QUEST:
         return wp->logMessage0;
-    case 1:
+    case MEMO_PAGE_NEXT:
         return wp->logMessage1;
-    case 2:
+    case MEMO_PAGE_STARPIECE:
         return wp->logMessage2;
-    case 3:
+    case MEMO_PAGE_SHINE:
         return wp->logMessage3;
     default:
         return "";
@@ -464,20 +475,20 @@ static inline std::string MemoMessage(WinWork* wp, s32 page) {
 }
 
 /**
- * The memo's main while no list has the cursor: the page turns, the text scrolls, the request
+ * The memo's update while no list has the cursor: the page turns, the text scrolls, the request
  * tip's pages turn and B closes the log's page (-2).
  */
 s32 winMemoMain(WinWork* wp) {
-    bool iri = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
-    bool noIri = !iri;
-    bool uranaisi = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
-    s32 minPage = (iri && uranaisi) ? 2 : noIri;
+    bool hasRequests = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
+    bool fortunesOnly = !hasRequests;
+    bool hasFortunes = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
+    s32 pages = (hasRequests && hasFortunes) ? MEMO_PAGES_ALL : fortunesOnly;
     f32 prevScroll = wp->memoScroll;
     s32 page = wp->memoPage;
     s32 newPage = page;
 
     if (wp->trigger & WIN_KEY_B) {
-        g_WinWork.flags |= 0x8000;
+        g_WinWork.flags |= WIN_CURSOR_HIDDEN;
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
@@ -490,7 +501,7 @@ s32 winMemoMain(WinWork* wp) {
         Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
+        explain->m_HeldByMenu = true;
         explain->m_Shown = true;
         if (wp->logVoice.isValid()) {
             snd::se::Stop(wp->logVoice, snd::Fade(0.0f));
@@ -509,25 +520,25 @@ s32 winMemoMain(WinWork* wp) {
         return -2;
     } else if (wp->stickRepeat & WIN_KEY_STICK_UP) {
         bool wrap = (wp->repeat & WIN_KEY_STICK_UP) != 0;
-        s32 topPage = 0;
-        switch (minPage) {
-        case 0:
-            newPage = 0;
+        s32 topPage = MEMO_PAGE_QUEST;
+        switch (pages) {
+        case MEMO_PAGES_REQUESTS:
+            newPage = MEMO_PAGE_QUEST;
             break;
-        case 1:
-            topPage = 1;
-            if (page <= 1) {
+        case MEMO_PAGES_FORTUNES:
+            topPage = MEMO_PAGE_NEXT;
+            if (page <= MEMO_PAGE_NEXT) {
                 if (wrap) {
-                    newPage = 3;
+                    newPage = MEMO_PAGE_SHINE;
                 }
             } else {
                 newPage = page - 1;
             }
             break;
-        case 2:
-            if (page <= 0) {
+        case MEMO_PAGES_ALL:
+            if (page <= MEMO_PAGE_QUEST) {
                 if (wrap) {
-                    newPage = 3;
+                    newPage = MEMO_PAGE_SHINE;
                 }
             } else {
                 newPage = page - 1;
@@ -543,30 +554,30 @@ s32 winMemoMain(WinWork* wp) {
         }
     } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
         bool wrap = (wp->repeat & WIN_KEY_STICK_DOWN) != 0;
-        switch (minPage) {
-        case 0:
-            newPage = 0;
+        switch (pages) {
+        case MEMO_PAGES_REQUESTS:
+            newPage = MEMO_PAGE_QUEST;
             break;
-        case 1:
-            if (page >= 3) {
+        case MEMO_PAGES_FORTUNES:
+            if (page >= MEMO_PAGE_SHINE) {
                 if (wrap) {
-                    newPage = 1;
+                    newPage = MEMO_PAGE_NEXT;
                 }
             } else {
                 newPage = page + 1;
             }
             break;
-        case 2:
-            if (page >= 3) {
+        case MEMO_PAGES_ALL:
+            if (page >= MEMO_PAGE_SHINE) {
                 if (wrap) {
-                    newPage = 0;
+                    newPage = MEMO_PAGE_QUEST;
                 }
             } else {
                 newPage = page + 1;
             }
             break;
         }
-        std::string se = newPage == 3 ? "SE_SYS_Menu_Memo_Slide_DownStop" : "SE_SYS_Menu_Memo_Slide_Down";
+        std::string se = newPage == MEMO_PAGE_SHINE ? "SE_SYS_Menu_Memo_Slide_DownStop" : "SE_SYS_Menu_Memo_Slide_Down";
         if (page != newPage) {
             snd::se::Play("", se.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
         }
@@ -577,7 +588,7 @@ s32 winMemoMain(WinWork* wp) {
         if (!MemoListEmpty(wp, page)) {
             wp->memoState = WIN_MEMO_STATE_LIST;
             g_WinModel.m_LogMemo.playAnim("MainMenu_Log_Memo_KeyAssign_Enable", 13, false, false, false);
-            if (page == 2) {
+            if (page == MEMO_PAGE_STARPIECE) {
                 winMemoStarPieceSelect(wp, wp->memoStarPieceIndex - wp->memoStarPieceRow + 1);
                 snd::se::Play("", "SE_SYS_Menu_Memo_Cursor_StarPiece", snd::Fade(0.0f), 0.0f, 1.0f);
             } else {
@@ -586,16 +597,16 @@ s32 winMemoMain(WinWork* wp) {
             }
             return 0;
         }
-    } else if (wp->stickHold & 0x100000) {
-        if ((page == 0 || page == 1) && winMemoCanScroll(wp, page)) {
+    } else if (wp->stickHold & WIN_KEY_SUBSTICK_UP) {
+        if ((page == MEMO_PAGE_QUEST || page == MEMO_PAGE_NEXT) && winMemoCanScroll(wp, page)) {
             wp->memoScrollTo = std::fmaxf(wp->memoScrollTo - 30.0f, 0.0f);
         }
-    } else if (wp->stickHold & 0x200000) {
-        if ((page == 0 || page == 1) && winMemoCanScroll(wp, page)) {
+    } else if (wp->stickHold & WIN_KEY_SUBSTICK_DOWN) {
+        if ((page == MEMO_PAGE_QUEST || page == MEMO_PAGE_NEXT) && winMemoCanScroll(wp, page)) {
             f32 max = MemoScrollMax(wp, page);
             wp->memoScrollTo = std::fminf(wp->memoScrollTo + 30.0f, max);
         }
-    } else if ((wp->trigger & 0x800) && page == 0) {
+    } else if ((wp->trigger & WIN_KEY_Y) && page == MEMO_PAGE_QUEST) {
         if (pouch::g_Switch->getGsw("GSW_IRI_NUM") >= 1) {
             std::string tip = gor_Irai::GetHintMsg();
             if (!tip.empty()) {
@@ -609,7 +620,7 @@ s32 winMemoMain(WinWork* wp) {
         }
     }
 
-    if ((newPage == 0 || newPage == 1) && MemoTextScrolls(wp, newPage)) {
+    if ((newPage == MEMO_PAGE_QUEST || newPage == MEMO_PAGE_NEXT) && MemoTextScrolls(wp, newPage)) {
         bool quest = MemoPageIsQuest(newPage);
         s32 anim = MemoScrollAnim(newPage);
         wp->memoScroll += (wp->memoScrollTo - wp->memoScroll) * 0.6f;
@@ -618,7 +629,7 @@ s32 winMemoMain(WinWork* wp) {
             g_WinModel.m_LogMemo.setAnimFrame(anim, static_cast<f32>(static_cast<s32>(scroll) % 70));
         }
 
-        s32 lines = quest ? 0 : (sys::g_Language == 3 ? 2 : 1);
+        s32 lines = quest ? 0 : (sys::g_Language == nn::settings::Language_German ? 2 : 1);
         f32 max = quest ? wp->memoScrollMax[0] : wp->memoScrollMax[1];
         if (max > 0.0f) {
             s32 pageHeight = quest ? 490 : 630;
@@ -753,7 +764,7 @@ __attribute__((always_inline)) inline void MemoShineSelect(s32 index) {
  * opening the window of the piece or sprite chosen, B giving the cursor back.
  */
 s32 winMemoListMain(WinWork* wp) {
-    bool starPiece = wp->memoPage == 2;
+    bool starPiece = wp->memoPage == MEMO_PAGE_STARPIECE;
     f32 scrollV;
     s32 index;
     s32 row;
@@ -781,7 +792,7 @@ s32 winMemoListMain(WinWork* wp) {
     s32 nextIndex;
     s32 top;
     if (wp->trigger & WIN_KEY_B) {
-        g_WinWork.flags |= 0x8000;
+        g_WinWork.flags |= WIN_CURSOR_HIDDEN;
         if (!g_WinModel.m_Fade.m_Parts.empty()) {
             g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
         }
@@ -794,7 +805,7 @@ s32 winMemoListMain(WinWork* wp) {
         Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
+        explain->m_HeldByMenu = true;
         explain->m_Shown = true;
         goto keep;
     } else if (wp->trigger & WIN_KEY_CLOSE) {
@@ -833,7 +844,7 @@ s32 winMemoListMain(WinWork* wp) {
             g_WinModel.m_LogMemo.findLocator("Lct_C_Shine");
             snd::se::Play("", "SE_SYS_Menu_Memo_Shine_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
         }
-        g_WinWork.flags |= 0x8000;
+        g_WinWork.flags |= WIN_CURSOR_HIDDEN;
         return 0;
     } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
         wp->memoState = WIN_MEMO_STATE_PAGE;
@@ -860,10 +871,10 @@ s32 winMemoListMain(WinWork* wp) {
             if (nextIndex >= count) {
                 nextIndex = 0;
             }
-        } else if (wp->stickRepeat & 0x20) {
+        } else if (wp->stickRepeat & WIN_KEY_PAD_RIGHT) {
             s32 count = static_cast<s32>(starPiece ? wp->memoStarPieces.size() : wp->memoShines.size());
             nextIndex = index + 5;
-            if ((wp->repeat & 0x20) && index == count - 1) {
+            if ((wp->repeat & WIN_KEY_PAD_RIGHT) && index == count - 1) {
                 nextIndex = 0;
             } else if (nextIndex >= count) {
                 nextIndex = count - 1;
@@ -905,7 +916,7 @@ s32 winMemoListMain(WinWork* wp) {
     const char* row1Name = starPiece ? "Lct_Btn_Starpiece_1" : "Lct_Btn_Shine_1";
     f32 height = roundf(MemoLocatorY(row2Name1) - MemoLocatorY(row1Name));
     f32 cy = height * static_cast<f32>(btnRow) - height;
-    // FAKE: keeps `cy` the first operand of the sum.
+    // FAKE: keeps `cy` first in the sum.
     FAKE_VALUE_FP(cy);
     cy += MemoLocatorY(row1Name);
     winCursorPosSet(wp, math::Vec3(cx, cy, 0.0f));
@@ -925,11 +936,11 @@ s32 winMemoListMain(WinWork* wp) {
  */
 s32 winMemoDetailMain(WinWork* wp) {
     s32 page = wp->memoPage;
-    bool starPiece = page == 2;
+    bool starPiece = page == MEMO_PAGE_STARPIECE;
     f32 max = starPiece ? wp->memoDetailScrollMax[0] : wp->memoDetailScrollMax[1];
     if (wp->trigger & WIN_KEY_B) {
         wp->memoState = WIN_MEMO_STATE_LIST;
-        g_WinWork.flags &= 0x7fff;
+        g_WinWork.flags &= static_cast<u16>(~WIN_CURSOR_HIDDEN);
         wp->memoScroll = 0.0f;
         wp->memoScrollTo = 0.0f;
         wp->memoDetailScrollMax[0] = 0.0f;
@@ -959,9 +970,9 @@ s32 winMemoDetailMain(WinWork* wp) {
         }
         return -2;
     }
-    if (wp->stickHold & 0x110040) {
+    if (wp->stickHold & (WIN_KEY_SUBSTICK_UP | WIN_KEY_STICK_UP | WIN_KEY_PAD_UP)) {
         wp->memoScrollTo = std::fmaxf(wp->memoScrollTo - 30.0f, 0.0f);
-    } else if (wp->stickHold & 0x220080) {
+    } else if (wp->stickHold & (WIN_KEY_SUBSTICK_DOWN | WIN_KEY_STICK_DOWN | WIN_KEY_PAD_DOWN)) {
         wp->memoScrollTo = std::fminf(wp->memoScrollTo + 30.0f, max);
     }
     if (!(max > 0.0f)) {
@@ -993,7 +1004,7 @@ s32 winMemoDetailMain(WinWork* wp) {
     g_WinModel.m_LogMemo.setPartAnimFrame(MemoScrollBarPart(page).c_str(), 2, ratio);
     s32 lines = static_cast<s32>(scroll / 70.0f) + MemoPageHeight(page) / 70 + 1;
     math::Vec3 pos(0.0f, scroll - 70.0f, 0.0f);
-    const char* style = page == 3 ? "MainMenuLog_Memo_Shine_Body" : "MainMenuLog_Memo_Starpiece_Body";
+    const char* style = page == MEMO_PAGE_SHINE ? "MainMenuLog_Memo_Shine_Body" : "MainMenuLog_Memo_Starpiece_Body";
     winMemoPrintText(wp, MemoBodyNode(page), MemoMessage(wp, page), pos, 1, lines,
                      style, true);
 
@@ -1055,12 +1066,12 @@ static as::string NextFortuneLabel(s32 number) {
  */
 void winMemoSetup(WinWork* wp) {
     bool hasRequests = pouch::g_Switch->getGswf("GSWF_IRI_1ST");
-    // 0 the requests alone, 1 the fortunes alone, 2 both.
+    // As one of MEMO_PAGES_*, when not both are open.
     bool fortunesOnly = !hasRequests;
     bool hasFortunes = pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST");
-    s32 pages = (hasRequests && hasFortunes) ? 2 : fortunesOnly;
+    s32 pages = (hasRequests && hasFortunes) ? MEMO_PAGES_ALL : fortunesOnly;
     wp->memoState = WIN_MEMO_STATE_PAGE;
-    wp->memoPage = 0;
+    wp->memoPage = MEMO_PAGE_QUEST;
     Layer* layer = &g_WinModel.m_LogMemo;
     wp->memoScroll = 0.0f;
     wp->memoScrollTo = 0.0f;
@@ -1085,16 +1096,16 @@ void winMemoSetup(WinWork* wp) {
     wp->logMessage1 = "";
     wp->logMessage2 = "";
     wp->logMessage3 = "";
-    wp->memoPage = pages == 1 ? 1 : 0;
+    wp->memoPage = pages == MEMO_PAGES_FORTUNES ? MEMO_PAGE_NEXT : MEMO_PAGE_QUEST;
 
     std::string anim = "MainMenu_Log_Memo_Select_" + std::to_string(wp->memoPage + 1);
     layer->playAnim(anim.c_str(), 0, false, false, false);
     layer->playAnim("MainMenu_Log_Memo_KeyAssign_Disable", 13, false, false, false);
     winMemoPagesIn(wp, wp->memoPage);
     winMemoPagesOut(wp, wp->memoPage);
-    anim = pages == 0   ? "MainMenu_Log_Memo_Open_QuestOnly"
-           : pages == 1 ? "MainMenu_Log_Memo_Open_FortuneOnly"
-                        : "MainMenu_Log_Memo_Open_All";
+    anim = pages == MEMO_PAGES_REQUESTS   ? "MainMenu_Log_Memo_Open_QuestOnly"
+           : pages == MEMO_PAGES_FORTUNES ? "MainMenu_Log_Memo_Open_FortuneOnly"
+                                          : "MainMenu_Log_Memo_Open_All";
     layer->playAnim(anim.c_str(), 1, false, false, false);
 
     // The request: its contents, client and help ("irai_contents_%02d", "irai_client_%02d",
@@ -1122,7 +1133,7 @@ void winMemoSetup(WinWork* wp) {
         s32 tipRequest = pouch::g_Switch->getGsw("GSW_IRI_NUM");
         s32 level = pouch::g_Switch->getGsw("GSW_IRI_HINT_LEVEL");
         std::string tip = level < 1 ? "" : gor_Irai::g_HintTips[tipRequest][level - 1];
-        anim = request >= 1 && tip.size() != 0 && wp->memoPage == 0 ? "MainMenu_Log_Memo_Quest_Tips_In"
+        anim = request >= 1 && tip.size() != 0 && wp->memoPage == MEMO_PAGE_QUEST ? "MainMenu_Log_Memo_Quest_Tips_In"
                                                                       : "MainMenu_Log_Memo_Quest_Tips_Out";
         layer->playAnim(anim.c_str(), 3, false, false, false);
         if (tip.size() != 0) {
@@ -1160,8 +1171,9 @@ void winMemoSetup(WinWork* wp) {
             wp->logMessage1 = next;
             // German needs two lines more.
             winMemoPrintText(wp, node, wp->logMessage1, math::Vec3(0.0f, -70.0f, 0.0f),
-                             sys::g_Language == 3 ? 2 : 1, 9, "MainMenuLog_Memo_Next_Body", true);
-            f32 offset = static_cast<f32>(sys::g_Language == 3 ? 2 : 1) * -70.0f;
+                             sys::g_Language == nn::settings::Language_German ? 2 : 1, 9, "MainMenuLog_Memo_Next_Body",
+                                 true);
+            f32 offset = static_cast<f32>(sys::g_Language == nn::settings::Language_German ? 2 : 1) * -70.0f;
             wp->memoScrollMax[1] = std::fmax(winMemoTextHeight(wp, node, next) - 630.0f + offset, 0.0f);
             hasNext = true;
         }
@@ -1255,7 +1267,7 @@ void winMemoOpen(WinWork* wp) {
         winMemoShineButtonsUpdate(wp, wp->memoShineTop);
     }
     if (wp->memoState == WIN_MEMO_STATE_LIST) {
-        if (wp->memoPage == 2) {
+        if (wp->memoPage == MEMO_PAGE_STARPIECE) {
             u32 selected = wp->memoStarPieceIndex - wp->memoStarPieceRow + 1;
             s32 cursor = g_WinWork.memoStarPieceCursor;
             if (selected >= WIN_MEMO_BUTTON_COUNT) {
@@ -1538,11 +1550,11 @@ s32 winArtGalleryOpen(WinWork* wp) {
     fs::File* art = ui::g_Manager->m_Files[2];
     if (art == nullptr) {
         wp->galleryState = WIN_ART_STATE_CHAPTER;
-        g_WinWork.flags &= ~0x8000;
+        g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
         Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
+        explain->m_HeldByMenu = true;
         explain->m_Shown = true;
     } else if (art->isFlag(fs::File::FLAG_READY)) {
         wp->galleryState = WIN_ART_STATE_LIST;
@@ -1641,7 +1653,7 @@ s32 winArtListMain(WinWork* wp) {
         Explain* explain = ui::g_Manager->m_Explain;
         explain->m_InRequested = true;
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
+        explain->m_HeldByMenu = true;
         explain->m_Shown = true;
         g_WinModel.m_LogGallery.playAnim("MainMenu_Log_Gallery_Art_Out", 1, false, false, false);
         return 0;
@@ -1655,7 +1667,7 @@ s32 winArtListMain(WinWork* wp) {
         return -2;
     }
     if (wp->trigger & WIN_KEY_A) {
-        g_WinWork.flags |= 0x8000;
+        g_WinWork.flags |= WIN_CURSOR_HIDDEN;
         wp->galleryState = WIN_ART_STATE_VIEW;
         wp->artZoomed = false;
         static const nn::util::Vector3f s_Zero = nn::util::Vector3f::ConstantZero;
@@ -1674,7 +1686,7 @@ s32 winArtListMain(WinWork* wp) {
             f32 fit;
             if (!(texWidth > 1920)) {
                 fit = 1.0f;
-                // FAKE: FAKE_BARRIER: keeps this arm as a block of its own, which the test falls into.
+                // FAKE: keeps the two cases apart, this one first.
                 FAKE_BARRIER();
             } else {
                 fit = 1920.0f / width;
@@ -1708,9 +1720,9 @@ s32 winArtListMain(WinWork* wp) {
     s32 count = wp->galleryCount;
     s32 cursor = wp->artLists[wp->artChapter].cursor;
     s32 next = cursor;
-    if (wp->stickRepeat & 0x10000) {
+    if (wp->stickRepeat & WIN_KEY_STICK_UP) {
         u32 repeat = wp->repeat;
-        if (repeat & 0x10000) {
+        if (repeat & WIN_KEY_STICK_UP) {
             winArtSeenSet(wp);
         }
         if (cursor <= 3) {
@@ -1719,15 +1731,15 @@ s32 winArtListMain(WinWork* wp) {
         } else {
             next = cursor - 4;
         }
-        if (next > cursor && !(repeat & 0x10000)) {
+        if (next > cursor && !(repeat & WIN_KEY_STICK_UP)) {
             next = cursor;
         }
         if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
-    } else if (wp->stickRepeat & 0x20000) {
+    } else if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
         u32 repeat = wp->repeat;
-        if (repeat & 0x20000) {
+        if (repeat & WIN_KEY_STICK_DOWN) {
             winArtSeenSet(wp);
         }
         next = cursor + 4;
@@ -1739,15 +1751,15 @@ s32 winArtListMain(WinWork* wp) {
                 next = count - 1;
             }
         }
-        if (next < cursor && !(repeat & 0x20000)) {
+        if (next < cursor && !(repeat & WIN_KEY_STICK_DOWN)) {
             next = cursor;
         }
         if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
-    } else if (wp->stickRepeat & 0x40000) {
+    } else if (wp->stickRepeat & WIN_KEY_STICK_LEFT) {
         u32 repeat = wp->repeat;
-        if (repeat & 0x40000) {
+        if (repeat & WIN_KEY_STICK_LEFT) {
             winArtSeenSet(wp);
         }
         s32 column = cursor - 1;
@@ -1755,21 +1767,21 @@ s32 winArtListMain(WinWork* wp) {
         if (next >= count) {
             next = count - 1;
         }
-        if (next > cursor && !(repeat & 0x40000)) {
+        if (next > cursor && !(repeat & WIN_KEY_STICK_LEFT)) {
             next = cursor;
         }
         if (cursor != next) {
             snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
         }
-    } else if (wp->stickRepeat & 0x80000) {
+    } else if (wp->stickRepeat & WIN_KEY_STICK_RIGHT) {
         u32 repeat = wp->repeat;
-        if (repeat & 0x80000) {
+        if (repeat & WIN_KEY_STICK_RIGHT) {
             winArtSeenSet(wp);
         }
         s32 row = cursor / 4;
         s32 column = cursor + 1 < count ? (cursor + 1) % 4 : 0;
         next = row * 4 + column;
-        if (next < cursor && !(repeat & 0x80000)) {
+        if (next < cursor && !(repeat & WIN_KEY_STICK_RIGHT)) {
             next = cursor;
         }
         if (cursor != next) {

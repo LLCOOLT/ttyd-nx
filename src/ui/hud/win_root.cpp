@@ -15,6 +15,7 @@
 #include "gfx/models/default_obj.h"
 #include "gfx/models/pera_chara.h"
 #include "gfx/shapes/text_pane.h"
+#include "math/interp.h"
 #include "msg/manager.h"
 #include "msg/pm2.h"
 #include "msg/text_writer.h"
@@ -52,6 +53,7 @@
 #include "wld/fld/party/manager.h"
 #include "wld/fld/party/party.h"
 #include "wld/gfx_obj.h"
+#include "wld/gfx_obj_event.h"
 #include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
@@ -63,9 +65,15 @@
 namespace ui {
 namespace hud {
 
+/** WinWork::rootTextState: the explanation line slides in from the left, scrolls on input, and slides out. */
+const s32 WIN_ROOT_TEXT_STATE_OPEN = 0;
+const s32 WIN_ROOT_TEXT_STATE_IN = 1;
+const s32 WIN_ROOT_TEXT_STATE_SHOWN = 2;
+const s32 WIN_ROOT_TEXT_STATE_CLOSE = 10;
+const s32 WIN_ROOT_TEXT_STATE_OUT = 11;
+
 /** The name of the sort window's button `index` of `count`. */
 static std::string winSortButtonName(s32 count, s32 index);
-
 
 namespace {
 
@@ -97,16 +105,16 @@ inline void SetMenuPosRef(s32 menu, const f32& x, const f32& y, f32 z) {
 }
 
 /**
- * Pushes the sheets back and puts the open tab's on top, `timer` frames from its place; then places the two
+ * Pushes the sheets back and puts the open tab's on top in state `state` (WIN_SHEET_STATE_*); then places the two
  * top sheets' menus, flips the sheets with `anim` and plays the tab's sound.
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
-__attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 timer, const char* anim) {
+__attribute__((always_inline)) inline void PushSheet(WinWork* wp, s32 state, const char* anim) {
     for (s32 i = 5; i > 0; i--) {
         wp->sheets[i] = wp->sheets[i - 1];
     }
     WinSheet& top = wp->sheets[0];
-    top.timer = timer;
+    top.state = state;
     top.menu = wp->tabs[wp->tab].menu;
     winTabSelect(wp, wp->tabs[wp->tab].menu);
     // FAKE: an empty asm hides the address of x, so that it is not worked out again after winTabSelect.
@@ -125,13 +133,13 @@ void winTabPrev(WinWork* wp) {
     if (wp->tab-- <= 0) {
         wp->tab = wp->tabCount - 1;
     }
-    PushSheet(wp, 30, "MainMenu_Common_SheetL");
+    PushSheet(wp, WIN_SHEET_STATE_PREV, "MainMenu_Common_SheetL");
 }
 
 /** Opens the tab after the open one. */
 void winTabNext(WinWork* wp) {
     wp->tab = wp->tab + 1 >= wp->tabCount ? 0 : wp->tab + 1;
-    PushSheet(wp, 20, "MainMenu_Common_SheetR");
+    PushSheet(wp, WIN_SHEET_STATE_NEXT, "MainMenu_Common_SheetR");
 }
 
 /** Sets up the menu of the open tab. */
@@ -229,19 +237,20 @@ inline void SetSortLabel(Layer* layer, const char* part, const char* node, const
 
 /** Draws the pause menu's sheets back to front; `camera` is passed on to each menu. */
 void winRootDisp(s32 camera, WinWork* wp) {
-    if (wp->state == 0) {
+    if (wp->state == WIN_STATE_OPEN) {
         return;
     }
-    // Back to front. A sheet is drawn unless it is not used (timer -1), the one in front of it is
-    // still coming in (100), or it is turning over (10, 11).
+    // Back to front. A sheet is drawn unless it is not in use, the one in front of it is in its place
+    // and covers it, or the menu is closing (then only the front one is).
     // Kept (possibly original): the loop is unrolled as in the original.
     #pragma clang loop unroll(full)
     for (s32 sheet = 5; sheet >= 0; sheet--) {
         const WinSheet& at = wp->sheets[sheet];
-        if (at.timer == -1) {
+        if (at.state == WIN_SHEET_STATE_NONE) {
             continue;
         }
-        if (sheet > 0 && (wp->sheets[sheet - 1].timer == 100 || (at.timer & ~1) == 10)) {
+        if (sheet > 0 && (wp->sheets[sheet - 1].state == WIN_SHEET_STATE_SHOWN ||
+                          (at.state & ~1) == WIN_SHEET_STATE_CLOSE)) {
             continue;
         }
         DispSheet(camera, wp, sheet);
@@ -258,7 +267,7 @@ void winRootDisp(s32 camera, WinWork* wp) {
     }
     // The cursor finger, while the menu takes input and the open sheet is in place.
     Layer& finger = g_WinModel.m_CursorFinger;
-    if ((wp->flags & WIN_CURSOR_HIDDEN) != 0 || g_WinWork.sheets[0].timer != 100) {
+    if ((wp->flags & WIN_CURSOR_HIDDEN) != 0 || g_WinWork.sheets[0].state != WIN_SHEET_STATE_SHOWN) {
         finger.hideOutOfLine();
     } else {
         if (finger.m_Model != nullptr) {
@@ -272,20 +281,13 @@ void winRootDisp(s32 camera, WinWork* wp) {
     }
 }
 
-/**
- * The pause menu's states (WinWork::state) besides the menus' (WIN_STATE_MENU + menu): opening, and choosing
- * a tab.
- */
-const s32 WIN_STATE_OPEN = 0;
-const s32 WIN_STATE_TABS = 10;
-
 namespace {
 /** The state of a tab. */
 inline s32& TabState(WinTab& t) { return t.state; }
 /** The timer of a tab. */
 inline s32& TabTimer(WinTab& t) { return t.timer; }
-/** The step of a sheet. */
-inline s32& SheetStep(WinSheet& s) { return s.step; }
+/** The timer of a sheet. */
+inline s32& SheetTimer(WinSheet& s) { return s.timer; }
 /** How many partners are in the party and not away. */
 // FAKE: the first two are counted apart, through empty asms: the original reads both flags of the first at
 // once.
@@ -379,7 +381,7 @@ static gfx::SceneDrawEvent MakeResetSceneDrawEvent(s32 arg) {
     ev.m_Param3 = 0.0f;
     ev.pad_18[0] = 0;
     ev.pad_18[1] = 0;
-    ev.m_Arg = arg;
+    ev.m_ParamCount = arg;
     return ev;
 }
 
@@ -412,7 +414,7 @@ s32 winRootMain(WinWork* wp) {
     case WIN_STATE_OPEN: {
         wld::GfxObj* gfxObj = g_Wld->m_GfxObj;
         {
-            // FAKE: the hiding and the renderer sit in m_Arg's initializer, as in winSettingBrightOpen.
+            // FAKE: the hiding and the renderer sit in m_ParamCount's initializer, as in winSettingBrightOpen.
             gfx::Renderer* renderer;
             gfx::SceneDrawEvent ev = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {},
                                       (gfxObj->m_Scenes[0].m_Scene2dEarly->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT,
@@ -424,8 +426,8 @@ s32 winRootMain(WinWork* wp) {
             ev.m_Param1 = 0.0f;
             ev.m_Param2 = 0.75f;
             ev.m_Param3 = 0.0f;
-            ev.m_Arg = 6;
-            renderer->sendEvent(0xe, &ev);
+            ev.m_ParamCount = 6;
+            renderer->sendEvent(gfx::Renderer::EVENT_BLUR, &ev);
         }
         f32 volume = snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f;
         snd::g_GogoS->PauseMenuIn(0.0f, volume);
@@ -436,7 +438,7 @@ s32 winRootMain(WinWork* wp) {
         wp->tabs[0].menu = WIN_MENU_MARIO;
         wp->tabs[0].x = 1000.0f;
         wp->tabs[0].y = 1000.0f;
-        wp->tabs[0].state = 0;
+        wp->tabs[0].state = WIN_TAB_STATE_OPEN;
         wp->tabs[0].msg = s_TabMsgs[WIN_MENU_MARIO];
         wp->tabCount = 1;
 
@@ -451,7 +453,7 @@ s32 winRootMain(WinWork* wp) {
             t.menu = WIN_MENU_PARTY;
             t.x = 1000.0f;
             t.y = 1000.0f;
-            t.state = 0;
+            t.state = WIN_TAB_STATE_OPEN;
             t.msg = s_TabMsgs[WIN_MENU_PARTY];
             wp->tabCount++;
         }
@@ -460,7 +462,7 @@ s32 winRootMain(WinWork* wp) {
             t.menu = WIN_MENU_ITEM;
             t.x = 1000.0f;
             t.y = 1000.0f;
-            t.state = 0;
+            t.state = WIN_TAB_STATE_OPEN;
             t.msg = s_TabMsgs[WIN_MENU_ITEM];
             wp->tabCount++;
         }
@@ -469,7 +471,7 @@ s32 winRootMain(WinWork* wp) {
             t.menu = WIN_MENU_BADGE;
             t.x = 1000.0f;
             t.y = 1000.0f;
-            t.state = 0;
+            t.state = WIN_TAB_STATE_OPEN;
             t.msg = s_TabMsgs[WIN_MENU_BADGE];
             wp->tabCount++;
         }
@@ -477,7 +479,7 @@ s32 winRootMain(WinWork* wp) {
             WinTab& t = wp->tabs[wp->tabCount];
             t.menu = WIN_MENU_LOG;
             t.x = 1000.0f;
-            t.state = 0;
+            t.state = WIN_TAB_STATE_OPEN;
             t.y = 1000.0f;
             t.msg = s_TabMsgs[WIN_MENU_LOG];
             wp->tabCount++;
@@ -485,7 +487,7 @@ s32 winRootMain(WinWork* wp) {
         {
             WinTab& t = wp->tabs[wp->tabCount];
             t.menu = WIN_MENU_SETTING;
-            t.state = 0;
+            t.state = WIN_TAB_STATE_OPEN;
             __builtin_memcpy(&t.x, &s_Away, sizeof(s_Away));
             t.msg = s_TabMsgs[WIN_MENU_SETTING];  // BUG: one past the end
             wp->tabCount++;
@@ -501,7 +503,7 @@ s32 winRootMain(WinWork* wp) {
         // Kept (possibly original): the loop is unrolled as in the original.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
-            wp->sheets[i].timer = -1;
+            wp->sheets[i].state = WIN_SHEET_STATE_NONE;
             wp->sheets[i].menu = -1;
         }
         // FAKE: hides the address of x, as in PushSheet.
@@ -509,13 +511,13 @@ s32 winRootMain(WinWork* wp) {
         FAKE_VALUE(sheetX);
         wp->sheets[0].x = 0.0f;
         wp->sheets[0].y = 0.0f;
-        wp->sheets[0].timer = 0;
+        wp->sheets[0].state = WIN_SHEET_STATE_OPEN;
         wp->sheets[0].menu = wp->tabs[wp->tab].menu;
         winTabSelect(wp, wp->tabs[wp->tab].menu);
         SetMenuPosRef(wp->sheets[0].menu, *sheetX, wp->sheets[0].y, 0.0f);
         SetMenuPosRef(wp->sheets[1].menu, wp->sheets[1].x, wp->sheets[1].y, -50.0f);
 
-        menuTextState = 0;
+        menuTextState = WIN_ROOT_TEXT_STATE_OPEN;
         __builtin_memcpy(&menuTextX, &s_Away, sizeof(s_Away));
         wp->menuText = "";
         wp->reserved_230 = 0;
@@ -534,7 +536,7 @@ s32 winRootMain(WinWork* wp) {
         winBadgeListMake(wp);
         winLogListMake(wp);
         winSettingSetup(wp);
-        wp->sortBusy = 0;
+        wp->sortState = WIN_SORT_STATE_CLOSED;
         cursorPosY = 300.0f;
         wp->sortX = -1000.0f;
         wp->sortY = -1000.0f;
@@ -577,15 +579,15 @@ s32 winRootMain(WinWork* wp) {
         wp->rootStarted = true;
         break;
     }
-    case 100:
-        if (wp->sheets[wp->tab].timer == 100) {
+    case WIN_STATE_SHEET_IN:
+        if (wp->sheets[wp->tab].state == WIN_SHEET_STATE_SHOWN) {
             wp->state = WIN_STATE_TABS;
         }
         break;
     case WIN_STATE_TABS:
         if (wp->trigger & (WIN_KEY_B | WIN_KEY_CLOSE)) {
-            if (wp->sheets[0].timer == 100) {
-                wp->state = 20;
+            if (wp->sheets[0].state == WIN_SHEET_STATE_SHOWN) {
+                wp->state = WIN_STATE_CLOSE;
             }
         } else if (wp->trigger & WIN_KEY_A) {
             winTabInit(wp);
@@ -620,16 +622,16 @@ s32 winRootMain(WinWork* wp) {
             break;
         case WIN_STATE_MENU + WIN_MENU_SETTING:
             switch (wp->settingState) {
-            case 0:
+            case WIN_SETTING_STATE_PAGE:
                 result = winSettingMain(wp);
                 break;
-            case 1:
+            case WIN_SETTING_STATE_VIBE:
                 result = winSettingVibeMain(wp);
                 break;
-            case 2:
+            case WIN_SETTING_STATE_BRIGHT:
                 result = winSettingBrightMain(wp);
                 break;
-            case 3:
+            case WIN_SETTING_STATE_TITLEBACK:
                 winSettingTitleBackMain(wp);
                 break;
             }
@@ -654,7 +656,7 @@ s32 winRootMain(WinWork* wp) {
             }
             break;
         case -2:
-            wp->state = 20;
+            wp->state = WIN_STATE_CLOSE;
             wp->flags &= ~WIN_DIRECT_OPEN;
             break;
         case 1:
@@ -667,11 +669,12 @@ s32 winRootMain(WinWork* wp) {
         }
         break;
     }
-    case 20: {
+    case WIN_STATE_CLOSE: {
         winMenuOut(wp);
         wld::GfxObj* gfxObj = g_Wld->m_GfxObj;
         gfx::g_Manager->m_Renderer->sendEvent(
-            0xe, &static_cast<const gfx::SceneDrawEvent&>(MakeResetSceneDrawEvent(1)));
+            gfx::Renderer::EVENT_BLUR,
+            &static_cast<const gfx::SceneDrawEvent&>(MakeResetSceneDrawEvent(1)));
         gfxObj->m_Scenes[0].m_Scene2dEarly->setHiddenByScript(gfxObj->m_SceneIndex);
         gfxObj->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfxObj->m_SceneIndex ^ 1);
         if (wp->partyChanged == 0) {
@@ -702,14 +705,14 @@ s32 winRootMain(WinWork* wp) {
         }
 
         for (s32 i = 0; i < wp->tabCount; i++) {
-            TabState(wp->tabs[i]) = 10;
+            TabState(wp->tabs[i]) = WIN_TAB_STATE_CLOSE;
         }
         // Kept (possibly original): the loop is unrolled as in the original.
         #pragma clang loop unroll(full)
         for (s32 i = 0; i < 6; i++) {
-            wp->sheets[i].timer = 10;
+            wp->sheets[i].state = WIN_SHEET_STATE_CLOSE;
         }
-        menuTextState = 10;
+        menuTextState = WIN_ROOT_TEXT_STATE_CLOSE;
         s32 musicCount = 0;
         const std::string* badges = pouch::g_PouchData->equipBadges;
         for (s32 i = 0; i < pouch::BADGE_COUNT; i++) {
@@ -727,7 +730,7 @@ s32 winRootMain(WinWork* wp) {
         wp->state++;
         break;
     }
-    case 21: {
+    case WIN_STATE_CLOSING: {
         if (!g_WinModel.m_Common.m_Parts.empty()) {
             gfx::ModelAnim* anim = g_WinModel.m_Common.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && !anim->isEnd()) {
@@ -771,33 +774,33 @@ s32 winRootMain(WinWork* wp) {
     for (s32 i = 0; i < 6; i++) {
         WinTab& tab = wp->tabs[i];
         switch (TabState(tab)) {
-        case 0:
+        case WIN_TAB_STATE_OPEN:
             tab.x = static_cast<f32>(i) * 105.0f - 205.0f;
             tab.y = 300.0f;
             TabTimer(tab) = i * 4;
-            TabState(tab) = 1;
+            TabState(tab) = WIN_TAB_STATE_WAIT_IN;
             break;
-        case 1:
-        case 11:
+        case WIN_TAB_STATE_WAIT_IN:
+        case WIN_TAB_STATE_WAIT_OUT:
             TabTimer(tab) -= static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (TabTimer(tab) < 0) {
                 TabTimer(tab) = 0;
                 TabState(tab)++;
             }
             break;
-        case 2:
-            tab.y = IntplValue(300.0f, 185.0f, 11, TabTimer(tab), 10, false);
+        case WIN_TAB_STATE_IN:
+            tab.y = IntplValue(300.0f, 185.0f, math::MOVE_TYPE_SIN, TabTimer(tab), 10, false);
             TabTimer(tab) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (TabTimer(tab) >= 11) {
                 TabState(tab)++;
             }
             break;
-        case 10:
+        case WIN_TAB_STATE_CLOSE:
             TabTimer(tab) = 16 - i * 4;
-            TabState(tab) = 11;
+            TabState(tab) = WIN_TAB_STATE_WAIT_OUT;
             break;
-        case 12:
-            tab.y = IntplValue(180.0f, 300.0f, 11, TabTimer(tab), 10, false);
+        case WIN_TAB_STATE_OUT:
+            tab.y = IntplValue(180.0f, 300.0f, math::MOVE_TYPE_SIN, TabTimer(tab), 10, false);
             TabTimer(tab) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
             if (TabTimer(tab) >= 11) {
                 TabState(tab)++;
@@ -808,77 +811,77 @@ s32 winRootMain(WinWork* wp) {
 
     for (s32 i = 0; i < 6; i++) {
         WinSheet& sheet = wp->sheets[i];
-        switch (sheet.timer) {
-        case 0:
-            SheetStep(sheet) = 0;
-            sheet.timer = 1;
+        switch (sheet.state) {
+        case WIN_SHEET_STATE_OPEN:
+            SheetTimer(sheet) = 0;
+            sheet.state = WIN_SHEET_STATE_OPENING;
             break;
-        case 1:
-            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-            if (SheetStep(sheet) >= 31) {
+        case WIN_SHEET_STATE_OPENING:
+            SheetTimer(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+            if (SheetTimer(sheet) >= 31) {
                 winSheetIn(i);
-                sheet.timer = 100;
+                sheet.state = WIN_SHEET_STATE_SHOWN;
             }
             break;
-        case 10:
-            SheetStep(sheet) = 0;
-            sheet.timer = 11;
+        case WIN_SHEET_STATE_CLOSE:
+            SheetTimer(sheet) = 0;
+            sheet.state = WIN_SHEET_STATE_CLOSING;
             break;
-        case 11:
-            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-            if (SheetStep(sheet) > 16) {
-                sheet.timer = -1;
+        case WIN_SHEET_STATE_CLOSING:
+            SheetTimer(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+            if (SheetTimer(sheet) > 16) {
+                sheet.state = WIN_SHEET_STATE_NONE;
             }
             break;
-        case 20:
-            SheetStep(sheet) = 0;
-            sheet.timer = 21;
+        case WIN_SHEET_STATE_NEXT:
+            SheetTimer(sheet) = 0;
+            sheet.state = WIN_SHEET_STATE_NEXT_TURNING;
             break;
-        case 21:
-            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-            if (SheetStep(sheet) >= 25) {
+        case WIN_SHEET_STATE_NEXT_TURNING:
+            SheetTimer(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+            if (SheetTimer(sheet) >= 25) {
                 winSheetIn(i);
-                sheet.timer = 100;
+                sheet.state = WIN_SHEET_STATE_SHOWN;
             }
             break;
-        case 30:
-            SheetStep(sheet) = 0;
-            sheet.timer = 31;
+        case WIN_SHEET_STATE_PREV:
+            SheetTimer(sheet) = 0;
+            sheet.state = WIN_SHEET_STATE_PREV_TURNING;
             break;
-        case 31:
-            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-            if (SheetStep(sheet) >= 25) {
+        case WIN_SHEET_STATE_PREV_TURNING:
+            SheetTimer(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+            if (SheetTimer(sheet) >= 25) {
                 winSheetIn(i);
-                sheet.timer = 100;
+                sheet.state = WIN_SHEET_STATE_SHOWN;
             }
             break;
-        case 40:
-            SheetStep(sheet) = 0;
-            sheet.timer = 41;
+        case WIN_SHEET_STATE_AWAY:
+            SheetTimer(sheet) = 0;
+            sheet.state = WIN_SHEET_STATE_AWAY_TURNING;
             break;
-        case 41:
-            SheetStep(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
-            if (SheetStep(sheet) >= 17) {
-                sheet.timer = -1;
+        case WIN_SHEET_STATE_AWAY_TURNING:
+            SheetTimer(sheet) += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+            if (SheetTimer(sheet) >= 17) {
+                sheet.state = WIN_SHEET_STATE_NONE;
             }
             break;
         }
     }
 
     switch (menuTextState) {
-    case 0:
+    case WIN_ROOT_TEXT_STATE_OPEN:
         menuTextX = -1920.0f;
         menuTextY = -170.0f;
-        menuTextState = 1;
+        menuTextState = WIN_ROOT_TEXT_STATE_IN;
         menuTextTimer = 0;
         break;
-    case 1:
-        menuTextX = IntplValue(-1920.0f, 0.0f, 11, menuTextTimer++, 16, false);
+    case WIN_ROOT_TEXT_STATE_IN:
+        menuTextX = IntplValue(-1920.0f, 0.0f, math::MOVE_TYPE_SIN, menuTextTimer++, 16, false);
         if (menuTextTimer >= 17) {
             menuTextState++;
         }
         break;
-    case 2: {
+    case WIN_ROOT_TEXT_STATE_SHOWN: {
         u32 stick = pouch::g_PouchData->stickTrigger;
         if (stick & WIN_KEY_SUBSTICK_UP) {
             wp->menuTextLine -= 2;
@@ -892,12 +895,12 @@ s32 winRootMain(WinWork* wp) {
         }
         break;
     }
-    case 10:
-        menuTextState = 11;
+    case WIN_ROOT_TEXT_STATE_CLOSE:
+        menuTextState = WIN_ROOT_TEXT_STATE_OUT;
         menuTextTimer = 0;
         break;
-    case 11:
-        menuTextX = IntplValue(0.0f, -1920.0f, 11, menuTextTimer++, 16, false);
+    case WIN_ROOT_TEXT_STATE_OUT:
+        menuTextX = IntplValue(0.0f, -1920.0f, math::MOVE_TYPE_SIN, menuTextTimer++, 16, false);
         if (menuTextTimer >= 17) {
             menuTextState++;
         }
@@ -925,8 +928,8 @@ s32 winRootMain(WinWork* wp) {
     }
     winLogMain2(wp);
 
-    switch (wp->sortBusy) {
-    case 1: {
+    switch (wp->sortState) {
+    case WIN_SORT_STATE_OPENING: {
         Layer* sort = g_Manager->findBind("Wdw_Sort");
         if (sort != nullptr) {
             bool ended = sort->m_Parts.empty();
@@ -936,13 +939,13 @@ s32 winRootMain(WinWork* wp) {
             }
             if (ended) {
                 g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
-                wp->sortBusy = 2;
+                wp->sortState = WIN_SORT_STATE_OPEN;
             }
         }
         winSortMain(wp, 0, 0);
         break;
     }
-    case 2:
+    case WIN_SORT_STATE_OPEN:
         u32 repeat = wp->stickRepeat;
         winSortMain(wp, wp->trigger, repeat);
         break;
@@ -956,10 +959,10 @@ s32 winRootMain(WinWork* wp) {
         f32 toX = wp->sortToX;
         f32 toY = wp->sortToY;
         f32 sortY = wp->sortY;
-        // FAKE: an empty asm: it decides which registers the two places get.
+        // FAKE: an empty asm, which only steers the compiler.
         FAKE_VALUE_FP(sortY);
         f32 sortX = wp->sortX;
-        if (state < 20) {
+        if (state < WIN_STATE_CLOSE) {
             f32 x = wp->cursorX;
             f32 y = wp->cursorY;
             if (!(wp->flags & WIN_DIRECT_OPEN)) {
@@ -1801,7 +1804,7 @@ __attribute__((noinline)) void winSortClose(WinWork* wp) {
 
 /** Closes the sort window once it is done; returns whether it is still open. */
 bool winSortCheck(WinWork* wp) {
-    s32 busy = wp->sortBusy;
+    s32 busy = wp->sortState;
     if (busy == 0) {
         SortCloseBody();
     }
@@ -1889,7 +1892,7 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
     wp->sortToY = y;
     g_WinWork.flags |= WIN_CURSOR_HIDDEN;
     wp->sortX = -1000.0f;
-    wp->sortBusy = 1;
+    wp->sortState = WIN_SORT_STATE_OPENING;
     Layer* sort = g_Manager->findBind("Wdw_Sort");
     if (sort == nullptr) {
         return;
@@ -1917,7 +1920,6 @@ void winSortEntry(WinWork* wp, s32 kind, f32 x, f32 y) {
         }
         sort->playPartAnim(name, checkAnim, 1, false, false, false);
     }
-    // Called here, not through PlayMenuSe: that would change the original's stack layout.
     snd::se::Play("", "SE_SYS_Menu_Sort_In", snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
@@ -1967,7 +1969,7 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
                 g_WinWork.flags |= WIN_CURSOR_HIDDEN;
             }
         }
-        wp->sortBusy = 0;
+        wp->sortState = WIN_SORT_STATE_CLOSED;
         wp->sortToX = -600.0f;
     } else if (repeat & WIN_KEY_STICK_UP) {
         if (cursor != 0) {
@@ -2007,10 +2009,10 @@ void winSortMain(WinWork* wp, u32 trigger, u32 repeat) {
         }
         sorted = true;
     } else if (trigger & WIN_KEY_CLOSE) {
-        wp->sortBusy = 0;
+        wp->sortState = WIN_SORT_STATE_CLOSED;
         wp->sortToX = -600.0f;
     }
-    if (wp->sortBusy != 0) {
+    if (wp->sortState != WIN_SORT_STATE_CLOSED) {
         s32 selected = wp->sortCursor;
         std::string chosen = winSortButtonName(wp->sortCount, selected);
         Layer* sort = g_Manager->findBind("Wdw_Sort");

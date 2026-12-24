@@ -19,8 +19,8 @@ void ProbeTranslateComponent::calc() {
         return;
     }
     Renderer* renderer = g_Manager->m_Renderer;
-    if (renderer->m_ProbeFollowMode != 0) {
-        if (renderer->m_ProbeFollowMode == 1) {
+    if (renderer->m_ProbeFollowMode != Renderer::PROBE_FOLLOW_NOTHING) {
+        if (renderer->m_ProbeFollowMode == Renderer::PROBE_FOLLOW_LOCATOR) {
             // FAKE: the locator's position is copied as a whole vector, with the number behind it.
             renderer->m_ProbeFollowPosition = *reinterpret_cast<const nn::util::Vector3fType*>(&m_Locator->m_WorldPos);
         }

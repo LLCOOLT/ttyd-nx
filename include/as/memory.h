@@ -1,5 +1,7 @@
 #pragma once
 
+// The script system's memory functions: the size-class pools in front of the heaps (src/as.cpp).
+
 #include <stddef.h>
 
 #include "types.h"
@@ -7,8 +9,7 @@
 namespace as {
 
 /**
- * General-purpose allocation for the script system: the default heap, 16-byte aligned. Defined with
- * as::FastAlloc and as::File.
+ * General-purpose allocation for the script system: the default heap, 16-byte aligned.
  */
 void* Alloc(size_t size);
 void Free(void* ptr);

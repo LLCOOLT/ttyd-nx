@@ -14,6 +14,7 @@ namespace gfx {
 
 class ColorBuffer;
 
+/** Draws one shape of a model as a preview of the screen correction. */
 class LdrCorrectionComponent : public ModelComponent {
 public:
     LdrCorrectionComponent();

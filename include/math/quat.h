@@ -105,8 +105,9 @@ public:
         return Quat(nn::util::neon::VectorLerp(a._v, b._v, t));
     }
 
-    /** Spherical interpolation and spherical cubic interpolation through `b` and `c`. */
+    /** The rotation `t` of the way from `a` to `b`, the shorter way round. */
     static Quat Slerp(const Quat& a, const Quat& b, f32 t);
+    /** The spherical spline from `a` (t = 0) to `d` (t = 1) with the control rotations `b` and `c`. */
     static Quat Squad(const Quat& a, const Quat& b, const Quat& c, const Quat& d, f32 t);
     /** The rotation by roll (z), then pitch (x), then yaw (y), in radians. */
     static Quat FromYawPitchRoll(f32 yaw, f32 pitch, f32 roll);
@@ -115,7 +116,7 @@ public:
     static Quat FromEulerianAngle(f32 yaw, f32 pitch, f32 roll);
     static Quat FromEulerianAngle(const Vec3& rot);
 
-    /** Defined with the script natives. */
+    /** The rotation of the matrix `value` (src/script/math/quat.cpp). */
     static Quat FromRotationMatrix(const Mtx43& value);
     static Quat FromAxisAngle(const Vec3& axis, f32 radian);
     static Quat MakeVectorRotation(const Vec3& from, const Vec3& to);

@@ -117,7 +117,7 @@ void Bound::update(Item* item) {
             }
             pouch::g_PouchData->getItem(id);
             if (item->m_Landed) {
-                item->m_MoveMode = unit::MOVEMODE_MOVE;
+                item->m_MoveMode = 1;
                 item->hide();
                 return;
             }

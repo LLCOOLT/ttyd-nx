@@ -158,7 +158,7 @@ static void PlayJump(ChrHandle handle) {
 /** Plays the landing sound and effect for the ground a character stands on. */
 static void PlayLanding(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
-        chr->updateDispModel(true);
+        chr->playLanding(true);
     }
     as::Context::current()->done();
 }
@@ -166,7 +166,7 @@ static void PlayLanding(ChrHandle handle) {
 /** Plays only the landing sound for the ground a character stands on. */
 static void PlayLandingSE(ChrHandle handle) {
     if (Chr* chr = handle.get()) {
-        chr->setHitActive(true);
+        chr->playLandingSE(true);
     }
     as::Context::current()->done();
 }

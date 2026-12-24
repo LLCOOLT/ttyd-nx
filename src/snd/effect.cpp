@@ -1,4 +1,4 @@
-// snd::Effect (in unit snd/actor).
+// snd::Effect: the effects (reverb, delay and so on) on the buses that sounds are mixed into.
 
 #include <new>
 
@@ -42,6 +42,7 @@ inline void SetVolume(Effect::Bus& bus, f32 value, f32 fade, s32 channel) {
 
 Effect* Effect::s_Instance;
 
+/** Every bus starts without effects and at full volume. */
 Effect::Effect(Manager* owner) : m_Manager(owner) {
     m_MasterSendAuxA = 0.0f;
     m_MS.Invalidate();
@@ -59,6 +60,7 @@ Effect::Effect(Manager* owner) : m_Manager(owner) {
     }
 }
 
+/** Has nothing to free. */
 Effect::~Effect() {}
 
 /** Makes the library's instance. */
@@ -165,7 +167,7 @@ void Effect::ApplyParam(s32 busIndex, s32 channel) {
     }
 }
 
-/** Puts the set-up `data` on `bus` and takes it off. */
+/** Takes the effects off a bus and puts those of `data` on it. */
 void Effect::SetData(s32 busIndex, const data::EffectData* data) {
     if (m_Manager->IsDisabled()) {
         return;
@@ -276,10 +278,7 @@ void Effect::ReleaseData(s32 busIndex) {
     }
 }
 
-/**
- * Switches to the set-up `id` and sets a parameter of a bus, of every bus; the return volumes
- * back to 1.
- */
+/** Switches a bus to the effects of the set called `id`. */
 void Effect::Change(s32 bus, const char* id) { SetData(bus, data::GetEffectData(id)); }
 
 /** Sets a parameter of every bus. */
@@ -289,6 +288,10 @@ void Effect::SetParamAll(s32 channel, f32 value, f32 fade) {
     }
 }
 
+/**
+ * Moves the return volume of a bus to `value` over `fade` milliseconds. `channel` picks one of its
+ * effects, 0 all of them.
+ */
 void Effect::SetParam(s32 busIndex, s32 channel, f32 value, f32 fade) {
     Bus& bus = m_Buses[busIndex];
     f32 prev = bus.m_Volume;
@@ -298,6 +301,7 @@ void Effect::SetParam(s32 busIndex, s32 channel, f32 value, f32 fade) {
     }
 }
 
+/** Puts the return volumes of all buses back to 1. */
 void Effect::ResetParams() {
     for (s32 i = 0; i < BUS_COUNT; i++) {
         m_Buses[i].m_Volume = 1.0f;
@@ -307,8 +311,8 @@ void Effect::ResetParams() {
 }
 
 /**
- * Makes the first Fx of `data` on `channel` and `bus` for `parent` and releases the Fx of a
- * channel.
+ * Makes the first effect of `data` on `channel` of `bus`, as a part of `parent` if that is not
+ * null.
  */
 Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::FxBase* parent) {
     if (data == nullptr) {
@@ -424,6 +428,7 @@ Handle Effect::CreateFx(s32 channel, u32 bus, const data::EffectData* data, fx::
     return fx;
 }
 
+/** Takes the effects on `channel` off a bus. */
 void Effect::ReleaseFx(u32 channel, s32 bus) { m_Manager->ReleaseBusFx(FxChannel(channel), bus); }
 
 }  // namespace snd

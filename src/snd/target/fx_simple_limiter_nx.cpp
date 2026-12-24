@@ -11,6 +11,9 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's simple limiter for `type` channels, gives it its memory and switches it on.
+ */
 FxSimpleLimiterNX::FxSimpleLimiterNX(Manager* owner, const char* name, s32 type, s32 option) : fx::FxSimpleLimiter(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxSimpleLimiter), 0x20)) nn::atk::FxSimpleLimiter());
@@ -22,6 +25,7 @@ FxSimpleLimiterNX::FxSimpleLimiterNX(Manager* owner, const char* name, s32 type,
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxSimpleLimiterNX::~FxSimpleLimiterNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -32,34 +36,41 @@ FxSimpleLimiterNX::~FxSimpleLimiterNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxSimpleLimiterNX::Update() {}
 
+/** Switches the effect on if it is off. */
 void FxSimpleLimiterNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxSimpleLimiterNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxSimpleLimiterNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
+/** Starts the limiting, if the effect is on. */
 void FxSimpleLimiterNX::Start() {
     if (m_Target->m_Aux->IsEnabled()) {
         static_cast<nn::atk::FxSimpleLimiter*>(m_Target->m_Aux.get())->Start();
     }
 }
 
+/** Stops the limiting, if the effect is on. */
 void FxSimpleLimiterNX::Stop() {
     if (m_Target->m_Aux->IsEnabled()) {
         static_cast<nn::atk::FxSimpleLimiter*>(m_Target->m_Aux.get())->Stop();
     }
 }
 
+/** The level measured last, in decibels; 0 while the effect is off. */
 f32 FxSimpleLimiterNX::GetLevel() {
     if (m_Target->m_Aux->IsEnabled()) {
         return static_cast<nn::atk::FxSimpleLimiter*>(m_Target->m_Aux.get())->m_State.level;
@@ -67,6 +78,7 @@ f32 FxSimpleLimiterNX::GetLevel() {
     return 0.0f;
 }
 
+/** How far the sound is turned down, in percent; 0 while the effect is off. */
 s32 FxSimpleLimiterNX::GetReduction() {
     if (m_Target->m_Aux->IsEnabled()) {
         return static_cast<nn::atk::FxSimpleLimiter*>(m_Target->m_Aux.get())->GetReduction();

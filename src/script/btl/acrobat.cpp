@@ -117,7 +117,7 @@ inline s32 RandPercent() {
  * Makes the reel stop on `item` next: its index goes to just before the item's card (item_appear_force in the
  * GameCube game).
  */
-// FAKE: always_inline.
+// FAKE: always_inline: the game has it inlined in every caller.
 __attribute__((always_inline)) inline void ItemAppearForce(BreakSlotReel* reel, s32 item) {
     for (s32 i = 0; i < reel->m_CardNum; i++) {
         if (reel->m_Cards[i] == item) {

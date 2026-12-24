@@ -13,7 +13,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Normal::Normal(const char* name, s32 id) : State(name, id) {}
+Normal::Normal(const char* name, s32 id) : NpcState(name, id) {}
 
 /** Runs the main script, unless it still runs, and forgets the chase. */
 void Normal::enter(Npc* npc) {
@@ -101,7 +101,7 @@ void Normal::postCollision(Npc* npc) {
         return;
     }
     if (npc->m_ReturnEnabled &&
-        (npc->m_ForceReturn || (npc->m_IsEnemy && (marioFlags & 0x40) != 0))) {
+        (npc->m_ForceReturn || (npc->m_IsEnemy && (marioFlags & chr::STATUS_MUTEKI) != 0))) {
         npc->changeState(NPC_STATE_RETURN, false);
         npc->runAction(ACTION_TYPE_RETURN, npc->m_ActionRunCtrl);
         return;

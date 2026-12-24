@@ -12,6 +12,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's reverb for `type` channels, gives it its memory and the settings `param` and
+ * switches it on.
+ */
 FxCpuReverbNX::FxCpuReverbNX(Manager* owner, const char* name, s32 type, const fx::ReverbParam* param, s32 option)
     : fx::FxCpuReverb(owner, name, type, param, option), m_BufferSize(0), m_Buffer(nullptr) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -31,6 +35,7 @@ FxCpuReverbNX::FxCpuReverbNX(Manager* owner, const char* name, s32 type, const f
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxCpuReverbNX::~FxCpuReverbNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -44,6 +49,7 @@ FxCpuReverbNX::~FxCpuReverbNX() {
     }
 }
 
+/** Hands the settings `param` to the effect; `rate` scales how much of the sound goes into it. */
 void FxCpuReverbNX::SetParam(f32 rate, const fx::ReverbParam* param) {
     nn::atk::FxCpuReverb* aux = static_cast<nn::atk::FxCpuReverb*>(m_Target->m_Aux.get());
     aux->m_Param.earlyMode = param->earlyMode;
@@ -60,18 +66,21 @@ void FxCpuReverbNX::SetParam(f32 rate, const fx::ReverbParam* param) {
     static_cast<nn::atk::FxCpuReverb*>(m_Target->m_Aux.get())->ApplyParam();
 }
 
+/** Switches the effect on if it is off. */
 void FxCpuReverbNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxCpuReverbNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxCpuReverbNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

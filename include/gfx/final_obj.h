@@ -12,6 +12,7 @@
 
 namespace gfx {
 
+/** Copies the finished picture into the display's colour target. */
 class FinalObj : public ScreenSpaceObj {
 public:
     explicit FinalObj(Manager& manager);

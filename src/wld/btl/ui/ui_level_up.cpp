@@ -1,4 +1,4 @@
-// The level-up screen after a battle (RTTI wld::btl::ui::UILevelUp).
+// The level-up screen after a battle.
 
 #include <cstring>
 
@@ -19,7 +19,7 @@
 #include "wld/chr/manager.h"
 #include "wld/res/res.h"
 
-/** Names `object` (as in src/wld/btl/mobj/manager.cpp; the class is complete here). */
+/** A handle to `object`. */
 inline wld::btl::mobj::MobjHandle::MobjHandle(Mobj* object) : Handle<Mobj>(object) {}
 
 namespace wld {
@@ -67,7 +67,7 @@ static mobj::MobjHandle FindMobj(const char* name) {
 }
 
 /** Plays the animation and the light animation `name` on a stage light. */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the original has it inlined at each use.
 static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& light, const char* name) {
     if (light.get() == nullptr) {
         return;
@@ -77,7 +77,7 @@ static inline __attribute__((always_inline)) void ChangeLight(mobj::MobjHandle& 
 }
 
 /** Whether the light animation of `object`'s model has ended: it neither plays nor has looped. */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the original has it inlined at each use.
 static inline __attribute__((always_inline)) bool IsLightAnimeEnd(mobj::Mobj* object) {
     gfx::models::DefaultObj* obj = object->m_ModelLoads.m_Model.get()->getCurrentObj();
     if (obj->m_LightAnim == nullptr) {
@@ -106,7 +106,7 @@ static inline const char* PlateMaterial(s32 select) {
  * Turns a stage light that has finished turning on ("C1_ON_C2") to its lit loop ("C2"), and one that has
  * finished turning off to its dark one ("C1").
  */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+// FAKE: always_inline: the original has it inlined at each use.
 static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& light, bool keepNullPaths = false) {
     mobj::Mobj* object = light.get();
     if (object == nullptr) {
@@ -130,7 +130,8 @@ static inline __attribute__((always_inline)) void UpdateLight(mobj::MobjHandle& 
     object->changeAnime(next, 0, 0.0f, false, false);
     mobj::Mobj* lit = light.get();
     if (keepNullPaths) {
-        FAKE_VALUE(lit); // FAKE: the original keeps the null tests of the lookup for the HP light
+        // FAKE: keeps the lookup's null tests, which the original has for the HP light.
+        FAKE_VALUE(lit);
     }
     lit->changeLightAnime(next, 0);
 }
@@ -209,7 +210,8 @@ void UILevelUp::update() {
         case LEVEL_UP_OBJECT_STATE_BOUND: {
             object.m_Time += pouch::g_PouchData->fieldTimeStep;
             f32 angle = IntplValue(0.0f, 180.0f, math::MOVE_TYPE_LINEAR, static_cast<s32>(object.m_Time), 20, false);
-            object.m_Bounce = nn::util::SinEst(angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180)) * 2.0f;
+            object.m_Bounce =
+                nn::util::SinEst(angle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180)) * 2.0f;
             if (object.m_Time >= 20.0f) {
                 object.m_Layer->changeAnime("Result_LvUp_Unit_Decide2", 1, 0, 0.0f);
                 object.m_Visible = false;
@@ -258,8 +260,7 @@ void UILevelUp::draw() {
             object.m_Panel->get()->hide();
             continue;
         }
-        // FAKE: the block's position and the panel's are lane shuffles written out over one base with only x
-        // and w set.
+        // FAKE: both positions are put together by hand from the object's, with the vector operations of the original.
         math::Vec3 pos = object.m_Position;
         float32x4_t xw = vsetq_lane_f32(0.0f, __builtin_shufflevector(pos._v, pos._v, 0, -1, -1, -1), 3);
         f32 y = pos.get_y();
@@ -452,15 +453,13 @@ void UILevelUp::selectFP() {
     m_SelectObjects[LEVEL_UP_SELECT_FP].m_Layer->changeAnime("Result_LvUp_Unit_Select", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_HP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
     m_SelectObjects[LEVEL_UP_SELECT_BP].m_Layer->changeAnime("Result_LvUp_Unit_Default", 1, 0, 0.0f);
-    // The light that was on goes off: each arm tests its handle, and one call through the handle
-    // after them changes its animation (no second test).
+    // The light that was on goes off.
     mobj::MobjHandle* light = nullptr;
     if (m_SelectIndex == LEVEL_UP_SELECT_HP) {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_HPtoFP", 0, 0, 0.0f);
         if (m_Lights[LEVEL_UP_SELECT_HP]->get() != nullptr) {
             light = &*m_Lights[LEVEL_UP_SELECT_HP];
-            // FAKE: hides the handle's address, so that the shared call reads the handle again, as in the original;
-            // the assume drops the null test again.
+            // FAKE: makes the shared call below read the handle again, as in the original.
             FAKE_VALUE(light);
             __builtin_assume(light != nullptr);
         }
@@ -468,8 +467,7 @@ void UILevelUp::selectFP() {
         m_Layout->changeAnime("Result_LvUp_Layout_Select_BPtoFP", 0, 0, 0.0f);
         if (m_Lights[LEVEL_UP_SELECT_BP]->get() != nullptr) {
             light = &*m_Lights[LEVEL_UP_SELECT_BP];
-            // FAKE: hides the handle's address, so that the shared call reads the handle again, as in the original;
-            // the assume drops the null test again.
+            // FAKE: makes the shared call below read the handle again, as in the original.
             FAKE_VALUE(light);
             __builtin_assume(light != nullptr);
         }
@@ -497,7 +495,10 @@ void UILevelUp::selectBP() {
     ChangeLight(*m_Lights[LEVEL_UP_SELECT_BP], "C1_ON_C2");
 }
 
-/** Moves the selection between the three stat objects (_lvup_object_select_move). */
+/**
+ * Sends the decided stat object to the middle, turns the others and its light off, and closes the help (the script's
+ * _lvup_object_select_move).
+ */
 void UILevelUp::startSelectMove() {
     if (m_SelectIndex == LEVEL_UP_SELECT_NONE) {
         return;

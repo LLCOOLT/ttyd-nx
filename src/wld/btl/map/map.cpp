@@ -70,11 +70,11 @@ Map::~Map() {
     // MapBase.
 }
 
-void Map::updateVisibility() {
+void Map::update() {
     if (!m_UpdateEnabled) {
         return;
     }
-    Chr::updateVisibility();
+    Chr::update();
     m_ActionScripts.releaseEnded(1);
     m_StateManager.update();
 }
@@ -86,9 +86,9 @@ void Map::updateBefore() {
 }
 
 /** Updates the objects tied to the map while it is on. */
-void Map::updateChildren() {
+void Map::updateModel() {
     if (m_UpdateEnabled) {
-        Chr::updateChildren();
+        Chr::updateModel();
     }
 }
 
@@ -205,7 +205,7 @@ void Map::hideGrp(const char* name) {
     locator->m_IsVisible = false;
 }
 
-void* Map::getDefaultParam() {
+void* Map::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 

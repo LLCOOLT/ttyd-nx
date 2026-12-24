@@ -14,6 +14,7 @@
 #include "ui/hud/monosiri.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
 #include "wld/btl/unit/party/party.h"
@@ -64,7 +65,7 @@ static void _set_hustle(s32 unit_id) {
     BTLUNIT* unit = g_BattleWork->getUnit(id);
     if (unit != nullptr) {
         if (unit->m_MoveCount <= 0) {
-            unit->m_MultiItemState = 0;
+            unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
             unit->m_MoveCount++;
             unit->m_MoveColorLvTarget = 255.0f;
             if (unit->m_ThisTurnMaxMoveCount <= 0) {

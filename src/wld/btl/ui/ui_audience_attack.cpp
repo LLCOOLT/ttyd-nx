@@ -23,7 +23,7 @@ UIAudienceAttack::~UIAudienceAttack() {}
 
 /** Loads the button that tells Mario can attack the audience. */
 void UIAudienceAttack::entry() {
-    m_State = 0;
+    m_State = AUDIENCE_ATTACK_STATE_NONE;
     m_Button = new UILayer(m_Manager);
     addChild(m_Button);
     m_Button->load("attackButton", "ui/battle", "Action_XY");
@@ -53,7 +53,7 @@ static inline void SetScreenPos(math::Vec3* pos, const math::Vec3& at) {
 
 /**
  * Shows the button over the first audience member about to throw something, and sounds the caution as the
- * button appears: "Bad" when item 0 (see below) is of kind 12, else "Good".
+ * button appears: "Bad" for trash, else "Good" (but see the BUG below).
  */
 static inline void DrawButton(UIAudienceAttack* self) {
     AudienceWork* audience = g_BattleWork->m_Audience;
@@ -63,10 +63,12 @@ static inline void DrawButton(UIAudienceAttack* self) {
     const AudienceMember* member = audience->m_Members;
     s32 i = 0;
     while (i != AUDIENCE_MAX) {
-        if ((member->m_Flags & 0x103) == audience::BATTLE_AUDIENCE_FLAG_ENABLE && member->m_ItemOnIndex != -1) {
+        if ((member->m_Flags & (audience::BATTLE_AUDIENCE_FLAG_ENABLE | audience::BATTLE_AUDIENCE_FLAG_YAKUTATAZU |
+                                 audience::BATTLE_AUDIENCE_FLAG_NO_EMPTY_L_SIZED)) == audience::BATTLE_AUDIENCE_FLAG_ENABLE &&
+            member->m_ItemOnIndex != -1) {
             const AudienceItem& item = audience->m_Items[member->m_ItemOnIndex];
             if ((item.m_Seq < 5 || item.m_Seq == 7) && (item.m_Flags & audience::BATTLE_AUDIENCEITEM_FLAG_DRAW)) {
-                // FAKE: the coordinates are read as plain floats: the original loads each by itself.
+                // FAKE: the coordinates are read as plain floats, one by one as in the original.
                 const f32* p = reinterpret_cast<const f32*>(&member->m_Position);
                 audience->m_AttackAudienceNo = i;
                 f32 x = p[0];
@@ -116,7 +118,7 @@ static inline void DrawButton(UIAudienceAttack* self) {
 /** Draws the button over an audience member about to throw something, while the display is on. */
 void UIAudienceAttack::draw() {
     UIBase::draw();
-    if (m_State != 1) {
+    if (m_State != AUDIENCE_ATTACK_STATE_SHOWN) {
         return;
     }
     DrawButton(this);

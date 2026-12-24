@@ -13,8 +13,7 @@ namespace wld {
 namespace chr {
 namespace pera_model {
 
-// FAKE: always_inline: main has no out-of-line copy and inlines it at every call site
-// (BTLUNIT::disp has six), which ThinLTO does not do on its own.
+// FAKE: always_inline: the original has no copy of it on its own.
 __attribute__((always_inline)) void SetEffectEnable(ModelCtrl* ctrl, gfx::models::PeraChara::EffectType type, bool enable) {
     s32 index = type;
     u8 on = enable;

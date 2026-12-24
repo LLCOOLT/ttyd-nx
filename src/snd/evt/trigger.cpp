@@ -10,11 +10,12 @@ namespace evt {
 
 namespace {
 
-// The milliseconds of one frame that trigger times are given in.
+// The milliseconds of a frame at 60 frames per second: times are given in milliseconds.
 const f32 FRAME_MSEC = 16.666666f;
 
 }  // namespace
 
+/** A trigger called `name` without data. */
 Trigger::Trigger(TriggerManager* manager, const char* name)
     : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_TriggerSet(), m_Released(false),
       m_Id(0), m_Fired(false), m_Actions(nullptr), m_TimerFired(false), m_ReleaseFired(false), m_Timer(0.0f),
@@ -25,6 +26,7 @@ Trigger::Trigger(TriggerManager* manager, const char* name)
     m_String[0] = '\0';
 }
 
+/** Runs the actions the trigger keeps for its end, and forgets its actions. */
 Trigger::~Trigger() {
     FireOnRelease();
     ActionNode* node = m_Actions;
@@ -83,7 +85,7 @@ void Trigger::CleanActions() {
  * Runs the trigger's actions as its data asks: once when the condition becomes true (`fired` remembers it), or every
  * time.
  */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 static inline __attribute__((always_inline)) void FireConditionInline(Trigger* self, bool& fired) {
     if (self->m_Data->fireOnce != 0) {
         if (!fired) {
@@ -96,7 +98,7 @@ static inline __attribute__((always_inline)) void FireConditionInline(Trigger* s
 }
 
 /** The fade between `inner` and `range`, clamped at 0 (the caller clamps at 1). */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inner, f32 range) {
     f32 over = distance - inner;
     f32 span = range - inner;
@@ -114,7 +116,7 @@ static inline __attribute__((always_inline)) f32 VolumeIn(f32 distance, f32 inne
 }
 
 /** The enter volume: full inside `inner`, fading to 0 at `range` (inverted on request). */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 static inline __attribute__((always_inline)) void SetVolume(Trigger* self, f32 distance, f32 inner, f32 range) {
     if (distance <= inner) {
         self->m_Volume = 1.0f;
@@ -300,7 +302,7 @@ void Trigger::Update(f32 frames) {
 }
 
 /** Runs the attached actions that answer to the trigger's id at the trigger's volume. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) void Trigger::Fire() {
     m_Fired = true;
     for (ActionNode* node = m_Actions; node != nullptr; node = node->m_Next) {
@@ -336,10 +338,10 @@ void Trigger::SetTriggerSet(const Handle& set) { m_TriggerSet = set; }
 /** Sets the trigger's number; it runs the actions with the same one. */
 void Trigger::SetId(s32 id) { m_Id = id; }
 
-/** Sets the vibration voice that goes with the trigger. */
+/** Sets the voice that goes with the trigger. Nothing reads it from there. */
 void Trigger::SetVoice(const Handle& voice) { m_Voice = voice; }
 
-/** Sets the sequence voice that goes with the trigger. */
+/** Sets the slot that goes with the trigger. Nothing reads it from there. */
 void Trigger::SetSlot(const Handle& slot) { m_Slot = slot; }
 
 /** Takes the action if its id is one of the data's actions. */

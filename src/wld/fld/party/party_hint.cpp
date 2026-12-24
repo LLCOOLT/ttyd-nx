@@ -72,10 +72,8 @@ struct HintEntry {
     const HintData* data;  // 0x18
 };
 
-// A hint that fits, with its score: 1 for a map that matches, 2 for a box, 3 more for the
+// A hint that fits (first) with its score (second): 1 for a map that matches, 2 for a box, 3 more for the
 // partner, 6 more for the condition.
-// (a std::pair: the sort's swaps move the members one by one; first is the hint, second its
-// score)
 using HintCandidate = std::pair<const HintEntry*, s32>;
 
 // The hints, sorted by eventFrom.
@@ -93,7 +91,6 @@ static inline const HintData* GetHintData(s32 index) {
     return data != nullptr ? &data[index] : nullptr;
 }
 
-/** Builds s_HintEntries from the hint table. */
 void LoadHintData() {
     s_HintEntries.clear();
     const s32* num = static_cast<const s32*>(
@@ -121,7 +118,6 @@ void LoadHintData() {
     }
 }
 
-/** Loads the hints' script, dropping the handle of the one loaded before. */
 void LoadHintScript() {
     if (s_HintScript.get() != nullptr) {
         s_HintScript = res::ResHandle();
@@ -141,7 +137,7 @@ void StartHintCommand() {
     }
     g_HintContext = as::g_Manager->createNamedContext(
         "party_hint_command", as::ScriptHandle(s_HintScript.getAs<res::ResScript>()->getScript()), decl.c_str(), 0,
-        0x10, 2);
+        RUN_CTRL_FIELD_ENV, 2);
     if (g_HintContext.get() != nullptr) {
         as::g_Manager->executeContext(g_HintContext);
     }
@@ -160,7 +156,7 @@ __attribute__((noinline)) static bool IsHintFlagSet(const std::string& name) {
     return pouch::g_Switch->getLswf("COURCE", name.c_str());
 }
 
-/** Whether every flag of `list` is as it asks ("-" in front for clear; HINT_COND_ALL). */
+/** Whether every flag of `str`, a list with commas, is as it asks ("-" in front for clear; HINT_COND_ALL). */
 static inline bool CheckHintFlagsAll(std::string str) {
     if (str.empty()) {
         return true;
@@ -183,7 +179,7 @@ static inline bool CheckHintFlagsAll(std::string str) {
     return result;
 }
 
-/** Whether one flag of `list` is (HINT_COND_ANY). */
+/** Whether one flag of `str` is as it asks; an empty list also counts (HINT_COND_ANY). */
 static inline bool CheckHintFlagsAny(std::string str) {
     if (str.empty()) {
         return true;
@@ -206,7 +202,7 @@ static inline bool CheckHintFlagsAny(std::string str) {
     return result;
 }
 
-/** The steps of a hint's script condition (src/wld/fld/party/state/command_hint.cpp). */
+// The steps of a hint's script condition, in src/wld/fld/party/state/command_hint.cpp.
 as::Script* FindHintScript(const as::ScriptHandle& handle);
 as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);
 void RunHintContext(const as::ContextHandle& context, bool* result);
@@ -320,7 +316,7 @@ std::string SelectHint() {
                                                 nullptr, false) != nullptr) {
                     as::ContextHandle context = as::g_Manager->createNamedContext(
                         "party_hint_script_check", GetHintScript(s_HintScript.getAs<res::ResScript>()->m_Script),
-                        decl.c_str(), 0, 0x10, 2);
+                        decl.c_str(), 0, RUN_CTRL_FIELD_ENV, 2);
                     RunHintContext(context, &ok);
                 }
                 break;

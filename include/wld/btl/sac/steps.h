@@ -1,6 +1,6 @@
 #pragma once
 
-// The steps of the special moves' games (the state members of ACWork, wld/btl/ac.h). The script natives set the
+// The steps of the special moves' games (the state members of ACWork, wld/btl/ac.h). The script functions set the
 // first step of a game and wait for its last one; the games themselves (src/wld/btl/sac) do the rest, and the
 // displays (src/wld/btl/ui) follow them. The numbers are the game's, the names are invented after what a step does.
 // A step called ..._START sets a move up and goes on to the next one in the same frame.

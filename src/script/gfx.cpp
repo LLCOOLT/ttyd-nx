@@ -57,6 +57,7 @@ static T* FindRenderObj(const char* name) {
     return gfx::g_Manager->m_Renderer->find<T>(name);
 }
 
+/** What scripts run to make, copy and destroy a light that shines in all directions. */
 static void ConstructPointLight(gfx::PointLight* self) {
     new (self) gfx::PointLight();
 }
@@ -69,6 +70,7 @@ static void DestructPointLight(gfx::PointLight* self) {
     self->~PointLight();
 }
 
+/** What scripts run to make, copy and destroy a spotlight. */
 static void ConstructSpotLight(gfx::SpotLight* self) {
     new (self) gfx::SpotLight();
 }
@@ -93,7 +95,10 @@ static void ChangeRenderParams(const as::string& id, bool inheritProbe) {
     as::Context::current()->done();
 }
 
-/** The same, with those of the characters, items and effects if they exist. */
+/**
+ * Changes to the picture settings `id`, and to the characters', items' and effects' settings of that name if
+ * they exist.
+ */
 static void ChangeRenderParamsAndTryOther(const as::string& id, bool inheritProbe) {
     g_Wld->m_GfxObj->changeRenderParams(id.c_str(), inheritProbe);
     const char* name = id.c_str();
@@ -121,7 +126,7 @@ static void ChangeSubRenderParams(const as::string& id, f32 msec) {
     as::Context::current()->done();
 }
 
-/** The same, slow at the start and the end. */
+/** Changes to the second picture settings `id` over `msec` milliseconds, slow at the start and the end. */
 static void ChangeSubRenderParamsEaseInOut(const as::string& id, f32 msec) {
     gfx::g_Manager->m_Renderer->changeSubRenderParams(std::string(id.c_str()), msec * 0.001f, 0, 16);
     as::Context::current()->done();
@@ -139,7 +144,7 @@ static void ChangeSubRenderParamsDirect(const as::string& id, f32 rate) {
     as::Context::current()->done();
 }
 
-/** The same without ending the change at the full rate. */
+/** Mixes the second picture settings `id` in at `rate`, without ending the change at the full rate. */
 static void ChangeSubRenderParamsDirectNoFinish(const as::string& id, f32 rate) {
     gfx::g_Manager->m_Renderer->changeSubRenderParamsDirect(std::string(id.c_str()), rate, true);
     as::Context::current()->done();
@@ -484,23 +489,23 @@ static void BeginFilter() {
     // The effects drawn over the filter get a category of their own until EndFilter.
     eft::g_Manager->pushCategory(gfx->getSceneObj(), gfx->m_Scenes[0].m_SceneObj2d, gfx->m_Scenes[0].m_Scene2dEarly);
     gfx->m_PushedEftCategory = true;
-    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    gfx->m_Dof->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     as::Context::current()->done();
 }
 
-/** The same without effects of its own. */
+/** Starts the filter of a scene, without effects of its own. */
 static void BeginFilter_NoPushEffect() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
     ResetEventFilter(gfx);
-    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    gfx->m_Dof->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     as::Context::current()->done();
 }
 
-/** The same as BeginFilter_NoPushEffect (the effect scene is kept). */
+/** Starts the filter of a scene and leaves the effects in the scene they are in. */
 static void BeginFilterKeepEffectScene() {
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
     ResetEventFilter(gfx);
-    gfx->m_FilterHiddenObj->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
+    gfx->m_Dof->m_HideFlags |= gfx::RenderObj::HIDE_BY_LAYER;
     as::Context::current()->done();
 }
 
@@ -646,7 +651,7 @@ static void DisableDof() {
     as::Context::current()->done();
 }
 
-/** Sets whether that blur takes no notice of translucent things. */
+/** Sets whether the blur of near and far things takes no notice of translucent things. */
 static void Dof_SetEnableIgnoreTranslucent(bool enable) {
     u8 flag = enable;
     g_Wld->m_GfxObj->applyEventDof([flag](gfx::post::EventDof& dof) { dof.m_IgnoresTranslucent = flag; });
@@ -669,7 +674,7 @@ static void DofFarBeginEnd(f32 begin, f32 end) {
     as::Context::current()->done();
 }
 
-/** Sets how strong that blur is. */
+/** Sets how strong the blur of near and far things is. */
 static void DofBlurSize(f32 size) {
     g_Wld->m_GfxObj->applyEventDof([size](gfx::post::EventDof& dof) { dof.m_BlurSize = size; });
     as::Context::current()->done();
@@ -922,26 +927,26 @@ static void DisableEventRadialBlurFilter() {
     as::Context::current()->done();
 }
 
-/** Sets how far that blur goes. */
+/** Sets how far the blur around a point goes. */
 static void SetEventRadialBlurFilterRadius(f32 radius) {
     g_Wld->m_GfxObj->applyRadialBlurFilter([radius](gfx::EventRadialBlurFilter& filter) { filter.m_Radius = radius; });
     as::Context::current()->done();
 }
 
-/** Sets how solid that blur is. */
+/** Sets how solid the blur around a point is. */
 static void SetEventRadialBlurFilterAlpha(f32 alpha) {
     g_Wld->m_GfxObj->applyRadialBlurFilter([alpha](gfx::EventRadialBlurFilter& filter) { filter.m_Alpha = alpha; });
     as::Context::current()->done();
 }
 
-/** Sets how fine that blur is. */
+/** Sets how fine the blur around a point is. */
 static void SetEventRadialBlurFilterSampling(s32 sampling) {
     g_Wld->m_GfxObj->applyRadialBlurFilter(
         [sampling](gfx::EventRadialBlurFilter& filter) { filter.m_Sampling = sampling; });
     as::Context::current()->done();
 }
 
-/** Sets the point of that blur. */
+/** Sets the point that the blur around a point has as its middle, on the screen from 0 to 1. */
 static void SetEventRadialBlurFilterCenter(f32 x, f32 y) {
     g_Wld->m_GfxObj->applyRadialBlurFilter([x, y](gfx::EventRadialBlurFilter& filter) {
         filter.setCenter(x, y);
@@ -1070,7 +1075,7 @@ static void SetSSAOAlpha(f32 alpha) {
     as::Context::current()->done();
 }
 
-/** Sets whether only characters are shaded so. */
+/** Sets whether the shading of corners is kept to the characters. */
 static void SetSSAOFlagOnlyChara(bool flag) {
     if (gfx::SsaoObj* ssao = FindRenderObj<gfx::SsaoObj>("SSAO")) {
         ssao->m_AppliesOnlyToChara = flag;
@@ -1078,7 +1083,7 @@ static void SetSSAOFlagOnlyChara(bool flag) {
     as::Context::current()->done();
 }
 
-/** Sets whether that shading works only on the material's own shading. */
+/** Sets whether the shading of corners works only on the material's own shading. */
 static void SetSSAOApplyOnlyAR(bool applyOnlyAr) {
     if (gfx::SsaoObj* ssao = FindRenderObj<gfx::SsaoObj>("SSAO")) {
         ssao->m_AppliesOnlyToAR = applyOnlyAr;
@@ -1233,7 +1238,7 @@ static void CaptureSet_Btl3D(const as::string& modelName) {
     as::Context::current()->done();
 }
 
-/** The same on one material. */
+/** Shows the captured picture on one material of a model of the field. */
 static void CaptureSet_Fld3D(const as::string& modelName, const as::string& materialName) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "fldScene3d", materialName.c_str(), "_a0", false);
@@ -1241,7 +1246,7 @@ static void CaptureSet_Fld3D(const as::string& modelName, const as::string& mate
     as::Context::current()->done();
 }
 
-/** The same on one material. */
+/** Shows the captured picture on one material of a model of the battle. */
 static void CaptureSet_Btl3D(const as::string& modelName, const as::string& materialName) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "btlScene3d", materialName.c_str(), "_a0", false);
@@ -1257,7 +1262,7 @@ static void CaptureSet(const as::string& modelName, bool useStackTex) {
     as::Context::current()->done();
 }
 
-/** The same on one material. */
+/** Shows one of the two captured pictures on one material of a model of the scene that is drawn apart. */
 static void CaptureSet(const as::string& modelName, const as::string& materialName, bool useStackTex) {
     if (gfx::CaptureImage* capture = FindRenderObj<gfx::CaptureImage>("CaptureImage")) {
         capture->setToModel(modelName.c_str(), "offScreenScene", materialName.c_str(), "_a0", useStackTex);
@@ -1307,7 +1312,7 @@ static void Offscreen_SetBlendLightingRate(f32 blendRate) {
     as::Context::current()->done();
 }
 
-/** Lets the shadows of that scene have settings of their own. */
+/** Lets the shadows of the scene that is drawn apart have settings of their own. */
 static void OffscreenShadow_EnableOverwriteParams() {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_OverwritesParams = true;
@@ -1315,7 +1320,7 @@ static void OffscreenShadow_EnableOverwriteParams() {
     as::Context::current()->done();
 }
 
-/** Ends the shadows' own settings. */
+/** Ends the own settings of the shadows of the scene that is drawn apart. */
 static void OffscreenShadow_DisableOverwriteParams() {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_OverwritesParams = false;
@@ -1323,7 +1328,7 @@ static void OffscreenShadow_DisableOverwriteParams() {
     as::Context::current()->done();
 }
 
-/** Sets whether the shadows of that scene end close behind it. */
+/** Sets whether the shadows of the scene that is drawn apart end close behind it. */
 static void OffscreenShadow_TightClipFar(bool enable) {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_TightClipsFar = enable;
@@ -1365,7 +1370,7 @@ static void Offscreen_SetCameraParam(f32 near, f32 far) {
     as::Context::current()->done();
 }
 
-/** Sets whether the light of that scene comes from the other side. */
+/** Sets whether the light of the scene that is drawn apart comes from the other side. */
 static void OffscreenShadow_SetReverseLightDir(bool enable) {
     if (gfx::OffScreenShadowObj* shadow = FindRenderObj<gfx::OffScreenShadowObj>("dropShadowObj")) {
         shadow->m_ReversesLightDir = enable;
@@ -1416,7 +1421,7 @@ static void HouseDoorFilterFadeStart(f32 fadetimeSec, f32 beginAlpha, f32 endAlp
     as::Context::current()->done();
 }
 
-/** Sets the curve of that fade. */
+/** Sets the curve by which the picture behind a house door fades (its exponent). */
 static void HouseDoorFilterSetExtAlphaFade(f32 expornent) {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_ExtAlphaExponent = expornent;
@@ -1425,7 +1430,7 @@ static void HouseDoorFilterSetExtAlphaFade(f32 expornent) {
     as::Context::current()->done();
 }
 
-/** Ends that fade. */
+/** Ends the fade of the picture behind a house door. */
 static void HouseDoorFilterFadeEnd() {
     if (gfx::HouseDoorFilter* filter = FindRenderObj<gfx::HouseDoorFilter>("HouseDoorFilter")) {
         filter->m_IsFading = false;
@@ -1530,7 +1535,7 @@ static void DisableEventMonitorFilter() {
     as::Context::current()->done();
 }
 
-/** Sets whether that filter works before the bright colours are brought down. */
+/** Sets whether the picture of an old monitor is made before the bright colours are brought down. */
 static void SetEventMonitorFilterHdrPass(bool enable) {
     // The filter is drawn before the HDR passes when it is one of them, else after the 2D layer.
     gfx::g_Manager->m_Renderer->setDrawPriority("EventMonitorFilter", enable ? 142 : 233);
@@ -1664,7 +1669,7 @@ static void envBlurOn(s32 msec) {
     as::Context::running()->wait();
 }
 
-/** The same once. */
+/** Starts the blur that mixes the last pictures in, once, over `msec` milliseconds. */
 static void envBlurOnceOn(s32 msec) {
     gfx::EventFeedbackBlurFilter* filter = FindRenderObj<gfx::EventFeedbackBlurFilter>("EventFeedbackBlurFilter");
     if (as::Context::running()->isFirstCall()) {
@@ -1688,7 +1693,7 @@ static void envBlurOnceOn(s32 msec) {
     as::Context::running()->wait();
 }
 
-/** Ends that blur. */
+/** Ends the blur that mixes the last pictures in. */
 static void envBlurStop() {
     gfx::EventFeedbackBlurFilter* filter = dynamic_cast<gfx::EventFeedbackBlurFilter*>(
         gfx::g_Manager->m_Renderer->findObj("EventFeedbackBlurFilter"));
@@ -2106,7 +2111,7 @@ static void SetLightnessIntensity_DarknssFilter(f32 lightIntensity) {
     as::Context::current()->done();
 }
 
-/** Turns the other mix of the colour that covers the map on. */
+/** Turns the other way to mix the colour that covers the map on. */
 static void EnableBlendEX_OverWriteColor() {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_EnablesBlendEX = true;
@@ -2130,7 +2135,7 @@ static void SetPosition_OverWriteColor(const math::Vec3& pos) {
     as::Context::current()->done();
 }
 
-/** Where that colour begins. */
+/** Where the colour that covers the map begins. */
 static math::Vec3 GetPosition_OverWriteColor() {
     gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor");
     math::Vec3 pos;
@@ -2141,7 +2146,7 @@ static math::Vec3 GetPosition_OverWriteColor() {
     return pos;
 }
 
-/** Sets the direction in which that colour covers the map. */
+/** Sets the direction in which the covering colour spreads over the map. */
 static void SetDirection_OverWriteColor(f32 azimuth, f32 altitude) {
     if (gfx::OverWriteColor* color = FindRenderObj<gfx::OverWriteColor>("OverWriteColor")) {
         color->m_Settings.m_Azimuth = azimuth;

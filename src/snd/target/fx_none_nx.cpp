@@ -11,6 +11,7 @@
 namespace snd {
 namespace target {
 
+/** Makes the toolkit's empty effect for `type` channels, gives it its memory and switches it on. */
 FxNoneNX::FxNoneNX(Manager* owner, const char* name, s32 type, s32 option) : fx::FxNone(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxNone), 0x20)) nn::atk::FxNone());
@@ -22,6 +23,7 @@ FxNoneNX::FxNoneNX(Manager* owner, const char* name, s32 type, s32 option) : fx:
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxNoneNX::~FxNoneNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -32,20 +34,24 @@ FxNoneNX::~FxNoneNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxNoneNX::Update() {}
 
+/** Switches the effect on if it is off. */
 void FxNoneNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxNoneNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxNoneNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

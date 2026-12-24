@@ -27,7 +27,10 @@ namespace evt {
 class TriggerManager;
 class TriggerSet;
 
-class Trigger : public Name, public HandlePtr {
+class Trigger : public Name, private HandlePtr {
+    // A handle reaches the object through its private base.
+    friend class snd::Handle;
+
 public:
     /** The flag comparisons of TriggerData::flagOp. */
     enum FlagOp {
@@ -58,6 +61,8 @@ public:
     void Fire();
     /** Fires once if the data asks for it on release. */
     void FireOnRelease();
+
+    const HandlePtr* GetHandlePtr() const { return this; }
 
     void SetTriggerSet(const Handle& set);
     void SetId(s32 id);
@@ -115,7 +120,10 @@ public:
     nn::os::MutexType m_Mutex;
 };
 
-class TriggerSet : public Name, public HandlePtr {
+class TriggerSet : public Name, private HandlePtr {
+    // A handle reaches the object through its private base.
+    friend class snd::Handle;
+
 public:
     TriggerSet(TriggerManager* manager, const char* name);
     ~TriggerSet() override;

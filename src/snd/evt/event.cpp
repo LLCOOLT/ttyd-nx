@@ -8,6 +8,7 @@
 namespace snd {
 namespace evt {
 
+/** Frees the condition and the script of the event. */
 Event::~Event() {
     if (m_Condition.GetPtr() != nullptr) {
         fnd::Delete(static_cast<IEvent*>(m_Condition.GetPtr()));
@@ -45,15 +46,15 @@ void Event::Update() {
 /** Hands the event back to the manager. */
 void Event::Release() { m_Manager->DestroyEvent(this); }
 
-/** The condition for the data's kind, watching the data's flag for the flag kinds. */
+/** Makes the condition the data asks for; the flag conditions watch the flag the data names. */
 static IEvent* CreateCondition(const Event* event, const data::EventData* data) {
     IEvent* condition;
     EventFlag* flag;
     switch (data->type) {
-    case 0:
+    case data::EventData::TYPE_ALWAYS:
         condition = new (Alloc(sizeof(IEventAlways), ALLOC_ALIGNMENT)) IEventAlways;
         break;
-    case 1: {
+    case data::EventData::TYPE_FLAG_SET: {
         IEventFlagSet* flag_set = new (Alloc(sizeof(IEventFlagSet), ALLOC_ALIGNMENT)) IEventFlagSet();
         Handle flagHandle = event->m_Manager->GetFlag(data->flagName);
         s32 value = data->flagValue;
@@ -66,7 +67,7 @@ static IEvent* CreateCondition(const Event* event, const data::EventData* data) 
         condition = flag_set;
         break;
     }
-    case 2: {
+    case data::EventData::TYPE_FLAG_CHANGE: {
         IEventFlagChange* flag_change =
             new (Alloc(sizeof(IEventFlagChange), ALLOC_ALIGNMENT)) IEventFlagChange();
         flag_change->m_Flag = event->m_Manager->GetFlag(data->flagName);
@@ -78,7 +79,7 @@ static IEvent* CreateCondition(const Event* event, const data::EventData* data) 
         break;
     }
     default:
-        // As in the game, an unknown kind leaves no condition, which SetData then writes
+        // As in the original, an unknown kind leaves no condition, which SetData then writes
         // through.
         condition = nullptr;
         break;
@@ -111,19 +112,21 @@ void Event::SetData(const data::EventData* data) {
     m_Condition = condition_handle;
 }
 
-/** Passes the voice, the mixer slot and the actor on to the script. */
+/** Passes the voice on to the script. */
 void Event::SetVoice(const Handle& voice) {
     if (m_Script != nullptr) {
         m_Script->SetVoice(voice);
     }
 }
 
+/** Passes the mixer slot on to the script. */
 void Event::SetSlot(const Handle& slot) {
     if (m_Script != nullptr) {
         m_Script->SetSlot(slot);
     }
 }
 
+/** Passes the actor on to the script. */
 void Event::SetActor(const Handle& actor) {
     if (m_Script != nullptr) {
         m_Script->SetActor(actor);

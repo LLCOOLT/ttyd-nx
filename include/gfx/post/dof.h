@@ -21,11 +21,10 @@ class Camera;
 namespace post {
 
 /**
- * The targets of the depth of field's blur, at the screen's size (from
- * std::shared_ptr<gfx::post::DofBuffer>; wld::GfxObj builds it and hands it to both Dof objects).
+ * The targets of the depth of field's blur, at the screen's size. wld::GfxObj makes one for both Dof objects.
  */
 struct DofBuffer {
-    /** Made by wld::GfxObj::initialize (std::make_shared); creates the targets. */
+    /** Creates the targets. */
     explicit DofBuffer(Manager* manager);
     ~DofBuffer() { m_Coc->finalize(); }
 
@@ -36,17 +35,18 @@ struct DofBuffer {
 static_assert(sizeof(DofBuffer) == 0x18, "DofBuffer layout");
 static_assert(offsetof(DofBuffer, m_Blur1) == 0x10, "DofBuffer layout");
 
+/** Blurs what is out of the camera's focus. */
 class Dof : public ScreenSpaceObj {
 public:
     explicit Dof(Manager& manager);
 
-    /** The "dof" parameters. */
+    /** Exchanges the "dof" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
     void draw(CommandBuffer& buffer) override;
     /** Writes the constant buffer. */
     void calc() override;
 
-    /** The constant buffer. */
+    /** What the constant buffer holds. */
     struct Params {
         f32 m_NearStart;     // 0x00
         f32 m_NearScale;     // 0x04: one over the near range (at least 0.1)
@@ -68,7 +68,7 @@ public:
     }
 
     ~Dof() override;
-    /** Event 0 (the screen size changed): resizes the blur buffer. */
+    /** EVENT_RESIZE resizes the blur buffer. */
     bool onEvent(s32 event, const void* arg) override;
 
     // The shaders of the passes ("posteft/dof" phases 0 to 3): the far-only stencil mask, the CoC
@@ -110,18 +110,18 @@ static_assert(offsetof(Dof, m_Buffer) == 0x8d0, "Dof layout");
 static_assert(sizeof(Dof::Params) == 0x20, "Dof::Params layout");
 static_assert(offsetof(Dof::Params, m_FarDiagonal) == 0x1c, "Dof::Params layout");
 
+/** The depth of field that the events drive. */
 class EventDof : public Dof {
 public:
-    /** Inlined into wld::GfxObj::initialize ("EventDOF"). */
+    /** Made by wld::GfxObj::initialize ("EventDOF"). */
     explicit EventDof(Manager& manager) : Dof(manager) { m_IgnoresTranslucent = false; }
     /** Exchanges nothing. */
     void exchangeParams(ParamArchive& archive) override;
-    /** Event 1 hides the object as the scripts' Disable does. */
+    /** EVENT_RESET_SCRIPT_SETTINGS hides the object as the scripts' Disable does. */
     bool onEvent(s32 event, const void* arg) override;
     /** Draws unless the translucent models are to be left sharp. */
     void draw(CommandBuffer& buffer) override;
 
-    // wld::GfxObj::initialize allocates 0x8e0 bytes for a Dof and 0x8f0 for an EventDof.
     bool m_IgnoresTranslucent;  // 0x8e0: set by the Dof_SetEnableIgnoreTranslucent native
 };
 static_assert(sizeof(EventDof) == 0x8f0, "EventDof layout");

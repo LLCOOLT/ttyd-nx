@@ -85,7 +85,7 @@ public:
     virtual void vfunc3();
     virtual void vfunc4();
     virtual bool IsPrepared() const;
-    /** The sound's id (the u32 0x110 bytes in; inlined in main). */
+    /** The sound's id. */
     uint32_t GetId() const {
         return *reinterpret_cast<const uint32_t*>(reinterpret_cast<const uint8_t*>(this) + 0x110);
     }

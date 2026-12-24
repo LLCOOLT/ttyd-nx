@@ -8,6 +8,9 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A bridge that can hold `count` effects; it runs them one after the other in one place of a bus.
+ */
 FxMultiBridge::FxMultiBridge(Manager* owner, const char* name, s32 type, s32 option, s32 count)
     : FxBase(owner, name, type, option), m_Count(count), m_Effects(nullptr) {
     m_Effects = static_cast<Handle*>(snd::Alloc(sizeof(Handle) * m_Count, 0x20));
@@ -16,6 +19,7 @@ FxMultiBridge::FxMultiBridge(Manager* owner, const char* name, s32 type, s32 opt
     }
 }
 
+/** Deletes the effects still on the bridge. */
 FxMultiBridge::~FxMultiBridge() {
     if (m_Effects != nullptr) {
         for (s32 i = 0; i < m_Count; i++) {
@@ -39,6 +43,7 @@ void FxMultiBridge::Update() {
     m_Mutex.Unlock();
 }
 
+/** Moves the volumes of the effects on the bridge by `time` milliseconds. */
 void FxMultiBridge::UpdateTime(f32 time) {
     m_Mutex.Lock();
     for (s32 i = 0; i < m_Count; i++) {
@@ -49,6 +54,7 @@ void FxMultiBridge::UpdateTime(f32 time) {
     m_Mutex.Unlock();
 }
 
+/** Gives the effect back to its manager. */
 void FxMultiBridge::Release() { FxBase::Release(); }
 
 /**
@@ -96,11 +102,13 @@ bool FxMultiBridge::Remove(Handle handle) {
 namespace nn {
 namespace atk {
 
+/** Makes room for `count` user effects. */
 FxMultiBridge::FxMultiBridge(int count) : m_Count(count), m_Effects(nullptr) {
     m_Effects = static_cast<EffectAux**>(snd::Alloc(sizeof(EffectAux*) * m_Count, 0x20));
     std::memset(m_Effects, 0, sizeof(EffectAux*) * m_Count);
 }
 
+/** Frees the list. The effects themselves belong to the sound library's bridge. */
 FxMultiBridge::~FxMultiBridge() {
     if (m_Effects != nullptr) {
         snd::Free(m_Effects);

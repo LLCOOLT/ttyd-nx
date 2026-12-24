@@ -13,7 +13,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-WaterFall::WaterFall(const char* name, s32 id) : State(name, id), m_StartY(0.0f) {}
+WaterFall::WaterFall(const char* name, s32 id) : ItemState(name, id), m_StartY(0.0f) {}
 
 /** The item falls into the water with a splash. */
 void WaterFall::enter(Item* item) {

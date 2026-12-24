@@ -56,7 +56,7 @@ void UIAirGauge::update() {
     }
     if (m_State == AIR_GAUGE_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if (ac->m_Timer == 1000 && ac->m_AirMashing) {
+        if (ac->m_Timer == AC_STEP_WAIT && ac->m_AirHoldOk) {
             if (ac->m_OutputParams[1] == 1 || m_PressTimer > 0.0f) {
                 m_PressTimer =
                     ac->m_OutputParams[1] == 1 ? 10.0f : m_PressTimer - pouch::g_PouchData->fieldTimeStep;
@@ -79,7 +79,7 @@ void UIAirGauge::drawAC() {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             m_Key->setAnimeFrame(0.0f, 0);
-            if (ac->m_AirMashing) {
+            if (ac->m_AirHoldOk) {
                 if (ac->m_OutputParams[1] == 1) {
                     m_Key->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                     m_Key->changeAnime("AC_Parts_Key_Glow", 9, 0, 0.0f);
@@ -118,12 +118,12 @@ void UIAirGauge::drawAC() {
             m_Gauge->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
             m_Gauge->show();
 
-            if (ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
                 m_Check->m_FollowOffset = math::Vec3(0.0f, 150.0f, 0.0f);
                 m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
                 m_Check->show();
-            } else if (ac->m_Result == AC_RESULT_MISS) {
+            } else if (ac->m_Result == ac::ACSTATUS_FAILED) {
                 m_Check->isShow();
             }
         }

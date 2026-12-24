@@ -17,7 +17,7 @@ public:
 
     // The base updates run only while m_UpdateEnabled is set (0x71005135dc, 0x71005135ec,
     // 0x71005135fc).
-    void updateChildren() override;
+    void updateModel() override;
     void updateMove() override;
     void updateHit() override;
     // Names the object and loads the model `modelId` once (Mobj::init; 0x710051360c).

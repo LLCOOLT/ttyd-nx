@@ -23,8 +23,9 @@ namespace data {
 struct EnvData;
 struct EnvBGMData;
 /**
- * A point of a wind element's path: where it starts and where it heads (0x1c bytes). An unused
- * entry has type 0; type 5 makes the trigger set a circle through both points.
+ * A point of a wind element's path: where it starts and where it heads (0x1c bytes). Its
+ * type is one of Env::POS_*: an unused entry has POS_NONE, and POS_CIRCLE makes the trigger set work within
+ * the distance of the two points.
  */
 struct WindPosData {
     s32 type;
@@ -35,8 +36,8 @@ static_assert(sizeof(WindPosData) == 0x1c, "WindPosData layout");
 /**
  * One wind element (0x3b0 bytes): the voice `name` played through the mixer slot `slotName`,
  * moving along `positions` at `speed`, its speed rate swinging between `rateMin` and `rateMax`
- * percent over `ratePeriod` milliseconds. Type 13 places a sound trigger and an action set of
- * that name instead of a voice; `tag` is passed to both.
+ * percent over `ratePeriod` milliseconds. The type Wind::Element::TYPE_TRIGGER places a sound
+ * trigger and an action set of that name instead of a voice; `tag` is passed to both.
  */
 struct WindElementData {
     const char* name;
@@ -114,6 +115,7 @@ public:
     /** The placements of an element. */
     enum PosType {
         // Everywhere: the voice plays unplaced.
+        POS_NONE = 0,
         POS_GLOBAL = 1,
         // A height band.
         POS_HEIGHT = 2,
@@ -162,8 +164,7 @@ public:
         /** The voice's flag name. */
         char m_Name[0x40] = {};
         Handle m_Slot;
-        // The point nearest the listener, as last computed. Value-initialised: its own memset is
-        // kept inside the element's (FastAlloc<Element>::Alloc stores m_Pos.z and its padding again).
+        // The point nearest the listener, as last computed.
         fnd::Vec3 m_Pos = fnd::Vec3();
         // The voice's audible range: beyond it the voice stops.
         f32 m_Range = 0.0f;
@@ -215,7 +216,7 @@ public:
     Env();
     virtual ~Env();
 
-    /** Stops every group or kills its voices, and forgets the current sounds. */
+    /** Stops or kills the sounds of every group; without `force` some are kept playing for the next room. */
     void Stop(f32 fade, bool force);
     void Kill(bool force);
     /** The per-frame update. */
@@ -227,7 +228,7 @@ public:
     void AddGroup(const char* name);
     void RemoveGroup(const char* name);
     void RemoveAllGroups();
-    /** Stops or kills the elements of a group and frees them. */
+    /** The same for one group; frees its elements. */
     void StopGroup(Group* group, f32 fade, bool force);
     void KillGroup(Group* group, bool force);
     /** Frees the elements of a group. */
@@ -374,7 +375,7 @@ public:
         std::vector<Pos*> m_Positions;
         char m_Name[0x40] = {};
         Handle m_Slot;
-        // The point nearest the listener, as last computed. Value-initialised, as in Env::Element.
+        // The point nearest the listener, as last computed.
         fnd::Vec3 m_Pos = fnd::Vec3();
         // The voice's audible range and its low-pass filter as prepared; SetLPFElement adds to it.
         f32 m_Range = 0.0f;

@@ -52,9 +52,9 @@ public:
     }
 
     /** The base updates while m_UpdateEnabled, then the state machine (slots 3 and 4). */
-    void updateVisibility() override;
+    void update() override;
     void updateBefore() override;
-    void* getDefaultParam() override;  // the type node (GetStaticType)
+    void* getChrType() override;  // the type node (GetStaticType)
 
     /** Names the object `name` and loads the model of the map object model `modelId`. */
     void init(const char* name, const char* modelId);
@@ -98,7 +98,7 @@ public:
     // The turn and the offset of the object on what it rides (degrees; updateBefore).
     math::Vec3 m_RideRotate;  // 0xf90
     math::Vec3 m_RideOffset;  // 0xfa0
-    // The scripted move (the btl::mobj Jump, Fall, Move and DivePosition natives): where it
+    // The scripted move (the btl::mobj Jump, Fall, Move and DivePosition script functions): where it
     // started, where the object is, where it goes, the frames left, the speeds, the direction
     // (degrees), the distance, the frames run, which way along x it goes and whether it is on.
     math::Vec3 m_MoveStart;   // 0xfb0

@@ -17,12 +17,17 @@ public:
     GswEvent() {}
     virtual ~GswEvent() {}
 
+    /** The name of the current event. */
     as::string get_v();
+    /** The number of the current event. */
     s32 get_no() const;
+    /** Move the story on to an event, by name or number. An earlier event than the current one is ignored. */
     void set_v(const as::string& v);
     void set_no(s32 no);
+    /** Set the event, by name or number, even back to an earlier one. */
     void set_v_direct(const as::string& v);
     void set_no_direct(s32 no);
+    /** The debugger's text; empty in this build. */
     as::string GetDbgCode() const;
 
     /** Where the current event stands against the event called `v`: -1 before it, 0 at it, 1 after it. */

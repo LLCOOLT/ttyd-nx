@@ -1,4 +1,4 @@
-// The names of the units.
+// The names of the targets, the fingers over them and the chosen command.
 
 #include <cstring>
 #include <string>
@@ -54,14 +54,14 @@ void UIEnemyName::createLayouts() {
     addChild(m_Button);
     m_Button->load("Btn_Sub", "ui/battle", "Btn_Sub");
     // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Names[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Names[i].m_Layer);
         m_Names[i].m_Layer->load("base", "ui/battle", "TargetName");
     }
     // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < ENEMY_NAME_MAX; i++) {
         m_Cursors[i].m_Layer = new UILayer(m_Manager);
         addChild(m_Cursors[i].m_Layer);
@@ -175,9 +175,7 @@ void UIEnemyName::draw() {
             s32 num = 0;
             if (!(command->m_Weapons[cursor->m_Index].m_Weapon->m_TargetFlags & data::WEAPON_TARGET_FLAG_SINGLE)) {
                 // Every target gets a cursor; the names of targets of the same kind are counted.
-        // FAKE: the
-                // test repeats the loop's own; its probability (0.625 without it) decides which registers
-                // `unit` and `parts` get.
+                // FAKE: this test repeats the loop's own; its branch weight gives the loop the original's code.
                 if (__builtin_expect_with_probability(targets.m_TargetCount > 0, 1, 0.645)) {
                     for (s32 i = 0; i < targets.m_TargetCount; i++) {
                         const WeaponTarget& target = targets.m_Targets[targets.m_Order[i]];
@@ -209,7 +207,7 @@ void UIEnemyName::draw() {
                         entry.m_Count = 1;
                         if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
                             entry.m_IsEnemy = true;
-                        } else if (unit->m_Belong == 0) {
+                        } else if (unit->m_Belong == unit::BTL_BELONG_PLAYER) {
                             entry.m_IsEnemy = false;
                         }
                     }
@@ -219,8 +217,8 @@ void UIEnemyName::draw() {
                 if (m_FirstSelect) {
                     m_FirstSelect = false;
                     s32 start = targets.m_Current;
-                    while (g_BattleWork->getUnit(targets.m_Targets[targets.m_Order[targets.m_Current]].m_UnitId)->m_Attribute &
-                           unit::UNITATTR_Corpse) {
+                    while (g_BattleWork->getUnit(targets.m_Targets[targets.m_Order[targets.m_Current]].m_UnitId)
+                               ->m_Attribute & unit::UNITATTR_Corpse) {
                         targets.m_Current++;
                         if (targets.m_Current >= targets.m_TargetCount) {
                             targets.m_Current = start;
@@ -243,7 +241,7 @@ void UIEnemyName::draw() {
                 num = 1;
                 if (unit->m_Belong == unit::BTL_BELONG_MONSTER) {
                     m_Names[0].m_IsEnemy = true;
-                } else if (unit->m_Belong == 0) {
+                } else if (unit->m_Belong == unit::BTL_BELONG_PLAYER) {
                     m_Names[0].m_IsEnemy = false;
                 }
             }
@@ -321,13 +319,13 @@ void UIEnemyName::draw() {
                 m_Button->setText(label, cost, m_PointText[2], 0x100, "Txt_Point_Select",
                                   TEXT_FLAG_BLACK | TEXT_FLAG_RIGHT, 1.0f);
             };
-            if (costType == 2) {
+            if (costType == COMMAND_COST_TYPE_STAR_POWER) {
                 if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
                     setNull("Battle_Btn_Sub_Point02_Null");
                 } else {
                     setCost("Battle_Btn_Sub_Point02");
                 }
-            } else if (costType == 1) {
+            } else if (costType == COMMAND_COST_TYPE_FP) {
                 if (g_BattleWork->m_BattleFlags & BATTLE_FLAG_AC_MASTER) {
                     setNull("Battle_Btn_Sub_Point01_Null");
                 } else {
@@ -381,7 +379,7 @@ void UIEnemyName::startSelect() {
     m_FirstSelect = true;
 }
 
-/** Hides the names (the command menu calls it when the input ends). */
+/** Hides the names and lets the chosen command go out, as the choice of the target ends. */
 void UIEnemyName::end() {
     if (m_State != ENEMY_NAME_STATE_SHOWN) {
         return;

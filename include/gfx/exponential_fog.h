@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::ExponentialFog and the objects around it (RTTI names: gfx::ExponentialFog derives from
-// gfx::ScreenSpaceObj, gfx::EventFog from gfx::ExponentialFog; gfx::ExponentialFogParamsObj keeps the fog
-// parameters in a uniform buffer). Member names are invented.
+// gfx::ExponentialFog, the fog of a map, gfx::EventFog, the one the events drive, and
+// gfx::ExponentialFogParamsObj, which keeps the fog parameters in a uniform buffer. Member names are
+// invented.
 
 #include <arm_neon.h>
 
@@ -27,14 +27,14 @@ public:
     ExponentialFog(Manager& manager);
     ~ExponentialFog() override;
 
-    /** Follows the screen size and writes the fog constants. */
+    /** Takes over the screen size and writes the fog constants. */
     void calc() override;
     /** Draws the fog over the frame buffer with the shader its two switches pick. */
     void draw(CommandBuffer& buffer) override;
 
-    /** Handles no event. */
+    /** Takes no events. */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "expfog" parameters; with "visible" off the others are left alone. */
+    /** Exchanges the "expfog" parameters with `archive`; with "visible" off the others are left alone. */
     void exchangeParams(ParamArchive& archive) override;
     /**
      * Hands the four rows calc wrote (distance, height, far clip, colour) to the parameter object the model
@@ -86,7 +86,7 @@ public:
     UniformBuffer m_Uniform;                 // 0x6c8: a Block
     nn::gfx::Sampler m_Sampler;              // 0x768: of the depth texture
     nn::gfx::DescriptorSlot m_SamplerSlot;   // 0x7e0
-    // Blend mode 1, used in place of the screen-space blend while m_Blend is set.
+    // BLEND_MODE_ALPHA, used in place of the screen-space blend while m_Blend is set.
     nn::gfx::BlendState m_BlendState;        // 0x7e8
     bool m_DistFogEnable;          // 0x810
     bool m_HeightFogEnable;        // 0x811: "heightEnable"
@@ -100,21 +100,25 @@ static_assert(sizeof(ExponentialFog::Params) == 0x50, "ExponentialFog::Params la
 static_assert(offsetof(ExponentialFog::Params, m_HeightFogW) == 0x1c, "ExponentialFog::Params layout");
 static_assert(offsetof(ExponentialFog::Params, m_HeightFogAltitude) == 0x44, "ExponentialFog::Params layout");
 
-/** The fog the events drive (RTTI; its parameters are not exchanged). */
+/** The fog the events drive. Its parameters are not exchanged. */
 class EventFog : public ExponentialFog {
 public:
-    /** Inlined into wld::GfxObj::initialize: the event fog starts with its distance fog on. */
+    /** The event fog starts with its distance fog on. */
     explicit EventFog(Manager& manager) : ExponentialFog(manager) { m_DistFogEnable = true; }
     ~EventFog() override;
-    /** Event 1 hides the fog as a script would. */
+    /** EVENT_RESET_SCRIPT_SETTINGS hides the fog as a script would. */
     bool onEvent(s32 event, const void* arg) override;
     /** Exchanges nothing. */
     void exchangeParams(ParamArchive& archive) override;
-    /** The same as the base's, into the second four rows and the second flag. */
+    /**
+     * Hands the rows to the parameter object as the base does, but into its second four rows and its second
+     * flag.
+     */
     void writeParams(const float32x4_t& dist, const float32x4_t& height, const float32x4_t& clip,
                      const float32x4_t& color) override;
 };
 
+/** Keeps the fog parameters in a uniform buffer. */
 class ExponentialFogParamsObj : public RenderObj {
 public:
     static const s32 PARAM_COUNT = 8;

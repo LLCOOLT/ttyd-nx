@@ -69,10 +69,10 @@ void AfterReflectionComponent::attach(models::DefaultObj* model, const AfterRefl
         m_Setting = std::make_shared<AfterReflectionSetting>();
         AfterReflectionSetting* setting = m_Setting.get();
         setting->m_Link = arg.m_Link;
-        setting->m_Flag = arg.m_Flag;
+        setting->m_HasHeight = arg.m_HasHeight;
         setting->m_Kind = arg.m_Kind;
-        setting->m_Flags = arg.m_Flags;
-        setting->m_Priority = arg.m_Priority;
+        setting->m_Order = arg.m_Order;
+        setting->m_Height = arg.m_Height;
         setting->m_Enable = false;
         if (setting->m_Link != nullptr) {
             setting->m_Link->m_Target->m_Enable = false;
@@ -125,9 +125,9 @@ bool AfterReflectionComponent::isEnabled() const {
     return setting->m_Enable && categoryOn;
 }
 
-/** The flags of the setting the component shares. */
-s32 AfterReflectionComponent::getFlags() const {
-    return m_Setting->m_Flags;
+/** The place of the reflection in the order they are tested in. */
+s32 AfterReflectionComponent::getOrder() const {
+    return m_Setting->m_Order;
 }
 
 }  // namespace gfx

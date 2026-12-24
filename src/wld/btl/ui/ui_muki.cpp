@@ -106,7 +106,10 @@ void UIMuki::hide() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIMuki::setup() {
-    if (m_Base->isReady() && m_Panels[0]->isReady() && m_Panels[1]->isReady() && m_Panels[2]->isReady() && m_Panels[3]->isReady() && m_Panels[4]->isReady() && m_Panels[5]->isReady() && m_Panels[6]->isReady() && m_Panels[7]->isReady() && m_Panels[8]->isReady() && m_Cursor->isReady() && m_Button->isReady()) {
+    if (m_Base->isReady() && m_Panels[0]->isReady() && m_Panels[1]->isReady() && m_Panels[2]->isReady() &&
+        m_Panels[3]->isReady() && m_Panels[4]->isReady() && m_Panels[5]->isReady() &&
+        m_Panels[6]->isReady() && m_Panels[7]->isReady() && m_Panels[8]->isReady() && m_Cursor->isReady() &&
+        m_Button->isReady()) {
         m_Base->createLocator("Lct_TargetPoint_1");
         m_Base->createLocator("Lct_TargetPoint_2");
         m_Base->createLocator("Lct_TargetPoint_3");
@@ -133,14 +136,14 @@ void UIMuki::setup() {
     }
 }
 
-/** Plays a sound effect. A function of its own: its Fade then shares a place on the stack, as in the original. */
+/** Plays the sound effect `name`. */
 inline void PlaySe(const char* name) {
     snd::se::Play("", name, snd::Fade(0.0f), 0.0f, 1.0f);
 }
 
 /** Draws the counts of the two gauges, the panels on their target points and the cursor. */
 void UIMuki::draw() {
-    if (static_cast<u32>(m_State - 1) < 2) {
+    if (static_cast<u32>(m_State - MUKI_STATE_SHOWN) < 2) {
         ACWork* ac = g_BattleWork->m_AC;
         static const char* const s_Points[MUKI_TARGET_POINT_MAX] = {
             "Lct_TargetPoint_1", "Lct_TargetPoint_2", "Lct_TargetPoint_3", "Lct_TargetPoint_4", "Lct_TargetPoint_5",
@@ -205,12 +208,11 @@ void UIMuki::draw() {
         if (m_State == MUKI_STATE_SHOWN) {
             for (s32 i = 0; i < SAC_MUKI_PANEL_MAX; i++) {
                 SacMukiPanel& panel = ac->m_MukiPanels[i];
-                // Taken before the state check, as in the original.
                 UILayer*& layer = m_Panels[panel.m_DispPanel];
                 if (static_cast<u32>(panel.m_State - SAC_MUKI_PANEL_IN_START) >= SAC_MUKI_PANEL_FADE) {
                     continue;
                 }
-                // The panel's leaving or coming animation starts once, at the speed of its parameter.
+                // The panel's coming or leaving animation starts once, so fast that it takes the frames of its parameter.
                 const char* frames = nullptr;
                 switch (panel.m_State) {
                 case SAC_MUKI_PANEL_IN_START:
@@ -231,7 +233,6 @@ void UIMuki::draw() {
                     break;
                 }
                 if (frames != nullptr) {
-                    // The panel's layer is read after the parameter is looked up.
                     f32 speed = 30.0f / sac::GetParam(frames);
                     layer->setAnimeSpeed(speed, 1);
                 }
@@ -249,13 +250,11 @@ void UIMuki::draw() {
                 default:
                     goto show;
                 }
-                // One copy after the frame switch; written as a call, so that the left side comes first.
                 layer->m_Position.operator=(m_TargetPoints[panel.m_Point]);
             show:
                 layer->show();
             }
             if (static_cast<u32>(ac->m_MukiCursorStep - SAC_MUKI_CURSOR_READY) < 5) {
-                // The cursor is read before the sum and used again for the hide below.
                 UILayer* cursor = m_Cursor;
                 cursor->m_Position = ac->m_MukiCursor.m_Pos + math::Vec3(0.0f, 0.0f, 5.0f);
                 m_Cursor->show();
@@ -297,7 +296,7 @@ void UIMuki::draw() {
     UIBase::draw();
 }
 
-/** Opens the display when the game starts, and sends the panels out when it ends. */
+/** Opens the display when the game starts. */
 void UIMuki::start() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);

@@ -7,7 +7,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-AroundReaction::AroundReaction(const char* name, s32 id) : State(name, id) {}
+AroundReaction::AroundReaction(const char* name, s32 id) : ItemState(name, id) {}
 
 void AroundReaction::enter(Item* item) {}
 

@@ -1,7 +1,7 @@
 #pragma once
 
-// snd::Battle: the battle music (RTTI class name). It plays the battle's music and keeps handles
-// to the two voices of the current track. Only the parts the script natives use are declared.
+// snd::Battle: the battle music. An intro leads into the main music; the music of the command menu
+// plays beside it and is faded in while the menu is open.
 
 #include "snd/handle_ptr.h"
 #include "types.h"
@@ -20,9 +20,9 @@ struct BattleData {
     const char* introEnemyFirstAttack;
     const char* main;
     const char* command;
-    // The fanfares of the end of the battle: a win and the other outcome.
+    // The fanfare of a won battle, and the one played instead when Mario's partner is down.
     const char* fanfare;
-    const char* fanfare2;
+    const char* fanfarePartyDown;
     // The suffixes of the four stage sizes (pouch::PouchData::batStageSet), "_S", "_M", "_L"
     // and "_Max" when null.
     const char* stageSuffix[4];
@@ -52,6 +52,15 @@ public:
         STATE_TO_COMMAND,
     };
 
+    /** How the battle began (m_Start), which picks the intro. */
+    enum Start {
+        START_NORMAL = 0,
+        // Mario struck first.
+        START_FIRST_ATTACK = 1,
+        // The enemy struck first.
+        START_ENEMY_FIRST_ATTACK = 2,
+    };
+
     virtual ~Battle();
 
     /** The battle music with nothing playing; Update runs it each frame. */
@@ -64,8 +73,8 @@ public:
     void CrossFadeToCommand();
 
     /**
-     * Plays the battle music `flag_name`, or the stage's when null. `start` picks the intro: 0 a
-     * normal start, 1 Mario's first strike, 2 the enemy's.
+     * Plays the battle music `flag_name`, or the stage's when null. `start` (a
+     * Start) picks the intro.
      */
     void Play(const char* flag_name, s32 start);
     /** Stops it over `fade` milliseconds. */
@@ -81,28 +90,27 @@ public:
     Handle PlayVariant(const char* slot, const char* name);
     Handle PrepareVariant(const char* slot, const char* name);
 
-    /** Plays the fanfare `name`, and the battle's two fanfares after stopping the music. */
+    /** Plays the fanfare `name`, or stops the music and plays one of the battle's two fanfares. */
     static void PlayFanfare(const char* name);
     static void PlayWinFanfare();
-    static void PlayFanfare2();
+    static void PlayWinFanfarePartyDown();
     /** Keeps the field's music and ambience settings and silences them for the battle. */
     static void EnterBattle(f32 fade);
 
     s32 m_State;  // 0x08
     u8 pad_0c[0x10 - 0x0c];
     const BattleData* m_Data;  // 0x10
-    s32 m_Start;  // 0x18
+    s32 m_Start;  // 0x18: a Start
     char m_Intro[0x40];    // 0x1c
     char m_Main[0x40];     // 0x5c
     char m_Command[0x40];  // 0x9c
     char m_FanfareWin[0x40];  // 0xdc
-    char m_Fanfare2[0x40];  // 0x11c
+    char m_FanfareWinPartyDown[0x40];  // 0x11c
     char m_StageSuffix[4][0x40];  // 0x15c
     u8 pad_25c[0x260 - 0x25c];
     Handle m_IntroVoice;  // 0x260
-    // The voices of the playing tracks: the command music and the main music.
-    Handle m_Voice;  // 0x270
-    Handle m_SubVoice;  // 0x280
+    Handle m_CommandVoice;  // 0x270
+    Handle m_MainVoice;  // 0x280
     f32 m_Volume;  // 0x290: the data's volume
     // The volume and the low-pass filter of the tracks, and what they move to.
     f32 m_VolumeEx;  // 0x294
@@ -116,7 +124,7 @@ public:
     bool m_RequestCommand;  // 0x2ac
     bool m_RequestMain;  // 0x2ad
     bool reserved_2ae;  // 0x2ae
-    // Whether the normal battle music plays (the btl native IsNormalBGM).
+    // Whether the normal battle music plays (the script function btl::IsNormalBGM).
     bool m_NormalBGM;  // 0x2af
     // The battle fanfare ("btlFF"); GogoS::Finalize stops it if it still plays.
     Handle m_Fanfare;  // 0x2b0

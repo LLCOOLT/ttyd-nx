@@ -114,6 +114,10 @@ void UISignalTiming::update() {
 static const s32 SIGNAL_TIMING_TYPE_KEYS = 0;
 static const s32 SIGNAL_TIMING_TYPE_STICK = 1;
 
+/** ACWork::m_SignalResults (0 while the signal is not answered). */
+static const s32 SIGNAL_RESULT_GOOD = 1;
+static const s32 SIGNAL_RESULT_MISS = -1;
+
 /**
  * Whether `ac`'s time is in the window of signal `index` (m_Params[2] frames apart; m_Params[9] holds the
  * window's two edges, in ten-thousands and units).
@@ -251,10 +255,10 @@ void UISignalTiming::draw() {
             // Each signal's mark once it is answered.
             if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_KEYS) {
                 for (s32 i = 0; i < count; i++) {
-                    // FAKE: constant_p folds at the link and puts the uses of `i` in source order.
+                    // FAKE: always `i`; written so for the original's order of its uses.
                     s32 index = __builtin_constant_p(i) ? 0 : i;
                     UISignalTimingKey& key = m_Keys[index];
-                    if (ac->m_SignalResults[i] == 1) {
+                    if (ac->m_SignalResults[i] == SIGNAL_RESULT_GOOD) {
                         if (!key.m_Check->isShow()) {
                             snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
@@ -262,7 +266,7 @@ void UISignalTiming::draw() {
                         key.m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                         key.m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
                         key.m_Check->show();
-                    } else if (ac->m_SignalResults[i] == -1) {
+                    } else if (ac->m_SignalResults[i] == SIGNAL_RESULT_MISS) {
                         if (!key.m_Check->isShow()) {
                             snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
@@ -273,17 +277,17 @@ void UISignalTiming::draw() {
                 }
             } else if (ac->m_Params[4] == SIGNAL_TIMING_TYPE_STICK) {
                 for (s32 i = 0; i < count; i++) {
-                    // FAKE: constant_p folds at the link and puts the uses of `i` in source order.
+                    // FAKE: always `i`; written so for the original's order of its uses.
                     s32 index = __builtin_constant_p(i) ? 0 : i;
                     UISignalTimingKey& key = m_Keys[index];
-                    if (ac->m_SignalResults[i] == 1) {
+                    if (ac->m_SignalResults[i] == SIGNAL_RESULT_GOOD) {
                         if (!key.m_Check->isShow()) {
                             snd::se::Play("ok", "SE_BTL_SYS_OK", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
                         key.m_Stick->changeAnime("AC_Parts_Stick_Glow", 3, 0, 0.0f);
                         key.m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
                         key.m_Check->show();
-                    } else if (ac->m_SignalResults[i] == -1) {
+                    } else if (ac->m_SignalResults[i] == SIGNAL_RESULT_MISS) {
                         if (!key.m_Check->isShow()) {
                             snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                         }
@@ -292,12 +296,12 @@ void UISignalTiming::draw() {
                         key.m_Check->show();
                     }
                 }
-            } else if (ac->m_Result == AC_RESULT_SUCCESS) {
+            } else if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
                 m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                 m_Check->changeAnime("AC_Parts_Check_Maru", 1, 0, 0.0f);
                 m_Check->show();
-            } else if (ac->m_Result == 0) {
+            } else if (ac->m_Result == ac::ACSTATUS_FAILED) {
                 if (!m_Check->isShow()) {
                     snd::se::Play("ok", "SE_BTL_SYS_NG", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
@@ -411,7 +415,12 @@ void UISignalTiming::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UISignalTiming::setup() {
-    if (m_Base->isReady() && m_Plate->isReady() && m_Clda->isReady() && m_Bomb->isReady() && m_Button->isReady() && m_Check->isReady() && m_Signals[0].m_Layer->isReady() && m_Signals[1].m_Layer->isReady() && m_Signals[2].m_Layer->isReady() && m_Keys[0].m_Stick->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Stick->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Stick->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady()) {
+    if (m_Base->isReady() && m_Plate->isReady() && m_Clda->isReady() && m_Bomb->isReady() &&
+        m_Button->isReady() && m_Check->isReady() && m_Signals[0].m_Layer->isReady() &&
+        m_Signals[1].m_Layer->isReady() && m_Signals[2].m_Layer->isReady() && m_Keys[0].m_Stick->isReady() &&
+        m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Stick->isReady() &&
+        m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Stick->isReady() &&
+        m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady()) {
         m_Base->createLocator("Lct_VVA1");
         m_Base->createLocator("Lct_CLDA4");
         m_Base->createLocator("Lct_BOMB3");

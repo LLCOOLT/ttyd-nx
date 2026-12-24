@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Fades the shapes of a model that gfx::TwoPassTransparent draws. */
 class TwoPassTransparentComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x11;  // chr::SetAlphaToTargetShapes looks it up

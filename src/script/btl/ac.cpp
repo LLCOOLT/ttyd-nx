@@ -152,7 +152,7 @@ static void HelpDispOff() {
 
 /** Starts the action command without its help text. */
 static void Start2() {
-    g_BattleWork->m_AC->m_Timer = 100;
+    g_BattleWork->m_AC->m_Timer = AC_STEP_START;
     as::Context::current()->done();
 }
 
@@ -160,7 +160,7 @@ static void Start2() {
 static bool CheckDispOff() {
     u32 flags = g_BattleWork->m_AC->m_DispFlags;
     as::Context::current()->done();
-    return (flags & AC_DISP_FLAG_OFF) != 0;
+    return (flags & ac::ACCOMMONFLAG_AC_DISP_OFF) != 0;
 }
 
 /** The result of the action command; the same as GetResult, in spite of the name. */
@@ -301,13 +301,13 @@ static bool CheckEnableTatujin() {
 
 /** Makes the action command count as succeeded. */
 static void OnSuccesStatus() {
-    g_BattleWork->m_AC->m_Result = AC_RESULT_SUCCESS;
+    g_BattleWork->m_AC->m_Result = ac::ACSTATUS_SUCCESS;
     as::Context::current()->done();
 }
 
 /** Makes the action command count as failed. */
 static void OnMissStatus() {
-    g_BattleWork->m_AC->m_Result = AC_RESULT_MISS;
+    g_BattleWork->m_AC->m_Result = ac::ACSTATUS_FAILED;
     as::Context::current()->done();
 }
 
@@ -315,7 +315,7 @@ static void OnMissStatus() {
 static void DispOn() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-        ac->m_DispFlags &= ~AC_DISP_FLAG_OFF;
+        ac->m_DispFlags &= ~ac::ACCOMMONFLAG_AC_DISP_OFF;
     }
     as::Context::current()->done();
 }
@@ -324,7 +324,7 @@ static void DispOn() {
 static void DispOff() {
     ACWork* ac = g_BattleWork->m_AC;
     if (!(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-        ac->m_DispFlags |= AC_DISP_FLAG_OFF;
+        ac->m_DispFlags |= ac::ACCOMMONFLAG_AC_DISP_OFF;
     }
     as::Context::current()->done();
 }
@@ -411,18 +411,19 @@ static void OverrideDefenseCommand(s32 result, s32 key) {
 }
 
 /**
- * Sets the kind of the action command's help window; kinds 0, 2 and 4 to 6 close it. Guess: the names of the
+ * Sets what the action command's help window shows (`type` is one of the scripts' ACHELPDISPTYPE_* constants or
+ * of ACHELP_STATE_*). Hidden, half shown and as part of a list it counts as closing. Guess: the names of the
  * window's fields.
  */
 static void ACHelpSetDispType(s32 type) {
     if (g_ACHelpDisp.m_State != type) {
         g_ACHelpDisp.m_State = type;
         switch (type) {
-        case 0:
-        case 2:
-        case 4:
-        case 5:
-        case 6:
+        case ACHELP_STATE_HIDDEN:
+        case 2:  // ACHELPDISPTYPE_HALF_DISP
+        case wld::btl::ui::ACHELP_STATE_LIST:
+        case wld::btl::ui::ACHELP_STATE_LIST_PARTY:
+        case wld::btl::ui::ACHELP_STATE_LIST_SPECIAL:
             g_ACHelpDisp.m_Closing = true;
             break;
         default:
@@ -437,7 +438,7 @@ static void ACHelpSetDispType(s32 type) {
 /** Starts the action command. With `help` its help text is opened too, but not for a confused unit. */
 static void Start(bool help) {
     ACWork* ac = g_BattleWork->m_AC;
-    ac->m_Timer = 100;
+    ac->m_Timer = AC_STEP_START;
     if (help && ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT) &&
         g_ACHelpDisp.m_State != ACHELP_STATE_SHOWN) {
         g_ACHelpDisp.m_Closing = false;
@@ -586,7 +587,7 @@ static s32 TimingGetDispFrameOffset() {
     return offset;
 }
 
-/** WeaponAC parameter 2 of TimingA's window (the level-0 table, as above). */
+/** WeaponAC parameter 2 of TimingA's window (from the table for badge level 0). */
 static s32 TimingGetStampFrame() {
     ACWork* ac = g_BattleWork->m_AC;
     TimingAEntry* table = g_TimingATableData[0];
@@ -611,7 +612,7 @@ static const s32 GUARD_LEVEL_BASE = 3;
  * The window of `name`'s WeaponAC row at the level Mario's badges give (0 without Mario; the native is then
  * left without done()).
  */
-// FAKE: always_inline.
+// FAKE: always_inline: the game has it inlined in every caller.
 __attribute__((always_inline)) static inline f32 GetMarioGuardFrame(const char* name) {
     data::WeaponAC* weaponAC = (*data::g_WeaponACTable.SearchHash(name, snd::fnd::CalcCrc32(name, 0)))->m_Data;
     s32 frames[WEAPON_AC_LEVEL_MAX];
@@ -691,7 +692,7 @@ static void Setup(s32 id, s32 type, s32 flags, f32 delay, const as::string& weap
                 ac->m_SetupFunc = setup;
                 ac->m_MainFunc = entry->m_Main;
                 if (!(unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
-                    // FAKE: an empty asm hides `ac` from the optimiser.
+                    // FAKE: no code; from here on the compiler may not use what it knew about `ac`.
                     FAKE_VALUE(ac);
                     ac->m_DispFunc = entry->m_Disp;
                 }

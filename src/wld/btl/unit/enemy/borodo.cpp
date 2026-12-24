@@ -1,5 +1,5 @@
-// The battle unit data file enemy/borodo (Bandit): fixed data for the battle data module, and the body of the native
-// _drop_item of the thieves.
+// The battle unit data file enemy/borodo (Bandit): fixed data for the battle data module, and the body of the script
+// function _drop_item of the thieves.
 
 #include "as/string.h"
 #include "wld/btl/battle.h"

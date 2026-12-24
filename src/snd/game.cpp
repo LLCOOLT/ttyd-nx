@@ -15,7 +15,7 @@
 #include "snd/fx/fx_base.h"
 #include "snd/fx/final_mix_data.h"
 // FAKE: hides FxFinalMix in this file only, so that its type identity is reached directly here and through a pointer
-// elsewhere, as in the game.
+// elsewhere, as in the original.
 #pragma GCC visibility push(hidden)
 #include "snd/fx/fx_final_mix.h"
 #pragma GCC visibility pop
@@ -106,6 +106,7 @@ Listener* GetListener() {
 
 }  // namespace
 
+/** Stops everything and destroys the players. */
 Game::~Game() {
     Finalize();
 }
@@ -115,7 +116,10 @@ void Game::SetInstance(Game* game) {
     s_Instance = game;
 }
 
-/** Creates the players and starts the audio device notification, once; resets and destroys them. */
+/**
+ * Makes the players of music, fanfares and environment sounds and starts to watch the output
+ * device, once.
+ */
 void Game::Initialize() {
     if (m_Initialized) {
         return;
@@ -130,6 +134,7 @@ void Game::Initialize() {
     m_Initialized = true;
 }
 
+/** Stops everything and destroys the players. */
 void Game::Finalize() {
     if (m_Initialized) {
         Reset();
@@ -237,8 +242,8 @@ void Game::UpdateMasterSlots() {
         }
     }
 
-    // The game always answers 1, so the pitch never follows a speed here.
-    f32 speed = g_Proxy->GetDefaultVolume();
+    // The answer is always 1 (ProxySnd::GetPlaySpeed), so the pitch never follows the game's speed.
+    f32 speed = g_Proxy->GetPlaySpeed();
     if (speed < 1.0f) {
         f32 pitch = -log2f(1.0f / speed);
         if (bgm != nullptr && m_PitchCtrlBGM) {
@@ -284,8 +289,8 @@ void Game::UpdateEnv() {
 }
 
 /**
- * Leaving the field: the music and the rest, the sound effects but the persistent ones and
- * those whose data keeps them.
+ * Stops the music over `fade` milliseconds when the field is left, unless DisableCheckStopBGM
+ * keeps it.
  */
 void Game::ExitField(f32 fade) {
     if (m_BGM->IsActiveTimer()) {
@@ -296,6 +301,10 @@ void Game::ExitField(f32 fade) {
     }
 }
 
+/**
+ * Ends the field's sounds but its music over `fade` milliseconds. Sound effects whose data keeps
+ * them play on.
+ */
 void Game::ExitFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -330,6 +339,7 @@ void Game::KillFieldSounds() {
     });
 }
 
+/** Stops every sound of the battle. */
 void Game::StopAllBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -350,10 +360,7 @@ void Game::StopAll(f32 fade) {
     StopVoicesIf(fade, false, [](Voice*) { return true; });
 }
 
-/**
- * The field's sound effects around a battle: pausing them, stopping those of the field and of
- * the battle that are not paused, resuming them.
- */
+/** Pauses the field's sound effects while a battle runs. */
 void Game::PauseFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -365,6 +372,7 @@ void Game::PauseFieldSE(f32 fade) {
     });
 }
 
+/** Stops the field's sound effects that are not paused. */
 void Game::StopFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -374,6 +382,7 @@ void Game::StopFieldSE(f32 fade) {
     });
 }
 
+/** Stops the battle's sound effects that are not paused. */
 void Game::StopBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -383,6 +392,7 @@ void Game::StopBattleSE(f32 fade) {
     });
 }
 
+/** Lets the field's sound effects go on after a battle. */
 void Game::ResumeFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -448,7 +458,7 @@ void Game::ResetField() {
 }
 
 /**
- * Creates the final mix, sets the default surround and the vibration surround and switches the
+ * Makes the final mix, sets how sounds and vibrations fade with the distance and switches the
  * effects off.
  */
 void Game::Setup() {
@@ -464,7 +474,7 @@ void Game::Setup() {
     SetupEffect("None");
 }
 
-/** Switches the effects to the effect data `id`, back to the one before. */
+/** Switches the effects to the set called `id`, and remembers the one before. */
 void Game::SetupEffect(const char* id) {
     WaitGroupLoaded(this);
     if (m_Effect != nullptr && std::strcmp(m_Effect->name, id) == 0) {
@@ -475,7 +485,7 @@ void Game::SetupEffect(const char* id) {
     Manager::s_Instance->m_Effect->SetData(0, m_Effect);
 }
 
-/** The surround for a battle and back. */
+/** Sets the distance settings for the sounds and for the vibrations, and remembers those before. */
 void Game::ChangeSurround(const char* surround, const char* vibration) {
     m_PrevSurround = m_Surround;
     m_PrevVibrationSurround = m_VibrationSurround;
@@ -490,9 +500,8 @@ void Game::ChangeSurround(const char* surround, const char* vibration) {
 }
 
 /**
- * Moves the listener to (x, y, z) facing `dir` (degrees); a jump of the listener ducks the
- * ambience. SetSurroundCenter moves the point the surround pan is measured from, whose angle turns
- * the other way.
+ * Moves the listener to a place and turns it to `dir` degrees. When it jumps in a cut scene, the
+ * environment sounds go down for a moment first.
  */
 void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
     if (!m_CutScene || m_DisableCutSceneChangeVolCtrl) {
@@ -537,11 +546,12 @@ void Game::SetListener(f32 x, f32 y, f32 z, f32 dir) {
     SetListenerAngle(m_ListenerDir);
 }
 
+/** Moves the point that the left and right of sounds is measured from. */
 void Game::SetSurroundCenter(f32 x, f32 y, f32 z, f32 dir) {
     snd::SetSurroundCenter(x, y, z, 360.0f - dir);
 }
 
-/** The parts of the disposition `name`: its music over `fade`, its aux bus, surround and events. */
+/** Plays the music of the room `name`. */
 void Game::PlayBGM(const char* name, f32 fade) {
     const data::DisposData* dispos = data::GetDisposData(name);
     if (dispos == nullptr || dispos->bgm[0] == nullptr) {
@@ -748,7 +758,7 @@ void Game::DoneSkip(f32 fade) {
     m_SkipStart = 0;
 }
 
-/** The sound data that stays loaded for the whole game, the field and the battle. */
+/** Reads the sound data `name`, which stays loaded. */
 void LoadData(const char* name) {
     s32 id = g_Target->GetItemId(name);
     if (id != -1) {
@@ -758,11 +768,7 @@ void LoadData(const char* name) {
 
 namespace dispos {
 
-/**
- * The sound set-up ("disposition") of the map `name`: its groups, which load in the background
- * (IsReadyGroup), music, environment sounds, wind, effects, aux buses, surround and events. The
- * natives without a name pass the current map's.
- */
+/** Whether the sound groups asked for have loaded. */
 bool IsReadyGroup() {
     return Game::s_Instance->m_GroupCtrl->IsLoaded();
 }
@@ -784,6 +790,7 @@ void SetupGroup(const char* name) {
     game->m_GroupCtrl->Push(FIELD_CTRL, name);
 }
 
+/** Plays the music of the room `name`. */
 void PlayBGM(const char* name, f32 fade) {
     Game::s_Instance->PlayBGM(name, fade);
 }
@@ -833,6 +840,7 @@ void PlayWind(const char* name) {
     game->m_Wind->Play(windData);
 }
 
+/** Switches the effects to those of the room `name`. */
 void SetupEffect(const char* name) {
     Game* game = Game::s_Instance;
     const data::DisposData* dispos = data::GetDisposData(name);
@@ -848,53 +856,63 @@ void SetupEffect(const char* name) {
     game->SetupEffect("None");
 }
 
+/** Sets the effect bus up as the room `name` asks for. */
 void SetupAuxBus(const char* name) {
     Game::s_Instance->SetupAuxBus(name);
 }
 
+/** Sets how the sounds and the vibrations of the room `name` fade with the distance. */
 void SetupSurround(const char* name) {
     Game::s_Instance->SetupSurround(name);
 }
 
+/**
+ * Starts the events, triggers and actions of the room `name`; without such a room, ends the old
+ * ones.
+ */
 void SetupEvent(const char* name) {
     Game::s_Instance->SetupEvent(name);
 }
 
 }  // namespace dispos
 
-/** Leaving the field: the sound effects and the rest fade out separately. */
+/** Ends the field's sounds but its music over `fade` milliseconds. */
 void ExitFieldSE(f32 fade) {
     Game::s_Instance->ExitFieldSE(fade);
 }
 
+/**
+ * Stops the music over `fade` milliseconds when the field is left, unless DisableCheckStopBGM
+ * keeps it.
+ */
 void ExitField(f32 fade) {
     Game::s_Instance->ExitField(fade);
 }
 
-/** Whether stopped music is checked for. */
+/** Keeps the music playing when the field is left. */
 void DisableCheckStopBGM() {
     Game::s_Instance->m_CheckStopBGM = false;
 }
 
+/** Has the music stop when the field is left. */
 void EnableCheckStopBGM() {
     Game::s_Instance->m_CheckStopBGM = true;
 }
 
-/** The field's sound effects around a battle: paused at an encounter, resumed after it. */
+/** Pauses the field's sound effects when a battle starts. */
 void PauseFieldSE(f32 fade) {
     Game::s_Instance->PauseFieldSE(fade);
 }
 
+/** Lets the field's sound effects go on after a battle. */
 void ResumeFieldSE(f32 fade) {
     Game::s_Instance->ResumeFieldSE(fade);
 }
 
-/**
- * Entering the field does nothing; the field's groups of the environment sounds, the environment
- * music and the wind; leaving the field's set-up; stopping everything.
- */
+/** Does nothing. */
 void EnterField() {}
 
+/** Adds the field's groups of environment sounds, environment music and wind. */
 void PrepareField() {
     Game* game = Game::s_Instance;
     game->m_Env->AddGroup(FIELD_CTRL);
@@ -904,15 +922,17 @@ void PrepareField() {
     game->m_DisableCutSceneChangeVolCtrl = false;
 }
 
+/** Leaves the set-up of the field: its sounds, groups, events and volumes. */
 void ResetField() {
     Game::s_Instance->ResetField();
 }
 
+/** Stops everything and takes the effects off. */
 void Reset() {
     Game::s_Instance->Reset();
 }
 
-/** Skipping a scene: its start, pauses and end. */
+/** Starts to remember the sounds that begin while the player can skip the scene. */
 void StartSkipPoint() {
     Game* game = Game::s_Instance;
     game->m_SkipStart = g_VoicePlayCount;
@@ -936,39 +956,47 @@ void ResumeSkipPoint() {
     }
 }
 
+/** Stops the sounds that started while the player could skip the scene. */
 void DoneSkip(f32 fade) {
     Game::s_Instance->DoneSkip(fade);
 }
 
+/** Lets the game's speed change the pitch of the music. The speed is always 1 here. */
 void EnablePitchCtrlBGM() {
     Game::s_Instance->m_PitchCtrlBGM = true;
 }
 
+/** Keeps the pitch of the music whatever the speed. */
 void DisablePitchCtrlBGM() {
     Game::s_Instance->m_PitchCtrlBGM = false;
 }
 
+/** Lets the game's speed change the pitch of the sound effects. */
 void EnablePitchCtrlSE() {
     Game::s_Instance->m_PitchCtrlSE = true;
 }
 
+/** Keeps the pitch of the sound effects whatever the speed. */
 void DisablePitchCtrlSE() {
     Game::s_Instance->m_PitchCtrlSE = false;
 }
 
+/** Lets the game's speed change the pitch of the fanfares. */
 void EnablePitchCtrlFF() {
     Game::s_Instance->m_PitchCtrlFF = true;
 }
 
+/** Keeps the pitch of the fanfares whatever the speed. */
 void DisablePitchCtrlFF() {
     Game::s_Instance->m_PitchCtrlFF = false;
 }
 
-/** Volume control in cut scenes and pitch control of each kind of sound. */
+/** Has the environment sounds go down for a moment when the listener jumps in a cut scene. */
 void EnableCutSceneChangeVolCtrl() {
     Game::s_Instance->m_DisableCutSceneChangeVolCtrl = false;
 }
 
+/** Keeps the environment sounds at their volume when the listener jumps in a cut scene. */
 void DisableCutSceneChangeVolCtrl() {
     Game::s_Instance->m_DisableCutSceneChangeVolCtrl = true;
 }
@@ -982,6 +1010,7 @@ void CacheLoadCommon(const char* label) {
     }
 }
 
+/** Empties the cache that is always kept. */
 void CacheUnloadCommonFull() {
     Manager::s_Instance->m_FileStreamManager->CacheUnloadCommonFull();
 }
@@ -1010,10 +1039,12 @@ void CacheLoadBattle(const char* label) {
     }
 }
 
+/** Empties the cache of the battle. */
 void CacheUnloadBattleFull() {
     Manager::s_Instance->m_FileStreamManager->CacheUnloadBattleFull();
 }
 
+/** Whether every stream asked for has been read into a cache. */
 bool IsReadyCache() {
     return Manager::s_Instance->m_FileStreamManager->IsReadyCache();
 }

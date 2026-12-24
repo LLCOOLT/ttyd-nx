@@ -12,6 +12,7 @@
 
 namespace gfx {
 
+/** Draws chosen shapes of a model with the albedo of a gfx::CombineAlbedoScene. */
 class UseCombineAlbedoComponent : public ModelComponent {
 public:
     /** One shape and the names it uses (0x38 bytes). */

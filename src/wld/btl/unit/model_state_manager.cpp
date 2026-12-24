@@ -49,9 +49,9 @@ ModelStateManager::ModelStateManager(Model* model)
 
 ModelStateManager::~ModelStateManager() {}
 
-// FAKE: wld::Handle::get() with the handle's serial read into a local, as in the natives of
-// src/script/btl/unit_parts.cpp that reach a part's model.
 /** The object `handle` names, or null. */
+// FAKE: wld::Handle::get() with the handle's serial read into a local, as in the script functions of
+// src/script/btl/unit_parts.cpp that reach a part's model.
 template <class T>
 static T* GetObject(const util::Handle<T>& handle) {
     if (handle.m_Index == util::HANDLE_INDEX_NONE) {
@@ -188,7 +188,7 @@ void DispEntAnime(BTLUNIT* unit) {
         const char* model = p->m_Data->m_ModelName;
         strcpy(p->m_PoseName, SearchPoseTable(p->m_PoseTable, POSETYPE_NORMAL));
         if (Model* old = p->m_Model.get()) {
-            old->attach();  // hands the old model back to its owner
+            old->remove();
             p->m_Model.assign(nullptr);
         }
         if (FindModelBattle(model) == nullptr) {
@@ -201,7 +201,7 @@ void DispEntAnime(BTLUNIT* unit) {
         // The blur entries' models: copies without a shadow.
         for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
             if (Model* old = p->m_BlurModels[i].get()) {
-                old->attach();  // hands the old model back to its owner
+                old->remove();
                 InvalidateHandle(p->m_BlurModels[i]);
             }
             p->m_BlurModels[i] = g_BattleWork->m_UnitModelManager->entry(nullptr, model);
@@ -313,7 +313,7 @@ struct EventHandle : as::ContextHandle {
     EventHandle(const as::ContextHandle& handle) { as::ContextHandle::operator=(handle); }
 };
 
-/** IsRunningEvent for a handle passed by value. */
+/** Whether the event script behind `handle` runs (IsRunningEvent, with the handle passed by value). */
 static inline bool IsRunningCopy(EventHandle handle) {
     return IsRunningEvent(handle);
 }
@@ -924,7 +924,7 @@ void BTLUNIT::disp() {
                 // FAKE: nomerge keeps this call and the next one apart, as in the original.
                 [[clang::nomerge]] model->disableShadow();
             } else if (parts->m_Attribute & PARTSATTR_ShadowOff) {
-                // FAKE: as above.
+                // FAKE: nomerge: a call of its own for each of the two reasons, as in the original.
                 [[clang::nomerge]] model->disableShadow();
             } else {
                 model->enableShadow();
@@ -963,7 +963,7 @@ void BTLUNIT::disp() {
         }
     } else {
         if (item::Item* icon = m_StolenItemIcon.get()) {
-            icon->attach();
+            icon->remove();
             InvalidateHandle(m_StolenItemIcon);
         }
     }
@@ -989,7 +989,7 @@ void BTLUNIT::disp() {
         }
     } else {
         if (item::Item* icon = m_PossessionItemIcon.get()) {
-            icon->attach();
+            icon->remove();
             InvalidateHandle(m_PossessionItemIcon);
         }
     }
@@ -1120,7 +1120,7 @@ void UNITPARTS::changeTalkPose(const char* pose, bool loop, bool immediate) {
 
 extern "C" const void* const _ZTVN3wld3chr9ChrHandleE[];
 
-void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool ignoreHit) {
+void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool moveOnly) {
     Model* model = parts->m_Model.get();
     if (model == nullptr) {
         return;
@@ -1144,21 +1144,21 @@ void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, b
     FAKE_VALUE2(hp, locator);
     param.locator = locator;
     param.keepRelative = false;
-    bool ign = ignoreHit;
+    bool only = moveOnly;
     // FAKE: hides the value, so that it is stored after the others.
-    FAKE_VALUE(ign);
-    param.ignoreHit = ign;
+    FAKE_VALUE(only);
+    param.moveOnly = only;
     model->setFollow(*hp, param);
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void ClearFollowTarget(UNITPARTS* parts) {
     Model* model = parts->m_Model.get();
     if (model == nullptr || model->m_ModelLoads.m_Model.get() == nullptr || model->m_Ride == nullptr) {
         return;
     }
     model->m_Ride->detach();
-    model->m_FollowFlags &= ~0x4000000u;  // it rides nothing any more
+    model->m_FollowFlags &= ~chr::FOLLOW_FLAG_HIDDEN;
     // The model is placed by its own position, turn and scale again.
     gfx::Srt& srt = model->m_ModelLoads.m_Model->getSrt();
     srt.m_IsMatrixSet = false;

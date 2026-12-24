@@ -407,9 +407,9 @@ void ShapeDraw::initializeQuery(MemoryPoolSet* memory) {
         return;
     }
     // Query buffers: 16 bytes each, written by the GPU.
-    m_VisibleSamples.initialize(memory, 0x10, 0x802);
+    m_VisibleSamples.initialize(memory, 0x10, nn::gfx::GpuAccess_Write | nn::gfx::GpuAccess_QueryBuffer);
     m_VisibleSamples.clear<SampleCountBlock>();
-    m_HiddenSamples.initialize(memory, 0x10, 0x802);
+    m_HiddenSamples.initialize(memory, 0x10, nn::gfx::GpuAccess_Write | nn::gfx::GpuAccess_QueryBuffer);
     m_HiddenSamples.clear<SampleCountBlock>();
     m_CountsSamples = true;
 }

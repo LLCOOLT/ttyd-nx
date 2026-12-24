@@ -178,8 +178,7 @@ public:
         }
     }
     /**
-     * Shows or hides material `materialIndex`; the callback hears of a change (main passes it only
-     * the model and the index: Anim::unbind sets no w2 before the call).
+     * Shows or hides material `materialIndex`; the callback hears of a change, but not whether the material is shown.
      */
     void SetMatVisibility(int materialIndex, bool visible) {
         bool wasVisible = IsBitOn(m_pMatVisArray, materialIndex);

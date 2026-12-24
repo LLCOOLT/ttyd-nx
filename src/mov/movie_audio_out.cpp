@@ -8,9 +8,6 @@
 
 namespace mov {
 
-/** The output rate of the audio output. */
-static const s32 OUTPUT_SAMPLE_RATE = 48000;
-
 /**
  * Opens the default audio output for `sampleRate` and `channelCount` (and a resampler when the output's rate
  * differs) and queues its silent buffers, each `chunkSize` bytes of input.
@@ -80,7 +77,8 @@ MovieStatus MovieAudioOut::open(s32 sampleRate, s32 channelCount, bool* resample
                 return MOVIE_STATUS_OUT_OF_MEMORY;
             }
             memset(resampled, 0, resampledSize);
-            // FAKE: the first buffer uses the size read before the loop, the others read it again.
+            // FAKE: both sides of the choice are the same number; the first buffer takes the one read before
+            // the loop.
             s32 inCount = dataSize / (i == 0 ? sampleByteSize : (s32)m_SampleByteSize);
             nn::audio::ProcessResamplerBuffer(&m_Resampler, &outCount, (int16_t*)resampled, resampledSize,
                                               (const int16_t*)data, inCount);

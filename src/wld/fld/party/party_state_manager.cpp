@@ -79,7 +79,7 @@ static inline bool IsCliff(const math::Vec3& pos, const math::Vec3& side) {
     return !center && !beside;
 }
 
-/** The same with the end worked out first. */
+/** CheckStepRay with its two ends the other way round. */
 static inline bool CheckStepRayTo(const math::Vec3& to, const math::Vec3& from) { return CheckStepRay(from, to); }
 
 /** Whether a wall stands before `from` in the direction `dir`, `width` away. */
@@ -156,7 +156,7 @@ void Party::checkStep() {
                 steep = CheckStepRay(res, pos, to);
                 if (steep) {
                     math::Vec3 normal = res.m_Hit.m_Normal;
-                    FAKE_USE_FP_VOLATILE(normal._v);  // FAKE: keeps the whole vector read
+                    FAKE_USE_FP_VOLATILE(normal._v);  // FAKE: makes the game's read of the whole vector
                     steep = normal.get_y() < 0.8f && std::fabs(firstDistance - res.m_Distance) > 0.2f;
                 }
             }
@@ -268,7 +268,6 @@ void Party::postCollisionCommon() {
     }
 }
 
-/** The partner turns into paper and back as Mario does. */
 void Party::checkSlitMode() {
     player::Player* mario = player::GetMario();
     if (mario == nullptr) {
@@ -285,8 +284,8 @@ void Party::checkSlitMode() {
     if (!(m_StyleFlags & chr::STYLE_SLIT_MODE)) {
         return;
     }
-    // Out of the gap once neither side is closed: two segments either way along the camera,
-    // 1.2 either side of the partner.
+    // Back from paper once it is out of the gap: neither in front of the partner nor behind it are there walls on
+    // both sides, 1.2 away as seen from the camera.
     math::Vec3 pos = m_Position + math::Vec3(0.0f, 2.0f, 0.0f);
     f32 rad = m_ModelLoads.m_Model->getCameraAngle() * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180);
     f32 sin = std::sin(rad);

@@ -4,7 +4,7 @@
 // MpObjects for reading and produced with nlib's JsonStreamGenerator for writing. A class
 // describes its save data once, in a `serialize(Archive&)` template that hands each field to the
 // archive with its key: `archive & NameValue<T>("key", field) & ...`.
-// The binary keeps no names for these classes; all names here are invented (NAME_PROVENANCE.md).
+// The original program keeps no names for these classes; all names here are invented (docs/NAME_PROVENANCE.md).
 
 #include <algorithm>
 #include <deque>
@@ -77,7 +77,7 @@ public:
      * The object holding `field`: the current one for an unnamed field, else its member of that
      * name; null when there is none.
      */
-    // FAKE: always_inline: the game has a copy in every load function.
+    // FAKE: always_inline: the original has a copy in every load function.
     template <class T>
     __attribute__((always_inline)) MpObject* find(NameValue<T>& field) {
         MpObject* object = m_Stack.top();
@@ -115,7 +115,7 @@ public:
             *str = std::string(GetString(object), GetSize(object));
         }
     }
-    // FAKE: always_inline: the game has it inside load<std::string>.
+    // FAKE: always_inline: the original has it inside load<std::string>.
     __attribute__((always_inline)) static void read(MpObject* object, NameValue<std::string>& field) {
         u32 size = GetSize(object);
         std::string* value = field.m_Value;
@@ -128,7 +128,7 @@ public:
         *value = std::move(str);
     }
 
-    /** Parses all of `stream` (_ZN4save4data10JsonReaderC2EPN2nn4nlib11InputStreamE). */
+    /** Parses all of `stream`. */
     explicit JsonReader(nn::nlib::InputStream* stream);
     /** Closes the parser; the members free the stack, the document and the parser. */
     ~JsonReader() { m_Parser->Close(); }
@@ -214,7 +214,7 @@ void JsonReader::load(NameValue<pouch::detail::unordered_map<K, V> >& field) {
     }
 }
 
-/** Reads an array into a vector: resize(object->m_Size) runs before reading count = object->m_Size. */
+/** An array is read into a vector, which gets the array's size. */
 template <class T>
 void JsonReader::load(NameValue<pouch::detail::vector<T> >& field) {
     MpObject* object = m_Stack.top();
@@ -279,7 +279,7 @@ public:
     static void write(Generator& generator, const std::string& value) { generator.String(value.c_str()); }
 
     JsonWriter() {}
-    ~JsonWriter();  // _ZN4save4data10JsonWriterD2Ev
+    ~JsonWriter();
 
     /**
      * Owns the generator; declared first so that it is released after m_Stack. Takes a plain

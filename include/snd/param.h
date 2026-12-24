@@ -198,7 +198,7 @@ public:
     /** Whether the envelope is releasing, stopped or done. */
     bool IsEnvelopeEnd() const { return IsEnvelopeRelease() || IsEnvelopeStopped() || IsEnvelopeDone(); }
 
-    // The values are one struct inside the class: a copy of a Param addresses them from the struct (+8).
+    // The values are one struct inside the class.
     struct {
         f32 m_BaseVolume;
         f32 m_VolumeRate;
@@ -246,7 +246,8 @@ public:
         Fade::CtrlTypeTime m_SendAuxBEx;
         Fade::CtrlTypeTime m_SendAuxC;
         f32 m_SubMixSend[MIX_CHANNEL_COUNT];
-        // Read by the voices (the largest level wins); the first is 1.
+        // The volumes of the sound's tracks (the largest of the voice's own, its slot's and its parents' counts); the
+        // first is 1.
         f32 m_Levels[LEVEL_COUNT];
         Fade::CtrlTypeTime m_OffsetA;
         Fade::CtrlTypeTime m_OffsetB;

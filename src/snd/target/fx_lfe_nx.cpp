@@ -10,6 +10,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's low-frequency effect for `type` channels, gives it its memory and switches
+ * it on.
+ */
 FxLFENX::FxLFENX(Manager* owner, const char* name, s32 type, s32 option) : fx::FxLFE(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxLFE), 0x20)) nn::atk::FxLFE());
@@ -21,6 +25,7 @@ FxLFENX::FxLFENX(Manager* owner, const char* name, s32 type, s32 option) : fx::F
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxLFENX::~FxLFENX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -31,24 +36,30 @@ FxLFENX::~FxLFENX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxLFENX::Update() {}
 
+/** Switches the effect on if it is off. */
 void FxLFENX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxLFENX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxLFENX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
+/** Switches filter `index` off. */
 void FxLFENX::ResetFilter(s32 index) { GetEffect()->ResetFilter(index); }
 
+/** Sets the frequency, Q and bandwidth of filter `index`. */
 void FxLFENX::SetFilterParam(s32 index, u16 frequency, f32 q, f32 bandwidth, bool use_bandwidth) {
     GetEffect()->SetFilterParam(index, frequency, q, bandwidth, use_bandwidth);
 }
@@ -58,6 +69,7 @@ static inline void SetMuteOthersFlag(nn::atk::FxLFE* effect, bool mute) {
     effect->m_IsMuteOthers = mute;
 }
 
+/** Sets whether the effect silences the channels it does not make itself. */
 void FxLFENX::SetMuteOthers(bool mute) { SetMuteOthersFlag(GetEffect(), mute); }
 
 }  // namespace target

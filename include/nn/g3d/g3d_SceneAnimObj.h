@@ -1,7 +1,7 @@
 #pragma once
 
-// The light animations of NintendoWare g3d's scene animation runtime (statically linked into
-// main): the resources a light archive (fs::LightResFile) holds and the animation objects
+// The light animations of NintendoWare g3d's scene animation runtime (linked
+// into the game): the resources a light archive (fs::LightResFile) holds and the animation objects
 // gfx::LightAnimSet plays. Only what the game reads is laid out; the names follow the runtime's
 // API.
 
@@ -15,7 +15,7 @@
 namespace nn {
 namespace g3d {
 
-/** The camera, light and fog animations (no members of its own; no vtable in main). */
+/** The camera, light and fog animations. It has no members of its own. */
 class SceneAnimObj : public AnimObj {};
 
 /** A light animation bound to its resource (0x68 bytes). */

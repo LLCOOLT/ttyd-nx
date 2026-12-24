@@ -61,7 +61,7 @@ public:
     fld::Manager* m_FldManager;                          // 0x18: finalized by the destructor
     u8 pad_20[0x28 - 0x20];
     void* reserved_28;                                   // 0x28: only cleared by the constructor
-    // The field camera startGame makes (the road-curve natives read its road); the game's end
+    // The field camera startGame makes (the road-curve script functions read its road); the game's end
     // deletes it.
     cam::Manager* m_CamManager;                          // 0x30
     collision::hit::ShapeObjManager* m_ShapeObjManager;  // 0x38
@@ -103,10 +103,10 @@ public:
 static_assert(sizeof(Manager) == 0x398, "wld::Manager layout");
 
 // The world's render objects and the field; wld::Manager's initialisation makes them.
-// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
+// Kept (possibly original): hidden visibility: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) GfxObj* g_GfxObj;
 namespace fld {
-// Kept (possibly original): hidden visibility: the destructor of wld::Manager reaches it directly, as in main.
+// Kept (possibly original): hidden visibility: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Instance;
 }
 

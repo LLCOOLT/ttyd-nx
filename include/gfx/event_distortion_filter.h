@@ -21,6 +21,7 @@ class Viewproj;
 }
 class ColorBuffer;
 
+/** Distorts the screen around a point, for the events. */
 class EventDistortionFilter : public ScreenSpaceObj {
 public:
     /** What the constant buffer holds (0x40 bytes). */
@@ -56,10 +57,10 @@ public:
      * zero.
      */
     void draw(CommandBuffer& buffer) override;
-    /** Takes no event. */
+    /** Takes no events. */
     bool onEvent(s32 event, const void* arg) override;
     /**
-     * The "distortionFilter" parameters; they are exchanged when the filter is visible or kept for an event.
+     * Exchanges the "distortionFilter" parameters with `archive`; they are exchanged when the filter is visible or kept for an event.
      */
     void exchangeParams(ParamArchive& archive) override;
 

@@ -86,7 +86,8 @@ inline void SetWorldMatrix(gfx::lct::Locator* locator, const nn::util::MatrixRow
     float32x4_t r1 = locator->m_WorldMatrix._m.val[1];
     float32x4_t r2 = locator->m_WorldMatrix._m.val[2];
     float32x4_t r3 = locator->m_WorldMatrix._m.val[3];
-    FAKE_KEEP_VECTOR(r0);  // FAKE: the rows stay whole loads
+    // FAKE: an empty asm on the first row, so that the rows are read whole and not number by number.
+    FAKE_KEEP_VECTOR(r0);
     locator->m_IsIdentity = r0[0] == 1.0f && r0[1] == 0.0f && r0[2] == 0.0f &&
                             r1[0] == 0.0f && r1[1] == 1.0f && r1[2] == 0.0f &&
                             r2[0] == 0.0f && r2[1] == 0.0f && r2[2] == 1.0f &&
@@ -174,7 +175,7 @@ bool HasTailModel(Chr* chr) {
     return false;
 }
 
-/** (x, y, z, 0) from a row of floats: x and y as one pair (provisional name). */
+/** (x, y, z, 0) from a row of floats: x and y as one pair. */
 inline float32x4_t LoadRow(const nn::util::Float3& row) {
     return vcombine_f32(vld1_f32(&row.x), float32x2_t{row.z, 0.0f});
 }
@@ -236,7 +237,7 @@ void CalcGround(TailImpl* self, const math::Vec3& modelPos, const math::Vec3& bo
                 }
             }
 
-            // FAKE: two empty barriers, the registers of `found` and `targetPos`.
+            // FAKE: two empty asms that only set where `found` and `targetPos` are kept.
             FAKE_BARRIER();
             FAKE_BARRIER();
             found = !(bestPos.get_y() > top.get_y()) && found;
@@ -294,7 +295,8 @@ void PlaceLocators(Tail* tail, std::vector<gfx::lct::Locator*>::iterator locator
         const nn::util::MatrixRowMajor4x3fType& target = targets[k];
         const float32x4_t* in = target._m.val;
         const float32x4_t prevRow = self->m_Points[k]._m.val[3];
-        FAKE_USE_VOLATILE(in);  // FAKE: the address is formed before the last-row test
+        // FAKE: an empty asm that uses the address, so that it is worked out before the test for the last joint.
+        FAKE_USE_VOLATILE(in);
         nn::util::Float3 rows[4];
         // Every joint starts from its target's rows; the last one is turned as well.
         const float32x4_t row0 = in[0];
@@ -309,9 +311,8 @@ void PlaceLocators(Tail* tail, std::vector<gfx::lct::Locator*>::iterator locator
             self->m_Quat = math::Quat::Lerp(self->m_Quat, targetQuat, 0.5f);
             math::Mtx43 turn;
             turn.SetRotate(self->m_Quat);
-            // The rows are read again after m_Quat is stored: the x row through `in`, the others through targets[k],
-            // whose address main forms before the loop.
-            // FAKE: the spare pointer `own`.
+            // The rows are read again after m_Quat is stored: the x row through `in`, the others through targets[k].
+            // FAKE: `own` points to the same rows as `in`; the second pointer has them read again.
             const float32x4_t* own = targets[k]._m.val;
             const float32x4_t pos = own[3];
             float32x4x4_t out = nn::util::neon::MatrixMultiply4x3(float32x4x4_t{in[0], own[1], own[2], pos}, turn._m);
@@ -458,7 +459,7 @@ void Tail::update() {
     }
 
     if (stopTail) {
-        // FAKE: 4 empty barriers, the locators' begin is reloaded first after CalcGround.
+        // FAKE: four empty barriers, which only set what is read first after CalcGround.
         FAKE_BARRIER();
         FAKE_BARRIER();
         FAKE_BARRIER();

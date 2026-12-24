@@ -14,7 +14,7 @@
 namespace gfx {
 namespace models {
 
-static_assert(offsetof(PeraChara, m_Flag) == 0x934, "");
+static_assert(offsetof(PeraChara, m_IsFlipped) == 0x934, "");
 static_assert(offsetof(PeraChara, m_KeepsYFlipBits) == 0x946, "");
 static_assert(offsetof(PeraChara, m_ParamIndices) == 0x950, "");
 static_assert(sizeof(PeraChara) == 0x970, "");

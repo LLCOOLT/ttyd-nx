@@ -3,7 +3,7 @@
 // The perspective projection of the NintendoSDK's nn::util matrix math, NEON build. The
 // game inlines it in every caller, including
 // math::Mtx44::PerspectiveFieldOfViewRightHanded and VirtualScene::calc. The name is ours (see
-// NAME_PROVENANCE.md).
+// docs/NAME_PROVENANCE.md).
 
 #include <arm_neon.h>
 #include "nn/util/util_MathEst.h"
@@ -13,8 +13,7 @@ namespace util {
 namespace neon {
 
 /** A right-handed perspective projection (row vectors, z in [-1, 0] of w) in `*pOut`. */
-// FAKE: always_inline: main inlines every copy; a plain `inline` is over the inliner's threshold and stays a
-// call in VirtualScene::calc.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void MatrixPerspectiveFieldOfViewRightHanded(float32x4x4_t* pOut, float fovy,
                                                                                   float aspect, float nearZ,
                                                                                   float farZ) {

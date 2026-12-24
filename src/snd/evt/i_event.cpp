@@ -3,6 +3,7 @@
 namespace snd {
 namespace evt {
 
+/** Holds always. */
 bool IEventAlways::Check() { return true; }
 
 /** Starts the script, or reports whether it is still running. */
@@ -17,6 +18,7 @@ bool IEvent::Execute(bool start) {
     return m_Script->IsRunning();
 }
 
+/** Whether the event may start again once its script has ended. */
 bool IEvent::IsRepeat() const {
     if (m_Data == nullptr) {
         return false;
@@ -24,6 +26,7 @@ bool IEvent::IsRepeat() const {
     return m_Data->repeat;
 }
 
+/** Holds in the frame in which the flag gets the value the data names. */
 bool IEventFlagSet::Check() {
     EventFlag* flag = static_cast<EventFlag*>(m_Flag.GetPtr());
     if (flag == nullptr) {
@@ -36,6 +39,7 @@ bool IEventFlagSet::Check() {
     return m_Value == flag->m_Value;
 }
 
+/** Holds in the frame in which the flag changes. */
 bool IEventFlagChange::Check() {
     EventFlag* flag = static_cast<EventFlag*>(m_Flag.GetPtr());
     if (flag == nullptr) {
@@ -48,6 +52,7 @@ bool IEventFlagChange::Check() {
     return true;
 }
 
+/** Frees the name. */
 EventFlag::~EventFlag() { m_Name.reset(); }
 
 }  // namespace evt

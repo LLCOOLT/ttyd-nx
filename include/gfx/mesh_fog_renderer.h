@@ -14,6 +14,7 @@ namespace gfx {
 class Camera;
 class SceneObj;
 
+/** Draws the fog meshes of the scene. */
 class MeshFogRenderer : public RenderObj, private UtilMixin {
 public:
     explicit MeshFogRenderer(Manager& manager);

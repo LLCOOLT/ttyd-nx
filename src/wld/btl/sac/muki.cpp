@@ -765,7 +765,7 @@ s32 MainMuki(bool first, s32 arg) {
         ac->m_MukiPoisonTimer = 0.0f;
         for (s32 i = 0; i < SAC_MUKI_HIT_MAX; i++, hit++, panel++) {
             if (chr::IsAlbedoPrelinkGuard()) {
-                // FAKE: see above.
+                // FAKE: never runs; keeps the compiler from joining the zeros and unrolling the loop.
                 FAKE_CLOBBER();
             }
             hit->m_State = SAC_MUKI_SQUARE_NONE;
@@ -774,7 +774,7 @@ s32 MainMuki(bool first, s32 arg) {
             hit->m_Scale = math::Vec3(0.0f, 0.0f, 0.0f);
             hit->m_Panel = nullptr;
             if (chr::IsAlbedoPrelinkGuard()) {
-                // FAKE: see above.
+                // FAKE: never runs; keeps the compiler from joining the zeros and unrolling the loop.
                 FAKE_CLOBBER();
             }
             panel->m_State = SAC_MUKI_PANEL_FREE;

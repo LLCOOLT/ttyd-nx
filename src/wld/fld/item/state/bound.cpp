@@ -10,8 +10,9 @@ namespace fld {
 namespace item {
 namespace state {
 
-Bound::Bound(const char* name, s32 id) : State(name, id) {}
+Bound::Bound(const char* name, s32 id) : ItemState(name, id) {}
 
+/** The item flies on; one that falls more than 10000 is removed. */
 void Bound::update(Item* item) {
     if ((sys::GetActiveSystemFlags() & item->m_SystemFlag) != 0) {
         return;
@@ -23,10 +24,12 @@ void Bound::update(Item* item) {
     }
 }
 
+/** The item no longer looks for water. */
 void Bound::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
 }
 
+/** Starts the next bounce and looks for water. */
 void Bound::enter(Item* item) {
     f32 speed = item->m_Jump.params[0];
     item->setBoundJump();
@@ -43,6 +46,7 @@ void Bound::enter(Item* item) {
     item->setCheckMapWaterSurface(true);
 }
 
+/** In water the item sinks, on the floor it comes to rest; Mario gets it by touching it. */
 void Bound::postCollision(Item* item) {
     if (IsSystemStopped(item)) {
         return;

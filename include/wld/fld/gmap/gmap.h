@@ -114,19 +114,22 @@ public:
     void showNodeTree(s32 index, bool withSiblings);
 
     ~Gmap() override;
-    void* getDefaultParam() override;  // The type node (GetStaticType)
-    void updateVisibility() override;
+    void* getChrType() override;  // The type node (GetStaticType)
+    void update() override;
     void updateBefore() override;
     void updateMove() override;
     void updateHit() override;
-    void updateChildren() override;
+    void updateModel() override;
 
-    /** The model nodes called `name` (gmap::HideNode, ShowNode, IsHideNode, IsShowNode). */
+    /**
+     * Hides or shows the model node called `name`, with `copyToChildren` also everything below it, and whether it is
+     * hidden or shown (gmap::HideNode, ShowNode, IsHideNode, IsShowNode).
+     */
     void hideNode(const char* name, bool copyToChildren);
     void showNode(const char* name, bool copyToChildren);
     bool isHideNode(const char* name);
     bool isShowNode(const char* name);
-    /** The collision of the mesh `mesh`. */
+    /** Turns the collision of the mesh `mesh` on or off, with `copyToChildren` also that of the meshes below it. */
     void setDisableMeshCollision(const char* mesh, bool ignore, bool copyToChildren);
     void enableMeshCollision(const char* mesh, bool copyToChildren);
     void disableMeshCollision(const char* mesh, bool copyToChildren);
@@ -143,7 +146,7 @@ public:
     chr::ScriptFunc m_ActionFuncs[GMAP_ACTION_NUM];  // 0xf88
     // Set while the map's Prepare state runs.
     bool m_Preparing;  // 0x10d8
-    // The map's action 2 has been run on leaving the map (once: maplink::Manager::update and the
+    // GMAP_ACTION_EXIT has been run on leaving the map (once: maplink::Manager::update and the
     // field's map change both test it).
     bool m_ExitActionRun;  // 0x10d9
 };

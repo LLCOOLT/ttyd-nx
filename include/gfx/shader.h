@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::Shader (from std::shared_ptr<gfx::Shader>): a shading model of a shader archive and the
-// program variation picked by its options. Only declared so far; the method names are invented.
+// gfx::Shader: a shading model of a shader archive and the program variation picked by its options. The
+// method names are invented.
 
 #include <string>
 #include <utility>
@@ -12,6 +12,7 @@
 
 namespace gfx {
 
+/** A shading model of a shader archive and the program its options pick. */
 class Shader {
 public:
     /** A static option and the value addOption gave it. */
@@ -40,9 +41,9 @@ public:
     char m_ArchiveName[0x20];  // 0x20
     char m_ModelName[0x40];    // 0x40: the shading model's
     std::vector<Option> m_Options;  // 0x80: reserved for 16
-    // The constructor sets the first and clears the second with one 16-bit store. A model's
-    // material setup clears the first before it picks the program, and sets the second when the
-    // shader is a fallback that does not take the material's own options. No reader is traced.
+    // Set by the constructor. A model's material setup clears the first before it picks the program, and sets
+    // the second when the shader is a fallback that does not take the material's own options. Nothing known
+    // reads them.
     bool m_IsFresh;                 // 0x98
     bool m_IgnoresMaterialOptions;  // 0x99
 };

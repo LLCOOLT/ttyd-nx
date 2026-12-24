@@ -3,8 +3,7 @@
 // The script types of namespace `sw`: handles to one save word or flag, by name.
 //   gsw  / gswf: a global word / flag (pouch::Switch::m_Gsw / m_Gswf)
 //   lsw  / lswf: a local word / flag of the current area ("COURCE" group)
-// Each object holds only the name. GetName, SetName and IsValid are one function for all four
-// types (the registrations share their addresses), so they belong to a common base.
+// Each object holds only the name; SwitchName is what the four types share.
 
 #include "as/string.h"
 #include "types.h"

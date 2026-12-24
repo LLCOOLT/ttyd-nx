@@ -38,7 +38,7 @@ static void putFloor(wld::fld::item::ItemHandle handle) {
             move = math::Vec3(0.0f, -1.0f, 0.0f) * step;
             math::Vec3 end;
             end = start + move;
-            // FAKE: an empty asm hides `end._v` from the optimiser.
+            // FAKE: no code; from here on the compiler may not use what it knew about `end._v`.
             FAKE_VALUE_FP(end._v);
             CollisionSegment segment;
             FAKE_VALUE_FP(start._v);

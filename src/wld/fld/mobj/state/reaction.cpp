@@ -10,7 +10,7 @@ namespace fld {
 namespace mobj {
 namespace state {
 
-Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
+Reaction::Reaction(const char* name, s32 id) : MobjState(name, id) {}
 
 /**
  * Runs the reaction and goes back to the state before it. Where the reaction is no event of its own, only

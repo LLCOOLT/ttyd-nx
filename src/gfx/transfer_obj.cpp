@@ -70,7 +70,8 @@ void ShaderVariations::addOption(const char* name, size_t length, s32 count) {
         *end = Option{name, length, count};
         vec[1] = end + 1;
         FAKE_USE_VOLATILE(name);
-        // FAKE: FAKE_USE_VOLATILE has no effect; it decides which value is kept in which register.
+        // FAKE: FAKE_USE_VOLATILE has no effect on what the code does; it settles the order the values are
+        // handled in.
         FAKE_USE_VOLATILE(length);
     } else {
         m_Options.emplace_back(Option{name, length, count});

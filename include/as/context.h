@@ -89,7 +89,6 @@ public:
      */
     bool isFirstCall() { return m_ScriptContext->GetCustomFlag(); }
 
-
     /** Ends the native call: the script continues after it, and nothing is left to run on abort. */
     void done() {
         m_ScriptContext->SetCustomInt(NATIVE_DONE);

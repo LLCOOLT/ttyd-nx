@@ -52,11 +52,13 @@ snd::fnd::Vec3 SoundSignalEffectEmitter::getPosition() {
     return m_Position;
 }
 
+/** Creates the sound signal that follows the effect. */
 SoundSignalTarget::SoundSignalTarget(Effect* effect)
     : m_Effect(effect), m_Position(0.0f, -10000.0f, 0.0f), m_IsActive(false) {
     m_Signal = snd::g_Manager->CreateSoundSignal();
 }
 
+/** Destroys the sound signal. */
 SoundSignalTarget::~SoundSignalTarget() {
     snd::SoundSignal::Destroy(GetSoundSignal(m_Signal));
 }
@@ -64,7 +66,7 @@ SoundSignalTarget::~SoundSignalTarget() {
 /** Whether the effect is still in use. */
 bool SoundSignalTarget::isAlive() { return m_Effect->m_Id != 0; }
 
-/** True while the effect or its group is visible and m_IsFinished is set in all its emitters. */
+/** True while the effect or its group is visible and all its emitters are shown. */
 bool SoundSignalTarget::isDisp() {
     Effect* effect = m_Effect;
     if (!effect->m_IsVisible && !effect->m_IsGroupVisible) {
@@ -72,7 +74,7 @@ bool SoundSignalTarget::isDisp() {
     }
     for (u32 i = 0; i < effect->m_EmitterCount; i++) {
         Emitter* emitter = effect->m_Emitters[i];
-        if (emitter != nullptr && !emitter->m_IsFinished) {
+        if (emitter != nullptr && !emitter->m_IsShown) {
             return false;
         }
     }
@@ -149,6 +151,7 @@ void SoundSignalTarget::destroyEffectEmitter(snd::SoundSignalEffectEmitter* emit
     snd::Free(emitter);
 }
 
+/** Always true: the sound follows an effect, not a model. */
 bool SoundSignalTarget::isEffect() { return true; }
 
 /** An effect has no animation frame. */
@@ -172,6 +175,7 @@ void SoundSignalTarget::updateBones() {}
 /** Nothing to update. */
 void SoundSignalTarget::update() {}
 
+/** The effect runs on. */
 EffectTarget::~EffectTarget() {}
 
 /** Whether the effect still runs. */
@@ -207,6 +211,7 @@ void EffectTarget::setPosition(const snd::fnd::Vec3& pos) {
 /** Moves every emitter of the effect to (x, y, z). */
 void EffectTarget::setPosition(f32 x, f32 y, f32 z) { setPosition(snd::fnd::Vec3(x, y, z)); }
 
+/** Nothing to give back. */
 EffectSignal::~EffectSignal() {}
 
 /** Starts the effect `label` at (x, y, z). `animeName` is not used. */

@@ -9,6 +9,7 @@
 
 namespace snd {
 
+/** Frees the loader and gives the file back. */
 TargetElfFile::~TargetElfFile() {
     if (fnd::ElfLoader* loader = m_Loader) {
         loader->~ElfLoader();
@@ -20,6 +21,7 @@ TargetElfFile::~TargetElfFile() {
     }
 }
 
+/** Starts to read the file from the sound directory. */
 void TargetElfFile::Load() {
     char path[0x80];
     sprintf(path, "%s%s", g_Proxy->GetSoundDirectory(), m_Name);
@@ -33,16 +35,16 @@ void TargetElfFile::LoadNow() {
     m_File = fs::g_Manager->openNow<fs::File>(path, &m_Memory);
 }
 
+/** Whether the file has been read. */
 bool TargetElfFile::IsLoaded() { return m_File->isFlag(fs::File::FLAG_READY); }
 
+/** The bytes of the file, null before Load. */
 void* TargetElfFile::GetData() { return m_File != nullptr ? m_File->getData() : nullptr; }
 
+/** The size of the file, 0 before Load. */
 u32 TargetElfFile::GetSize() { return m_File != nullptr ? static_cast<u32>(m_File->getSize()) : 0; }
 
-/**
- * The symbol `name`, and the qualified C++ name `name`, of the module; the module is relocated
- * on the first lookup.
- */
+/** The address of the symbol `name` in the module. The module is relocated at the first call. */
 void* TargetElfFile::FindSymbol(const char* name) {
     if (m_Loader == nullptr) {
         void* data = GetData();
@@ -52,7 +54,10 @@ void* TargetElfFile::FindSymbol(const char* name) {
     return m_Loader->FindSymbol(name);
 }
 
-/** The address of the function or variable `name`, with its namespaces, null if there is none. */
+/**
+ * The address of the function or variable `name`, with its namespaces, null if there is none. The
+ * module is relocated at the first call.
+ */
 void* TargetElfFile::FindFunction(const char* name) {
     if (m_Loader == nullptr) {
         void* data = GetData();
@@ -62,8 +67,10 @@ void* TargetElfFile::FindFunction(const char* name) {
     return m_Loader->FindQualifiedSymbol(name);
 }
 
+/** Has no work once a frame. */
 void TargetElfFile::Update() {}
 
+/** Has nothing to release. */
 void TargetElfFile::Release() {}
 
 }  // namespace snd

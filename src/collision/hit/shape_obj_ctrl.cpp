@@ -20,7 +20,7 @@ namespace hit {
 static const char sShapeName[] = ".";
 
 /** Gives `obj` an entry "." holding a default T, or turns its entry into one. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeBody(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
@@ -47,7 +47,7 @@ void PrepareShapeLocal(object::ObjRoot* obj) {
 }
 
 /** PrepareShapeBody for the shapes of 32 bytes (Segment and AABB), whose new entry is filled by hand. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 template <class T>
 __attribute__((always_inline)) void PrepareShapeLocal32(object::ObjRoot* obj) {
     if (!obj->FindShape(sShapeName)->m_Active) {
@@ -416,7 +416,7 @@ void AAEllipseCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     Move(obj, off[0], off[1], off[2]);
 }
 
-/** The hammer's shape is made elsewhere; only its position follows the character. */
+/** Calls the Attach below with the character's hit size, which does nothing: the hammer makes its own shape. */
 void HammerCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {
     // FAKE: the assume keeps the offset one vector load instead of three float loads.
     float32x4_t off = chr.m_HitOffsetPos._v;

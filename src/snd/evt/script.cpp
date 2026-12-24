@@ -38,11 +38,13 @@ inline bool Fail(Script* script) {
 
 }  // namespace
 
+/** Frees the steps. */
 // FAKE: the empty statement, so that the compiler does not take the destructor for a trivial one.
 Script::~Script() {
     ;
 }
 
+/** An empty script called `name`. */
 Script::Script(Manager* manager, const char* name)
     : Name(name), HandlePtr(), m_Manager(manager), m_Begin(nullptr), m_End(nullptr), m_Current(nullptr),
       m_Locals(), m_PlayedVoice(), m_Loops(), m_LoopDepth(0), m_Running(false), m_Finished(false), m_Error(false),
@@ -55,17 +57,18 @@ void Script::Parse(const char* text) {
     }
 }
 
-/**
- * The handles an action gives the event's script (m_Voice, m_Slot, m_Actor).
- */
+/** Sets the voice that the steps work on. */
 void Script::SetVoice(const Handle& voice) { m_Voice = voice; }
 
+/** Sets the mixer slot that the steps work on. */
 void Script::SetSlot(const Handle& slot) { m_Slot = slot; }
 
+/** Sets the actor that the steps work on. */
 void Script::SetActor(const Handle& actor) { m_Actor = actor; }
 
 /**
- * An argument as the steps store it: "#flag" (an event flag), "$n" (local n) or a number.
+ * Turns an argument into the number the steps keep: "#flag" stands for an event flag, "$n" for
+ * local variable n, anything else for the number itself.
  */
 s32 Script::ParseArg(const char* arg) {
     s32 value = 0;
@@ -184,7 +187,8 @@ std::string Script::ReadToken(const char** cursor, bool raw) {
 /**
  * A statement is a keyword and its arguments in braces ("play { name vol fade }"); "loop" and "if"
  * open a block instead ("if { a op b" ... "}"), and "}" ends it. A keyword not known here is
- * offered to the parsers added to the manager. On an error the steps parsed so far are freed.
+ * offered to the parsers added to the manager. `state` counts the words of a statement: 0 is its opening
+ * brace, 1 the first argument and so on. On an error the steps parsed so far are freed.
  */
 bool Script::ParseLine(const char** cursor) {
     std::string word = ReadToken(cursor, true);
@@ -722,8 +726,8 @@ bool Script::IsRunning() const { return m_Current != nullptr; }
 s32 Script::GetLocal(s32 index) const { return m_Locals[index]; }
 
 /**
- * A script argument: a literal, or -10000 - i for local variable i, or -20000 - i for event
- * flag i of the manager. Reads the value.
+ * The value of a step's argument: a plain number, a local variable (from LOCAL_BASE downwards) or
+ * an event flag (from FLAG_BASE downwards).
  */
 s32 Script::GetVar(s32 arg) {
     if (arg <= FLAG_BASE) {

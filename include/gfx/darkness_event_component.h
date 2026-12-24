@@ -11,6 +11,7 @@
 
 namespace gfx {
 
+/** Says how gfx::DarknessFilter masks each shape of a model. */
 class DarknessEventComponent : public ModelComponent {
 public:
     /**

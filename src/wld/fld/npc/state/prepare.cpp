@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Prepare::Prepare(const char* name, s32 id) : State(name, id) {}
+Prepare::Prepare(const char* name, s32 id) : NpcState(name, id) {}
 
 void Prepare::enter(Npc* npc) {}
 

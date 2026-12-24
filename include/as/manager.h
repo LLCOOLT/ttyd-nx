@@ -72,8 +72,8 @@ public:
     /** Loads a precompiled script file and the scripts it imports at once. */
     ScriptHandle loadPrecompiledScript(const char* path, bool persistent, bool globalSearch);
     /**
-     * createContext for the method `decl` of the class `type` in namespace `ns`, and the same that
-     * first looks for a context named `name`. `object` is passed on but not read here.
+     * createContext for the method `decl` of the script class `type` in namespace `ns`, run on `object`, and the
+     * same for a context that is named `name` as it is (see createNamedContext).
      */
     ContextHandle createMethodContext(const char* name, const ScriptHandle& script, void* object,
                                       const char* ns, const char* type, const char* decl,
@@ -82,9 +82,9 @@ public:
                                            const char* ns, const char* type, const char* decl,
                                            s32 priority, s32 runCtrl, u64 flags);
     /**
-     * The parts every createContext form shares: a context of `owner` named `name` (with its address
-     * appended when `serial`) in list `priority`, null when the script has no module; and the start
-     * of `context` running `func`, on `object` for a method.
+     * The parts the createContext forms share: newContext sets up `context` for the script `owner`, named `name`
+     * (with its address appended when `serial`) in list `priority`, and is false when the script has no module;
+     * startContext starts it running `func`, on `object` for a method.
      */
     bool newContext(Context* context, const ContextHandle& handle, const char* name, Script* owner,
                     s32 priority, bool serial);
@@ -135,21 +135,19 @@ public:
     void executeInherited();
 
     /**
-     * Stops a running context, it and the contexts it started, or only the contexts it started.
-     * `runExit` lets the context's exit function run if it has one. Stopping a context also stops
-     * the contexts it started with run_brother, and hands the ones it started with run to its own
-     * parent.
+     * Stops a running context. `runExit` lets the context's exit function run if it has one. The contexts it
+     * started with run_brother stop too; those it started with run go on, with its own parent as theirs.
      */
     void stopContext(const ContextHandle& handle, bool runExit);
     /** Runs the function exit() set for `context`. */
     void runExitFunction(Context* context);
+    /** Stops a context and those it started. */
     void stopContextTree(const ContextHandle& handle, bool runExit);
+    /** Stops the contexts that a context started, but not the context itself. */
     void stopChildren(const ContextHandle& handle, bool runExit);
-    /**
-     * Stops every context that runs a function of `script`, and those of every script, or of every
-     * script that is not m_Persistent.
-     */
+    /** Stops every context that runs a function of `script`. */
     void stopScript(const ScriptHandle& script, bool runExit);
+    /** Stops the contexts of every script, those of the persistent scripts only with `all`. */
     void stopScripts(bool all);
     /** The running context named `name`. */
     ContextHandle findContext(const char* name);
@@ -184,8 +182,10 @@ public:
     /** The same for the script `script` names, after marking every script. */
     void setGlobalSearch(const ScriptHandle& script, bool global);
     /**
-     * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run
-     * control `runCtrl` and CREATE_* flags.
+     * Starts a context running the function `decl` of `script` in the list `priority`, named `name` with its address
+     * appended. `runCtrl` says which run control bits hold it (AS_RUNCTRL_* in src/as/variable_api.cpp; 0x8000 is
+     * never set in a frame's value, so nothing holds the context). Bit 0 of `flags` makes it a late context
+     * (Context::FLAG_LATE), and bit 1 keeps it on the main thread (no Context::FLAG_MULTI_THREAD).
      */
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 s32 priority, s32 runCtrl, u64 flags);
@@ -193,17 +193,16 @@ public:
     ContextHandle createContext(const char* name, const ScriptHandle& script, const char* decl,
                                 asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags);
     /**
-     * The same as the first form, but the context is named `name` as it is (no serial number is
-     * appended) and a context of that name is looked up first.
+     * The same as the first form, but the context is named `name` as it is (its address is not appended), and
+     * nothing is made when a context of that name runs already.
      */
     ContextHandle createNamedContext(const char* name, const ScriptHandle& script, const char* decl,
                                      s32 priority, s32 runCtrl, u64 flags);
-    /**
-     * One frame of the scripts: runs every running context, then the late ones and the clean-up.
-     */
+    /** One frame of the scripts on the calling thread: runs every running context but the late ones. */
     void update();
+    /** Runs the late contexts of the frame, then frees the ended contexts and the scripts nothing uses. */
     void updateEnd();
-    /** The same frame with the contexts flagged FLAG_MULTI_THREAD handed to the executer threads. */
+    /** The same as update, with the contexts flagged FLAG_MULTI_THREAD handed to the executer threads. */
     void updateThreaded();
     /** Loads the script's file and the scripts it imports; false while one is still loading. */
     bool loadScript(const ScriptHandle& script);
@@ -222,13 +221,13 @@ public:
     /** Drops one use of the script; the last one stops its contexts. */
     void releaseScript(const ScriptHandle& script);
     /**
-     * The script of the file `path`, loaded if it is not yet; `persistent` and `globalSearch` are
-     * the new script's m_Persistent and m_GlobalSearch.
+     * The script of the precompiled file `path`, loaded on the loading thread if it is not yet; `persistent` and
+     * `globalSearch` are the new script's m_Persistent and m_GlobalSearch.
      */
     ScriptHandle loadScriptFile(const char* path, bool persistent, bool globalSearch);
     /**
-     * The script named `path`: a ".bin" path goes to loadScriptFile, any other is looked up by name
-     * first. openScriptNow loads the file before it returns.
+     * The script of the file `path`: a ".bin" file is precompiled code (loadScriptFile), any other a source
+     * script. openScriptNow loads the file before it returns.
      */
     ScriptHandle openScript(const char* path, bool persistent, bool globalSearch);
     ScriptHandle openScriptNow(const char* path, bool persistent, bool globalSearch);
@@ -255,7 +254,7 @@ public:
      * The context the calling thread is executing, or null outside a script. The AngelScript
      * context's custom pointer holds its as::Context.
      */
-    // FAKE: always_inline: the game has a copy at every use.
+    // FAKE: always_inline: the original has a copy at every use.
     __attribute__((always_inline)) Context* getCurrentContext() {
         if (g_ProxyAS == nullptr) {
             return nullptr;

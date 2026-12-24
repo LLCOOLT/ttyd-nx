@@ -44,8 +44,8 @@ std::shared_ptr<Shader> SelectVirtualShader(const VirtualRenderComponent* compon
 }
 
 /**
- * While m_Enable is set, loads for collect type 0x14 the "virtual" shader for the shape's material, picked by
- * its shading model ("pera" and "mario" by their "thickness" option) and archive ("base").
+ * While m_Enable is set, loads for COLLECT_TYPE_VIRTUAL the "virtual" shader for the shape's material, picked
+ * by its shading model ("pera" and "mario" by their "thickness" option) and archive ("base").
  */
 void VirtualRenderComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
     if (collectType != COLLECT_TYPE_VIRTUAL || !m_Enable) {

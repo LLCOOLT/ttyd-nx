@@ -26,19 +26,16 @@
 
 namespace eft {
 
-/**
- * The callbacks that give and take the descriptor slots of the effect library's textures
- * (src/eft/manager.cpp).
- */
+/** Gives a texture a descriptor slot, for the vfx system (src/eft/manager.cpp). */
 bool RegisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                          void* userData);
+/** Gives a texture's descriptor slot back, for the vfx system (src/eft/manager.cpp). */
 void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextureView<nn::gfx::DefaultApi>& view,
                            void* userData);
 
-
 namespace {
 
-/** The names of the effect data's categories (the resource files, by index). */
+/** The name of category `index` of the effect data, which is that of its resource files. */
 inline const char* GetCategoryName(const DataTable* table, s32 index) {
     return static_cast<const char* const*>(table->m_Categories)[index];
 }
@@ -56,7 +53,7 @@ inline bool CanLoadResources() {
     return g_Manager->m_DataTable->m_Data != nullptr;
 }
 
-/** Drops the files of a resource whose data did not come, once both are done. */
+/** Whether both files of a resource are done; drops a file whose data did not come. */
 inline bool FinishLoad(Resource* resource) {
     if ((resource->m_Files[0] != nullptr && !resource->m_Files[0]->isFlag(fs::File::FLAG_READY)) ||
         (resource->m_Files[1] != nullptr && !resource->m_Files[1]->isFlag(fs::File::FLAG_READY))) {
@@ -293,7 +290,7 @@ void ResourceManager::request(s32 index) {
     }
 }
 
-/** Removes all effects and starts to load the resources anew. */
+/** Destroys all effects, then has updateReload load the effect data and the loaded resources anew. */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void ResourceManager::loadStartup() {
     if (!m_Pending.empty() || m_ReloadState != RELOAD_NONE) {
@@ -328,9 +325,9 @@ fs::File* ResourceManager::findModelFile(const EffectData* data) {
 }
 
 /**
- * Opens the particle file (.ptcl) and the model file (.bfres) of the resource once the start-up textures and
- * the effect data are there, then waits for both; true once they are loaded (a file whose data did not come
- * is dropped). loadAsync queues the files for the loading thread, loadNow reads them on the calling thread.
+ * Has the loading thread read the particle file (.ptcl) and the model file (.bfres) of the resource, once the
+ * start-up textures and the effect data are there; true in the call that finds both loaded. A file whose data
+ * did not come is dropped.
  */
 bool Resource::loadAsync() {
     if (m_IsLoaded || !CanLoadResources()) {

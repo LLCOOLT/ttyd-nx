@@ -1,6 +1,5 @@
 #pragma once
 
-
 #include "global/c_mesh_wii_u.h"
 #include "types.h"
 

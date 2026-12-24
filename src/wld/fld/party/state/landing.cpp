@@ -8,7 +8,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-Landing::Landing(const char* name, s32 id) : State(name, id) {}
+Landing::Landing(const char* name, s32 id) : PartyState(name, id) {}
 
 void Landing::exit(Party* party) {}
 

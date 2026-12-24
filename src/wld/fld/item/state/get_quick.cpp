@@ -9,7 +9,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-GetQuick::GetQuick(const char* name, s32 id) : State(name, id) {}
+GetQuick::GetQuick(const char* name, s32 id) : ItemState(name, id) {}
 
 void GetQuick::postCollision(Item* item) {}
 

@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::models::PrimObj and gfx::models::PrimMaskObj (RTTI; both derived from gfx::ModelObj): a model built
-// from primitives the game gives it (coloured, optionally textured vertices), and the mask its triangles draw
-// into the stencil. Both are in one file: PrimMaskObj's collect lambda is $_1 after PrimObj's $_0. Member
-// names are invented.
+// gfx::models::PrimObj and gfx::models::PrimMaskObj: a model built from primitives the game gives it
+// (coloured, optionally textured vertices), and the mask its triangles draw into the stencil. Member names
+// are invented.
 
 #include <cstring>
 #include <memory>
@@ -27,12 +26,13 @@ namespace models {
 
 class PrimMaskObj;
 
-/** Vertex state and the work memory it is given (same pattern as FillObj's StateWithMemory). */
+/** A vertex state and the work memory it is given. */
 struct VertexStateWithMemory {
     u8 m_Memory[0x48];
     nn::gfx::VertexState m_State;
 };
 
+/** Draws triangles whose vertices the game gives it. */
 class PrimObj : public ModelObj {
 public:
     /** One vertex as the game sets it (0x30 bytes; 0x24 bytes in the vertex buffer). */
@@ -42,11 +42,8 @@ public:
         u8 reserved_18[0x20 - 0x18];
         nn::util::Vector4fType m_Color;     // 0x20: replaced by a cycling hue in rainbow mode
 
-        // FAKE: a copy constructor that takes the tail's address before the position and the texture
-        // coordinate are copied. In vector growth the newest use of the new buffer is then the texture
-        // coordinate's store, so the inliner's SimplifyCFG drops libc++'s `cap != 0 ? allocate : nullptr`
-        // test as in the original. The move constructor stays trivial, so growth
-        // still moves the old elements by memcpy.
+        // FAKE: a copy constructor of its own, which decides how m_Vertices grows. The move constructor stays
+        // the compiler's.
         Vertex() = default;
         Vertex(Vertex&&) = default;
         Vertex& operator=(const Vertex&) = default;
@@ -64,8 +61,7 @@ public:
 
     /**
      * What a PrimObj is created from: the vertex count, the line width, the flags copied to the members of
-     * the same names (a PrimMaskObj is made with m_HasMask) and the topology. The name comes from
-     * ModelObj::InitArg (0x00).
+     * the same names (a PrimMaskObj is made with m_HasMask) and the topology.
      */
     struct CreateArg : ModelObj::InitArg {
         s32 m_VertexCount;         // 0x08
@@ -86,8 +82,8 @@ public:
     /** Adds a white vertex at `position` to m_Vertices. */
     void addVertex(nn::util::Vector3fType position);
     /**
-     * Rebuilds the mask from the vertices (the name is a guess from the scissor game, which calls it once its
-     * loop is closed).
+     * Rebuilds the mask from the vertices. Guess: the name; the scissor game calls it once its loop is
+     * closed.
      */
     void updateMask();
     ~PrimObj() override;
@@ -97,7 +93,7 @@ public:
     void calcWorld() override;
     /** Adds one element that draws the model. */
     bool collect(element::Manager& manager, CollectType type) const override;
-    /** Drawn with blending. */
+    /** Always 2, however many triangles are drawn. */
     u32 getTriangleCount() const override { return 2; }
     void calc() override {}
     /** Draws the vertices with the topology and line width set. */
@@ -135,9 +131,10 @@ static_assert(sizeof(PrimObj::CreateArg) == 0x18, "PrimObj::CreateArg layout");
 static_assert(offsetof(PrimObj::CreateArg, m_VertexCount) == 0x8, "PrimObj::CreateArg layout");
 static_assert(offsetof(PrimObj::CreateArg, m_PrimitiveTopology) == 0x14, "PrimObj::CreateArg layout");
 
+/** Marks the stencil where the triangles of its gfx::models::PrimObj are. */
 class PrimMaskObj : public ModelObj {
 public:
-    /** The mask of the owner's triangles in `scene`. */
+    /** Makes the mask of `owner`'s triangles in `scene`. */
     PrimMaskObj(Manager* manager, SceneObj* scene, const char* name, s32 vertexCount, PrimObj* owner);
     ~PrimMaskObj() override;
     /** Writes the owner's mask triangles to the vertex buffer. */

@@ -26,7 +26,7 @@ void Check_Door::onEntry(Obj* obj) {
 bool Check_Door::check(Obj* obj, chr::Chr* chr) {
     player::Player* player = static_cast<player::Player*>(chr);
     // The release build keeps the type walk of the cast and not its result.
-    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
     const chr::ChrType* target = player::Player::GetStaticType();
     if (type != target) {
         do {

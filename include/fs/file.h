@@ -31,6 +31,7 @@ public:
     /** An `absolute` path is not put under the content root. */
     FilePath(const char* name, bool absolute);
 
+    // The three forms, each null when there is no name.
     const char* getName() const { return m_Name[0] != '*' ? m_Name : nullptr; }
     const char* getPath() const { return m_Path[0] != '*' ? m_Path : nullptr; }
     const char* getCachePath() const { return m_CachePath[0] != '*' ? m_CachePath : nullptr; }

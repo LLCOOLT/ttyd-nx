@@ -35,6 +35,7 @@ void BiQuadFilter::SetCoef(f32 a0, f32 a1, f32 a2, f32 b0, f32 b1, f32 b2) {
     }
 }
 
+/** Makes a filter of every type; none of them is chosen yet. */
 BiQuadCoef::BiQuadCoef() : m_Type(FILTER_TYPE_NONE), m_Filters(), m_Mix(), m_FadeInTime(), m_On(), m_HoldTime(), m_FadeOutTime(), m_Gain(), m_UserParams(), m_HoldFrames(), m_FadeOutFrames(),
       m_CurrentGain(), m_UserValue() {
     m_Filters[FILTER_TYPE_NONE] = NewFilter<None>(&m_Coef);
@@ -49,6 +50,7 @@ BiQuadCoef::BiQuadCoef() : m_Type(FILTER_TYPE_NONE), m_Filters(), m_Mix(), m_Fad
     m_Filters[m_Type]->Calc();
 }
 
+/** Frees the filters. */
 BiQuadCoef::~BiQuadCoef() {
     for (s32 i = 0; i < FILTER_TYPE_COUNT; i++) {
         BiQuadFilter* filter = m_Filters[i];

@@ -8,11 +8,13 @@
 namespace snd {
 namespace fx {
 
+/** The control of the mid-side effect `handle`, on `type` channels. */
 FxMSCtrl::FxMSCtrl(Manager* owner, const char* name, Handle handle, s32 type, s32 option)
     : FxBase(owner, name, type, option) {
     m_Handle = handle;
 }
 
+/** Gives the effect back to its manager. */
 void FxMSCtrl::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -24,8 +26,10 @@ namespace atk {
 // log10 of the full scale (32768).
 static const float FULL_SCALE_LOG = 4.516f;
 
+/** Starts with a level of 0. */
 FxMSCtrl::FxMSCtrl() : m_Level(0) {}
 
+/** Has nothing to free. */
 FxMSCtrl::~FxMSCtrl() {}
 
 /** Measures the mean level of the front pair in one block of sound. The sound itself is not changed. */

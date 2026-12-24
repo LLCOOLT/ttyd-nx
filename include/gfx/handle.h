@@ -19,12 +19,13 @@ struct RuntimeTypeInfo {
     const RuntimeTypeInfo* m_Parent;
 };
 
+/** The part of a graphics object that owns its slot in the handle table. */
 class HandlePtr : public ::util::HandlePtr {
 public:
     HandlePtr() = default;
     /** Takes a slot of handle table `type` (the model objects take one of table 0). */
     explicit HandlePtr(u32 type) : ::util::HandlePtr(type) {}
-    /** The root of the tree under gfx::HandlePtr (slot 2). */
+    /** The root of the tree under gfx::HandlePtr. */
     static const RuntimeTypeInfo* getRuntimeTypeInfoStatic() {
         static const RuntimeTypeInfo s_TypeInfo(nullptr);
         return &s_TypeInfo;
@@ -47,10 +48,7 @@ public:
     }
     virtual const RuntimeTypeInfo* getRuntimeTypeInfo() const { return getRuntimeTypeInfoStatic(); }
 
-    /**
-     * The object, or null when the handle names none or its slot was reused (HandleBase::get as a T; the
-     * graphics objects keep their HandlePtr at the start, as operator-> assumes).
-     */
+    /** The object, or null when the handle names none or its slot was reused. */
     T* get() const {
         if (this->m_Index == ::util::HANDLE_INDEX_NONE) {
             return nullptr;
@@ -63,7 +61,7 @@ public:
         return slot.serial == this->m_Serial ? object : nullptr;
     }
 
-    /** The object, without testing for an empty handle or slot (as wld::Handle::operator->). */
+    /** The object, without testing for an empty handle or slot. */
     T* operator->() const {
         u32 index = this->m_Index;
         ::util::HandleSlot* slots = ::util::g_HandleSlots[this->m_Type];

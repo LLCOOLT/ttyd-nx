@@ -1,7 +1,7 @@
 // gfx::ReflectionObj draws the reflections of floors and walls after the deferred lighting: rays are traced
 // through the scene's depth on the screen, and shapes with an image of their own (characters, reflection
 // maps) are tested by the same rays. draw lists the passes; calc gathers the shapes and writes the shaders'
-// constants. Keep the functions in this order: the names of the file's lambdas are numbered by it.
+// constants. The compiler numbers the names of the lambdas in this file, so the functions keep their order.
 
 #include "gfx/reflection_obj.h"
 #include "fake.h"
@@ -55,11 +55,14 @@ static_assert(offsetof(ReflectionObj, m_SkipsStencilClear) == 0x758, "");
 static_assert(offsetof(ReflectionObj, m_SkipsSecondDepth) == 0x75e, "");
 static_assert(offsetof(ReflectionObj, m_RealPlaneFrame) == 0x9f8, "");
 static_assert(offsetof(ReflectionObj, m_BilinearSampler) == 0x10d8, "");
-static_assert(offsetof(ReflectionObj, m_UnusedScale) == 0x1188, "");
-static_assert(offsetof(ReflectionObj, m_UnusedEnable) == 0x130f, "");
+static_assert(offsetof(ReflectionObj, reserved_1188) == 0x1188, "");
+static_assert(offsetof(ReflectionObj, reserved_130f) == 0x130f, "");
 static_assert(offsetof(Camera, m_IsCalcedByOwner) == 0x36c, "");
 
 namespace {
+
+/** Waits until what was drawn can be read as a texture. */
+const int BARRIER_DRAWN_TEXTURES = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
 
 /**
  * Whether elements of this render category take part in the reflections: those the scenes draw themselves.
@@ -73,21 +76,24 @@ bool IsReflectedCategory(s32 category) {
     case RENDER_CATEGORY_ANISO_COATING:
     case RENDER_CATEGORY_SPARKLY_COATING:
     case RENDER_CATEGORY_HIGHLIGHT_COATING:
-    case 20:
-    case 21:
-    case 27:
+    case RENDER_CATEGORY_UNUSED_20:
+    case RENDER_CATEGORY_UNUSED_21:
+    case RENDER_CATEGORY_UNUSED_27:
     case RENDER_CATEGORY_INSIDE_SHADOW:
-    case 36:
+    case RENDER_CATEGORY_UNUSED_36:
     case RENDER_CATEGORY_AFTER_UI:
     case RENDER_CATEGORY_AURORA_COATING:
-    case 42:
+    case RENDER_CATEGORY_UNUSED_42:
         return true;
     default:
         return false;
     }
 }
 
-/** The same and RENDER_CATEGORY_MASKED_OFFSCREEN, for the plane reflection. */
+/**
+ * Whether elements of this render category are drawn into the plane reflection: those of IsReflectedCategory
+ * and RENDER_CATEGORY_MASKED_OFFSCREEN.
+ */
 bool IsPlaneReflectedCategory(s32 category) {
     switch (category) {
     case RENDER_CATEGORY_DEFAULT:
@@ -97,14 +103,14 @@ bool IsPlaneReflectedCategory(s32 category) {
     case RENDER_CATEGORY_ANISO_COATING:
     case RENDER_CATEGORY_SPARKLY_COATING:
     case RENDER_CATEGORY_HIGHLIGHT_COATING:
-    case 20:
-    case 21:
-    case 27:
+    case RENDER_CATEGORY_UNUSED_20:
+    case RENDER_CATEGORY_UNUSED_21:
+    case RENDER_CATEGORY_UNUSED_27:
     case RENDER_CATEGORY_INSIDE_SHADOW:
-    case 36:
+    case RENDER_CATEGORY_UNUSED_36:
     case RENDER_CATEGORY_AFTER_UI:
     case RENDER_CATEGORY_AURORA_COATING:
-    case 42:
+    case RENDER_CATEGORY_UNUSED_42:
     case RENDER_CATEGORY_MASKED_OFFSCREEN:
         return true;
     default:
@@ -112,8 +118,8 @@ bool IsPlaneReflectedCategory(s32 category) {
     }
 }
 
-/** Renderer::clearDrawCache. */
-// FAKE: always_inline: the two functions that use it keep a call to the member.
+/** Renderer::clearDrawCache: forgets which states the thread that draws has set. */
+// FAKE: a copy of the member that is always inlined; a call of the member would stay a call here.
 inline __attribute__((always_inline)) void ClearDrawCache(Renderer* renderer) {
     renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
 }
@@ -136,18 +142,19 @@ struct ColorTargetPair {
     // No targets yet.
     explicit ColorTargetPair(CommandBuffer& buffer) : m_Buffer(&buffer), m_Targets{}, m_Count(0) {}
 
-    // Sets the list up for `buffer`, without targets.
+    /** Sets the list up for `buffer`, without targets. */
     void begin(CommandBuffer& buffer) {
         m_Buffer = &buffer;
         m_Count = 0;
     }
 
+    /** Adds `target` after the others. */
     void add(const nn::gfx::ColorTargetView* target) {
         m_Targets[m_Count] = target;
         m_Count++;
     }
 
-    // Makes the targets and `depth` the render targets.
+    /** Makes the targets and `depth` the render targets. */
     void set(CommandBuffer& buffer, const nn::gfx::DepthStencilView* depth) const {
         buffer.current().SetRenderTargets(m_Count, m_Targets, depth);
     }
@@ -192,7 +199,7 @@ inline void LoadShader(CommandBuffer& buffer, const std::shared_ptr<Shader>& sha
 
 /** Runs the compute shader over `halfWidth` x `halfHeight`, in groups of 8 x 8. */
 inline void DispatchHalf(CommandBuffer& buffer, s32 halfWidth, s32 halfHeight) {
-    nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
+    nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
     s32 groupsX = (halfWidth + 7) / 8;
     s32 groupsY = (halfHeight + 7) / 8;
     buffer.current().Dispatch(groupsX, groupsY, 1);
@@ -204,19 +211,19 @@ inline void DispatchHalf(CommandBuffer& buffer, s32 halfWidth, s32 halfHeight) {
  * image belongs to the volume of the same index.
  */
 struct ReflectionShapeList {
-    // A shape's place: its inverse matrix (rows: the three axes, then the translation).
+    /** A shape's place: its inverse matrix (rows: the three axes, then the translation). */
     struct Volume {
         nn::util::Float4 m_Rows[4];
     };
-    // The image of the volume with the same index.
+    /** The image of the volume with the same index. */
     struct Image {
         nn::gfx::DescriptorSlot m_Texture;  // 0x00
-        // x: the face sign (Front 1, Back -1, Both 0; a character's 0 or 1), y: 1 to add the
+        // x: the side that shows it (front 1, back -1, both 0; a character's 0 or 1), y: 1 to add the
         // image, z: the intensity less 1, w: the opacity.
         nn::util::Float4 m_Params = {};     // 0x08
         f32 m_Size = 0.0f;                  // 0x18: a character's (1); its rays use the chara length
         f32 m_Height = 0.0f;                // 0x1c: scaled by "ar/chara_lengthHeightScale"
-        f32 m_Weight = 0.0f;                // 0x20: the Range (Short 1, NoFade -1)
+        f32 m_Weight = 0.0f;                // 0x20: 1 for RANGE_SHORT, -1 for RANGE_NO_FADE
         u8 pad_24[0x30 - 0x24];
         nn::util::Vector4fType m_Bounds;    // 0x30: (1, 1, 0, 0); mirrored (-1, 1, 1, 0)
     };
@@ -234,7 +241,7 @@ struct ReflectionShapeList {
     ReflectionShapeList(s32 images, s32 volumes) : m_ImageCapacity(images), m_VolumeCapacity(volumes) {}
     bool isFull() const { return m_VolumeCount >= m_VolumeCapacity || m_ImageCount >= m_ImageCapacity; }
 
-    // The shapes added since the last call.
+    /** The number of shapes added since the last call. */
     s32 takeShapeCount() {
         s32 count = m_ShapeCount;
         m_ShapeCount = 0;
@@ -364,10 +371,8 @@ struct CoatingConstants {
 };
 static_assert(offsetof(CoatingConstants, m_RmapIntensity) == 0x700, "");
 
-/**
- * The inverse of the 4x3 matrix `m`, zero when it has none: nn::util::neon::MatrixInverse4x3 with its steps
- * in another order (as in gfx/env_obj.cpp).
- */
+/** The inverse of the 4x3 matrix `m`, zero when it has none. */
+// FAKE: nn::util::neon::MatrixInverse4x3 written out with its steps in another order.
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -385,7 +390,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: as above.
+    // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -463,7 +468,7 @@ inline void StoreVolumeMtx(nn::util::FloatColumnMajor4x3* out, const ReflectionS
     nn::util::MatrixStore(out, m);
 }
 
-/** Copies a bone's world matrix into `volume`. */
+/** Copies the world matrix of a bone into `volume`. */
 inline void SetVolume(ReflectionShapeList::Volume& volume, const nn::util::MatrixRowMajor4x3fType& matrix) {
     float32x4x4_t rows = matrix._m;
     vst1q_f32(&volume.m_Rows[0].x, rows.val[0]);
@@ -521,13 +526,13 @@ void AddFaceShape(ReflectionShapeList* list, const ReflectionMapComponent* compo
     SetVolume(list->m_Volumes[list->m_VolumeCount], worldMtx);
     InvertVolume(list->m_Volumes[list->m_VolumeCount]);
     switch (shape->m_Face) {
-    case 0:
+    case ReflectionMapComponent::FACE_FRONT:
         image.m_Params.x = 1.0f;
         break;
-    case 1:
+    case ReflectionMapComponent::FACE_BACK:
         image.m_Params.x = -1.0f;
         break;
-    case 2:
+    case ReflectionMapComponent::FACE_BOTH:
         image.m_Params.x = 0.0f;
         break;
     }
@@ -537,9 +542,9 @@ void AddFaceShape(ReflectionShapeList* list, const ReflectionMapComponent* compo
     material = GetG3dModel(component)->GetShape(shape->m_ShapeIndex)->GetResource()->GetMaterialIndex();
     image.m_Params.z = GetMaterialParam(GetG3dModel(component)->GetMaterial(material), "emission");
     image.m_Size = 0.0f;
-    if (shape->m_Range == 1) {
+    if (shape->m_Range == ReflectionMapComponent::RANGE_SHORT) {
         image.m_Weight = 1.0f;
-    } else if (shape->m_Range == 2) {
+    } else if (shape->m_Range == ReflectionMapComponent::RANGE_NO_FADE) {
         image.m_Weight = -1.0f;
     }
     s32 index = list->m_VolumeCount;
@@ -587,7 +592,8 @@ void AddForwardShape(f32 intensity, f32 alpha, ReflectionShapeList* list, const 
     std::memcpy(&w4, srcBytes + 0x20, 8);
     std::memcpy(&w6, srcBytes + 0x30, 8);
     std::memcpy(dstBytes + 0x20, &w4, 8);
-    FAKE_VALUE(dstBytes);  // FAKE: the pointer of the last two stores
+    // FAKE: FAKE_VALUE has no effect; it keeps the last two stores here.
+    FAKE_VALUE(dstBytes);
     std::memcpy(dstBytes + 0x28, &w5, 8);
     std::memcpy(dstBytes + 0x30, &w6, 8);
     InvertVolume(list->m_Volumes[list->m_VolumeCount]);
@@ -596,10 +602,10 @@ void AddForwardShape(f32 intensity, f32 alpha, ReflectionShapeList* list, const 
     image.m_Params.y = 0.0f;
     image.m_Params.z = intensity - 1.0f;
     setting = component->m_Setting.get();
-    if (setting->m_Flag) {
+    if (setting->m_HasHeight) {
         // The rays that may hit the character reach its height: the setting's, or the top of its
         // image.
-        f32 height = setting->m_Priority;
+        f32 height = setting->m_Height;
         if (height <= 0.0f) {
             const AfterReflectionSetting::Link::Target* target = setting->m_Link->m_Target;
             height = target->m_ImageBaseY + target->m_ImageHeight * 0.5f;
@@ -620,11 +626,8 @@ void AddForwardShape(f32 intensity, f32 alpha, ReflectionShapeList* list, const 
     list->m_ShapeCount++;
 }
 
-/**
- * Adds a reflection-map shape that stops the rays (the SSR_Stop and SSR_End targets): a volume placed with
- * the shape's bone, without an image.
- */
-// FAKE: noinline, so that it stays a call.
+/** Inverts `volume` in place, a 4x3 matrix (zero when it has no inverse). */
+// FAKE: a second copy of InvertVolume for AddPlaneShape, with its steps in yet another order.
 inline void InvertVolumePlane(ReflectionShapeList::Volume& volume) {
     using namespace nn::util::neon;
     f32* rows = &volume.m_Rows[0].x;
@@ -646,7 +649,7 @@ inline void InvertVolumePlane(ReflectionShapeList::Volume& volume) {
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
     uint64x2_t r2u_ann = {
-        // FAKE: as above.
+        // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
         __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
         __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
     };
@@ -689,16 +692,19 @@ inline void InvertVolumePlane(ReflectionShapeList::Volume& volume) {
     vst1q_f32(rows + 12, vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(row3), isZero)));
 }
 
-/** Adds the reflecting shape `shape` to the list: its side and the place of its bone. */
+/**
+ * Adds a reflection-map shape that stops the rays (the "SSR_Stop" and "SSR_End" targets): a volume placed with
+ * the shape's bone, without an image.
+ */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) void AddPlaneShape(ReflectionShapeList* list, const ReflectionMapComponent* component,
                    const ReflectionMapComponent::Shape* shape) {
     if (list->m_VolumeCount >= list->m_VolumeCapacity) {
         return;
     }
-    if (shape->m_Range == 1) {
+    if (shape->m_Range == ReflectionMapComponent::RANGE_SHORT) {
         list->m_Images[list->m_VolumeCount].m_Weight = 1.0f;
-    } else if (shape->m_Range == 2) {
+    } else if (shape->m_Range == ReflectionMapComponent::RANGE_NO_FADE) {
         list->m_Images[list->m_VolumeCount].m_Weight = -1.0f;
     }
     s32 bone = GetG3dModel(component)->GetShape(shape->m_ShapeIndex)->GetResource()->GetBoneIndex();
@@ -740,7 +746,7 @@ void ReflectionObj::resetParams() {
     m_IsCharaColorIntensityOnlyAr = false;
     m_RayStepLength2 = 1.0f;
     m_MaxThickness = 0.2f;
-    m_UnusedSwitch = false;
+    reserved_1184 = false;
     m_SkipsLongRangeDepth = false;
     m_MaxThicknessLong = 5.0f;
     m_RayThicknessShort = 0.2f;
@@ -845,13 +851,13 @@ bool ReflectionObj::destroy() {
 
 
 /**
- * Resizes the traced buffers when the screen size changes (event 0, `arg` the new width and height). Unknown:
- * what events 1 and 9 are; they count as handled.
+ * Resizes the traced buffers when the screen size changes (EVENT_RESIZE, `arg` the new width and height).
+ * EVENT_RESET_SCRIPT_SETTINGS and EVENT_STARTUP change nothing but count as handled.
  */
 bool ReflectionObj::onEvent(s32 event, const void* arg) {
     bool isTaken = true;
     switch (event) {
-    case 0: {
+    case Renderer::EVENT_RESIZE: {
         const f32* size = static_cast<const f32*>(arg);
         s32 width = size[0];
         s32 height = size[1];
@@ -870,8 +876,8 @@ bool ReflectionObj::onEvent(s32 event, const void* arg) {
         m_RealPlaneFrame->resize(planeWidth, planeHeight);
         break;
     }
-    case 1:
-    case 9:
+    case Renderer::EVENT_RESET_SCRIPT_SETTINGS:
+    case Renderer::EVENT_STARTUP:
         break;
     default:
         isTaken = false;
@@ -896,7 +902,7 @@ void ReflectionObj::_drawStencilFilter(CommandBuffer& buffer) {
     }
     LoadShader(buffer, m_FilterShaders[0]);
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+    nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
 }
 
 namespace {
@@ -955,7 +961,7 @@ inline void SetPixelTexture(CommandBuffer& buffer, s32 slot, const nn::gfx::Desc
     s32 current = buffer.m_Current;
     buffer.m_Buffers[current].SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, texture, samplerSlot);
 }
-/** The same for a pair of texture and sampler slots. */
+/** Gives the pixel shader the texture of the slot `texture`, read with `sampler`, as texture `slot`. */
 inline void SetPixelTexture(CommandBuffer& buffer, s32 slot, const nn::gfx::DescriptorSlot& texture,
                             const util::Sampler& sampler) {
     s32 current = buffer.m_Current;
@@ -963,7 +969,7 @@ inline void SetPixelTexture(CommandBuffer& buffer, s32 slot, const nn::gfx::Desc
     buffer.m_Buffers[current].SetTextureAndSampler(slot, nn::gfx::ShaderStage_Pixel, texture, samplerSlot);
 }
 
-/** The same for a texture and a sampler object. */
+/** Gives the pixel shader the first view of `texture`, read with `sampler`, as texture `slot`. */
 inline void SetPixelTexture(CommandBuffer& buffer, s32 slot, const Texture* texture, const util::Sampler& sampler) {
     s32 current = buffer.m_Current;
     nn::gfx::DescriptorSlot textureSlot = texture->getSlot();
@@ -973,11 +979,8 @@ inline void SetPixelTexture(CommandBuffer& buffer, s32 slot, const Texture* text
 
 /** The view the forward draws are culled with. */
 inline void SetForwardView(Manager* manager, const Camera* camera) {
-    manager->m_Renderer->m_Views[9] = camera->m_RenderView;
+    manager->m_Renderer->m_Views[COLLECT_TYPE_DEFAULT] = camera->m_RenderView;
 }
-
-/** The depth-stencil format of "full_d24s8" (see src/gfx/manager.cpp). */
-const nn::gfx::ImageFormat DEPTH_FORMAT_D24S8 = static_cast<nn::gfx::ImageFormat>(0x1307);
 
 /**
  * Registers the image views of `texture`, if it has none yet, so that a compute pass can write it (the copy
@@ -1002,7 +1005,7 @@ void SetClearColor(FrameBuffer* frame, f32 r, f32 g, f32 b, f32 a) {
 }
 
 
-// The textures of the resolve pass.
+/** The textures of the resolve pass. */
 // FAKE: kept together in a struct so that they lie side by side on the stack.
 struct ResolveTextures {
     const ReflectionObj* m_Obj;
@@ -1012,6 +1015,7 @@ struct ResolveTextures {
     nn::gfx::DescriptorSlot m_FrameDepthSlot;
     nn::gfx::DescriptorSlot m_PlaneDepthSlot;
 
+    /** Gives them to the pixel shader. */
     void bind(CommandBuffer& buffer) const {
         SetPixelTexture(buffer, 5, m_Textures[0].m_TextureSlot, m_Obj->m_BilinearSampler);
         const util::Sampler& pointSampler = m_Obj->m_PointSampler;
@@ -1077,7 +1081,8 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         const nn::gfx::RasterizerState* rasterizer = &m_Rasterizer;
         buffer.m_Buffers[current].SetRasterizerState(rasterizer);
     }
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x11);
+    nvnCommandBufferBarrier(buffer.currentNvn(),
+                            NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT);
 
     // The depth the long rays march against: the plane-reflection shapes' own (m_PlaneDepth), or
     // the G-buffer's.
@@ -1132,7 +1137,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
     if (onlyIbl) {
         // The coating pass, then the IBL resolve over the screen where the stencil allows it.
         if (drawsCoating && _drawReflectionCoating(buffer, lightColor, lightColor2)) {
-            nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+            nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         }
         {
             s32 current = buffer.m_Current;
@@ -1196,7 +1201,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
             // with stencil state 6; then the same in the "fade_scene" scene, with its camera.
             u32 mask = Shape::SPECIAL_MASK_SSR_DISABLE;
             if (m_IsSsrEnabled && m_IsForwardEnabled) {
-                mask |= 1;
+                mask |= Shape::SPECIAL_MASK_SSR_FACE;
             }
             bool picksOverlay = m_SkipsArPixel;
             s32 count = m_Scene->m_ElementManager->pickup(
@@ -1207,7 +1212,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
                     if (picksOverlay && e->m_CollectType == element::COLLECT_AFTER_REFLECTION) {
                         return true;
                     }
-                    // FAKE: the tests are combined at the end, as in HasSpecialMask.
+                    // FAKE: the tests are combined at the end instead of with `&&`.
                     Shape* shape = e->m_Owner.get<Shape>();
                     bool isOther = shape == nullptr;
                     bool isSet;
@@ -1233,7 +1238,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
                         if (picksOverlay && e->m_CollectType == element::COLLECT_AFTER_REFLECTION) {
                             return true;
                         }
-                        // FAKE: the tests are combined at the end, as in HasSpecialMask.
+                        // FAKE: the tests are combined at the end instead of with `&&`.
                         Shape* shape = e->m_Owner.get<Shape>();
                         bool isOther = shape == nullptr;
                         bool isSet;
@@ -1293,7 +1298,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
                 buffer.current().SetDepthStencilState(&m_StencilState1);
                 LoadShader(buffer, m_PhaseShaders[2]);
                 DrawScreenTriangle(buffer);
-                nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+                nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
                 ColorTargetPair(buffer).set(buffer, frameDepthTarget);
             }
             // The normal-threshold mask (stencil state 2), alone without the face marks.
@@ -1351,7 +1356,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
     bool drawsRealReflection = false;
     if (!reflectsForward && !hasNoFaces && _drawRealReflection(buffer)) {
         // The model reflections changed the states and the constants: restore them.
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         buffer.current().SetBlendState(&m_Blend);
         buffer.current().SetRasterizerState(&m_Rasterizer);
         SetSceneConstants(buffer, m_Camera);
@@ -1377,7 +1382,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
             m_Manager->m_Renderer->clearDrawCache();
             m_FaceTargetIndex = 0;
             faceList.draw(buffer, 0, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_REFLECTION_MESH);
-            nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+            nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
             m_FaceTargetIndex = -1;
             SetReflectionConstants(buffer, m_SceneUniforms);
         }
@@ -1391,7 +1396,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
     // reflections ("usePrevOtherReflection") are blended in later (stencil state 15).
     bool drawsIblFirst = m_UsesPrevOtherReflection || (m_IsModelReflectionEnabled && !reflectsForward);
     if (!m_SkipsResolve && !m_SkipsIblResolve && drawsIblFirst) {
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         buffer.current().SetBlendState(&m_Blend0);
         m_Manager->setFrameBufferView(buffer);
         m_Manager->setScreenViewport(buffer);
@@ -1442,7 +1447,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         SetManagerViewport(m_Manager, buffer, tracedWidth, tracedHeight);
         LoadShader(buffer, m_PhaseShaders[3]);
         SetPixelTexture(buffer, 6, frameDepthSlot, m_PointSampler);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         DrawScreenTriangle(buffer);
     }
 
@@ -1482,9 +1487,9 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         SetPixelTexture(buffer, 5, m_Textures[3].m_Texture.get(), m_PointSampler);
         SetPixelTexture(buffer, 6, frameDepthSlot, m_PointSampler);
         SetPixelTexture(buffer, 7, longDepthSlot, m_PointSampler);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         DrawScreenTriangle(buffer);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
     }
 
     // The forward faces: traced by their own shader ("ssr_raytrace_forward") into the traced targets (stencil
@@ -1500,7 +1505,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         buffer.current().SetDepthStencilState(&m_StencilState9);
         SetPixelTexture(buffer, 6, frameSlot, m_PointSampler);
         SetPixelTexture(buffer, 7, longDepthSlot, m_PointSampler);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         SetForwardView(m_Manager, m_Camera);
         m_Manager->m_Renderer->clearDrawCache();
         // FAKE: a local, so that the flag is read before the element manager.
@@ -1527,7 +1532,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         SetPixelTexture(buffer, 0, m_Textures[0].m_TextureSlot, m_PointSampler);
         buffer.current().SetDepthStencilState(&m_StencilState16);
         DrawScreenTriangle(buffer);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         LoadShader(buffer, m_PhaseShaders[5]);
         {
             ColorTargetPair targets(buffer);
@@ -1537,7 +1542,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         SetManagerViewport(m_Manager, buffer, tracedWidth, tracedHeight);
         SetPixelTexture(buffer, 0, m_Textures[1].m_TextureSlot, m_PointSampler);
         DrawScreenTriangle(buffer);
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
     }
 
     // The blur by the radius in m_Textures[2] (stencil state 11): phase 0 from m_Textures[0] into
@@ -1558,7 +1563,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
             SetPixelTexture(buffer, 7, planeDepthSlot, m_PointSampler);
             DrawScreenTriangle(buffer);
             if (i == 0) {
-                nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+                nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
             }
         }
     }
@@ -1574,7 +1579,7 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
         buffer.current().SetDepthStencilState(&m_StencilState16);
         DrawScreenTriangle(buffer);
     }
-    nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+    nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
 
     // The resolve ("ssr_blend") into the scene's colour: the traced colour (slot 27, linear),
     // blurred (5), the lit colours (6, 7), the scene depth (0) and the second depth (1). Type 0
@@ -1605,22 +1610,22 @@ void ReflectionObj::draw(CommandBuffer& buffer) {
             LoadShader(buffer, iblShader);
             DrawScreenTriangle(buffer);
         }
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
     }
     _drawStencilFilter(buffer);
 
     // The model reflections the forward faces show, drawn after the resolve; then the scene
     // camera again.
     if (reflectsForward && _drawRealReflection(buffer)) {
-        nvnCommandBufferBarrier(buffer.currentNvn(), 0x12);
+        nvnCommandBufferBarrier(buffer.currentNvn(), BARRIER_DRAWN_TEXTURES);
         SetSceneConstants(buffer, m_Camera);
     }
 }
 
 /**
- * The reflection coating: the shapes with a "reflection_plane" coating, nearest first, drawn again with the
- * coating constants (m_CoatingUniforms) into the lit colour and its second target where their depth is equal;
- * false when there is nothing to draw.
+ * Draws the reflection coating: the shapes with a "reflection_plane" coating, nearest first, once more with the
+ * coating constants (m_CoatingUniforms) into the lit colour and its second target, where the depth is theirs.
+ * Returns false when there is nothing to draw.
  */
 bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* color, ColorBuffer* color2) {
     bool isDrawn = false;
@@ -1641,7 +1646,7 @@ bool ReflectionObj::_drawReflectionCoating(CommandBuffer& buffer, ColorBuffer* c
         const nn::gfx::ColorTargetView** list = nullptr;
         while (list == nullptr || m_Scene->m_ElementManager->pickup(
                 [mask](const element::Element* e) {
-                    // FAKE: the tests are combined at the end, as in HasSpecialMask.
+                    // FAKE: the tests are combined at the end instead of with `&&`.
                     Shape* shape = e->m_Owner.get<Shape>();
                     bool isOther = shape == nullptr;
                     bool isSet;
@@ -1774,8 +1779,8 @@ bool ReflectionObj::_drawRealReflection(CommandBuffer& buffer) {
 }
 
 /**
- * The plane depth: the plane-reflection shapes' depth seen from m_PlaneDepthCamera (the scene camera mirrored
- * in y), into m_RealPlaneFrame; then the scene camera and blend state again.
+ * Draws the depth of the plane-reflection shapes into m_RealPlaneFrame, seen from m_PlaneDepthCamera (the scene
+ * camera mirrored in y); then sets the scene camera and the blend state again.
  */
 void ReflectionObj::_drawPlaneReflectionDepth(CommandBuffer& buffer) {
     {
@@ -1806,7 +1811,7 @@ void ReflectionObj::_drawPlaneReflectionDepth(CommandBuffer& buffer) {
     SetSceneConstants(buffer, m_Camera);
 }
 
-/** Picks the shapes reflected in the forward pass, sorted by depth. */
+/** Picks the elements of the "SsrFace" shapes, nearest first; returns how many there are. */
 s32 ReflectionObj::_pickupForForward() const {
     return m_Scene->m_ElementManager->pickup(
         [](const element::Element* e) {
@@ -1815,12 +1820,12 @@ s32 ReflectionObj::_pickupForForward() const {
         [](const element::Element* a, const element::Element* b) { return a->m_Depth < b->m_Depth; });
 }
 
-/** True when a forward-drawn face reflects. */
+/** Whether a "ReflectionFace" shape is drawn in the forward pass this frame. */
 bool ReflectionObj::_isExistForwardReflectionFace() const {
     return m_Scene->m_ElementManager->pickup(
                [](const element::Element* e) {
                    return e->m_CollectType == element::COLLECT_LAYER && IsReflectedCategory(e->m_RenderCategory) &&
-                       (e->m_Flags & 2) != 0;
+                       (e->m_Flags & Shape::SPECIAL_MASK_REFLECTION_FACE) != 0;
                },
                0) > 0;
 }
@@ -1949,7 +1954,7 @@ void ReflectionObj::exchangeParams(ParamArchive& archive) {
 
 namespace {
 
-/** Sets the stencil part of `arg` (blend mode 0) and hands it on. */
+/** Sets the stencil part of `arg` and hands it on. */
 const ScreenSpaceObj::InitArg& SetStencil(ScreenSpaceObj::InitArg&& arg, bool test, u8 ref, u8 readMask,
                                           u8 writeMask, nn::gfx::ComparisonFunction function, bool clears) {
     arg.m_Stencil = {test, ref, readMask, writeMask, function, clears};
@@ -1970,18 +1975,18 @@ ReflectionObj::ReflectionObj(Manager& manager)
       m_ForceShaders(),
       m_DepthShaders(),
       m_ShadingShaders(),
-      m_UnusedIndex(0),
+      reserved_708(0),
       m_FaceTargetIndex(0),
       m_FilterShaders(),
       m_RealMipShader(),
       m_RealPlaneMipShader(),
       m_SkipsTrace(false),
-      m_UnusedTraceSwitch(false),
+      reserved_751(false),
       m_SkipsResolve(false),
-      m_UnusedResolveSwitch(false),
+      reserved_753(false),
       m_SkipsSsrResolve(false),
       m_SkipsIblResolve(false),
-      m_UnusedIblSwitch(false),
+      reserved_756(false),
       m_SkipsStencilMarks(false),
       m_SkipsStencilClear(false),
       m_SkipsCoating(false),
@@ -1993,7 +1998,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
       m_BlendsAdditive(false),
       m_CoatingPlanesAsImages(false),
       m_ForcesOnlyIbl(false),
-      m_UnusedSwitches(),
+      reserved_762(),
       m_RealCamera(nullptr),
       m_RealPlaneCamera(nullptr),
       m_PlaneDepth(nullptr),
@@ -2017,7 +2022,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_IsOnlyIbl = false;
     m_SkipsArPixel = false;
     m_UsesFillEdge = false;
-    m_UnusedScale = 1.0f;
+    reserved_1188 = 1.0f;
     m_BlurSampleCountMax = 32;
     m_RealTargetConstants[0] = 1.0f;
     m_RealTargetConstants[1] = 0.0f;
@@ -2040,7 +2045,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_IsNormalYAbs = false;
     m_MasksByDetail = false;
     m_IsSsrEnabled = true;
-    m_UnusedEnable = true;
+    reserved_130f = true;
     m_IsDeferredEnabled = true;
     // The stencil of the scene's frame is not cleared by default.
     m_SkipsStencilClear = true;
@@ -2070,7 +2075,7 @@ ReflectionObj::ReflectionObj(Manager& manager)
         variations.addOption("mask_by_detail", 14, 2);
         m_ForceShaders = std::move(variations.build(m_Manager, "reflection", 10, "ssr_mask"));
     }
-    // FAKE: the addresses of the four textures are taken into locals; FAKE_VALUE has no effect.
+    // FAKE: the addresses of the four textures are taken into locals here and below; FAKE_VALUE has no effect.
     util::TextureSet* tex0 = &m_Textures[0];
     FAKE_VALUE(tex0);
     // "ssr_raytrace": the ray trace.
@@ -2113,19 +2118,19 @@ ReflectionObj::ReflectionObj(Manager& manager)
     // The traced colour and weight, the ping-pong of the blur and the edge fill, the blur radius
     // (onEvent sizes them to the screen) and a 1/64-height R16G16 float buffer.
     tex0->initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
-    // FAKE: as tex0's above.
+    // FAKE: the address in a local; FAKE_VALUE has no effect.
     util::TextureSet* tex1 = &m_Textures[1];
     FAKE_VALUE(tex1);
     EnableImageSlots(tex0->m_Texture.get());
     m_Finalizer += tex0;
     tex1->initialize(1600, 900, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nullptr, nullptr);
-    // FAKE: as tex0's above.
+    // FAKE: the address in a local; FAKE_VALUE has no effect.
     util::TextureSet* tex2 = &m_Textures[2];
     FAKE_VALUE(tex2);
     EnableImageSlots(tex1->m_Texture.get());
     m_Finalizer += tex1;
     tex2->initialize(1600, 900, nn::gfx::ImageFormat_R8_Unorm, nullptr, nullptr);
-    // FAKE: as tex0's above.
+    // FAKE: the address in a local; FAKE_VALUE has no effect.
     util::TextureSet* tex3 = &m_Textures[3];
     FAKE_VALUE(tex3);
     EnableImageSlots(tex2->m_Texture.get());
@@ -2145,9 +2150,9 @@ ReflectionObj::ReflectionObj(Manager& manager)
         std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
         info.m_ColorCount = 1;
-        info.m_ViewKind = 1;
+        info.m_ArrayLength = 1;
         std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
-        info.m_DepthFormat = DEPTH_FORMAT_D24S8;
+        info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
         info.m_HasColor = false;
         info.m_HasDepth = true;
         info.m_MipCounts[0] = 1;
@@ -2167,11 +2172,11 @@ ReflectionObj::ReflectionObj(Manager& manager)
         info.m_HasDepth = true;
         std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
         info.m_ColorCount = 1;
-        info.m_ViewKind = 1;
+        info.m_ArrayLength = 1;
         std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
         info.m_MipCounts[0] = 4;
-        info.m_DepthFormat = DEPTH_FORMAT_D24S8;
+        info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
         Manager* manager = m_Manager;
         m_RealFrame = std::unique_ptr<FrameBuffer>(new FrameBuffer(manager));
         m_RealFrame->initialize(info, nullptr);
@@ -2270,14 +2275,16 @@ ReflectionObj::ReflectionObj(Manager& manager)
     m_CoatingUniforms.clear<CoatingConstants>();
     m_Finalizer += &m_CoatingUniforms;
 
-    // The blend states: the resolve (mode 12, mode 0 with the additive switch), two unused ones,
+    // The blend states: the resolve (the sum, or opaque with m_BlendsAdditive), two unused ones,
     // the mask and the depth passes.
-    util::InitializeBlendState(&m_Blend0, 12, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_Blend1, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_Blend2, 2, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_Blend3, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_MaskBlend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_DepthBlend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend0, util::BLEND_MODE_SUM, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend1, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend2, util::BLEND_MODE_ADD, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend3, util::BLEND_MODE_ALPHA, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_MaskBlend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
+    util::InitializeBlendState(&m_DepthBlend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
     util::InitializeDepthStencilState(
         &m_StencilState0,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -2677,7 +2684,8 @@ ReflectionObj::ReflectionObj(Manager& manager)
             info.SetStencilTestEnabled(false);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_EqualBlend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_EqualBlend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
     util::InitializeDepthStencilState(
         &m_EqualDepth,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -2736,10 +2744,10 @@ static inline void SetMirroredView(cam::View* view, float32x4_t eye, float32x4_t
 }
 
 /**
- * Before each frame: the cameras of the face target, the real target and the plane depth, then the lists of
- * shapes the rays are tested against (the reflection-map shapes and the characters drawn from their own
- * images), which go into the constants of the scene's reflections (m_SceneUniforms), the model reflections
- * ([1]) and the coating pass ([2]).
+ * Prepares the frame: sets the cameras of the face target, the real target and the plane depth, then collects
+ * the shapes the rays are tested against (the reflection-map shapes and the characters drawn from their own
+ * images) and writes them with the parameters into the constants of the scene's reflections (m_SceneUniforms),
+ * of the model reflections (m_ModelUniforms) and of the coating pass (m_CoatingUniforms).
  */
 void ReflectionObj::calc() {
     ScreenSpaceObj::calc();
@@ -2880,7 +2888,7 @@ void ReflectionObj::calc() {
                 AfterReflectionComponent* component = FindComponent<AfterReflectionComponent>(model);
                 if (component != nullptr && component->isEnabled()) {
                     f32 alpha = util::CalcModelAlpha(model);
-                    if (component->m_Setting->m_Flags < 0) {
+                    if (component->m_Setting->m_Order < 0) {
                         firstCharas.push_back(std::make_pair(component, alpha));
                     } else {
                         charas.push_back(std::make_pair(component, alpha));
@@ -2933,10 +2941,10 @@ void ReflectionObj::calc() {
             }
         }
         std::sort(firstCharas.begin(), firstCharas.end(), [](const Chara& a, const Chara& b) {
-            return a.first->getFlags() < b.first->getFlags();
+            return a.first->getOrder() < b.first->getOrder();
         });
         std::sort(charas.begin(), charas.end(), [](const Chara& a, const Chara& b) {
-            return a.first->getFlags() < b.first->getFlags();
+            return a.first->getOrder() < b.first->getOrder();
         });
 
         for (const MapShape& entry : coatingPlanes) {
@@ -3360,10 +3368,11 @@ void ReflectionObj::calc() {
     nn::util::VectorStore(&coating->m_RmapIntensity, rmapIntensity);
     coating->m_RmapUsesDetailTex = m_RmapUsesDetailTex ? 1.0f : 0.0f;
     m_CoatingUniforms.unmap();
-    m_UnusedIndex = -1;
+    reserved_708 = -1;
     m_FaceTargetIndex = -1;
 }
 
+/** Hands back what the finalizer holds: the textures, targets, constants, states and samplers. */
 ReflectionObj::~ReflectionObj() {
     m_Finalizer.finalize();
 }

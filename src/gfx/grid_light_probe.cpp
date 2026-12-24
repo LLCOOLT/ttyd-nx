@@ -253,12 +253,13 @@ void GridLightProbe::addSearchPath(const char* path) {
     m_SearchPaths.emplace_back(path);
 }
 
-// Forgets the directories the probes are looked for in.
+/** Forgets the directories the probes are looked for in. */
 // FAKE: an invented function, for GfxObj::finalize: it is in this file so that it is only inlined at the
 // link.
 void ClearProbeSearchPaths(GridLightProbe* probes) { probes->m_SearchPaths.clear(); }
 
-/** Drops the probes of every map on the stack. FAKE: as ClearProbeSearchPaths. */
+/** Drops the probes of every map on the stack. */
+// FAKE: an invented function in this file for the same reason as ClearProbeSearchPaths.
 void UnloadProbes(GridLightProbe* probes) {
     while (probes->m_Depth >= 1) {
         probes->pop();
@@ -313,7 +314,8 @@ static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& p
     const GridLightProbe::Header* header;
     if (index < probes.m_SubProbes.size()) {
         header = probes.m_SubProbes[index].m_Header;
-        FAKE_BARRIER();  // FAKE: no effect; it keeps the two arms apart
+        // FAKE: FAKE_BARRIER has no effect; it keeps the two arms apart.
+        FAKE_BARRIER();
     } else {
         header = probes.m_Header;
     }
@@ -326,7 +328,8 @@ static inline const GridLightProbe::Header* SelectHeader(const GridLightProbe& p
  */
 nn::util::Vector3fType GetProbeOrigin(const GridLightProbe& probes) {
     nn::util::Vector3fType origin = {vdupq_n_f32(0.0f)};
-    FAKE_VALUE_FP(origin._v);  // FAKE: no effect; it keeps the zero before the choice below
+    // FAKE: FAKE_VALUE_FP has no effect; it keeps the zero before the choice below.
+    FAKE_VALUE_FP(origin._v);
     const GridLightProbe::Header* header = SelectHeader(probes);
     origin._v = vld1q_lane_f32(&header->m_Origin[0], origin._v, 0);
     origin._v = vld1q_lane_f32(&header->m_Origin[1], origin._v, 1);

@@ -1,5 +1,4 @@
-// The status bar of the HUD ("Info_Status": HP, FP, star power, coins). The silhouette
-// resolver before it is gfx code in a unit of its own (src/gfx/filters/silhouette_resolver.cpp).
+// The status bar of the HUD ("Info_Status"): HP, FP, star power, star points, coins and the key assignments.
 
 #include <algorithm>
 #include <cstring>
@@ -38,8 +37,7 @@
 
 namespace ui {
 /**
- * The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp, inlined at link
- * time).
+ * The name of the animation on channel `channel` of `model`, "" for none (src/ui/ui.cpp).
  */
 // FAKE: `pure`: it only reads, so the names loaded before the call are still good after it, as in the original.
 __attribute__((pure)) const char* GetPartAnimNameOf(BindModel* model, s32 channel);
@@ -79,13 +77,12 @@ inline const char* GetAnimName(Layer* layer, s32 channel) {
     return anim != nullptr ? anim->m_Name : "";
 }
 
-/** GetAnimName for IsAnimEndAs. */
+/** The name of the layout's own animation on channel `channel` ("" for none), for IsAnimEndAs. */
 inline const char* GetAnimNameOf(Layer* layer, s32 channel) {
     if (layer->m_Parts.empty()) {
         return "";
     }
-    // FAKE: reads through ui.cpp's GetPartAnimNameOf, whose "" is a second global (as in
-    // Layer::getPartAnimName), so the empty-parts "" gets its own block instead of being reused.
+    // FAKE: asks ui.cpp's GetPartAnimNameOf instead of GetAnimName: its "" is another one than the "" above.
     return GetPartAnimNameOf(layer->m_Model, channel);
 }
 
@@ -222,7 +219,7 @@ bool StatusIsIdle() {
 }
 
 /** Prints `length` units of `text` and moves the writer's cursor to their end. */
-// FAKE: a function of its own: the printer then comes first on the stack.
+// FAKE: a function of its own: written in place, its writer takes another place on the stack.
 static inline void PrintStatusText(msg::TextWriter* writer, const char16_t* text, s32 length) {
     nn::font::TextWriterBase<u16> printer(*writer);
     printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
@@ -334,7 +331,7 @@ void StatusHpDefault() {
     g_StatusWork.hpMode = STATUS_HP_DEFAULT;
 }
 
-/** Puts the coin counter back in its place. */
+/** Moves the coin counter behind the pause menu (z -210). */
 void StatusCoinReset() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         gfx::lct::Manager* locators = status->m_Model->m_Obj->m_Locators;
@@ -350,7 +347,7 @@ void StatusCoinReset() {
 }
 
 /** Lets the chosen parts of the status bar flash: Mario's HP, the partner's HP, FP and star power. */
-// FAKE: noinline: UIElementAP::update calls it out of line, with three constant arguments.
+// FAKE: noinline: the original calls it as a function from UIElementAP::update.
 __attribute__((noinline)) void StatusFlash(bool mario, bool party, bool fp, bool sp) {
     Layer* status = g_Manager->findBind("Info_Status");
     if (status == nullptr) {
@@ -388,7 +385,7 @@ static inline void StepStatusVal(s16& cur, s32 target) {
     cur += StatusStepDelta(cur, target);
 }
 
-/** The numbers the bar shows step towards the real ones (inlined into StatusWindowMain). */
+/** Steps the numbers the bar shows towards the real ones, with the coin counter's sound. */
 static void StatusStepValues() {
     if (g_StatusWork.winStopCheck) {
         return;
@@ -396,7 +393,7 @@ static void StatusStepValues() {
     StatusValues now;
     GetStatusValues(&now);
     s_StatusBlinkFrame = (s_StatusBlinkFrame + 1) % 1200;
-    if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200 | STATUS_COIN_HOLD)) != 0) {
+    if ((g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | STATUS_COINS_ALONE | STATUS_COIN_HOLD)) != 0) {
         Layer* st = g_Manager->findBind("Info_Status");
         g_StatusWork.shown.partyId = now.partyId;
         bool inAnim = IsAnimEndAs(st, 0, "Info_Status_In");
@@ -459,7 +456,7 @@ static void StatusStepValues() {
     }
 }
 
-/** The bar's numbers, partner icon and star power gauge (inlined into StatusWindowMain). */
+/** Shows the bar's numbers, the partner's icon and the star power gauge. */
 static void StatusDrawValues() {
     StatusSetText("Lct_Fp/Txt_1", "Info_Status_00", g_StatusWork.shown.maxFp);
     StatusSetText("Lct_Fp/Txt_1_Sdw", "Info_Status_00", g_StatusWork.shown.maxFp);
@@ -480,47 +477,47 @@ static void StatusDrawValues() {
 
     // The partner's icon on its HP; Yoshi's in his color.
     switch (g_StatusWork.shown.partyId) {
-        case 1:
+        case pouch::PARTY_CHRISTINE:
             StatusPartyHpIconSet(1);
             break;
-        case 2:
+        case pouch::PARTY_NOKOTARO:
             StatusPartyHpIconSet(2);
             break;
-        case 3:
+        case pouch::PARTY_BARREL:
             StatusPartyHpIconSet(3);
             break;
         case pouch::PARTY_YOSHI:
             switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
-                case 0:
+                case pouch::PARTY_COLOR_GREEN:
                     StatusPartyHpIconSet(4);
                     break;
-                case 1:
+                case pouch::PARTY_COLOR_RED:
                     StatusPartyHpIconSet(8);
                     break;
-                case 2:
+                case pouch::PARTY_COLOR_BLUE:
                     StatusPartyHpIconSet(9);
                     break;
-                case 3:
+                case pouch::PARTY_COLOR_ORANGE:
                     StatusPartyHpIconSet(10);
                     break;
-                case 4:
+                case pouch::PARTY_COLOR_PINK:
                     StatusPartyHpIconSet(11);
                     break;
-                case 5:
+                case pouch::PARTY_COLOR_BLACK:
                     StatusPartyHpIconSet(12);
                     break;
-                case 6:
+                case pouch::PARTY_COLOR_WHITE:
                     StatusPartyHpIconSet(13);
                     break;
             }
             break;
-        case 5:
+        case pouch::PARTY_CLOUD:
             StatusPartyHpIconSet(5);
             break;
-        case 6:
+        case pouch::PARTY_VIVIAN:
             StatusPartyHpIconSet(6);
             break;
-        case 7:
+        case pouch::PARTY_CHUCHULINA:
             StatusPartyHpIconSet(7);
             break;
     }
@@ -578,7 +575,9 @@ static inline bool FieldIsBattle() {
 
 /**
  * The status bar's frame (GameCube TTYD's statusWinMain): hidden while another side than Mario's is played or
- * STATUS_WIN_HIDDEN is set; otherwise it slides in and out, follows the numbers and the key assignments.
+ * STATUS_WIN_HIDDEN is set. Otherwise it slides in when a number changes or Mario stands still for long, and out
+ * when he moves; the numbers shown step towards the real ones. In the masks of the flags below, 0xfff0 clears the
+ * four bits of a slide, and 0xfcf0 also STATUS_SHOWN_WAITING and STATUS_COINS_ALONE.
  */
 void StatusWindowMain() {
     Layer* status = g_Manager->findBind("Info_Status");
@@ -625,7 +624,7 @@ void StatusWindowMain() {
                     }
                     if ((sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) != 0 ||
                         mario->isLowPriorityStop() ||
-                        mario->m_StateManager->m_Current->m_Id == 0x11) {
+                        mario->m_StateManager->m_Current->m_Id == wld::fld::player::STATE_PARTY_ABILITY) {
                         forceClose = 1;
                     }
                 }
@@ -676,7 +675,8 @@ after_io_coin:
                 wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
                 if (mario != nullptr && mario->m_StateManager->m_Current != nullptr) {
                     s32 sid = mario->m_StateManager->m_Current->m_Id;
-                    playerBusy = (sid == 9 || sid == 0x12);
+                    playerBusy = (sid == wld::fld::player::STATE_HAMMER ||
+                                  sid == wld::fld::player::STATE_KAITEN_HAMMER_START);
                 }
             }
             // FAKE: the original tests the managers again here also when they were just found null.
@@ -708,7 +708,7 @@ after_io_coin:
                         if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
                             f = (f & 0xfcf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
                         }
-                        g_StatusWork.flags = f | 0x100;
+                        g_StatusWork.flags = f | STATUS_SHOWN_WAITING;
                         doClose = false;
                     }
                 }
@@ -717,7 +717,7 @@ after_io_coin:
                 }
             } else {
                 if (g_StatusWork.stayFrames <= 0.0f &&
-                    (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | 0x200)) != 0) {
+                    (g_StatusWork.flags & (STATUS_OPENING | STATUS_OPENED | STATUS_COINS_ALONE)) != 0) {
                     if (!g_Manager->m_Caption->m_Holding) {
                         g_Manager->m_Caption->close();
                         g_Manager->m_Caption->m_Holding = true;
@@ -749,7 +749,7 @@ after_io_coin:
                         }
                         g_StatusWork.stayFrames =
                             static_cast<f32>(pouch::g_PouchData->statusBlinkTime) * 10.0f;
-                        g_StatusWork.flags = f | 0x100;
+                        g_StatusWork.flags = f | STATUS_SHOWN_WAITING;
                     }
                 }
             }
@@ -770,7 +770,7 @@ after_io_coin:
                             g_StatusWork.flags = (flags & 0xfdf0) | STATUS_OPENING | STATUS_OPEN_PENDING;
                         }
                     } else if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-                        g_StatusWork.flags = (flags & 0xfff1) | 0x204;
+                        g_StatusWork.flags = (flags & 0xfff1) | STATUS_COINS_ALONE | STATUS_OPEN_PENDING;
                     }
                 }
             }
@@ -803,7 +803,7 @@ after_io_coin:
         slideTime = 0.0f;
         slidePrev = slideStart;
         slideStep = 16.0f / g_StatusWork.slideSpeed;
-        if (!(g_StatusWork.flags & 0x200)) {
+        if (!(g_StatusWork.flags & STATUS_COINS_ALONE)) {
             if (g_StatusWork.flags & STATUS_COIN_HOLD) {
                 status->playAnim("Info_Status_Coin_In", 1, false, false, false);
             }
@@ -883,13 +883,14 @@ after_io_coin:
         } else {
             status->playAnim("Info_Status_Coin_In", 1, false, false, false);
         }
+        // The four requests are done.
         g_StatusWork.flags &= 0xff33;
     } else if ((g_StatusWork.flags & (STATUS_CLOSE_PENDING | STATUS_FORCE_CLOSE)) != 0) {
         slideTarget = 0.0f;
         slideTime = 0.0f;
         slidePrev = slideStart;
         slideStep = 28.0f / g_StatusWork.slideSpeed;
-        if ((g_StatusWork.flags & (STATUS_COIN_HOLD | 0x200)) == 0x200) {
+        if ((g_StatusWork.flags & (STATUS_COIN_HOLD | STATUS_COINS_ALONE)) == STATUS_COINS_ALONE) {
             status->playAnim("Info_Status_Coin_Out", 1, false, false, false);
         } else {
             if ((g_StatusWork.flags & (STATUS_CLOSING | STATUS_CLOSED)) != 0) {
@@ -914,12 +915,12 @@ after_io_coin:
                 }
             }
         }
+        // The requests are done, and the coins are not alone or at their maximum any more.
         g_StatusWork.flags &= 0xf533;
     }
 
     // The bar waits until the star power gauge's animation has ended.
-    // FAKE: __builtin_expect_with_probability: the weight of the early return decides which field addresses keep a
-    // register over the texts below, and with them the layout of three far blocks.
+    // FAKE: a branch weight: it only steers the compiler, which lays out the whole function by it.
     if (__builtin_expect_with_probability(!status->isPartAnimEnd("Lct_Sp", 0), 0, 0.958)) {
         return;
     }
@@ -931,15 +932,15 @@ after_io_coin:
 }
 
 /** Lets the coins of the status bar flash. */
-// FAKE: noinline: Bound::update and script natives call it out of line.
+// FAKE: noinline: the original calls it as a function from Bound::update and the script natives.
 __attribute__((noinline)) void StatusFlashCoin() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Coin", 5);
     }
 }
 
-/** Flashes the status bar's star points. */
-// FAKE: noinline (docs/FAKES.md): the script natives of both files call it out of line.
+/** Lets the star points of the status bar flash. */
+// FAKE: noinline: the original calls it as a function from the script natives.
 __attribute__((noinline)) void StatusFlashStarPoint() {
     if (Layer* status = g_Manager->findBind("Info_Status")) {
         PlayStatusAnim(status, "Info_Status_Change_Sp", 7);
@@ -961,7 +962,7 @@ bool StatusFlashIsEnd() {
     return mario && party && fp && starPoint && sp && coin;
 }
 
-/** Blinks the status bar's AP gauge for `frames` frames. */
+/** Blinks the status bar's star power gauge for `frames` frames. */
 void StatusAPBlink(s32 frames) {
     Layer* status = g_Manager->findBind("Info_Status");
     Layer* blink = g_Manager->findBind("Info_Status");
@@ -988,7 +989,7 @@ bool StatusWindowCheck() {
     StatusValues& shown = g_StatusWork.shown;
     g_StatusWork.coinOnly = false;
     bool changed = false;
-    // Kept (possibly original): __builtin_expect: the original takes the blink flags' address before this test.
+    // Kept (possibly original): the hint gives the original's order of instructions.
     if (__builtin_expect(shown.hp != now.hp, 1)) {
         g_StatusWork.blink.changed |= STATUS_BLINK_MARIO_HP;
         changed = true;
@@ -1099,7 +1100,7 @@ bool StatusWindowCheck() {
 }
 
 /** Gives `layer` back. */
-// FAKE: reads the lambda's `Layer*` through another address, which the original does from its second half on.
+// FAKE: the pointer goes through a number, so that the lambda below reads it again as often as the original.
 static Layer* LayerBits(Layer* const& layer) {
     return reinterpret_cast<Layer*>(reinterpret_cast<const uintptr_t&>(layer));
 }
@@ -1210,8 +1211,7 @@ void StatusMapChange() {
         }
     }
     if (pouch::g_PouchData->side == pouch::SIDE_MARIO) {
-        // The mask of the bar's open state is applied to the flags as read (the masks clear the bits the
-        // first update changes); the arms only pick the mask.
+        // The masks clear the bits of the slides and of what the scripts hold; then the flags left ask for one.
         u32 old = g_StatusWork.flags;
         g_StatusWork.flags = (old & ~(STATUS_OPEN_PENDING | STATUS_COIN_HOLD)) | STATUS_CLOSE_PENDING;
         u16 mask;

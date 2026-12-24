@@ -12,7 +12,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-Stop::Stop(const char* name, s32 id) : State(name, id), m_SubAnime("") {}
+Stop::Stop(const char* name, s32 id) : PartyState(name, id), m_SubAnime("") {}
 
 void Stop::postCollision(Party* party) {}
 
@@ -22,7 +22,8 @@ void Stop::enter(Party* party) {
     party->m_BaseSpeed = 0.0f;
     StopJump(party);
     party->m_SlitModel->setAnime("静止", true);
-    if (party->m_PartyMemberType > 8 && std::strcmp(party->m_ModelLoads.m_AnimeNames[0].c_str(), "ダメージ") != 0) {
+    if (party->m_PartyMemberType > EXPARTY_NONE &&
+        std::strcmp(party->m_ModelLoads.m_AnimeNames[0].c_str(), "ダメージ") != 0) {
         party->changeAnime("静止", 0, 0.0f, false, false);
     }
     m_SubAnime = "";

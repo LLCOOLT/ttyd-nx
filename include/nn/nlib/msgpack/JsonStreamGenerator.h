@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::nlib::msgpack::JsonStreamGenerator: nlib's writer of JSON (or MessagePack) text, one value at a
-// time. Its functions are in main; each returns the generator.
+// time. Each of its functions returns the generator.
 
 #include <stddef.h>
 #include <stdint.h>

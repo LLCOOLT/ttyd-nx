@@ -17,6 +17,7 @@
 
 namespace hid {
 
+/** The rumble of one controller: its two motors and what plays into them. */
 class JoyVibration {
 public:
     struct Motor;
@@ -52,7 +53,7 @@ public:
         std::list<Writer*> m_Writers;                 // 0xf0
     };
 
-    // Starts on npad 0 with the style 2.
+    // Starts on the first controller, in the handheld style.
     JoyVibration();
 
     // Starts the thread that updates the vibration nodes.

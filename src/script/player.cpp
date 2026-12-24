@@ -213,7 +213,7 @@ static inline bool IsModeState(wld::fld::player::State* state, wld::fld::player:
         return false;
     }
     if (reload) {
-        // FAKE: an empty asm hides `state` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `state`.
         FAKE_VALUE(state);
     }
     return state->m_Id == start || state->m_Id == start + 1;
@@ -889,7 +889,7 @@ static bool IsBlink() {
     return GetMario()->m_Blink.enabled;
 }
 
-/** The kind of the damage Mario took last. */
+/** The kind of the damage that makes Mario react now (DamageType_*, 0 for none). */
 static s32 GetDamageType() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -1102,7 +1102,7 @@ static void PlayStampSE() {
 /** Unknown: what this empty string is for; nothing reads it. */
 static as::string s_Empty("");
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 ACTION_JUMP = 1 << 0;
 static const s32 ACTION_HAMMER = 1 << 1;
 static const s32 ACTION_OTOTO = 1 << 2;
@@ -1357,7 +1357,7 @@ static void CustomStop(const as::string& stop_name, bool wait, bool keepui, bool
     }
 }
 
-/** The same; the player keeps his form. */
+/** Stops the player under the name `stop_name`, with every option; he keeps his form. */
 static void CustomStopNoResetPlayer(const as::string& stop_name, bool wait, bool keepui, bool wait_ground, bool no_move,
                                     s32 pri, bool wait_state, bool no_hit, bool auto_fall, bool ride_off,
                                     bool stay_anim) {
@@ -1376,31 +1376,31 @@ static void Stop(const as::string& stop_name) {
                false);
 }
 
-/** The same; the player keeps his form. */
+/** Stops the player for an event under the name `stop_name`; he keeps his form. */
 static void StopNoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, true,
                true);
 }
 
-/** Stop that lets the partner's ability go on. */
+/** Stops the player for an event under the name `stop_name` and lets the partner's ability go on. */
 static void StopNoCancelParty(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, false,
                false);
 }
 
-/** The same; the player keeps his form. */
+/** Stops the player for an event and lets the partner's ability go on; the player keeps his form. */
 static void StopNoCancelPartyNoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, false, true, false,
                true);
 }
 
-/** Stop that waits until the player stands. */
+/** Stops the player for an event under the name `stop_name` and waits until he stands. */
 static void StopWait(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true,
                    true);
 }
 
-/** The same; the partner's ability goes on. */
+/** Stops the player for an event once he stands, and lets the partner's ability go on. */
 static void StopWaitNoCancelParty(const as::string& stop_name) {
     _StopWaitPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, false,
                    true);
@@ -1412,13 +1412,13 @@ static bool WeakStopWait(const as::string& stop_name, bool wait_ground, bool no_
     return _WeakStopWaitPlayer(stop_name, wait_ground, no_move, pri, wait_state, no_hit, false, auto_fall);
 }
 
-/** Stop that leaves the status bar. */
+/** Stops the player for an event under the name `stop_name` without hiding the status bar. */
 static void StopKeepUI(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true, true,
                false);
 }
 
-/** The same; the player keeps his form. */
+/** Stops the player for an event without hiding the status bar; he keeps his form. */
 static void StopKeepUINoResetPlayer(const as::string& stop_name) {
     _StopPlayer(as::Context::current(), stop_name.c_str(), true, true, StopPriority_Event, true, true, true, true, true,
                true);
@@ -1502,7 +1502,8 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
             slot = context->m_HandleIndex;
             if (slot != as::HandlePtr::INVALID_INDEX) {
                 entry = as::g_HandleTable + slot;
-                FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
+                // FAKE: no code; keeps the entry's address in a variable of its own.
+                FAKE_VALUE(entry);
                 if (entry->ptr == context) {
                     goto found;
                 }
@@ -1513,7 +1514,8 @@ static void AutoRestart(const as::string& stop_name, as::ContextHandle handle) {
         goto done;
     found: {
         u64 offset = slot * sizeof(as::HandleEntry);
-        FAKE_VALUE(offset);  // FAKE: both serial reads share one offset (see above)
+        // FAKE: no code; both reads of the serial number then use this offset.
+        FAKE_VALUE(offset);
         const u64* serial =
             reinterpret_cast<const u64*>(reinterpret_cast<const char*>(as::g_HandleTable) + offset);
         u64 value = *serial;
@@ -1553,7 +1555,7 @@ static bool IsEnableReaction() {
     if (ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) {
         return true;
     }
-    s32 timer = ui::hud::g_WinWork.openTimer;
+    s32 timer = ui::hud::g_WinWork.openStep;
     if (timer != 0 && timer < 200) {
         return false;
     }
@@ -1857,7 +1859,7 @@ static void DamageAndRecover(s32 damage, s32 type, math::Vec3 recover_pos, f32 r
     as::Context::current()->done();
 }
 
-/** The same in Bowser's 2D stages. */
+/** Hurts Mario in Bowser's 2D stages and brings him back to `recover_pos`. */
 static void DamageAndRecover2D(s32 damage, s32 type, math::Vec3 recover_pos, f32 recover_height, f32 influence,
                                bool direct, bool hpLimit1) {
     Player* mario = wld::fld::player::g_Manager->find("mario");
@@ -1895,7 +1897,7 @@ static inline math::Vec3 AccumulateDequeVec3(const std::deque<math::Vec3>& q) {
         cur = *mp + (start & 255);
         size_t end_idx = d->size + start;
         size_ptr = &d->size;
-        // FAKE: an empty asm hides `size_ptr` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `size_ptr`.
         FAKE_VALUE(size_ptr);
         end = *(begin + (end_idx >> 8)) + (end_idx & 255);
     } else {
@@ -2180,7 +2182,7 @@ static void SetMovePower(f32 x, f32 z, bool forPaperModeGame) {
         mario->m_MovePowerForPaperModeGame = false;
     }
     math::Vec3 power(x, 0.0f, z);
-    // FAKE: an empty asm hides `power._v` from the optimiser.
+    // FAKE: no code; from here on the compiler may not use what it knew about `power._v`.
     FAKE_VALUE_FP(power._v);
     power.set_y(0.0f);
     FAKE_VALUE_FP(power._v);

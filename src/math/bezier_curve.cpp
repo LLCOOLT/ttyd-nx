@@ -68,7 +68,7 @@ T Quintic(f32 t, T p0, T p5, T p1, T p2, T p3, T p4) {
            (t * t2 * t2) * d5;
 }
 
-/** The other curves blend the start, one control value `p1` and the end `p2`. */
+/** The value at `t` (0 to 1) along a sine curve from `p0` to `p2` with one control value, `p1`. */
 template <typename T>
 T Sine(f32 t, T p0, T p2, T p1) {
     T d2 = p2 - p0;
@@ -169,6 +169,7 @@ f32 BounceOut(f32 t, s32 count) {
     return 7.5625f * t * t + 0.984375f;
 }
 
+/** The same bounce played backwards: it starts on the ground. */
 inline f32 BounceIn(f32 t, s32 count) { return 1.0f - BounceOut(1.0f - t, count); }
 
 /** The value at `t` (0 to 1) along a curve that bounces through the control values. */
@@ -190,10 +191,15 @@ template <typename T>
 T QuadraticEaseIn(f32 t, T start, T end) {
     return Quadratic(t, start, end, start);
 }
+/** The value at `t` (0 to 1) from `start` to `end`, along a square curve, ending slowly. */
 template <typename T>
 T QuadraticEaseOut(f32 t, T start, T end) {
     return Quadratic(t, start, end, end);
 }
+/**
+ * The value at `t` (0 to 1) from `start` to `end`, along a square curve, starting and ending
+ * slowly.
+ */
 template <typename T>
 T QuadraticEaseInOut(f32 t, T start, T end) {
     T s = start;  // both read before the halves are taken
@@ -407,12 +413,9 @@ T BounceEaseInOut(f32 t, T start, T end, s32 count) {
     return mid + BounceEaseOut((t - 0.5f) * 2, mid, end, count);
 }
 
-/**
- * How Evaluate ends a curve.
- */
-// FAKE: the Vec3 instance leaves through one shared exit for a length of 0 and one for every value,
-// which gives the start and the end main's registers (q3, q2); the f32 and Vec2 instances match
-// with a return of their own per curve.
+/** How Evaluate ends a curve. */
+// FAKE: with Vec3 all curves share one way out for a length of 0 and one for every other value; with f32 and Vec2 each
+// curve has a return of its own.
 template <typename T>
 struct CurveExit {
     static const bool SHARED = false;
@@ -421,8 +424,7 @@ struct CurveExit {
 template <>
 struct CurveExit<Vec3> {
     static const bool SHARED = true;
-    // FAKE: FAKE_USE_FP_VOLATILE: main reloads the start before the length test of the curves that
-    // called GetValue, and of the two EaseIn fallbacks below.
+    // FAKE: an empty asm that reads the start, so that it is loaded again before the length is tested.
     static void KeepStart(const Vec3& start) { FAKE_USE_FP_VOLATILE(start._v); }
 };
 
@@ -451,9 +453,8 @@ struct CurveExit<Vec3> {
     CURVE_RESULT(value)
 
 // The same for the EaseIn that a Quadratic or Cubic curve falls back to with too few control values.
-// FAKE: the Vec3 instance leaves these two through a zero exit of their own, `zero_fallback` (merged
-// with `zero` after register allocation): main reloads the end after the length test here, not before
-// it as in the other curves.
+// FAKE: with Vec3 these two have a way out of their own for a length of 0, `zero_fallback`, which does the same as
+// `zero`.
 #define CURVE_RESULT_FALLBACK(value)     \
     if (CurveExit<T>::SHARED) {          \
         CurveExit<T>::KeepStart(start);  \
@@ -740,11 +741,13 @@ static inline f32 EvaluateListF32(f32 time, f32 time_s, const CScriptArray& list
     return result / length;
 }
 
-/** The same, written to `out`; the vector kinds do nothing. */
+/** The value of EvaluateListF32 written to `out`. */
 static inline void DispatchF32(f32 time, f32 time_s, const CScriptArray& list, f32* out) {
     *out = EvaluateListF32(time, time_s, list);
 }
+/** For the lists of Vec2 and Vec3 curves, which are worked out elsewhere: does nothing. */
 static inline void DispatchF32(f32, f32, const CScriptArray&, Vec2*) {}
+/** For the lists of Vec3 curves: does nothing. */
 static inline void DispatchF32(f32, f32, const CScriptArray&, Vec3*) {}
 
 /**
@@ -836,7 +839,7 @@ T EvaluateLoop(f32 time, f32 time_s, const CScriptArray& list) {
     return top / half - (Evaluate<T>(rate, 1.0f, list) - top) / rest;
 }
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template f32 Evaluate<f32>(f32 time, f32 time_s, const EasingParam& p);
 template Vec2 Evaluate<Vec2>(f32 time, f32 time_s, const EasingParam& p);
 template Vec3 Evaluate<Vec3>(f32 time, f32 time_s, const EasingParam& p);

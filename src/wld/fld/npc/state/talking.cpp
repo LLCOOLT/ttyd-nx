@@ -9,7 +9,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Talking::Talking(const char* name, s32 id) : State(name, id) {}
+Talking::Talking(const char* name, s32 id) : NpcState(name, id) {}
 
 void Talking::postCollision(Npc* npc) {}
 
@@ -23,7 +23,7 @@ void Talking::enter(Npc* npc) {
     }
     npc->pauseMainAction();
     npc->m_StatusFlags |= chr::STATUS_TALKING;
-    npc->runAction(ACTION_TYPE_TALK, 0x10);
+    npc->runAction(ACTION_TYPE_TALK, ACTION_RUN_CTRL_DEFAULT);
     npc->m_TalkStarted = true;
     mario->m_TalkNpc.assign(npc);
 }

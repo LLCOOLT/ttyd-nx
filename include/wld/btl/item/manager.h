@@ -34,13 +34,13 @@ public:
     /** Makes an item of `id` called `name` ("item<n>" for null) that stays where it is put. */
     ItemHandle entry(f32 time, const char* name, const char* id);
     /**
-     * The same for an item that bounces away and is got when it lands (Mario's items thrown back by
+     * Makes an item of `id` that bounces away and is got when it lands (Mario's items thrown back by
      * GetBackItem).
      */
     ItemHandle entryBound(const char* name, const char* id, f32 time, f32 speed, f32 height);
-    /** The same for an item that falls and is got when it lands. */
+    /** Makes an item of `id` that falls and is got when it lands. */
     ItemHandle entryFallGet(f32 time, const char* name, const char* id);
-    /** The same for an item that falls and stays. */
+    /** Makes an item of `id` that falls and stays where it lands. */
     ItemHandle entryFall(f32 time, const char* name, const char* id);
 
     // The battle the items belong to.

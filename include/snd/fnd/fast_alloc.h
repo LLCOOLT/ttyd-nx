@@ -48,11 +48,7 @@ public:
             }
         }
 
-        /**
-         * Sets up `capacity` slots, each index free (the owners' constructors). The helpers
-         * here are member templates so that the explicit instantiations of the pools do not
-         * emit them.
-         */
+        /** Makes `capacity` slots, all of them free. */
         template <typename U = T>
         void Create(u16 capacity) {
             Destroy();
@@ -87,7 +83,7 @@ public:
         }
 
         /** Takes a free slot; aborts when none is left. */
-        // FAKE: noinline: snd/manager.cpp calls it.
+        // FAKE: noinline: the original has it as a function of its own, called from snd/manager.cpp.
         template <typename U = T>
         __attribute__((noinline)) U* Take() {
             nn::os::LockMutex(&m_Mutex);
@@ -217,9 +213,8 @@ public:
     }
 
     /**
-     * Takes a free slot and builds a T in it (value-initialised, or with `args`); aborts when the pool is full. The game
-     * has plain members for no arguments and for two ints (the sound objects of the back end), a forwarding template
-     * otherwise (evt::ActionSet and evt::Script). A type that these two cannot build gets a null result.
+     * Takes a free slot and builds a T in it, zeroed or from the arguments; aborts when the pool is full. The result is
+     * null if a T cannot be built without arguments or from two ints.
      */
     T* Alloc() {
         T* obj = TakeSlot();
@@ -229,10 +224,7 @@ public:
         T* obj = TakeSlot();
         return Construct(std::is_constructible<T, int, int>(), obj, a, b);
     }
-    /**
-     * Takes a slot with List::Take and builds a T in it from copies of `args`: the voice
-     * fallbacks of snd::Manager::PlayVoiceIndex copy the PlayParam before taking the slot.
-     */
+    /** The same with copies of the arguments, which are made before the slot is taken. */
     template <typename... Args>
     T* New(Args... args) {
         T* obj = m_List.template Take<T>();
@@ -244,9 +236,7 @@ public:
         return new (obj) T(static_cast<Args&&>(args)...);
     }
 
-    /**
-     * Destroys `obj` and gives its slot back. 
-     */
+    /** Destroys `obj` and gives its slot back. */
     template <typename U = T>
     void Free(U* obj) {
         obj->~U();
@@ -280,7 +270,7 @@ public:
         return new (item) T(args...);
     }
 
-    // FAKE: Create, always inlined, for snd::Manager::PlayVoiceData, where the game has copies of it.
+    // FAKE: Create, always inlined, for snd::Manager::PlayVoiceData, where the original has copies of it.
     template <typename... Args>
     __attribute__((always_inline)) T* CreateInline(Args... args) {
         nn::os::LockMutex(&m_List.m_Mutex);
@@ -302,22 +292,24 @@ public:
     List m_List;
     bool m_Initialized;
 
-    /** Without arguments the object is value-initialised (zeroed first). */
+    /** Builds a T at `obj`, zeroed first. */
     template <class U = T>
     static T* Construct(std::true_type, T* obj) {
         return new (obj) U();
     }
+    /** Builds a T at `obj` from the arguments. */
     template <class... A>
     static T* Construct(std::true_type, T* obj, A... args) {
         return new (obj) T(args...);
     }
+    /** For a T that cannot be built this way. */
     template <class... A>
     static T* Construct(std::false_type, T*, A...) {
         return nullptr;
     }
 
     /** The slot of a new object: locks, aborts when no slot is free (unlocking first), unlocks. */
-    // FAKE: always_inline: the game has a copy at every use.
+    // FAKE: always_inline: the original has a copy at every use.
     __attribute__((always_inline)) T* TakeSlot() {
         nn::os::LockMutex(&m_List.m_Mutex);
         if (!HasFree()) {

@@ -14,6 +14,7 @@
 
 namespace gfx {
 
+/** The decals of one model, read from the user data of its bones. gfx::DecalRenderer draws them. */
 class DecalComponent : public ModelComponent {
 public:
     /**
@@ -27,8 +28,18 @@ public:
             PASS_AFTER_GRASS = 1,
             PASS_POST_REFLECTION = 2,
         };
-        // The DecalParams kind whose decals read the exclusion flags.
-        static const s32 KIND_EXCLUSIVE = 5;
+        /**
+         * The surfaces a decal is drawn on (m_Kind, DecalParams 11). The names are invented after what
+         * DecalRenderer::calc makes of each value.
+         */
+        enum Kind : s32 {
+            KIND_MAP = 0,                  // only the map
+            KIND_RECEIVER = 1,             // only the models of RENDER_CATEGORY_DECAL_RECEIVER
+            KIND_RECEIVER_ON_FORWARD = 2,  // only those of RENDER_CATEGORY_DECAL_RECEIVER_ON_FORWARD
+            KIND_ALL = 3,                  // everything, the forward receivers too
+            KIND_NOT_MAP = 4,              // everything but the map
+            KIND_EXCLUSIVE = 5,            // as the decal's own "Decal_Exclude_*" and "Decal_Target_*" say
+        };
 
         /** The samplers addShape looks the material up for, by name (m_Samplers). */
         enum Sampler : s32 {
@@ -47,8 +58,8 @@ public:
         // chr::SetDecalIntensity); y, z and w are DecalParams 10, 12 and 13.
         nn::util::Vector4f m_ShaderParams;  // 0x30
         u8 pad_40[0x58 - 0x40];
-        s32 m_Param8 = 0;      // 0x58: DecalParams 8, as an integer
-        s32 m_Kind = 0;        // 0x5c: DecalParams 11, as an integer
+        s32 m_PasteType = 0;   // 0x58: DecalParams 8, the "paste_type" option of the shaders
+        s32 m_Kind = KIND_MAP;  // 0x5c: DecalParams 11, a KIND_*
         u8 m_Hidden = 0;       // 0x60 (chr::SetDecalVisible)
         bool m_ExcludesMap = false;    // 0x61: "Decal_Exclude_Map"
         bool m_ExcludesObj = false;    // 0x62: "Decal_Exclude_Obj"

@@ -30,6 +30,7 @@
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 #include "wld/gfx_obj.h"
+#include "wld/gfx_obj_event.h"
 #include "wld/manager.h"
 
 namespace sys {
@@ -76,13 +77,17 @@ void Manager::clearBinds() {
     m_Binds.clear();
 }
 
-/** Whether a button of the field (0x7bc0f) is held or a stick is tilted. */
+/** The buttons that count as input: all but the stick buttons, plus, minus and the touch pad. */
+const u32 PLAYER_INPUT_KEYS = hid::PAD_A | hid::PAD_B | hid::PAD_X | hid::PAD_Y | hid::PAD_ZL | hid::PAD_ZR |
+                              hid::PAD_L | hid::PAD_R | hid::PAD_UP | hid::PAD_DOWN | hid::PAD_LEFT | hid::PAD_RIGHT;
+
+/** Whether one of PLAYER_INPUT_KEYS is held or a stick is tilted. */
 static inline bool IsPlayerInput() {
-    return (hid::g_Manager->m_PadHold & 0x7bc0f) != 0 || vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
+    return (hid::g_Manager->m_PadHold & PLAYER_INPUT_KEYS) != 0 || vgetq_lane_f32(hid::g_Manager->m_Sticks, 0) != 0.0f ||
            vgetq_lane_f32(hid::g_Manager->m_Sticks, 1) != 0.0f || vgetq_lane_f32(hid::g_Manager->m_Sticks, 2) != 0.0f;
 }
 
-/** Stopped and restarting. */
+/** Whether Mario is not stopped, or is about to go on. */
 static inline bool IsRestarting(const wld::fld::player::StopWait* stopWait) {
     bool stopped = stopWait->stopped;
     bool restarting = stopWait->restarting;
@@ -92,14 +97,14 @@ static inline bool IsRestarting(const wld::fld::player::StopWait* stopWait) {
 /** Whether Mario's stop or his talk state keeps the status bar from counting down. */
 static inline bool IsStatusHold(wld::fld::player::Player* mario) {
     wld::fld::player::State* state = mario->m_StateManager->m_Current;
-    if (!mario->m_StopWait->isStop() && (state == nullptr || state->m_Id != 0xb)) {
+    if (!mario->m_StopWait->isStop() && (state == nullptr || state->m_Id != wld::fld::player::STATE_STOP)) {
         return false;
     }
     if (mario->m_SystemCtrl->type == wld::fld::player::SYSTEM_CTRL_DAMAGE ||
         (mario->m_StopWait->flags & wld::fld::player::STOP_WAIT_NO_INTERRUPT)) {
         return false;
     }
-    if (mario->m_SystemCtrl->type != 0 && mario->m_StopWait->priority >= 200) {
+    if (mario->m_SystemCtrl->type != wld::fld::player::SYSTEM_CTRL_NONE && mario->m_StopWait->priority >= 200) {
         return false;
     }
     return mario->m_StopWait->priority != 200;
@@ -114,23 +119,22 @@ void Manager::main() {
                 m_StatusTimer = 0;
             }
         }
-        if (m_MapId != pouch::g_PouchData->coin) {
-            m_MapId = pouch::g_PouchData->coin;
+        if (m_CoinSeen != pouch::g_PouchData->coin) {
+            m_CoinSeen = pouch::g_PouchData->coin;
             pad_fe = false;
-            m_MapChangeTimer = 120;
+            m_CoinTimer = 120;
         }
-        if (m_MapChangeTimer != 0) {
+        if (m_CoinTimer != 0) {
             s32 step = static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate);
-            m_MapChangeTimer = std::max(0, m_MapChangeTimer - step);
+            m_CoinTimer = std::max(0, m_CoinTimer - step);
         }
         if (!(sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU)) {
             bool stopped = mario->m_StopWait->isStop();
             bool runTimer = !IsStatusHold(mario);
             if (runTimer) {
-                // The input test first and written out: the original tests all sticks at once and joins that with
-                // the stop.
+                // IsPlayerInput written out, as in the original.
                 const auto& sticks = hid::g_Manager->m_Sticks;
-                if (((hid::g_Manager->m_PadHold & 0x7bc0f) != 0 ||
+                if (((hid::g_Manager->m_PadHold & PLAYER_INPUT_KEYS) != 0 ||
                      !(vgetq_lane_f32(sticks, 0) == 0.0f && vgetq_lane_f32(sticks, 1) == 0.0f &&
                        vgetq_lane_f32(sticks, 2) == 0.0f)) &&
                     !stopped) {
@@ -195,7 +199,7 @@ static gfx::SceneDrawEvent makeResetSceneDrawEvent(s32 arg) {
     ev.m_Param3 = 0.0f;
     ev.pad_18[0] = 0;
     ev.pad_18[1] = 0;
-    ev.m_Arg = arg;
+    ev.m_ParamCount = arg;
     return ev;
 }
 
@@ -228,7 +232,8 @@ void Manager::reset() {
     releaseFiles();
 
     wld::GfxObj* gfx = g_Wld->m_GfxObj;
-    gfx::g_Manager->m_Renderer->sendEvent(0xe, &static_cast<const gfx::SceneDrawEvent&>(makeResetSceneDrawEvent(1)));
+    gfx::g_Manager->m_Renderer->sendEvent(gfx::Renderer::EVENT_BLUR,
+                                          &static_cast<const gfx::SceneDrawEvent&>(makeResetSceneDrawEvent(1)));
     gfx->m_Scenes[0].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex);
     gfx->m_Scenes[1].m_Scene2dEarly->setHiddenByScript(gfx->m_SceneIndex ^ 1);
 }
@@ -250,9 +255,8 @@ void Manager::releaseFiles() {
     }
 }
 
-/** Opens icon archive `index` (below 10) into m_FileLists. */
+/** Opens the pictures of gallery page `index`: the prologue and chapters 1 to 8, then the special page. */
 void Manager::loadIconFile(u32 index) {
-    // The texture archive of each chapter's gallery page, and the special one.
     std::string path;
     switch (index) {
     case 0:
@@ -352,7 +356,7 @@ void* Manager::findTexture(void* file, const char* name) {
     return tex != nullptr ? const_cast<nn::gfx::TextureInfo*>(&tex->GetTextureInfo()) : nullptr;
 }
 
-/** Binds the texture `texture` of `file` to the sampler `sampler` of material `material` of `model`. */
+/** Gives every material of `model` the texture `texture` of `file` for its samplers called `sampler`. */
 void Manager::bindTexture(void* model, const char* sampler, const char* texture, void* file) {
     nn::gfx::ResTextureFile* texFile = static_cast<nn::gfx::ResTextureFile*>(file);
     s32 index = texFile->GetTextureDic()->FindIndex(texture);
@@ -389,7 +393,7 @@ const char* Manager::getIconTextureName(const char* icon, bool large) {
     return file->GetTextureName(index);
 }
 
-/** Opens the HUD's files: the icon archives and Info_Access.bfres. */
+/** Opens the two icon archives and makes the items of the HUD that are always there. */
 void Manager::loadFiles() {
     m_Files[0] = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/icon.bntx", &fs::g_Memory);
     m_Files[1] = fs::g_Manager->open<fs::BntxFile>("contents:/ui/icon/monosiri.bntx", &fs::g_Memory);
@@ -498,7 +502,7 @@ static bool RequestMenu(s32 page) {
     if (mario == nullptr) {
         return false;
     }
-    sys::SetSystemFlag(0x10, true);
+    sys::SetSystemFlag(sys::SYSTEM_FLAG_MENU, true);
     return mario->m_StopWait->requestStop(mario, "Menu", as::ContextHandle(), true, true, 0x400, true, true, true,
                                           true);
 }
@@ -508,25 +512,25 @@ void Manager::openMenu(s32 page) {
     RequestMenu(page);
 }
 
-/** The party page, when a partner has joined and is not away. */
+/** Opens the pause menu on the party page, when a partner has joined and is not away. */
 void Manager::openPartyMenu() {
     if (pouch::g_PouchData->getPartyCount() > 0) {
         RequestMenu(MENU_PAGE_PARTY);
     }
 }
 
-/** Opens the pause menu on the item page, at the item `item`. */
+/** Opens the pause menu on the item page. */
 void Manager::openItemMenu() {
     RequestMenu(MENU_PAGE_ITEM);
 }
 
-/** The item page on the item `item`. */
+/** Opens the pause menu on the item page, at the item `item`. */
 void Manager::openItemMenu(const as::string& item) {
     g_MenuOpenItem = reinterpret_cast<const std::string&>(item);
     RequestMenu(MENU_PAGE_ITEM);
 }
 
-/** The badge page, once the story has passed STG0_17 and Mario has a badge. */
+/** Opens the pause menu on the badge page, once the story has passed STG0_17 and Mario has a badge. */
 void Manager::openBadgeMenu() {
     // FAKE: not set: CompareNo never reads its object, and the original passes none.
     const pouch::GswEvent* gsw;

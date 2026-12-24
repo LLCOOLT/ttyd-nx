@@ -95,7 +95,7 @@ void MapOpenComponent::calc() {
     }
 }
 
-/** The same helper again for the functions below. */
+/** Sets the first three effect parameters of shape `shapeIndex` of `model`. */
 inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIndex, f32 y, f32 z) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_EffectParams[0] = x;
@@ -104,7 +104,7 @@ inline void SetShapeEffectParams64(models::DefaultObj* model, f32 x, s64 shapeIn
     draw->m_ParamsWriteCount = 2;
 }
 
-/** The same helper again for the functions below. */
+/** Sets the clip parameters of shape `shapeIndex` of `model`. */
 inline void SetShapeClipParams64(models::DefaultObj* model, s64 shapeIndex, f32 x, f32 y, f32 z, f32 w) {
     models::ShapeDraw* draw = model->m_ShapeDraws[shapeIndex].get();
     draw->m_Params->m_ClipParams[0] = x;

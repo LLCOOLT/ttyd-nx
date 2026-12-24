@@ -1,9 +1,9 @@
 #pragma once
 
 // snd::GogoS: the game's sound manager (RTTI: derived from snd::Game, the library's game
-// interface). It owns the background music player and the volume controls the script natives
+// interface). It owns the background music player and the volume controls the script functions
 // set: the master volume, the silencing while talking, in cinematics and in houses, and the
-// badge that switches the battle music. Only the parts the natives use are declared.
+// badge that switches the battle music.
 
 #include <string>
 #include <vector>
@@ -182,7 +182,7 @@ public:
     void ResumeWorldOut(f32 fade);
     /**
      * Updates the voices of the music channels and switches the music to the badge's set over
-     * "SND_FADE_CHANGE_BADGE_BGM"; the badge natives call both.
+     * "SND_FADE_CHANGE_BADGE_BGM"; the script functions call both.
      */
     void RefreshBGMChannels();
     void ChangeBadgeBGM();
@@ -218,8 +218,8 @@ public:
     void ExitField(f32 fade) override;
     void ExitFieldSE(f32 fade) override;
     /**
-     * Pauses every voice that is not paused already and does not ignore pauses (option 0xf), stops
-     * the field's and the battle's (flag 4) voices, and resumes them.
+     * Pause the field's sound effects except those with OPTION_NO_FIELD_PAUSE, stop the field's,
+     * stop the battle's, and let the paused ones play on.
      */
     void PauseFieldSE(f32 fade) override;
     void StopFieldSE(f32 fade) override;

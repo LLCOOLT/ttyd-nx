@@ -17,7 +17,7 @@ public:
     void save();
     /** Deletes "save:/cf.bin" and puts the settings back to their defaults. */
     void remove();
-    /** Posts load(path) to the save thread. */
+    /** Have the save thread run load(path), save() or remove(). */
     void requestLoad(const char* path);
     void requestSave();
     void requestRemove();

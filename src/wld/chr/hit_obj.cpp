@@ -14,6 +14,7 @@
 #include "script/game.h"
 #include "wld/chr/chr.h"
 #include "wld/chr/hit_obj_walk.h"
+#include "wld/fld/constants.h"
 #include "global/c_model_wii_u.h"
 #include "math/angle.h"
 #include "math/axis_rotation.h"
@@ -26,7 +27,8 @@
 namespace collision {
 namespace hit {
 
-// FAKE: noinline: main calls it out of line from Party::Manager wind functions.
+/** Whether something of the map stands in the wind's way beside Mario, within `scale` times the width of its shape. */
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) bool ShapeObj::isHitMap(f32 scale, ShapeObj* wind) {
     wld::fld::player::Player* mario = wld::fld::player::g_Manager->find("mario");
     // Only the wind's shape.
@@ -152,13 +154,13 @@ HitObj::HitObj()
 }
 
 /**
- * Where the object goes for `next`: standing on a model mesh that is switched on and not of the kinds of bit
- * 18, it goes where the mesh carried it.
+ * Where the object goes for `next`: standing on a model mesh that is switched on and not of the kind
+ * FACE_CARRY_FREE, it goes where the mesh carried it.
  */
 static inline math::Vec3 FollowMesh(HitObj* obj, const math::Vec3& next, const math::Vec3& start,
                                     const CCollisionSceneWiiU* scene, f32 step) {
     const CMeshWiiU* mesh;
-    if (!obj->isResolved || ((mesh = GetModelMesh(scene, obj->rideMesh))->m_Attribute & (1ull << 18)) ||
+    if (!obj->isResolved || ((mesh = GetModelMesh(scene, obj->rideMesh))->m_Attribute & FACE_CARRY_FREE) ||
         mesh->m_Disabled) {
         math::Vec3 to = next;
         obj->pushCount = 0;
@@ -169,13 +171,12 @@ static inline math::Vec3 FollowMesh(HitObj* obj, const math::Vec3& next, const m
     }
     math::Vec3 target;
     target = mesh->m_Matrix.Transform(obj->ridePos);
-    // FAKE: hides that the fourth lane was just cleared; InstCombine keeps the uncleared vector in a
-    // second register otherwise.
+    // FAKE: hides that the fourth lane was just cleared, so that no second copy of the vector is kept.
     FAKE_VALUE_FP(target._v);
     math::Vec3 move = next - start;
-    // On ground flatter than 30 degrees (and a mesh not of bit 43), a carry that is more up or
+    // On ground flatter than 30 degrees (and a mesh not of the kind FACE_CARRY_ALL), a carry that is more up or
     // down than across keeps only its height.
-    if (!(mesh->m_Attribute & (1ull << 43))) {
+    if (!(mesh->m_Attribute & FACE_CARRY_ALL)) {
         f32 slope = nn::util::RadianToDegree(nn::util::AcosEst(obj->groundContact.normal.get_y()));
         if (slope < 30.0f) {
             math::Vec3 d = target - obj->rideWorld;
@@ -217,13 +218,13 @@ static inline math::Vec3 FollowMesh(HitObj* obj, const math::Vec3& next, const m
     return target;
 }
 
-// FAKE: noinline: main calls it out of line from HitObj::walk, checkMeshPassThrough, and CheckCTree::_checkMap.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void HitObj::begin(const math::Vec3& next, const CCollisionSceneWiiU* scene, u32 flags, f32 step) {
     math::Vec3 start;
     start = pos;
     nextPos = start;
     // With bit 0 of `flags` the object only takes `next`.
-    // FAKE: the branch weight lays this arm out first, as main has it.
+    // FAKE: the probability only puts this arm first in the code.
     if (__builtin_expect_with_probability((flags & 1) != 0, 1, 0.6)) {
         pos = next;
         updateProbes();
@@ -244,7 +245,7 @@ __attribute__((noinline)) void HitObj::begin(const math::Vec3& next, const CColl
     updateProbes();
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void HitObj::updateProbes() {
     // The shape's centre: the step height and the half height above the feet (2.3 above them
     // for the player's usual styles: 1.2 and 1.1).
@@ -306,8 +307,7 @@ __attribute__((noinline)) void HitObj::updateProbes() {
     headProbes[2].dir = axisY;
     headProbes[1].dir = axisY;
     // The first one's is the same axis with the second's z.
-    // FAKE: the copy is done on integer lanes, and the two assumes (neither lane has the bits of one
-    // particular NaN) give both casts a second use, so InstCombine does not fold the z copy away.
+    // FAKE: copied as whole numbers, with two assumes that are always true: they keep the copy of z.
     int32x4_t axisBits = vreinterpretq_s32_f32(vsetq_lane_f32(0.0f, matrix.get_axis_y()._v, 3));
     int32x4_t dirBits = vreinterpretq_s32_f32(headProbes[1].dir._v);
     __builtin_assume(axisBits[0] != 0x7fffffff);
@@ -315,7 +315,7 @@ __attribute__((noinline)) void HitObj::updateProbes() {
     *reinterpret_cast<int32x4_t*>(&headProbes[0].dir) = vsetq_lane_s32(vgetq_lane_s32(dirBits, 2), axisBits, 2);
 }
 
-// FAKE: noinline: main calls it out of line from its 9 callers.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void HitObj::setPos(const math::Vec3& p) {
     pos = p;
     nextPos = p;
@@ -336,7 +336,7 @@ __attribute__((noinline)) void HitObj::setPos(const math::Vec3& p) {
  * The nearest face of the mesh that the segment p-q (in the mesh's space) crosses from the front: where on
  * the segment, and the face's normal.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) bool CheckMeshFaces(const CMeshWiiU* mesh, const math::Vec3& p,
                                                                  const math::Vec3& q, f32* hitAt,
                                                                  math::Vec3* normal) {
@@ -374,7 +374,7 @@ static inline __attribute__((always_inline)) bool CheckMeshFaces(const CMeshWiiU
     return found;
 }
 
-// FAKE: weak: keeps the unread first argument, which main passes.
+// FAKE: weak: keeps the first argument, which is passed but never read.
 __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitObj* obj, const CCollisionSceneWiiU* scene, u64 exclude) {
     (void)unused;
     math::Vec3 target = obj->nextPos;
@@ -400,19 +400,19 @@ __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitO
             continue;
         }
         u64 attribute = mesh->m_Attribute;
-        u64 water = attribute & 0x1000000440ull;
+        u64 water = attribute & FACE_WATER;
         if (waterHit && water == 0) {
             continue;
         }
-        // The mesh the object stands on is passed over, and so is every mesh of the kinds of bit 18 when the
+        // The mesh the object stands on is passed over, and so is every mesh of the kind FACE_CARRY_FREE when the
         // object stands on one of those.
         if (obj->isResolved) {
             const CMeshWiiU* ride = GetModelMesh(scene, obj->rideMesh);
-            bool kind18 = (attribute & (1ull << 18)) != 0;
+            bool kind18 = (attribute & FACE_CARRY_FREE) != 0;
             if (ride == mesh && !kind18) {
                 continue;
             }
-            if ((ride->m_Attribute & (1ull << 18)) && kind18) {
+            if ((ride->m_Attribute & FACE_CARRY_FREE) && kind18) {
                 continue;
             }
         }
@@ -490,12 +490,12 @@ __attribute__((weak)) bool HitObj::checkMeshPassThrough(const void* unused, HitO
     return true;
 }
 
-// FAKE: weak: main calls it twice out of line from HitObj::walk, which assumes nothing about it.
+// FAKE: weak: the walk calls it twice and may assume nothing about it.
 __attribute__((weak)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, const CCollisionSceneWiiU* scene,
                        const math::Vec3& start, const math::Vec3& end, u64 exclude) {
     HitFaceSelection walls;
     walls.m_Obj = nullptr;
-    walls.m_HasWater = false;
+    walls.m_HasInvisibleWall = false;
     walls.m_WaterOnly = true;
     walls.m_Faces.m_Faces = nullptr;
     walls.m_Faces.m_Count = 0;
@@ -517,7 +517,7 @@ __attribute__((weak)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, c
     to = corner;
     // A leg that rises, or has no length, is not tested.
     for (int i = 0; i < 2; ++i) {
-        // FAKE: branch weight (0.6) keeps leg 1's y/z != check laid out before fcmp <= as in main.
+        // FAKE: the probability only sets the order of the blocks.
         if ((from.get_x() != to.get_x() ||
              __builtin_expect_with_probability(from.get_y() != to.get_y() || from.get_z() != to.get_z(), 1, 0.6)) &&
             to.get_y() <= from.get_y() &&
@@ -525,7 +525,7 @@ __attribute__((weak)) bool CheckWallSegments(WallSegmentHit* out, HitObj* obj, c
             return true;
         }
         from = corner;
-        // FAKE: preserves lane 3 as undef/wzr insert on leg 2's `from` instead of folding to corner's lane 3.
+        // FAKE: hides the zero written into the unused w, so that the store isn't dropped.
         union { u32 u; f32 f; } zw = { __builtin_annotation(0u, "fake") };
         from._v = vsetq_lane_f32(zw.f, from._v, 3);
         to = end;
@@ -596,19 +596,19 @@ static inline void ResetContacts(HitObj* obj) {
 
 void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 exclude) {
     // The kinds each pass leaves out besides `exclude` (the character's getCollisionMask):
-    // bit 15 always; the walls and the passes through faces bit 21 too (not during the hip
-    // attack outside Bowser's 2D stages), the ground and the ceilings bit 52; bit 14 as well
-    // while extraExcludeTime runs.
-    u64 passExclude = exclude | 0x208000;
-    u64 ceilingExclude = exclude | 0x10000000008000ull;
+    // FACE_STUCK_WALL always; the walls and the passes through faces the hidden ones too (COL_FLAG_IGNORE_KAKURE; not
+    // during the hip attack outside Bowser's 2D stages), the ground and the ceilings FACE_NO_FLOOR; FACE_STUCK_PASS as
+    // well while extraExcludeTime runs.
+    u64 passExclude = exclude | (FACE_STUCK_WALL | fld::COL_FLAG_IGNORE_KAKURE);
+    u64 ceilingExclude = exclude | (FACE_STUCK_WALL | FACE_NO_FLOOR);
     u64 groundExclude = passExclude;
     if (hipAttack && !koopa2D) {
-        groundExclude &= ~0x200000ull;
+        groundExclude &= ~fld::COL_FLAG_IGNORE_KAKURE;
     }
     if (extraExcludeTime > 0.0f) {
-        passExclude = exclude | 0x20c000;
-        ceilingExclude = exclude | 0x1000000000c000ull;
-        groundExclude |= 0x4000;
+        passExclude = exclude | (FACE_STUCK_PASS | FACE_STUCK_WALL | fld::COL_FLAG_IGNORE_KAKURE);
+        ceilingExclude = exclude | (FACE_STUCK_PASS | FACE_STUCK_WALL | FACE_NO_FLOOR);
+        groundExclude |= FACE_STUCK_PASS;
     }
     bool wasAirborne = m_Airborne;
     ResetContacts(this);
@@ -634,7 +634,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     math::Vec3 from = nextPos;
     math::Vec3 move;
     move = pos - from;
-    // Riding a slope of the kinds of bit 23 while airborne: the move into its normal is taken
+    // Riding a slope of the kind FACE_ALWAYS_WALL while airborne: the move into its normal is taken
     // off.
     u64 slopeAttribute = slopeWallAttribute;
     bool slopeWall = onSlopeWall;
@@ -667,7 +667,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     }
     moveDir._v = flat._v;
     if (dy <= 0.0f) {
-        ceilingExclude |= 0x200000;
+        ceilingExclude |= fld::COL_FLAG_IGNORE_KAKURE;
     }
 
     // The faces near the whole move, then the object goes back to where it started: the walls
@@ -760,7 +760,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
                             baseSize.get_y() + ((m_Airborne || m_Rising) ? offsetY : offsetY + offsetY));
             if (ring.check()) {
                 found = true;
-                slope = (ring.m_Info.m_Attribute & 0x800000) != 0;
+                slope = (ring.m_Info.m_Attribute & FACE_ALWAYS_WALL) != 0;
                 floorY = vgetq_lane_f32(ring.m_Pos._v, 1);
             }
         }
@@ -792,13 +792,13 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
     ground.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
     if (resolveGround(dy, tree, scene, moveDir, groundExclude, &ground)) {
         bool landed = false;
-        // A slope of the kinds of bit 23 counts as ground only when flat (and always once the
+        // A slope of the kind FACE_ALWAYS_WALL counts as ground only when flat (and always once the
         // walls pass was blocked in a corner).
         bool sloped = ((ground.m_Attribute >> 23) & 1) && !cornered &&
                       !(std::fabs(groundContact.normal.get_y() - 1.0f) < 0.01f);
         if (sloped) {
             if (m_Airborne || m_Rising) {
-                // The object keeps to the slope (one of the one-way kinds, bit 46, never lifts
+                // The object keeps to the slope (one of the one-way kind never lifts
                 // it) and notes it.
                 if ((ground.m_Attribute >> 46) & 1) {
                     f32 y = ground.m_Pos.get_y() > pos.get_y() ? pos.get_y() : ground.m_Pos.get_y();
@@ -820,7 +820,7 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
         } else if (!(m_Rising && ground.m_Pos.get_y() <= newY) &&
                    !(((ground.m_Attribute >> 46) & 1) && ground.m_Pos.get_y() > pos.get_y())) {
             // Rising, the ground only stops the object once it has gone below it; a floor of the
-            // one-way kinds (bit 46) never lifts the object from below. Otherwise the feet go to
+            // one-way kind never lifts the object from below. Otherwise the feet go to
             // the floor's height at once.
             PlaceObject(this, math::Vec3(pos.get_x(), ground.m_Pos.get_y(), pos.get_z()));
             moveResult |= HIT_OBJ_MOVE_ON_GROUND;
@@ -942,12 +942,8 @@ void HitObj::walk(const CTreeWiiU* tree, const CCollisionSceneWiiU* scene, u64 e
 }
 
 namespace {
-// Main keeps the vector's begin and end from before the allocation and the new element's copy and
-// walks the old elements with them, which clang only does when the list cannot alias that memory,
-// so the push goes through a __restrict pointer. Main reads m_Hits' begin again after moving the
-// old elements: its relocation loop is outside the noalias scope, which MemAllocator::construct's
-// assume gives (include/global/c_collision_scene.h).
-// FAKE: the __restrict pointer.
+// FAKE: the __restrict pointer says that the list doesn't overlap the memory it grows into, so that its begin and end
+// are read once; m_Hits itself is read again after the old elements moved.
 void PushHit(HitFaceHitList* __restrict list, const HitFaceHit& hit) {
     list->m_Hits.push_back(hit);
 }
@@ -1043,8 +1039,8 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
             continue;
         }
         // The slopes: at least DebugFlag's lower bound, and in the air no more than its
-        // upper one (the bit-23 faces are always tested).
-        if (!(attribute & (1ull << 23))) {
+        // upper one (faces of the kind FACE_ALWAYS_WALL are always tested).
+        if (!(attribute & FACE_ALWAYS_WALL)) {
             f32 slope = FaceSlope(face);
             if (grounded) {
                 if (!(slope >= collision::dbg::g_DebugFlag.m_SlopeAngleMin)) {
@@ -1101,11 +1097,11 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
             // The scale's vector in halves, as VectorSet builds it.
             float32x2_t ratioLow = {ratioX, 1.0f};
             float32x2_t ratioHigh = {ratioZ, 0.0f};
-            // FAKE: main keeps the 1.0 of this half in v24 and the zero vector in v25.
+            // FAKE: an empty asm that only sets the order in which the constants are made.
             FAKE_VALUE_FP(ratioLow);
             math::Mtx43 scale = math::Mtx43::MakeScale(math::Vec3(vcombine_f32(ratioLow, ratioHigh)));
             math::Mtx43 toEllipse = math::Mtx43::MakeTranslation(-start) * turnBack;
-            // FAKE: the two rows' values delay `-start` to its place in main.
+            // FAKE: an empty asm that uses the two rows, so that `-start` is worked out after them.
             FAKE_VALUE_FP(scale._m.val[1]);
             FAKE_VALUE_FP(scale._m.val[2]);
             toEllipse *= scale;
@@ -1152,10 +1148,10 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
             continue;
         }
 
-        // On the ground a wall (or a bit-33 face) met in the lowest tenth of the capsule is left
+        // On the ground a wall (or a FACE_NEVER_WALL face) met in the lowest tenth of the capsule is left
         // to the step pass; a face met from behind (across) is not kept.
         bool upward = !(math::Vec3(face.m_Normal._v).get_y() <= collision::dbg::g_DebugFlag.m_UpperFaceNormalY);
-        bool plain = !(face.m_Info.m_Attribute & (1ull << 33));
+        bool plain = !(face.m_Info.m_Attribute & FACE_NEVER_WALL);
         math::Vec3 pos(result.m_Pos._v);
         math::Vec3 base = center;
         bool floorLike = upward && plain;
@@ -1172,8 +1168,8 @@ void HitFaceHitList::sweepSphere(f32 radius, const math::Vec3& center, bool grou
     }
 }
 
-// FAKE: the face's normal read through a helper: main forms a fresh address for the normal after
-// the test call instead of reusing the call argument's, which a plain read merges.
+/** The normal of a face. */
+// FAKE: the face's normal is read through a helper, so that its address is worked out again after the test.
 static inline math::Vec3 FaceNormal(const CFaceHitQuery::Face& face) {
     return math::Vec3(face.m_Normal._v);
 }
@@ -1181,7 +1177,7 @@ static inline math::Vec3 FaceNormal(const CFaceHitQuery::Face& face) {
 void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center, const HitFaceSelection* selection) {
     // A probe is a sphere of half the radius (a capsule when the list has a height), tested
     // against the selected faces low enough to be walls or ceilings (normal Y at most
-    // DebugFlag::m_UpperFaceNormalY) or of bit 33.
+    // DebugFlag::m_UpperFaceNormalY) or of the kind FACE_NEVER_WALL.
     const CFaceHitQuery::Face* faces = selection->m_Faces.m_Faces;
     CapsuleTriangleHit result;
     result.m_Hit = false;
@@ -1192,7 +1188,7 @@ void SweepProbeFaces(f32 radius, HitFaceHitList* list, const math::Vec3& center,
     for (const s32* index = selection->m_Indices; *index != -1; index++) {
         const CFaceHitQuery::Face& face = faces[*index];
         bool steep = !(vgetq_lane_f32(face.m_Normal._v, 1) <= collision::dbg::g_DebugFlag.m_UpperFaceNormalY) &&
-                     !(face.m_Info.m_Attribute & (1ull << 33));
+                     !(face.m_Info.m_Attribute & FACE_NEVER_WALL);
         if ((list->m_Exclude & face.m_Info.m_Attribute) || steep) {
             continue;
         }
@@ -1366,7 +1362,7 @@ void HitFaceHitList::calcPush(const math::Vec3& velocity, bool skipSideTest) {
         f32 z = hit.m_Offset.get_z();
         auto isFace = [&]() { return !entry.second; };
         f32 angle;
-        // FAKE: branch weight: lays the blocks of the two CalcDir calls out as main.
+        // FAKE: the probability only sets the order of the two CalcDir calls in the code.
         if (__builtin_expect_with_probability(x == 0.0f && z == 0.0f, 1, 0.6)) {
             angle = math::CalcDir(-hit.m_Normal.get_x(), -hit.m_Normal.get_z());
         } else {
@@ -1406,7 +1402,7 @@ void HitFaceHitList::calcPush(const math::Vec3& velocity, bool skipSideTest) {
                 aboveHigh -= 360.0f;
             }
             if (aboveHigh > 0.0f && belowLow < 0.0f) {
-                // FAKE: branch weight: the polarity of main's branch.
+                // FAKE: the probability only sets the order of the blocks.
                 if (__builtin_expect_with_probability(!(std::fabs(aboveHigh) <= std::fabs(belowLow)), 0, 0.6)) {
                     low += belowLow;
                 } else {

@@ -2,7 +2,7 @@
 
 // nn::gfx::util primitive shapes from the NintendoSDK (linked into the game): the vertex and index data
 // of a simple solid, written into buffers the caller made. Only what the game's code calls is declared;
-// the member names are invented (NAME_PROVENANCE.md).
+// the member names are invented (docs/NAME_PROVENANCE.md).
 
 #include "nn/gfx/gfx_Enum.h"
 #include "types.h"

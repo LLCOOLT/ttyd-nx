@@ -9,8 +9,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A speaker filter called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxSpeaker::FxSpeaker(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxSpeaker::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -19,6 +24,7 @@ void FxSpeaker::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Makes the filters: the first one off, the others band-passes at 2000 and 4000 Hz. */
 FxSpeaker::FxSpeaker() : m_Meters() {
     m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     snd::coef::BiQuadCoef* coef = m_Filters->m_Coefs[0].get();
@@ -38,6 +44,7 @@ FxSpeaker::FxSpeaker() : m_Meters() {
     filter->Calc();
 }
 
+/** Frees the filters. */
 FxSpeaker::~FxSpeaker() { m_Filters.reset(nullptr); }
 
 /** Runs one block of sound through the speaker's filters and measures the level of each band. */
@@ -91,6 +98,7 @@ void FxSpeaker::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     m_Mutex.Unlock();
 }
 
+/** Makes a filter for each band and gives it the renderer's sample rate. */
 FxSpeaker::BiQuad4::BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
@@ -109,6 +117,7 @@ void FxSpeaker::BiQuad4::SetSampleRate(uint16_t rate) {
     }
 }
 
+/** Frees the filters of the bands. */
 FxSpeaker::BiQuad4::~BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(nullptr);

@@ -13,6 +13,7 @@
 
 namespace gfx {
 
+/** Draws a model's materials with the shaders of the virtual scene. */
 class VirtualRenderComponent : public ModelComponent {
 public:
     VirtualRenderComponent();

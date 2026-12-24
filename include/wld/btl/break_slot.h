@@ -53,7 +53,7 @@ const s32 BREAKSLOT_REEL_NUM = 3;
 struct BreakSlotWork {
     // BATTLE_BREAKSLOT_FLAG_* (btl::ui::OnBreakSlotFlag).
     u32 m_Flags;       // 0x0
-    // The step of BattleBreakSlot_Main (0 to 9).
+    // The step of BattleBreakSlot_Main.
     s32 m_Phase;       // 0x4
     f32 m_PhaseTimer;  // 0x8
     // The reel the next point fills (BattleBreakSlot_PointInc).
@@ -77,7 +77,8 @@ struct BreakSlotWork {
 static_assert(sizeof(BreakSlotWork) == 0x220, "BreakSlotWork layout");
 
 // The slot.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) BreakSlotWork g_BreakSlotWork;
 
 // The script module the slot's events run from ("breakslot", "breakslot_msg"). Name invented; Guess: it may

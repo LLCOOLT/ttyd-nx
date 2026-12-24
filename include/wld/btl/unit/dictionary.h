@@ -1,6 +1,6 @@
 #pragma once
 
-// The steps of the Tattle window that opens in battle: the natives btl::unit::mario::_dictionary and
+// The steps of the Tattle window that opens in battle: the script functions btl::unit::mario::_dictionary and
 // btl::unit::party::_dictionary keep them in a unit work of Mario (mario::MARIO_WORK_DICTIONARY) or of Goombella
 // (party::CHRISTINE_WORK_DICTIONARY). The scripts set OPEN and CLOSE and wait for the others.
 

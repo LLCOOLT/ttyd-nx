@@ -53,7 +53,7 @@ struct BlendStateData {
 
 /** Sets up the blending the effects are drawn with: two colour targets, both blended. */
 static inline void InitEffectBlend(nn::gfx::BlendState* blendState, Finalizer& finalizer) {
-    util::InitializeBlendState(blendState, 1, 1, nn::gfx::ChannelMask_All, false, &finalizer);
+    util::InitializeBlendState(blendState, util::BLEND_MODE_ALPHA, 1, nn::gfx::ChannelMask_All, false, &finalizer);
     BlendStateData* data = reinterpret_cast<BlendStateData*>(blendState);
     nvnColorStateSetBlendEnable(&data->colorState, 0, true);
     nvnColorStateSetBlendEnable(&data->colorState, 1, true);
@@ -172,8 +172,8 @@ static inline void SetDepthOnly(FrameBuffer* fb, CommandBuffer& buffer) {
  * gives the effects its descriptor slot (eft::Manager::m_DrawUserParam1); when one has a custom shader, the
  * same with the colour target (m_DrawUserParam0). That is how particles read the scene (soft depth fade,
  * refraction).
- * 4. For DRAW_PATHS_IN_SCENE, asks the renderer (event 12) to prepare, then runs any pending stream-out
- * emitters once.
+ * 4. For DRAW_PATHS_IN_SCENE, asks the renderer (EVENT_BIND_TILE_LIGHTS) to prepare, then runs any pending
+ * stream-out emitters once.
  * 5. Without a mesh mask the effects are drawn as they are. With one, the elements in the mask's render
  * category are drawn first and write 1 into the stencil where they pass the depth test; the effects are then
  * drawn only where the stencil is 1, and the mask elements are drawn again to clear it. Effects are not drawn
@@ -261,7 +261,7 @@ void EffectDrawObj::draw(CommandBuffer& buffer) {
 
     if ((m_DrawFlags & DRAW_PATHS_IN_SCENE) != 0) {
         SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
-        m_Manager->m_Renderer->sendEvent(12, &event);
+        m_Manager->m_Renderer->sendEvent(Renderer::EVENT_BIND_TILE_LIGHTS, &event);
     }
     EffectDrawObj::drawHidden(buffer);
 
@@ -435,9 +435,9 @@ void EffectDrawObj::_createDepthStencilStates() {
         });
 }
 
-/** Handles event 0 only. */
+/** Does nothing; true for EVENT_RESIZE. */
 bool EffectDrawObj::onEvent(s32 event, const void* arg) {
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 /** Binds a blend state for the first colour target only. */
@@ -469,7 +469,7 @@ void EffectDrawObj::SetRenderStateCallback(nn::vfx::RenderStateSetArg& arg) {
     }
 }
 
-/** The same for the blending alone. */
+/** Called by the effect system before each emitter is drawn: sets the blending of emitters that ask for it. */
 void EffectDrawObj::SetBlendStateCallback(nn::vfx::RenderStateSetArg& arg) {
     if (arg.pEmitter->m_pEmitterResource->m_UsesDrawObjBlend) {
         EffectDrawObj* obj = static_cast<EffectDrawObj*>(arg.pUserParam);
@@ -570,7 +570,7 @@ EffectDrawObjFakeShadow::EffectDrawObjFakeShadow(Manager& manager) : RenderObj(m
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_BlendState, 0, 1, 4, false, &m_Finalizer);
+    util::InitializeBlendState(&m_BlendState, util::BLEND_MODE_OPAQUE, 1, 4, false, &m_Finalizer);
     eft::g_Manager->m_System->SetDrawPathRenderStateSetCallback(nn::vfx::DrawPathCallbackId_7, 1 << 9,
                                                                  SetFakeShadowRenderState);
 }
@@ -588,7 +588,7 @@ bool EffectDrawObjFakeShadow::destroy() {
 /** Has nothing to update. */
 void EffectDrawObjFakeShadow::calc() {}
 
-/** The same as EffectDrawObj::drawHidden. */
+/** Has the effect system run its GPU particles once a frame, even while the object is hidden. */
 void EffectDrawObjFakeShadow::drawHidden(CommandBuffer& buffer) {
     eft::Manager* manager = eft::g_Manager;
     if (manager->m_HasStreamOut) {

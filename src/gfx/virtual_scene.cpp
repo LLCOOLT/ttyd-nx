@@ -29,11 +29,11 @@
 namespace gfx {
 
 VirtualScene::VirtualScene(Manager& manager)
-    : SceneObj(manager), m_MonitorDepth(), m_Spare(), m_SourceScene(nullptr), m_SourceOrthoScene(nullptr),
+    : SceneObj(manager), m_MonitorDepth(), reserved_8d8(), m_SourceScene(nullptr), m_SourceOrthoScene(nullptr),
       m_IsResolutionChanged(false), m_Bounds(), m_CameraType(1),
       m_CaptureRangeScale({{1.0f, 1.0f, 1.0f, 0.0f}}), m_CaptureRangeOffset(),
       m_FramedEye(), m_CameraPos(), m_IsBegun(false), m_EnablesPostEffect(false), m_UsesScreenAspect(true),
-      m_Spare2(), m_MonitorCount(1), m_BlurSamplingCount(8), m_BlurIntensity(2.5f), m_BlurBias(4.0f),
+      reserved_ac8(), m_MonitorCount(1), m_BlurSamplingCount(8), m_BlurIntensity(2.5f), m_BlurBias(4.0f),
       m_ClearsAlphaZero(false) {
     m_UpdateMode = UPDATE_MODE_NONE;
     std::memcpy(&m_ViewProjMtx, &nn::util::MatrixRowMajor4x4f::ConstantIdentity, sizeof(m_ViewProjMtx));
@@ -70,7 +70,7 @@ VirtualScene::VirtualScene(Manager& manager)
         m_Rasterizer.Initialize(&g_Manager->m_Device, info);
         m_Finalizer += &m_Rasterizer;
     }
-    util::InitializeBlendState(&m_Blend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
     m_Sampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
         &m_Finalizer);
@@ -169,7 +169,7 @@ static inline void MoveEye(VirtualScene* scene, const nn::util::Vector3fType& ey
 
 /** Has the elements viewed through the camera's matrices. */
 static inline void SetElementCamera(element::Manager* elements, const Camera* camera) {
-    elements->m_ViewMode = 0;
+    elements->m_ViewMode = element::Manager::VIEW_MODE_MATRIX;
     if (camera != nullptr) {
         nn::util::MatrixRowMajor4x4fType viewProj;
         viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
@@ -179,7 +179,7 @@ static inline void SetElementCamera(element::Manager* elements, const Camera* ca
 
 /** Has the elements viewed from `eye`. */
 static inline void SetElementEye(element::Manager* elements, float32x4_t eye) {
-    elements->m_ViewMode = 1;
+    elements->m_ViewMode = element::Manager::VIEW_MODE_EYE;
     elements->m_Eye._v = eye;
 }
 
@@ -557,10 +557,10 @@ __attribute__((always_inline)) void VirtualScene::_initializeResource() {
     arg.m_Depth = 1;
     Manager* manager = m_Manager;
     arg.m_MultisampleCount = 1;
-    arg.m_TileMode = 2;
-    arg.m_MemoryIndex = 2;
-    arg.m_GpuAccessFlags = 0x120;
-    arg.m_Format = static_cast<nn::gfx::ImageFormat>(0xa07);  // D16
+    arg.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
+    arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
+    arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_DepthStencil;
+    arg.m_Format = nn::gfx::ImageFormat_D16_Unorm;
     arg.m_ArrayLength = 1;
     m_MonitorDepth.reset(new DepthBuffer(manager));
     DepthBuffer* depth = m_MonitorDepth.get();
@@ -571,12 +571,12 @@ __attribute__((always_inline)) void VirtualScene::_initializeResource() {
 /** Nothing to collect. */
 void VirtualScene::prepareDraw() {}
 
-/** Event 1 makes the camera use the screen's aspect. */
+/** EVENT_RESET_SCRIPT_SETTINGS makes the camera use the screen's aspect. */
 bool VirtualScene::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_UsesScreenAspect = true;
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 /** Exchanges the "virtual_scene" parameters with `archive`. */

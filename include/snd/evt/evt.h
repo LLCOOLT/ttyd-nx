@@ -330,12 +330,15 @@ public:
     static const s32 LOCAL_COUNT = 4;
     static const s32 LOOP_DEPTH = 4;
 
-    /** Enters a loop (Loop steps nest up to LOOP_DEPTH deep). */
+    /**
+     * Marks that a step has run its block, for when the end of the block comes back to the step (`loop` and `if`; up
+     * to LOOP_DEPTH deep).
+     */
     void PushLoop() {
         m_Loops[m_LoopDepth] = true;
         m_LoopDepth++;
     }
-    /** Leaves the innermost loop; false if none is open. */
+    /** Takes the innermost mark off; false if there is none. */
     bool PopLoop() {
         if (m_LoopDepth - 1 < 0 || !m_Loops[m_LoopDepth - 1]) {
             return false;
@@ -372,7 +375,7 @@ public:
  */
 class IScriptParser {
 public:
-    // FAKE: the empty statement keeps the vtable store.
+    // FAKE: the empty statement makes the destructor one that the class has written itself.
     virtual ~IScriptParser() { ; }
     virtual std::string GetName() const = 0;
     enum ParseResult {
@@ -460,7 +463,10 @@ public:
 };
 
 /** An event: runs its script while its condition holds. */
-class Event : public Name, public HandlePtr {
+class Event : public Name, private HandlePtr {
+    // A handle reaches the object through its private base.
+    friend class snd::Handle;
+
 public:
     // The channels an event hands parameters to a voice's children on.
     static const s32 CHANNEL_COUNT = 4;
@@ -523,7 +529,10 @@ public:
  * The parameters an ActionSet's actions move. There are GROUP_COUNT groups of four, each
  * claimed by the owner of the last action that moved it (-1: no owner).
  */
-class ActionSet : public Name, public HandlePtr {
+class ActionSet : public Name, private HandlePtr {
+    // A handle reaches the object through its private base.
+    friend class snd::Handle;
+
 public:
     static const s32 GROUP_COUNT = 4;
 
@@ -634,7 +643,10 @@ public:
 };
 
 /** An action of an ActionSet. */
-class Action : public Name, public HandlePtr {
+class Action : public Name, private HandlePtr {
+    // A handle reaches the object through its private base.
+    friend class snd::Handle;
+
 public:
     Action(ActionManager* manager = nullptr, const char* name = nullptr);
     /** Ends its event. */
@@ -766,7 +778,7 @@ public:
     void SetEventValue(const char* flag_name, s32 val);
     s32 GetEventValue(const char* flag_name);
 
-    /** Makes a script, or finds the one called `name`. */
+    /** Makes an empty script called `name`. */
     Handle CreateScript(const char* name);
     Handle FindScript(const char* name);
     /** Returns a script to its pool. */

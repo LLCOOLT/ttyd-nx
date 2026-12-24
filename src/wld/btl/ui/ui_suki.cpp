@@ -107,7 +107,7 @@ const char* const s_KeyLocators[SUKI_PLATE_LOCATOR_COUNT] = {
 };
 
 /** Stops `target` following a locator of `base` (UILayer::clearFollow). */
-// FAKE: always_inline, as the game has it inlined at its calls.
+// FAKE: always_inline: the original has it inlined at each use.
 __attribute__((always_inline)) inline void ClearFollow(UILayer* base, UIBase* target) {
     base->clearFollow(target);
 }
@@ -124,7 +124,7 @@ void UISuki::draw() {
             UISukiPlate& plate = m_Plates[m_Plate];
             if (step == SAC_SUKI_STEP_ROW_IN) {
                 if (m_DispStep != SAC_SUKI_STEP_ROW_IN) {
-                    m_DispStep = 2;
+                    m_DispStep = SAC_SUKI_STEP_ROW_IN;
                     s32 round = ac->m_Suki.m_Result;
                     if (round == 0) {
                         // The first round's plate comes in.
@@ -136,7 +136,7 @@ void UISuki::draw() {
                         plate.m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
                         plate.m_Layer->show();
                     } else if (round < 5) {
-                        // The last round's plate goes out and the other comes in.
+                        // The plate of the round before goes out and the other comes in.
                         m_Base->setFollow("Lct_SpSkill7_Out", plate.m_Layer, false);
                         m_Base->changeAnime("AC_Layout_SpSkill7_Out", 2, 1, 0.0f);
                         s32 next = (m_Plate + 1) % SUKI_PLATE_MAX;
@@ -149,7 +149,7 @@ void UISuki::draw() {
                         m_Plates[next].m_Layer->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
                         m_Plates[next].m_Layer->show();
                     } else {
-                        // The last round: its plate goes out and the other stays hidden.
+                        // All five rounds are done: the plate goes out and no other comes in.
                         m_Base->setFollow("Lct_SpSkill7_Out", plate.m_Layer, false);
                         m_Base->changeAnime("AC_Layout_SpSkill7_Out", 2, 1, 0.0f);
                         s32 next = (m_Plate + 1) % SUKI_PLATE_MAX;
@@ -157,9 +157,9 @@ void UISuki::draw() {
                         m_Plates[next].m_Layer->hide();
                     }
                 }
-            } else if (step == 4) {
-                if (m_DispStep != 4) {
-                    m_DispStep = 4;
+            } else if (step == SAC_SUKI_STEP_ROW_OUT) {
+                if (m_DispStep != SAC_SUKI_STEP_ROW_OUT) {
+                    m_DispStep = SAC_SUKI_STEP_ROW_OUT;
                     ClearFollow(m_Base, m_Plates[0].m_Layer);
                     ClearFollow(m_Base, m_Plates[1].m_Layer);
                     m_Base->setFollow("Lct_SpSkill7_Out", plate.m_Layer, false);

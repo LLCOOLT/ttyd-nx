@@ -4,7 +4,7 @@
 
 /**
  * The sines of the whole degrees 0 to 449; the cosine of a degree is the entry 90 further on. Each file
- * that uses the table has its own copy in main, so it is a constant of this header.
+ * that uses the table has its own copy in the original, so it is a constant of this header.
  */
 static const f32 s_SinTableDeg[450] = {
     0.0f, 0.017452f, 0.034899f, 0.052336f, 0.069756f, 0.087156f, 0.104528f, 0.121869f, 0.139173f, 0.156434f,

@@ -28,7 +28,7 @@ const s32 POWER_LV_INDEX_MAX = 5;
 const s32 RAW_POWER_OVERLAP_BADGE = 6;
 const s32 RAW_POWER_OVERLAP_BADGE_POWER = 7;
 
-/** 1 for a successful action command (AC_RESULT_SUCCESS), 0 for a miss. */
+/** 1 for a successful action command (ac::ACSTATUS_SUCCESS), 0 for a miss. */
 inline s32 IsACSuccess() {
     return (g_BattleWork->m_AC->m_Result >> 1) & 1;
 }
@@ -139,7 +139,7 @@ s32 weaponGetPowerFromPartyAttackLv(unit::BTLUNIT* attacker, data::WEAPON* weapo
     return GetPartyAttackPower(attacker, weapon);
 }
 
-/** The same for the attack the partner makes while confused. */
+/** The partner's power by its level, for the attack it makes while confused. */
 s32 weaponGetPowerFromGulliblePartyAttackLv(unit::BTLUNIT* attacker, data::WEAPON* weapon,
                                             unit::BTLUNIT* target, unit::UNITPARTS* parts) {
     return GetPartyAttackPower(attacker, weapon);

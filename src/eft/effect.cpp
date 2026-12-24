@@ -25,8 +25,9 @@ namespace eft {
 
 /** The entry used for a label the table does not have. */
 EffectData g_DefaultEffectData = {"invalid", "Unknown", 0,  {}, nullptr, {}, 0, false, {}, {1, 0, 0, 0},
-                                  0,         0,         EffectData::DRAW_TYPE_0, {}, {1.0f, 0.0f, 0.0f}};
+                                  0,         0,         EffectData::DRAW_TYPE_SCENE_3D, {}, {1.0f, 0.0f, 0.0f}};
 
+/** Releases the data file. */
 DataTable::~DataTable() {
     if (m_File != nullptr) {
         m_File->m_Manager->release(m_File);
@@ -72,7 +73,7 @@ std::pair<const EffectData*, const EffectData*> DataTable::findCached(const char
     if (orDefault) {
         return {&g_DefaultEffectData, &g_DefaultEffectData};
     }
-    // Kept (possibly original): the branch weight decides what is inlined below.
+    // The branch weight, which may be in the original, decides what the compiler inlines below.
     if (__builtin_expect(name[0] != '\0', 1)) {
         m_Cache[name] = std::pair<const EffectData*, const EffectData*>(nullptr, nullptr);
     }
@@ -95,7 +96,7 @@ bool DataTable::load() {
     return true;
 }
 
-/** Resets the effect and creates its emitters with `drawObj`, at the origin or at `pos`. */
+/** Resets the effect, creates its emitters in the scene `drawObj` and gives it a sound signal. */
 void Effect::initialize(void* drawObj) {
     new (this) Effect(Fresh());
     m_SoundSignalTarget = new SoundSignalTarget(this);
@@ -111,7 +112,7 @@ void Effect::initialize(void* drawObj) {
 
 namespace {
 
-/** Sets the three lanes of an order's vector from `v`, marking the owner dirty for each change. */
+/** Sets the vector of a transform's step to `v` and marks the transform as changed if it is another. */
 inline void SetOrder(gfx::SrtOrderVec3* order, const nn::util::Vector3fType& v) {
     if (order->m_Vec[0] != v._v[0]) {
         order->m_Vec[0] = v._v[0];
@@ -144,8 +145,8 @@ inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos,
 }  // namespace
 
 /**
- * Resets the effect and places its emitters at `pos`, turned by `rot` and scaled by `scale`; it gets a sound
- * signal unless `noSound`.
+ * Resets the effect and creates its emitters in the scene `drawObj` at `pos`, turned by `rot` and scaled by
+ * `scale`; it gets a sound signal unless `noSound`.
  */
 void Effect::initialize(void* drawObj, const nn::util::Vector3fType& pos,
                         const nn::util::Vector3fType& rot, f32 scale, bool noSound) {
@@ -208,7 +209,10 @@ inline void PlaceEmitter(Emitter* emitter, const nn::util::Vector3fType& pos, f3
 
 }  // namespace
 
-/** The same on the bone `bone` of a model or of a character's model, offset by `offset`. */
+/**
+ * Resets the effect and creates its emitters on the bone `bone` of `model`, offset by `offset` and scaled by
+ * `scale`. `bindFlags` tells what they follow; with none they are only placed there.
+ */
 void Effect::initialize(u8 bindFlags, gfx::Handle<gfx::models::DefaultObj> model,
                         const char* bone, const nn::util::Vector3fType& offset, f32 scale) {
     new (this) Effect(Fresh());
@@ -307,11 +311,7 @@ void Effect::initialize(u8 bindFlags, wld::chr::ChrHandle chr, const char* bone,
     m_SoundSignalTarget->m_IsActive = true;
 }
 
-}  // namespace eft
-
-namespace eft {
-
-/** Sets the scale of every emitter (wld::chr::Chr::updateHit turns effects with this and the next two). */
+/** Sets the scale of every emitter. */
 void Effect::setScale(f32 x, f32 y, f32 z) {
     for (u32 i = 0; i < static_cast<u32>(m_EmitterCount); i++) {
         Emitter* emitter = getEmitter(i);
@@ -344,14 +344,10 @@ void Effect::setRotateY(f32 y) {
     }
 }
 
-}  // namespace eft
-
-namespace eft {
-
 namespace {
 
 /** A vector with the three floats of `value` and 0 in w. */
-// FAKE: z goes in as an integer, as in the original.
+// FAKE: z is read as an integer.
 inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
     nn::util::Vector3fType vector;
     vector._v = vcombine_f32(vld1_f32(&value.x),
@@ -409,7 +405,10 @@ __attribute__((always_inline)) inline void Effect::addEmitter(Emitter* emitter) 
     g_Manager->m_Categories.back()->m_Emitters.push_back(*emitter);
 }
 
-/** Creates the effect's vfx or model emitter and its second emitter with `drawObj`. */
+/**
+ * Creates the effect's first emitter in the scene `drawObj`: the emitter set its data names or, without one,
+ * its model. When the model's file is not loaded, an emitter without particles stands in.
+ */
 Emitter* Effect::createEmitter(void* drawObj) {
     gfx::SceneObj* scene = static_cast<gfx::SceneObj*>(drawObj);
     Emitter* emitter;

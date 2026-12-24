@@ -37,14 +37,18 @@ class StartInfo;
 /** The play states of VoiceBase::m_State. */
 enum VoiceState {
     VOICE_STATE_NONE,
-    // Made; checks whether its stream data is cached (1), waits for its data (2), starts (3).
+    // Made: next, its data is asked for.
     VOICE_STATE_CREATED,
+    // Waits for its data.
     VOICE_STATE_LOADING,
+    // Its data is there: next, it is handed to the back end.
     VOICE_STATE_STARTING,
-    // Started; waits for the back end to play (4), plays (5), plays to the end (6).
+    // Waits until the back end is ready to play it.
     VOICE_STATE_STARTED,
+    // Waits for Start and for its delay.
     VOICE_STATE_PREPARED,
     VOICE_STATE_PLAYING,
+    // The last two are never set.
     VOICE_STATE_STOPPING,
     VOICE_STATE_STOPPED,
 };
@@ -64,8 +68,8 @@ class VoiceBase : public Obj, public Param, public HandlePtr {
 public:
     /**
      * A per-voice switch of the back end, read with BaseNX's switches: on routes the voice to the
-     * switch's bus; fixed keeps that routing while the switch is off (VoiceBuffer::m_Options[0]
-     * names the fixed one, m_Options[1] the one turned on).
+     * switch's bus; fixed keeps that routing while the switch is off (the data's OPTION_FIXED_SEND
+     * names the fixed one, OPTION_SEND_ON the one turned on).
      */
     struct Switch {
         bool m_Fixed;
@@ -163,7 +167,7 @@ public:
     // Switches 0-2 send to the aux buses, 3 and 4 to the first two sub mix buses; the voices of
     // snd::EnvBGM and the battle music turn switch 2 on.
     Switch m_Switches[5];  // 0x989
-    // Whether it takes its position from the actor's velocity path.
+    // Whether it also takes the actor's position for the surround sound (Manager::UpdateSurround). Never set.
     bool m_UseSurroundPos;  // 0x993
     u32 m_PlayFlags;     // 0x994
     // The back end's user parameter, the one it was asked for and the one it has (-1: none).
@@ -263,7 +267,7 @@ public:
     virtual bool IsPaused() const;
     /**
      * The volume of the voice's child `index` (a layer of a sequence voice; a plain voice is its
-     * own child 0), and a handle to it (slots 32-34).
+     * own child 0), and a handle to it.
      */
     virtual void SetChildVolume(f32 vol, f32 fade, u32 index);
     virtual f32 GetChildVolume(u32 index);
@@ -275,7 +279,7 @@ public:
     /** Whether the sound has looped since it started. */
     virtual bool HasLooped();
     /** Forgets that the sound has looped. */
-    virtual void UpdatePlayState();
+    virtual void ResetLooped();
     /** Whether the sound's data loops. */
     virtual bool IsLoop();
     /** How loud the back end plays it now. */
@@ -318,10 +322,10 @@ public:
     static void PrintStartError(s32 result, const char* name);
     /** The distance at which its volume falls below 1%. */
     f32 CalcMaxDistance();
-    /** Whether the data names a trigger set or an action set, and whether its Doppler effect applies. */
+    /** Whether the data names a trigger set or an action set, and whether a sound signal follows the voice. */
     bool HasTriggerSet();
     bool HasActionSet();
-    bool IsUseDoppler();
+    bool HasSoundSignal();
 
     /**
      * Stops through the envelope's release over `time` ms; once the release is shorter than the
@@ -353,9 +357,9 @@ public:
     void UpdatePositionVolume(Actor* actor);
     /** Whether it has stopped. */
     bool IsStopped();
-    /** Whether it plays (has started), or plays to the end. */
-    bool IsPlaying();
-    bool IsStopping();
+    /** Whether it still waits for its delay or its start, and whether it has begun to play. */
+    bool IsWaiting();
+    bool HasStarted();
     /**
      * Param's silence, mute and pause volumes, unless the voice is stopping or its envelope is
      * releasing.

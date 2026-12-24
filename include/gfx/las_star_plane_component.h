@@ -17,6 +17,7 @@
 
 namespace gfx {
 
+/** Animates the star planes of a model. */
 class LasStarPlaneComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.
@@ -46,12 +47,13 @@ public:
     ~LasStarPlaneComponent() override;
     /** Writes the emission table and the frame of every plane while "C1" plays. */
     void calc() override;
-    /** Binds the plane's texture and constants for variant 0. */
+    /**
+     * Binds the plane's texture and constants for the draws with the material's own shader
+     * (MODEL_SHADER_BASE).
+     */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    /**
-     * Plays "C1" and samples the planes' emission over its frames (called by DefaultObj::_createComponents).
-     */
+    /** Plays "C1" and samples the planes' emission over its frames. */
     void initialize(models::DefaultObj* model);
     /** Adds shape `shapeIndex` as a plane. */
     void addShape(s32 shapeIndex);

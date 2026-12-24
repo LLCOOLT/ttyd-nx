@@ -62,11 +62,12 @@ static inline bool InBattle(Puni* puni) {
     return g_PuniSystem->m_Attack == PUNI_MODEALL_ATTACK && puni->m_Number < DUMMY_NUM;
 }
 
-/** How much a frame the push grows by (inc) and slows by (dec), for the Jabbies and their enemies. */
+/** How much stronger the push of the wind gets each frame, for a Puni or a Jabbi. */
 static inline f32 WindInc(Puni* puni) {
     return (puni->m_Flags & PUNI_FLAG_Mikata) ? PUNI_WIND_INC_XZSPEED : TOGE_WIND_INC_XZSPEED;
 }
 
+/** How much weaker the push of the wind gets each frame, for a Puni or a Jabbi. */
 static inline f32 WindDec(Puni* puni) {
     return (puni->m_Flags & PUNI_FLAG_Mikata) ? PUNI_WIND_DEC_XZSPEED : TOGE_WIND_DEC_XZSPEED;
 }

@@ -33,10 +33,7 @@ public:
         COMMAND_POP = 3,
     };
 
-    /**
-     * An aggregate: `new Command()` zeroes the whole object (its padding too) before the
-     * member initializers run.
-     */
+    /** One thing for the load thread to do. */
     struct Command {
         s32 type = COMMAND_LOAD_ITEM;
         // The item and its archive (COMMAND_LOAD_ITEM).
@@ -44,11 +41,7 @@ public:
         s32 archive = 0;
         // Updates to skip before it runs.
         s32 wait = 0;
-        /**
-         * The group file (COMMAND_LOAD_GROUP) or the level (COMMAND_PUSH, COMMAND_POP): 128
-         * characters, then the terminator byte, which only the value-initialisation clears;
-         * LoadItem, PushLevel and PopLevel store it again, LoadGroup does not.
-         */
+        // The group file (COMMAND_LOAD_GROUP) or the level (COMMAND_PUSH, COMMAND_POP), and the zero at its end.
         char name[COMMAND_NAME_LENGTH - 1] = {};
         char nameEnd;
     };
@@ -81,7 +74,7 @@ public:
                 }
             }
         };
-        // FAKE: always_inline: the game has a copy at every use.
+        // FAKE: always_inline: the original has a copy at every use.
         __attribute__((always_inline))
         Level() : heapLevelInit(heapLevel), zero256(loadFlags), data(), sizes(), fileCountInit(fileCount) {}
 
@@ -109,7 +102,7 @@ public:
     /** Runs the queued requests; whether none are left. */
     void Update();
     bool IsDone();
-    /** Queues a push of the level `name` unless it is pushed, and a pop back to it if it is. */
+    /** Ask for a new level of the sound heap named `name` (unless there is one), or for its end. */
     void Push(const char* name);
     void PushLevel(const char* name);
     void Pop(const char* name);

@@ -63,7 +63,10 @@ public:
         uint64_t fileSize = 0xffffffffffffffff;
         const void* address = nullptr;
     };
-    /** Its 3D parameters (0xc bytes), and the release part of its sound info. */
+    /**
+     * How a sound gets quieter with the distance: for each unit distance the volume is multiplied by decayRatio
+     * (decayCurve 1) or falls by 1 - decayRatio.
+     */
     struct Sound3DInfo {
         uint32_t flags;
         float decayRatio;
@@ -74,27 +77,17 @@ public:
     struct SoundInfo {
         uint8_t pad_00[0x20];
     };
-    /**
-     * The envelope release of a sound: `release` is the factor per frame and `isExponential` its
-     * curve (1: multiplied, else subtracted).
-     */
-    struct ReleaseInfo {
-        uint32_t pad_00;
-        float release;
-        uint8_t isExponential;
-        uint8_t pad_09[7];
-    };
 
     /**
-     * The id of the item `label`; the file of an item and that file's info; the state of an item's
-     * group (2: loaded); the item's sound info and release.
+     * The id of the item `label`; the file of an item and that file's info; the kind of a sound (SoundType); a
+     * sound's info and how it gets quieter with the distance.
      */
     ItemId GetItemId(const char* label) const;
     uint32_t GetItemFileId(ItemId id) const;
     bool detail_ReadFileInfo(uint32_t fileId, FileInfo* info) const;
-    int32_t GetGroupState(ItemId id) const;
+    int32_t GetSoundType(ItemId id) const;
     bool ReadSoundInfo(SoundInfo* info, ItemId id) const;
-    bool ReadReleaseInfo(ReleaseInfo* info, ItemId id) const;
+    bool ReadSound3DInfo(Sound3DInfo* info, ItemId id) const;
     /**
      * The label of an item; a user parameter of a sound; a stream sound's parameters, from the
      * archive or its parameters hook (the back end's StartInfoNX::Params).
@@ -230,7 +223,6 @@ public:
 
     uint8_t pad_08[0x310 - 0x08];
 };
-
 
 namespace detail {
 /** The heap a sound heap keeps its data in. */
@@ -406,7 +398,6 @@ public:
     uint8_t pad_f8[0x100 - 0xf8];
 };
 static_assert(sizeof(SubMix) == 0x100, "SubMix size");
-
 
 /**
  * A frame's profile of the sound system (0xfa8 bytes), and the reader that keeps the last 32

@@ -135,7 +135,7 @@ public:
         delete[] m_Sorted;
     }
 
-    // FAKE: always_inline, for InitializeVoiceData: it only changes places on the stack.
+    // FAKE: always_inline: the original has a copy in InitializeVoiceData.
     __attribute__((always_inline)) void Sort() { Sort(m_Sorted, m_Count); }
 
     // Sorts the first `count` entries of an index.
@@ -170,7 +170,8 @@ public:
     }
 
     // Adds `data` as `name` unless an entry already has the name.
-    __attribute__((always_inline)) void Add(const char* name, T* data) {  // FAKE: always_inline: the game has a copy in each Add* function.
+    // FAKE: always_inline: the original has a copy in each Add* function.
+    __attribute__((always_inline)) void Add(const char* name, T* data) {
         if (Get(name) != nullptr) {
             return;
         }
@@ -186,7 +187,7 @@ public:
 }  // namespace fnd
 }  // namespace snd
 
-// FAKE: the int table's virtual functions are defined in src/wld/btl/data/data.cpp, where the game has them.
+// FAKE: the int table's virtual functions are defined in src/wld/btl/data/data.cpp, where the original has them.
 #ifndef SND_STRING_FIND_DEFINE_INT
 extern template class snd::fnd::StringFind<s32>;
 extern template class snd::fnd::StringFindSearchData<s32>;

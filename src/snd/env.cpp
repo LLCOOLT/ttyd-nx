@@ -104,6 +104,7 @@ inline void PlaceElementSets(Env::Element*& element, const fnd::Vec3& listener) 
 
 }  // namespace
 
+/** Makes room for the groups, the elements and their places. */
 Env::Env()
     : m_Current(nullptr), m_CurrentSub(nullptr), m_Last(nullptr), m_LastSub(nullptr), m_ForceStop(false) {
     m_PosAlloc.Setup(256);
@@ -111,6 +112,7 @@ Env::Env()
     m_GroupAlloc.Initialize(4);
 }
 
+/** Stops every group and frees its elements. */
 Env::~Env() {
     for (Group* group : m_Groups) {
         StopGroup(group, 0.0f, false);
@@ -136,7 +138,10 @@ Env::~Env() {
     m_GroupAlloc.Finalize();
 }
 
-/** Stops every group or kills its voices, and forgets the current sounds. */
+/**
+ * Stops the sounds of every group over `fade` milliseconds. Voices the next room may go on with are kept playing unless
+ * `force`.
+ */
 void Env::Stop(f32 fade, bool force) {
     for (Group* group : m_Groups) {
         StopGroup(group, fade, force);
@@ -147,13 +152,14 @@ void Env::Stop(f32 fade, bool force) {
 
 namespace env {
 
-/** The library's Env: created, destroyed. */
+/** Makes the library's player of environment sounds. */
 Env* Create() {
     Env* env = new Env();
     s_Instance = env;
     return env;
 }
 
+/** Deletes the library's player of environment sounds. */
 void Destroy() {
     delete s_Instance;
     s_Instance = nullptr;
@@ -180,7 +186,7 @@ void Env::Update() {
     }
 }
 
-/** Starts a played group once the listener is placed, and updates the elements of a group. */
+/** Starts the elements of a group once the listener has been placed, then updates them. */
 void Env::StartGroup(Group* group) {
     if (!group->m_Starting) {
         return;
@@ -503,7 +509,7 @@ void Env::UpdateGroup(Group* group) {
     }
 }
 
-/** Adds the group `name`, removes it, removes them all. */
+/** Adds an empty group called `name`, unless there is one. */
 void Env::AddGroup(const char* name) {
     if (FindGroup(name) != nullptr) {
         return;
@@ -526,7 +532,10 @@ void Env::RemoveGroup(const char* name) {
     }
 }
 
-/** Stops or kills the elements of a group and frees them. */
+/**
+ * Stops the sounds of a group over `fade` milliseconds and frees its elements. Voices the next room may go on with are
+ * kept playing unless `force`.
+ */
 void Env::StopGroup(Group* group, f32 fade, bool force) {
     for (Element*& element : group->m_Elements) {
         if (!force) {
@@ -542,6 +551,7 @@ void Env::StopGroup(Group* group, f32 fade, bool force) {
     ClearGroup(group);
 }
 
+/** Stops and removes every group, and forgets the last sounds. */
 void Env::RemoveAllGroups() {
     while (m_Groups.size() != 0) {
         RemoveGroup(m_Groups.back()->m_Name);
@@ -550,14 +560,16 @@ void Env::RemoveAllGroups() {
     m_LastSub = nullptr;
 }
 
-/** Plays `data` in a group, or in the group `name`. */
+/**
+ * Plays the environment sounds `data` in a group, taking over the voices that both the old and the
+ * new ones have.
+ */
 void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
     if (group == nullptr) {
         return;
     }
-    // FAKE: the playing data is read through its neighbour ((&m_Current)[1] is
-    // m_CurrentSub, (&m_CurrentSub)[-1] is m_Current), so the read and the store do not share one
-    // address.
+    // FAKE: the playing data is read through the member next to it: (&m_Current)[1] is m_CurrentSub, and
+    // (&m_CurrentSub)[-1] is m_Current.
     if (strcmp(group->m_Name, GROUP_FIELD_SUB) == 0) {
         const data::EnvData* current = (&m_Current)[1];
         if (current != nullptr && strcmp(current->name, data->name) == 0) {
@@ -591,7 +603,7 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
         element->m_Manual = elementData.m_Manual;
         for (s32 j = 0; j < 32; j++) {
             const data::EnvPosData& posData = elementData.m_Pos[j];
-            if (posData.m_Type == 0) {
+            if (posData.m_Type == POS_NONE) {
                 continue;
             }
             Pos* pos = m_PosAlloc.Create(posData.m_Type,
@@ -618,6 +630,7 @@ void Env::PlayGroup(Group* group, const data::EnvData* data, f32 fade) {
     m_ForceStop = false;
 }
 
+/** Plays the environment sounds `data` in the group called `name`. */
 void Env::Play(const char* name, const data::EnvData* data, f32 fade) {
     Group* group = FindGroup(name);
     if (group == nullptr) {
@@ -841,6 +854,7 @@ void Env::ClearGroup(Group* group) {
     group->m_Elements.shrink_to_fit();
 }
 
+/** Ends the sounds of every group at once. Voices are kept for the next room unless `force`. */
 void Env::Kill(bool force) {
     for (Group* group : m_Groups) {
         KillGroup(group, force);
@@ -849,6 +863,7 @@ void Env::Kill(bool force) {
     m_CurrentSub = nullptr;
 }
 
+/** Ends the sounds of a group at once. Voices are kept for the next room unless `force`. */
 void Env::KillGroup(Group* group, bool force) {
     for (Element*& element : group->m_Elements) {
         if (!force) {
@@ -876,7 +891,7 @@ void Env::Resume() {
     }
 }
 
-/** The element `name` of every group. */
+/** Stops the element called `name` in every group. */
 void Env::StopElement(const char* name, f32 fade) {
     for (Group* group : m_Groups) {
         for (Element*& element : group->m_Elements) {
@@ -892,6 +907,7 @@ void Env::StopElement(const char* name, f32 fade) {
     }
 }
 
+/** Starts the element called `name` again after StopElement. */
 void Env::PlayElement(const char* name) {
     Handle listener = Manager::GetInstance()->GetListenerHandle(-1);
     if (!listener.isValid()) {
@@ -1028,10 +1044,7 @@ void Env::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& ou
 
 namespace env {
 
-/**
- * Environment sounds (snd::Env): the group of flag `flag_name`, its sub-group, stopping (`force`
- * skips the release), elements by name.
- */
+/** Plays the environment sounds `flag_name` in the field's group. */
 void Play(const char* flag_name, f32 fade) {
     Env* env = s_Instance;
     if (const data::EnvData* data = data::GetEnvData(flag_name)) {
@@ -1051,14 +1064,17 @@ void PlaySub(const char* flag_name) {
     }
 }
 
+/** Stops the environment sounds. With `force`, none is kept playing for the next room. */
 void Stop(f32 fade, bool force) {
     s_Instance->Stop(fade, force);
 }
 
+/** Plays the environment sounds again that played last. */
 void Resume() {
     s_Instance->Resume();
 }
 
+/** Turns the environment sounds down to `rate` of their volume. */
 void Silent(f32 rate, f32 fade) {
     Env* env = s_Instance;
     for (Env::Group* group : env->m_Groups) {
@@ -1070,14 +1086,20 @@ void Silent(f32 rate, f32 fade) {
     }
 }
 
+/**
+ * Starts the element `name` of the environment sounds again after StopElement. The fade is not
+ * used.
+ */
 void PlayElement(const char* name, f32 fade) {
     s_Instance->PlayElement(name);
 }
 
+/** Stops the element `name` of the environment sounds until PlayElement. */
 void StopElement(const char* name, f32 fade) {
     s_Instance->StopElement(name, fade);
 }
 
+/** Has the sounds of this room stop for good at the next change instead of being kept. */
 void ForceStopRequest() {
     s_Instance->m_ForceStop = true;
 }

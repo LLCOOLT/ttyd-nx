@@ -7,7 +7,7 @@ namespace fld {
 namespace mobj {
 namespace state {
 
-Zombie::Zombie(const char* name, s32 id) : State(name, id) {}
+Zombie::Zombie(const char* name, s32 id) : MobjState(name, id) {}
 
 void Zombie::enter(Mobj* mobj) {}
 

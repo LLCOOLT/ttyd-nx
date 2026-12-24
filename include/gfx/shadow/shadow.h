@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::shadow::Shadow (RTTI: the lambda `gfx::shadow::Shadow::initialize(int, int, bool, bool,
-// bool)::$_0`): a depth map a shadow is drawn into, the light's view of it and the states it is
-// drawn with. gfx::DepthShadowObj keeps one per cascade. Member names are invented.
+// gfx::shadow::Shadow: a depth map a shadow is drawn into, the light's view of it and the states it is drawn
+// with. gfx::DepthShadowObj keeps one per cascade. Member names are invented.
 
 #include <functional>
 #include <memory>
@@ -27,12 +26,13 @@ class Shader;
 
 namespace shadow {
 
-/** One edge of a clipped body (0x20 bytes; only its size is known). */
+/** One edge of a clipped body. Only its size is known. */
 struct Edge {
     nn::util::Vector3fType m_Points[2];
 };
 static_assert(sizeof(Edge) == 0x20, "Edge layout");
 
+/** A depth map that a shadow is drawn into, and the light's view of it. */
 class Shadow : public Finalizer {
 public:
     // FAKE: noinline, so that it stays a call.
@@ -51,7 +51,7 @@ public:
 
     /**
      * The constants of m_Params (constant buffer 2 of the vertex and pixel stages). Only what initialize
-     * writes is mapped;
+     * writes has a name.
      */
     struct Params {
         Params() {
@@ -89,12 +89,11 @@ public:
     /**
      * Works out the light's view and projection for this frame (a light space perspective shadow map unless
      * the shadow is number 3), the view-projection into `viewProj`, the corners and planes of the light's
-     * volume (m_Vectors, m_RenderView), and writes the matrices to m_Params. What DepthShadowObj::calc
-     * passes: the camera's view and projection matrices, its eye followed by its direction, the light's
-     * direction, the distances the cascades cover (see DepthShadowObj::calc), and its CasterVolume. The label
-     * is the older, invented name of the row in data/functions.csv.
+     * volume (m_Vectors, m_RenderView), and writes the matrices to m_Params. It is given the camera's view
+     * and projection matrices, the camera's eye followed by its direction, the light's direction, the
+     * distances the cascades cover and DepthShadowObj's CasterVolume.
      */
-    // FAKE: declared with the symbol name of the original as an asm label.
+    // FAKE: declared with another symbol name.
     void calcMatrices(const nn::util::MatrixRowMajor4x3fType& cameraView,
                       const nn::util::MatrixRowMajor4x4fType& cameraProjection, const nn::util::Vector3fType& eye,
                       const nn::util::Vector4fType& lightDir, const f32* range,

@@ -1,3 +1,6 @@
+// fs::Manager: the loading threads, the list of open files, the RAM disk with copies of files, and the preloading of the
+// maps Mario may walk to next.
+
 #include "fs/manager.h"
 
 #include <stdarg.h>
@@ -48,15 +51,16 @@ const AlignmentRule s_AlignmentRules[] = {
 
 }  // namespace
 
-// FAKE: no_destroy: nothing destroys it at the end of the program.
+// FAKE: no_destroy: the original doesn't destroy it at the end of the program.
 [[clang::no_destroy]] Memory g_Memory;
 
-/** nn::fs's own work memory comes from the default heap. */
+/** Gives nn::fs its own work memory, from the default heap. */
 static void* FsAllocate(size_t size) { return ::operator new(size); }
 
+/** Frees nn::fs's work memory. */
 static void FsDeallocate(void* address, size_t) { ::operator delete(address); }
 
-/** The three loading threads. */
+/** The three loading threads: each loads the files it is sent and passes on those that need the main thread. */
 static void LoadThreadMain(void* argument) {
     Manager* manager = static_cast<Manager*>(argument);
     uintptr_t message;
@@ -71,7 +75,7 @@ static void LoadThreadMain(void* argument) {
     }
 }
 
-/** The low-priority loading thread. */
+/** The low-priority loading thread, which does the same for the files that are preloaded. */
 static void BackgroundLoadThreadMain(void* argument) {
     Manager* manager = static_cast<Manager*>(argument);
     nn::fs::SetPriorityOnCurrentThread(nn::fs::Priority_Low);
@@ -221,7 +225,7 @@ void Manager::updateSetup() {
     }
 }
 
-/** Records a cache copy. */
+/** Records a copy that was written to the RAM disk. */
 void Manager::addCacheEntry(CacheEntry::Info& info) { m_CacheList.emplace_back(info); }
 
 /** Writes `<path>.zst` to `out`. */
@@ -232,7 +236,7 @@ void MakeZstPath(char* out, const char* path) {
 
 /** Whether `<path>.zst` exists on disk, for CacheFile's loading task. */
 bool CacheExistsZst(const char* path) {
-    // FAKE: the entry type gets 8 bytes on the stack.
+    // FAKE: the entry type gets 8 bytes, as in the original.
     u64 typeStorage;
     nn::fs::DirectoryEntryType& type = *reinterpret_cast<nn::fs::DirectoryEntryType*>(&typeStorage);
     char zstPath[FilePath::LENGTH];
@@ -270,8 +274,8 @@ bool Manager::exists(const char* name) {
 }
 
 /**
- * Loads `name` ahead of use into a fs::CacheFile on the low-priority loading thread, unless it is
- * already open. preLoadFileDecomped makes a fs::DecompedCacheFile.
+ * Loads `name` ahead of use on the low-priority loading thread, unless it is open already, so that a copy of it is on
+ * the RAM disk; `callback` runs once it is loaded.
  */
 void Manager::preLoadFile(const char* name, const std::function<void(CacheFile*)>& callback, nn::MemoryResource* memory) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
@@ -287,10 +291,7 @@ void Manager::preLoadFile(const char* name, const std::function<void(CacheFile*)
     }
 }
 
-/**
- * Asks the loading thread for a cache file that holds decompressed data, unless it is there already;
- * `callback` gets it.
- */
+/** The same as preLoadFile, but the copy on the RAM disk is decompressed. */
 void Manager::preLoadFileDecomped(const char* name, const std::function<void(CacheFile*)>& callback,
                                   nn::MemoryResource* memory) {
     std::lock_guard<nn::os::Mutex> lock(m_FileMutex);
@@ -371,18 +372,16 @@ size_t Manager::getAlignment(const char* name) {
     return 0x10;
 }
 
-
 }  // namespace fs
 
-// Kept (possibly original): instantiates the string sort and unique of the map preload, which main keeps out
-// of line; the preload below would inline them.
+// Kept (possibly original): instantiates the string sort and unique of the map preload, which the original calls; the
+// preload below would have copies of them.
 template std::string* std::unique<std::string*, std::__equal_to<std::string, std::string> >(
     std::string*, std::string*, std::__equal_to<std::string, std::string>);
 template void std::__sort<std::__less<std::string, std::string>&, std::string*>(
     std::string*, std::string*, std::__less<std::string, std::string>&);
 
 namespace fs {
-
 
 namespace {
 
@@ -422,8 +421,9 @@ static void SortUnique(std::vector<std::string>& paths) {
 }
 
 /**
- * Loads the files of the map `name` ahead of use: its object placements (`dispos`), its script
- * (`script`), decompressed or not (`decomped`).
+ * Loads the files of the map `name` ahead of use: its model, textures, effects and data modules, with `dispos` also the
+ * models of the objects and NPCs placed on it, with `script` its scripts. `decomped` keeps the copies on the RAM disk
+ * decompressed.
  */
 void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped) {
     const wld::fld::gmap::MapData* map = wld::fld::gmap::FindMapData(name, "");
@@ -431,9 +431,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
         return;
     }
 
-    // Formats the path and preloads the file. The two arms' std::function temporaries, bound to
-    // preLoadFile's reference, share one slot below the va_list copy. `path` is declared after
-    // va_start: its lifetime start between the va_list's and va_start reorders the va_list stores.
+    // Formats the path and preloads the file.
     auto load = [decomped, this](const char* format, ...) {
         va_list args;
         va_start(args, format);
@@ -520,7 +518,8 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
     load("contents:/effect/particle/%s.ptcl", map->m_CourseId);
     load("contents:/effect/particle/%s.bfres", map->m_CourseId);
 
-    // The models the map's objects use.
+    // The models the map's objects use. Up to the event STG0_02 the ships and the sky of the course "aaa" have the
+    // model of a marker instead.
     auto loadMobjModels = [load](CacheFile* file) {
         ElfFile* elf = g_Manager->openNow<ElfFile>(file->m_Path.getName(), &g_Memory);
         const s32* numPtr =
@@ -573,7 +572,7 @@ void Manager::preLoad(const char* name, bool dispos, bool script, bool decomped)
             load(it->c_str());
         }
     };
-    // The models the map's NPCs use.
+    // The models the map's NPCs use; none in the course "aaa" up to the event STG0_02.
     auto loadNpcModels = [load](CacheFile* file) {
         bool skip = false;
         {

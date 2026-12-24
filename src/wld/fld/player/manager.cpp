@@ -98,22 +98,12 @@ inline math::Vec3 EdgeCross(const math::Vec3& a, const math::Vec3& b) {
 #include "player_local.h"
 #include "global/c_collision_scene.h"
 #include "dbg/draw_manager.h"
-#include "gfx/cam/viewproj.h"
-#include "gfx/grass_draw_obj.h"
 #include "nn/util/util_Color.h"
-#include "wld/base/model.h"
 #include "gfx/lct/locator.h"
-#include "wld/fld/col/manager.h"
-#include "math/angle.h"
 #include "wld/res/manager.h"
-#include "wld/cam/manager.h"
-#include "collision/hit/relay_point.h"
-#include "math/interp.h"
-#include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
 #include "wld/fld/player/hammer.h"
 #include <limits>
-#include "player_local.h"
 
 namespace wld {
 namespace fld {
@@ -284,7 +274,7 @@ inline __attribute__((always_inline)) void SetWalkAnime(Player* player, bool inl
         } else {
             player->changeAnime("歩き", 0, 0.0f, false, false);
         }
-        player->m_SubModel->setMode(0);
+        player->m_SubModel->setMode(SubModel::MODE_SLIT);
         player->m_SubModel->setAnime("歩き", true);
         return;
     }
@@ -341,7 +331,7 @@ void Jump::enter(Player* player) {
     }
 
     if (player->m_Pera->m_Type == chr::PERA_SLIT) {
-        player->m_SubModel->setMode(0);
+        player->m_SubModel->setMode(SubModel::MODE_SLIT);
         player->m_SubModel->setAnime("ジャンプ", true);
     }
 
@@ -501,7 +491,7 @@ void Jump::enter(Player* player) {
                 break;
             }
         }
-    } else if (pouch::g_PouchData->side == 2) {
+    } else if (pouch::g_PouchData->side == pouch::SIDE_KOOPA) {
         player->playSE("V_KPA_Jump", 1.0f, 0.0f);
     } else if (player->m_Pera->m_Type == chr::PERA_ROLL) {
     } else if (player->m_Pera->m_Type == chr::PERA_DOT) {
@@ -805,7 +795,7 @@ void Run::enter(Player* player) {
                         : "走り前後";
                 player->changeAnime(anime, 0, 0.0f, false, false);
             }
-            player->m_SubModel->setMode(0);
+            player->m_SubModel->setMode(SubModel::MODE_SLIT);
             player->m_SubModel->setAnime("走り", true);
         } else {
             if (player->isYoshiRide()) {
@@ -831,7 +821,6 @@ void Run::enter(Player* player) {
     m_TurnTime = 0.0f;
     m_Dir = dir;
 }
-
 
 /** Runs by the stick: the animation, the speed and the next state. */
 void Run::update(Player* player) {
@@ -941,8 +930,8 @@ void Run::update(Player* player) {
 void Stay::enter(Player* player) {
     // Back from the ship mode without an immediate end: the partner comes back (again, when it
     // is hidden or still saying goodbye).
-    if (player->m_SystemCtrl->shipModeEnded) {
-        player->m_SystemCtrl->shipModeEnded = false;
+    if (player->m_SystemCtrl->partyHelloPending) {
+        player->m_SystemCtrl->partyHelloPending = false;
         if (!player->m_SystemCtrl->immediateEnd) {
             party::Party* party = fld::g_Manager->m_PartyManager->m_Following;
             if (party != nullptr && (!party->isVisible() || Player::isRunning(player->m_PartyByeEvent))) {
@@ -980,7 +969,7 @@ void Stay::enter(Player* player) {
             m_AnimeWait = 4;
         } else {
             player->changeAnime("静止", 0, 0.0f, false, false);
-            player->m_SubModel->setMode(0);
+            player->m_SubModel->setMode(SubModel::MODE_SLIT);
             player->m_SubModel->setAnime("静止", true);
         }
         g_MoveWork.slitStopCount = 2;
@@ -1024,7 +1013,6 @@ void Stay::enter(Player* player) {
             m_DangerTime = 0.0f;
         }
     }
-    // Main re-reads the paper type here and compares it with 1 (the duct mode), not the dot mode.
     if (player->m_Pera->m_Type == chr::PERA_DUCT) {
         m_DangerTime = -1.0f;
     }
@@ -1133,7 +1121,7 @@ void Stay::update(Player* player) {
     if (m_AnimeWait > 0 && --m_AnimeWait == 0) {
         if (player->m_Pera->m_Type == chr::PERA_SLIT) {
             player->changeAnime("静止", 0, 0.0f, false, false);
-            player->m_SubModel->setMode(0);
+            player->m_SubModel->setMode(SubModel::MODE_SLIT);
             player->m_SubModel->setAnime("静止", true);
         } else if (player->isYoshiRide()) {
             player->changeAnime("静止", 0, 0.0f, false, false);
@@ -1310,7 +1298,7 @@ void PlayerKey::update(Player* player) {
                 keys.mask = mask & ~KEY_MENU;
             } else if (player->isState(STATE_PLANE_MODE) &&
                        static_cast<state::PlaneMode*>(player->m_StateManager->m_States[STATE_PLANE_MODE].get())
-                               ->m_Step == state::PLANE_STEP_SHORTCUT) {
+                               ->m_Step == state::PLANE_STEP_FLY) {
                 keys.mask = mask & ~(KEYS_SHORTCUT | KEY_QUICK_MENU | KEY_MENU);
             }
         } else if (!player->isFree() || (player->m_Flags->event & (EVENT_FIELD_STOP | EVENT_ITEMGET | EVENT_EVENT | EVENT_TALK | EVENT_EXIT | EVENT_ENTER)) != 0 ||
@@ -1443,7 +1431,7 @@ void Manager::drawDebugName() {
                 if (!chr->m_ModelLoads.m_Model->m_Visible) {
                     state += "Hide";
                 }
-                if (chr->isCheckToHitMapLower() && !chr->isDrawn()) {
+                if (chr->isCheckToHitMapLower() && !chr->isGrounded()) {
                     if (state != "") {
                         state += ", ";
                     }
@@ -1488,7 +1476,7 @@ PlayerHandle Manager::entry() {
 
 PlayerHandle Manager::getPlayer() {
     chr::Chr* chr = &m_ChrList.front();
-    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+    const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
     const chr::ChrType* target = Player::GetStaticType();
     Player* player = static_cast<Player*>(chr);
     if (type != target) {
@@ -1573,7 +1561,7 @@ Player* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         if (std::strcmp(chr.m_Name, name) == 0) {
             // The character's type node, then its bases, until Player's.
-            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getChrType());
             const chr::ChrType* target = Player::GetStaticType();
             if (type != target) {
                 do {
@@ -1644,23 +1632,23 @@ inline Manager::Manager(cam::RoadData* road)
 
 namespace state {
 
-Idle::Idle(const char* name, s32 id) : State(name, id) {}
+Idle::Idle(const char* name, s32 id) : PlayerState(name, id) {}
 
-Init::Init(const char* name, s32 id) : State(name, id) {}
+Init::Init(const char* name, s32 id) : PlayerState(name, id) {}
 
-Jump::Jump(const char* name, s32 id) : State(name, id) {}
+Jump::Jump(const char* name, s32 id) : PlayerState(name, id) {}
 
-KnockBack::KnockBack(const char* name, s32 id) : State(name, id) {}
+KnockBack::KnockBack(const char* name, s32 id) : PlayerState(name, id) {}
 
-Ototo::Ototo(const char* name, s32 id) : State(name, id) {}
+Ototo::Ototo(const char* name, s32 id) : PlayerState(name, id) {}
 
-Stay::Stay(const char* name, s32 id) : State(name, id) {}
+Stay::Stay(const char* name, s32 id) : PlayerState(name, id) {}
 
-Run::Run(const char* name, s32 id) : State(name, id) {}
+Run::Run(const char* name, s32 id) : PlayerState(name, id) {}
 
-Stop::Stop(const char* name, s32 id) : State(name, id) {}
+Stop::Stop(const char* name, s32 id) : PlayerState(name, id) {}
 
-Walk::Walk(const char* name, s32 id) : State(name, id) {}
+Walk::Walk(const char* name, s32 id) : PlayerState(name, id) {}
 
 void Stop::postCollision(Player* player) {
     if (player->isOnGround()) {

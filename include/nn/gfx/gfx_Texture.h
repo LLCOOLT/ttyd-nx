@@ -293,7 +293,7 @@ public:
     /** The size and the alignment of the memory a texture described by `info` needs. */
     static size_t CalculateMipDataSize(TDevice<TTarget>* device, const TextureInfo& info);
     static size_t CalculateMipDataAlignment(TDevice<TTarget>* device, const TextureInfo& info);
-    /** Both at once (invented name, NAME_PROVENANCE.md). */
+    /** Both at once (invented name, docs/NAME_PROVENANCE.md). */
     static void CalculateMipDataSizeAndAlignment(size_t* size, size_t* alignment, TDevice<TTarget>* device,
                                                  const TextureInfo& info);
 
@@ -446,7 +446,7 @@ public:
      * Builds the file's memory pool, textures and views on `device`, and destroys them (only
      * inlined copies exist).
      */
-    // FAKE: always_inline: the game has a copy at every use.
+    // FAKE: always_inline: the original has a copy at every use.
     __attribute__((always_inline)) void Initialize(TDevice<DefaultApi>* device) {
         {
             MemoryPoolInfo info = {};
@@ -513,7 +513,7 @@ public:
     ResTexture* GetResTexture(int index) const { return m_pTextureArray[index]; }
     const g3d::ResDic* GetTextureDic() const { return m_pTextureDic; }
     /** The index of the texture called `name`, or -1. */
-    // FAKE: always_inline: main inlines it into every caller.
+    // FAKE: always_inline: the original has a copy at every use.
     __attribute__((always_inline)) int FindTextureIndex(const char* name) const {
         return m_pTextureDic->FindIndex(name);
     }

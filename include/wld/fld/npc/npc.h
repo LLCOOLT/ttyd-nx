@@ -116,6 +116,7 @@ const s32 ACTION_TYPE_COUNT = 20;  // with ACTION_TYPE_EVENT_WAIT
 
 // The run control bit of an action's script context (Npc::m_ActionRunCtrl): the system flags in effect hold the
 // contexts of the bits they cover (GetRunCtrl in src/main_loop.cpp).
+const s32 ACTION_RUN_CTRL_LEVEL1 = 0x1;    // held by every system flag, as the next one
 const s32 ACTION_RUN_CTRL_ENEMY = 0x4;     // held by every system flag
 const s32 ACTION_RUN_CTRL_NPC = 0x8;       // goes on through SYSTEM_FLAG_STOP only
 const s32 ACTION_RUN_CTRL_DEFAULT = 0x10;  // goes on through doors and events too; for the exits and the escape
@@ -434,8 +435,9 @@ bool IsBlocked(const Npc* npc, const player::Player* player);
 bool IsAccessedByPlayer(const Npc* npc, const player::Player* player);
 /** Whether the NPC's access is offered for talking, in this frame and the last. */
 bool IsTalkOffered(const Npc* npc);
-/** Whether an enemy finds `player` in its search area and view, and whether it has lost him. */
+/** Whether an enemy finds `player`: he can be fought, stands in its chase area and is in its view. */
 bool IsFindPlayer(const Npc* npc, const player::Player* player);
+/** Whether an enemy has lost `player`: he hides or is safe, or he is neither seen nor in the chase area. */
 bool IsLostPlayer(const Npc* npc, const player::Player* player);
 
 /**
@@ -457,10 +459,10 @@ public:
     static const chr::ChrType* GetStaticType() { return chr::StaticChrType<Npc, chr::Chr>(); }
 
     ~Npc() override;
-    void* getDefaultParam() override;  // The type node (GetStaticType)
+    void* getChrType() override;  // The type node (GetStaticType)
     void onUpdateBegin() override;   // empty
     void updateBefore() override;
-    void updateChildren() override;
+    void updateModel() override;
     const char* getId() override;
     void show() override;
     void hide() override;
@@ -472,9 +474,13 @@ public:
     bool isCheckToHitMapLower() override;
     bool isCheckToHitMapSide() override;
 
+    /** Gives every action the function that the NPC's own script has for it. */
     void resetSwitch();
+    /** The same for the action `actionType` alone. */
     void resetSwitch(s32 actionType);
+    /** switchAll with the namespace of the "npc_init" function that runs now, else of the running function. */
     void switchAll();
+    /** Gives every action the function that the namespace `nameSpace` of the running script has for it. */
     void switchAll(const char* nameSpace);
     bool isPreEntry();
     void forceRunPreEntry();
@@ -484,6 +490,7 @@ public:
     /** Sets the talk event to the function `name` of `script`. */
     void setTalkEvent(const char* name, const as::ScriptHandle& script);
     void endEvent();
+    /** Makes the NPC leave the field for `reason` (EXIT_REASON_*); the two attacks have a state of their own. */
     void changeStateExit(s32 reason);
     /**
      * Changes to the state `id`; unless `force`, not away from the dead state, and only kept for later while
@@ -591,11 +598,11 @@ public:
     void setBattleSetIdDirect(std::string battleSetId);
 
     Npc(Manager* manager);
-    void updateVisibility() override;         // slot 3
-    void updateMove() override;               // slot 5
-    void updateHit() override;                // slot 6
-    void setHitSize(const math::Vec3& size) override;  // slot 46
-    void setSeparateHammerHit(bool enable) override;   // slot 47
+    void update() override;
+    void updateMove() override;
+    void updateHit() override;
+    void setHitSize(const math::Vec3& size) override;
+    void setSeparateHammerHit(bool enable) override;
     /** Sets the NPC up from its entry record: data, model, scripts and actions. */
     void entry(const EntryData* data);
     /** Picks one of the battle sets listed for a "/" battle set id by weight. */
@@ -611,13 +618,14 @@ public:
     /** Makes child a child of this NPC. */
     void addChild(Npc* child);
 
-    /** Defined in src/wld/fld/npc/npc.cpp; the game has no out-of-line copies. */
+    /** The members of the same names, set by the scripts (the npc natives called like them). */
     void setEnemyItem(bool set);
     void setDeleteOnEscaped(bool isDelete);
     void setDeleteOnDefeat(bool isDelete);
     void setNoAttentionTalking(bool noAttention);
     void setDisableEventWait(bool disable);
     void setUrouroMoving(bool flg);
+    /** Whether a trace ends the prowl: the opposite of m_TraceProwlContinue. */
     void setTraceProwlEnd(bool inProwlEnd);
 
     // The animation, motion and direction kept by pushActionPrev (0xf30).
@@ -703,7 +711,7 @@ public:
     s32 m_ActionRunCtrl;          // 0x22a8: the run control of the actions' contexts (ACTION_RUN_CTRL_*)
     s32 m_ExitReason;             // 0x22ac (EXIT_REASON_*)
     s32 m_EventStateType;  // 0x22b0: the beginEvent kind while an event runs (EVENT_STATE_*)
-    s32 m_TalkablePhase;          // 0x22b4: 0 on entering Talkable, then 1 and 2 as its update follows the player
+    s32 m_TalkablePhase;          // 0x22b4: the step of the Talkable state (TALKABLE_PHASE_* in state/talkable.cpp)
     s32 reserved_22b8;            // 0x22b8: a copy of NpcData::reserved_50
     s32 reserved_22bc;            // 0x22bc: a copy of NpcData::reserved_54
     f32 m_WalkMoveSpeed;          // 0x22c0
@@ -711,7 +719,8 @@ public:
     f32 m_FallSpeed;              // 0x22c8: of updateFreeFall, 0 on the ground
     s32 reserved_22cc;            // 0x22cc: only the constructor touches it (-1)
     s32 m_ActionFlags;            // 0x22d0 (NPC_ACTION_*)
-    u32 reserved_22d4;            // 0x22d4: only the constructor touches it. Guess: hit places, an old default of m_ReactionFlags
+    // 0x22d4: only the constructor touches it. Guess: hit places, an old default of m_ReactionFlags.
+    u32 reserved_22d4;
     u16 m_MapCheckFlags;  // 0x22d8 (MAP_CHECK_*)
     u8 pad_22da[0x22e0 - 0x22da];
     gmap::Gmap* m_Gmap;  // 0x22e0
@@ -725,7 +734,8 @@ public:
     bool m_ProwlDisabled;         // 0x2332
     bool m_AreaEncountDisabled;   // 0x2333
     bool m_VehicleHornFindDisabled;  // 0x2334
-    bool m_ChaseEnded;            // 0x2335: set as FindPlayer's postCollision sends the NPC back, cleared when FindPlayer starts
+    // 0x2335: set as FindPlayer's postCollision sends the NPC back, cleared when FindPlayer starts
+    bool m_ChaseEnded;
     bool m_DisableEventWait;      // 0x2336
     bool m_UrouroMoving;          // 0x2337
     bool m_GrassInfluence;        // 0x2338

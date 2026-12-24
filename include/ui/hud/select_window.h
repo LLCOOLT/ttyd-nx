@@ -93,7 +93,7 @@ struct SelectWork {
     u16 flags;
     u8 pad_2[2];
     // SELECT_STEP_*; the scripts add one to it at SELECT_STEP_HOLD to have the window closed.
-    s32 closeRequests;
+    s32 step;
     s32 cursor;
     s32 top;  // 0xc: the first row shown
     math::Vec2 cursorPos;  // 0x10
@@ -115,7 +115,7 @@ struct SelectWork {
     math::Vec3 rowPos;   // 0x9b0: where the cursor points at the second row shown
     f32 rowHeight;       // 0x9c0
     bool hasLayout;      // 0x9c4: whether basePos and rowPos have been read
-    bool allowCancel;    // 0x9c5: whether pressing B cancels the window
+    bool closesOnDecide;  // 0x9c5: the window closes by itself after the choice; else the script closes it
     u8 pad_9c6[0x9c8 - 0x9c6];
     // The window's kind, an index into s_UISelectWindowData, as the script passed it.
     SelectValue kind;  // 0x9c8
@@ -126,12 +126,14 @@ static_assert(offsetof(SelectWork::Item, value) == 0x4, "SelectWork::Item layout
 /** Empties the work of a selection window, its kind the integer 0. */
 void ResetSelectWork(SelectWork* work);
 
-const u16 WORK_ADD_ITEM = 0x100;    // the list starts with the work's addItem
-const u16 WORK_DECIDED = 0x1000;    // the window is done
-const u16 WORK_CANCELLED = 0x2000;  // with no choice
-const u16 WORK_CLOSED = 0x4000;
-const u16 WORK_PRESS_Y = 0x8000;
-/** SelectWork::closeRequests: the steps of the window (SelectMain in selector.cpp). */
+/** SelectWork::flags. */
+const u16 WORK_CAN_CANCEL = 0x100;  // B cancels the window (every window sets it)
+const u16 WORK_DECIDED = 0x1000;    // the player has chosen or cancelled
+const u16 WORK_CANCELLED = 0x2000;  // it was cancelled
+const u16 WORK_CLOSED = 0x4000;     // the window has gone
+const u16 WORK_PRESS_Y = 0x8000;    // the choice was made with Y
+
+/** SelectWork::step: the steps of the window (SelectMain in selector.cpp). */
 const s32 SELECT_STEP_OPEN = 0;
 const s32 SELECT_STEP_BUILD = 1;  // waits for the layouts, then brings the window in
 const s32 SELECT_STEP_PLACE = 2;
@@ -139,17 +141,18 @@ const s32 SELECT_STEP_WAIT_IN = 3;
 const s32 SELECT_STEP_SHOW_CURSOR = 4;
 const s32 SELECT_STEP_SELECT = 5;  // the player chooses
 const s32 SELECT_STEP_DECIDED = 6;
-const s32 SELECT_STEP_HOLD = 7;  // stays open for the script, unless the window can be cancelled
+const s32 SELECT_STEP_HOLD = 7;  // stays open for the script, unless closesOnDecide is set
 const s32 SELECT_STEP_CLOSE = 8;
 const s32 SELECT_STEP_END = 9;
+
 /** SelectWork::Item::flags. */
 const u16 ITEM_GRAY = 0x1;      // the icon is gray
 const u16 ITEM_DISABLED = 0x2;  // plays the Disable animations
 const u16 ITEM_UNSELECTABLE = 0x3;  // both: the row cannot be chosen (setSelectable)
 const u16 ITEM_STAT_MAX = 0x4;  // Mario's stat is at its highest already
-const u16 ITEM_EQUIPPED = 0x8;  // a badge that is worn; nothing reads it
-const u16 ITEM_CHECKED = 0x10;
-const u16 ITEM_CHECKED_MANY = 0x20;
+const u16 ITEM_EQUIPPED = 0x8;  // a badge that is worn
+const u16 ITEM_CHECKED = 0x10;  // the row has a check mark
+const u16 ITEM_CHECKED_MANY = 0x20;  // or the mark for several of the item
 const u16 ITEM_ORDERED = 0x40;  // the request being worked on ("Order_On")
 
 /** The kinds of select window (script constants window::WINMGR_SELECT_*). */
@@ -183,6 +186,22 @@ const s32 WINMGR_SELECT_MODE_QUEST = 26;
 const s32 WINMGR_SELECT_MODE_ACMASTER = 27;
 const s32 WINMGR_SELECT_BADGE_DISCARD = 28;
 
+/** SelectWindow::m_BuildStep. */
+const s32 SELECT_BUILD_LOAD = 0;   // the layouts load
+const s32 SELECT_BUILD_IDLE = 1;   // ready, no window is open
+const s32 SELECT_BUILD_ROWS = 2;   // the rows are given their look
+const s32 SELECT_BUILD_OPEN = 3;
+const s32 SELECT_BUILD_CLOSE = 4;  // the closing animation plays
+
+/** SelectWindow::m_EraseRequest: the steps of taking an item out of the open list. */
+const s32 SELECT_ERASE_NONE = 0;
+const s32 SELECT_ERASE_START = 1;
+const s32 SELECT_ERASE_WAIT_ANIM = 2;  // the row's animation plays
+const s32 SELECT_ERASE_REMOVE = 3;
+const s32 SELECT_ERASE_CLOSE_UP = 4;   // the rows below move up
+const s32 SELECT_ERASE_END = 5;
+
+/** The window that lets the player choose an item, a partner or another entry of a list. */
 class SelectWindow : public Item {
 public:
     explicit SelectWindow(Manager* manager);
@@ -228,23 +247,23 @@ public:
     // Loads the window layout of kind `kind`.
     void buildWindow(s32 kind);
 
-    s32 m_Price;
+    s32 m_Price;   // 0x60: the price of the row chosen (setSelectValue)
     s32 m_NeedBp;  // 0x64: the badge's BP (setSelectValue)
     u8 pad_68[0x70 - 0x68];
     SelectWork m_WorkData;  // 0x70: what m_Work points at
     // (the work is 0x9e0 bytes: Vec3 aligns it to 16, so it ends at 0xa50)
     SelectWork* m_Work;
-    s32 m_EraseRequest;  // 0xa58: set by ItemSelectIndex_Erase, cleared once the item is gone
+    s32 m_EraseRequest;  // 0xa58: SELECT_ERASE_*, set by ItemSelectIndex_Erase
     s32 m_EraseCount;    // 0xa5c: the frames left of the rows closing up over the erased item
     s32 m_EraseIndex;  // 0xa60: the item to erase
     s32 m_ShowLine;    // 0xa64: shows the line under the title (Wdw_Select_Item_Line_On)
-    s32 m_Arg;
+    s32 m_Arg;         // 0xa68: a number from the script (window::SelectWindowSetArg)
     u8 pad_a6c[0xa70 - 0xa6c];
     std::string m_ArgTitle;  // 0xa70: setArgTitle's title
     SceneNode* m_Node;     // 0xa88: "SelectWindow"
     Layer m_Layer;         // 0xa90
     Layer m_WindowLayer;   // 0xbf0: the window buildWindow sets up (Wdw_Select_Item_Key, ...)
-    s32 m_BuildStep;       // 0xd50: cleared with m_Prepared when the window's kind changes
+    s32 m_BuildStep;       // 0xd50: SELECT_BUILD_*; back to the first when the window's kind changes
 };
 
 /**

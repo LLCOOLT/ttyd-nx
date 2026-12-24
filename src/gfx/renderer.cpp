@@ -59,7 +59,7 @@ const s32 EXTRA_SLOT_EFFECT_OTHER = 20;
 namespace {
 
 /** Gives `compare` back as it is. */
-// FAKE: a template that does nothing; it keeps the numbering of the file's lambdas.
+// FAKE: a template that does nothing; it keeps the numbers the compiler gives the lambdas of this file.
 template <class F>
 auto MakeCompare(F&& compare) {
     return static_cast<F&&>(compare);
@@ -76,11 +76,11 @@ struct LightProbesLoadedArg {
     std::string m_Name;  // 0x38
 };
 
-/** The blends of RenderParamsBlend::calc, by member type. */
+/** A number at `rate` (0 to 1) between `from` and `to`. */
 f32 Lerp(f32 from, f32 to, f32 rate) {
     return from + rate * (to - from);
 }
-/** A vector the same way, lane by lane. */
+/** A vector at `rate` between `from` and `to`. */
 float32x4_t VectorLerp(float32x4_t from, float32x4_t to, f32 rate) {
     return vaddq_f32(from, vmulq_n_f32(vsubq_f32(to, from), rate));
 }
@@ -165,7 +165,7 @@ __attribute__((always_inline)) inline void ExchangeString(ParamArchive& archive,
     }
 }
 
-/** False without a property or a table. */
+/** Takes the last directory off the archive's prefix. False without a property or a table. */
 // FAKE: an invented function: ParamArchive::popPrefix with other reads, which the exchange before it already
 // did.
 inline bool PopLastPrefix(ParamArchive& archive) {
@@ -450,7 +450,10 @@ void Renderer::remove(const char* name) {
                     m_Entries.end());
 }
 
-/** Loads the light probe of `params` (or the default one). */
+/**
+ * Loads the light probes of the place of `params`; for the "default" category without a place, the default
+ * ones.
+ */
 void Renderer::applyLightProbe(const RenderParamsEntry& params) {
     const char* name;
     if (params.m_Place[0] != '\0') {
@@ -472,20 +475,20 @@ void Renderer::applyLightProbe(const RenderParamsEntry& params) {
     m_LightProbeName.assign(name);
 }
 
-/** Gives the "Environment" object the cube maps of `params`. */
+/** Gives the "Environment" object the cube maps `params` names. */
 void Renderer::applyIblTextures(const RenderParams& params) {
     EnvObj* env = find<EnvObj>("Environment");
     if (env == nullptr) {
         return;
     }
     if (params.m_IblNameSpec[0] != '\0') {
-        env->loadCubeMap(params.m_IblNameSpec, 0);
+        env->loadCubeMap(params.m_IblNameSpec, EnvObj::IBL_SPECULAR);
     }
     if (params.m_IblNameDiff[0] != '\0') {
-        env->loadCubeMap(params.m_IblNameDiff, 1);
+        env->loadCubeMap(params.m_IblNameDiff, EnvObj::IBL_DIFFUSE);
     }
     if (params.m_IblNameMetal[0] != '\0') {
-        env->loadCubeMap(params.m_IblNameMetal, 2);
+        env->loadCubeMap(params.m_IblNameMetal, EnvObj::IBL_METAL);
     }
 }
 
@@ -493,8 +496,8 @@ void Renderer::applyIblTextures(const RenderParams& params) {
 void Renderer::sendEvent(s32 event, const void* arg) {
     bool sendToTarget = false;
     switch (event) {
-    case EVENT_RESET_LIGHT_CAST_SHADOW:
-        m_LightCastShadowMode = 0;
+    case EVENT_RESET_SCRIPT_SETTINGS:
+        m_LightCastShadowMode = LIGHT_CAST_SHADOW_PLAYER;
         break;
     case EVENT_LIGHT_PROBES_LOADED: {
         // The baked sun of the probes just loaded becomes the "Bake Sun Info" light.
@@ -553,7 +556,7 @@ void Renderer::destroyLightGroup(const std::shared_ptr<LightGroup>& group) {
                         m_LightGroups.end());
 }
 
-/** Whether `sphere` (and `aabb`) can be seen from pass `pass`. */
+/** Whether `sphere` is in the view of `pass`; for the cull sphere's pass, whether the two spheres touch. */
 bool Renderer::isVisible(u64 pass, const nn::g3d::Sphere& sphere) const {
     if (pass == PASS_CULL_SPHERE) {
         f32 radius = sphere.radius + m_CullSphere.radius;
@@ -563,7 +566,7 @@ bool Renderer::isVisible(u64 pass, const nn::g3d::Sphere& sphere) const {
     return m_Views[pass].TestIntersection(sphere);
 }
 
-/** Whether a box is in the view of `pass`; for the cull sphere's pass, whether the sphere touches it. */
+/** Whether `aabb` is in the view of `pass`; for the cull sphere's pass, whether `sphere` touches that one. */
 bool Renderer::isVisible(u64 pass, const nn::g3d::Aabb& aabb, const nn::g3d::Sphere& sphere) const {
     if (pass == PASS_CULL_SPHERE) {
         f32 radius = sphere.radius + m_CullSphere.radius;
@@ -596,7 +599,8 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     if (material.IsBlockBufferValid()) {
         size_t size = material.GetMaterialBlockSize();
         s32 current = buffer.m_Current;
-        // FAKE: FAKE_BARRIER has no effect; it decides which value is kept in which register.
+        // FAKE: FAKE_BARRIER has no effect on what the code does; it settles the order the values are handled
+        // in.
         FAKE_BARRIER();
         FAKE_BARRIER();
         FAKE_BARRIER();
@@ -623,7 +627,7 @@ void Renderer::bindMaterialBlock(CommandBuffer& buffer, const nn::g3d::MaterialO
     commands.SetConstantBuffer(4, nn::gfx::ShaderStage_Pixel, address, size);
 }
 
-/** Reads the depth prepass flags of `id` from the "optimization" archive. */
+/** Reads the flags of `id` (OPTIMIZATION_*) from the "optimization" settings. */
 void Renderer::loadOptimization(const std::string& id) {
     m_OptimizationId = id;
     if (m_OptimizationId.empty()) {
@@ -643,7 +647,7 @@ void Renderer::loadOptimization(const std::string& id) {
     scope.archive.m_Property = nullptr;
     scope.archive.m_Table = nullptr;
     scope.archive.m_IsReading = false;
-    m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
+    m_OptimizationFlags = m_OptimizationFlags >> 32 << 32;
     const char* longPtr = nullptr;
     memcpy(&longPtr, reinterpret_cast<const u8*>(&m_OptimizationId) + 16, sizeof(longPtr));
     scope.kind = scene::StartupData::KIND_OTHER;
@@ -661,12 +665,12 @@ void Renderer::loadOptimization(const std::string& id) {
             archive.m_IsReading = true;
         }
     }();
-    m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
+    m_OptimizationFlags = m_OptimizationFlags >> 32 << 32;
     if (scope.property != nullptr) {
         u32 flags = 0;
         const char* key = isLong ? longPtr : reinterpret_cast<const char*>(&m_OptimizationId) + 1;
         archive.exchange(key, &flags, 0);
-        m_DepthPrepassFlags = flags;
+        m_OptimizationFlags = flags;
     }
     scope.name.~basic_string();
 }
@@ -690,9 +694,9 @@ void Renderer::startup() {
         files.clear();
     }
     m_ManualSunEnable = true;
-    m_StartupFlags[0] = false;
-    m_StartupFlags[1] = false;
-    m_StartupFlags[2] = false;
+    reserved_24a[0] = false;
+    reserved_24a[1] = false;
+    reserved_24a[2] = false;
     m_SavedEnvParams.reset();
     m_OptimizationId.clear();
     m_SavedOptimizationId.clear();
@@ -729,7 +733,10 @@ void Renderer::setSubSettingPlaceState(std::string place, s32 state) {
     }
 }
 
-/** The scope's property and name from the startup data; the archive reads or writes it. */
+/**
+ * Looks the settings `id` up in the start-up data and connects the archive of `scope` to them: to read them
+ * with `immediate`, else to write them.
+ */
 template <typename Scope>
 static inline void FindProperty(Scope& scope, const char* id, size_t length, bool immediate) {
     std::string& name = scope.name;
@@ -933,7 +940,10 @@ std::string Renderer::getSubRenderParamsName() const {
     return "Undefined";
 }
 
-/** Sets how far the sub render parameters `id` are blended in. */
+/**
+ * Mixes the sub render parameters `id` into the current ones by `rate` (0 to 1). At 1 they become the current
+ * ones, unless `noFinish` is set.
+ */
 bool Renderer::changeSubRenderParamsDirect(const std::string& id, f32 rate, bool noFinish) {
     bool loaded = m_HasRenderParams;
     if (loaded) {
@@ -985,7 +995,7 @@ bool Renderer::changeSubRenderParamsByPlace(std::string place, f32 sec) {
     return false;
 }
 
-/** Switches the grid light probe to `id`. */
+/** Switches the light probes to `id` and the baked sun to their colour. */
 void Renderer::changeGridLightProbe(const char* id, size_t length) {
     if (!m_HasRenderParams) {
         return;
@@ -1011,8 +1021,11 @@ void Renderer::changeGridLightProbe(const char* id, size_t length) {
     m_BakeSunLight.m_Handle.setColor(color);
 }
 
-/** Drops the parameters a "begin other render params" set. */
-void Renderer::clearOtherRenderParams() {
+/**
+ * Keeps a copy of the render parameters in use, before others are loaded for a while; endOtherRenderParams
+ * puts it back. One level only: what an earlier call kept is put back first.
+ */
+void Renderer::saveRenderParams() {
     if (!m_HasRenderParams) {
         return;
     }
@@ -1038,13 +1051,13 @@ void Renderer::clearOtherRenderParams() {
     probes->m_Depth = std::min(probes->m_Depth + 1, 1);
 }
 
-/** A call of changeSubRenderParams. */
+/** Switches `renderer` to the sub render parameters `category` at once. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) static inline void ChangeSubParams(Renderer* renderer, const char* category) {
     renderer->changeSubRenderParams(std::string(category), 0.0f, 1, 0);
 }
 
-/** Ends BeginOtherRenderParams. */
+/** Puts back the render parameters that saveRenderParams kept, with their light probes. */
 void Renderer::endOtherRenderParams() {
     if (!m_HasRenderParams || m_SavedOptimizationId.empty()) {
         return;
@@ -1122,15 +1135,15 @@ void Renderer::endOtherRenderParams() {
  */
 u8 Renderer::isDrawnAt(const Entry& entry) const {
     u8 drawn = !entry.m_Obj->isHidden();
-    s32 mask = m_Manager->m_StartupMask;
+    s32 mask = m_Manager->m_DrawMask;
     s32 priority = entry.m_Priority;
-    if ((mask & 1) == 0) {
+    if ((mask & Manager::DRAW_MASK_SCENES) == 0) {
         drawn = static_cast<u32>(priority - 0x20) > 0x6f && drawn;
     }
-    if ((mask & 2) == 0) {
+    if ((mask & Manager::DRAW_MASK_2D) == 0) {
         drawn = priority < 0xe0 ? drawn : priority > 0xef && drawn;
     }
-    if (!m_StartupSwitches[1] && priority >= 0x70) {
+    if (!m_EnablesPostEffects && priority >= 0x70) {
         if (priority >= 0x80) {
             if (priority >= 0x90) {
                 if (priority >= 0xa0) {
@@ -1200,8 +1213,9 @@ void Renderer::draw(CommandBuffer& buffer) {
         commands.SetTextureAndSampler(i, nn::gfx::ShaderStage_Compute, texture, sampler);
     }
 
-    u64 prepassFlags = m_DepthPrepassFlags;
-    u64 prepassMask = m_Manager->m_IsDocked ? 1 : 2;
+    u64 prepassFlags = m_OptimizationFlags;
+    u64 prepassMask =
+        m_Manager->m_IsDocked ? OPTIMIZATION_DEPTH_FIRST_DOCKED : OPTIMIZATION_DEPTH_FIRST_HANDHELD;
     bool parallel = (prepassMask & prepassFlags) == 0;
     bool threaded = (m_Manager->m_UpdateFlags & UPDATE_DRAWS_AS_TASKS) != 0;
     parallel = threaded && parallel;
@@ -1275,15 +1289,15 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
             archive.m_IsReading = true;
             m_ManualSunEnable = true;
             m_DynamicShadowEnable = true;
-            m_StartupFlags[0] = false;
-            m_StartupFlags[1] = false;
-            m_StartupFlags[2] = false;
+            reserved_24a[0] = false;
+            reserved_24a[1] = false;
+            reserved_24a[2] = false;
             m_EnablesAfterReflection = true;
             m_AfterReflectionSsrImageShading = true;
-            m_AfterReflectionCategories[0] = true;
-            m_AfterReflectionCategories[1] = true;
-            m_AfterReflectionCategories[2] = false;
-            m_AfterReflectionCategories[3] = true;
+            m_AfterReflectionCategories[AFTER_REFLECTION_PLAYER] = true;
+            m_AfterReflectionCategories[AFTER_REFLECTION_NPC] = true;
+            m_AfterReflectionCategories[AFTER_REFLECTION_ITEM] = false;
+            m_AfterReflectionCategories[AFTER_REFLECTION_OTHER] = true;
             for (s32 i = 0; i < 4; i++) {
                 m_SpecularGroupIntensity[i] = 1.0f;
             }
@@ -1313,10 +1327,18 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     archive.exchange("enable", &m_EnablesAfterReflection, m_EnablesAfterReflection);
     archive.exchange("ssrImageShading", &m_AfterReflectionSsrImageShading, m_AfterReflectionSsrImageShading);
     archive.pushItemPrefix("category");
-    archive.exchange("player", &m_AfterReflectionCategories[0], m_AfterReflectionCategories[0]);
-    archive.exchange("npc", &m_AfterReflectionCategories[1], m_AfterReflectionCategories[1]);
-    archive.exchange("item", &m_AfterReflectionCategories[2], m_AfterReflectionCategories[2]);
-    archive.exchange("other", &m_AfterReflectionCategories[3], m_AfterReflectionCategories[3]);
+    archive.exchange("player",
+                     &m_AfterReflectionCategories[AFTER_REFLECTION_PLAYER],
+                     m_AfterReflectionCategories[AFTER_REFLECTION_PLAYER]);
+    archive.exchange("npc",
+                     &m_AfterReflectionCategories[AFTER_REFLECTION_NPC],
+                     m_AfterReflectionCategories[AFTER_REFLECTION_NPC]);
+    archive.exchange("item",
+                     &m_AfterReflectionCategories[AFTER_REFLECTION_ITEM],
+                     m_AfterReflectionCategories[AFTER_REFLECTION_ITEM]);
+    archive.exchange("other",
+                     &m_AfterReflectionCategories[AFTER_REFLECTION_OTHER],
+                     m_AfterReflectionCategories[AFTER_REFLECTION_OTHER]);
     archive.popPrefix();
     archive.popPrefix();
 
@@ -1341,7 +1363,7 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
         archive.exchange("darkFrameEnable", &m_EnablesDarkFlame, true);
     }
     if (reset) {
-        m_ProbeFollowFlags = followFlag & 7;
+        m_ProbeFollowFlags = followFlag & (PROBE_FOLLOW_X | PROBE_FOLLOW_Y | PROBE_FOLLOW_Z);
         m_ProbeFollowMode = followChannel;
         m_LightProbeBaseOffset = nn::util::Vector3f::ConstantZero;
     }
@@ -1374,31 +1396,35 @@ void Renderer::exchangeEnvParams(fs::ArchiveProperties::Property* property, bool
     archive.popPrefix();
 }
 
-/** Blends one member for RenderParamsBlend::calc, by the member's type. */
+/** Blends a number for RenderParamsBlend::calc. */
 struct Blend {
     void operator()(f32 RenderParams::*m) const {
         m_Blend->*m = Lerp(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
 };
+/** Blends an angle in degrees the short way round. */
 struct BlendAngle {
     void operator()(f32 RenderParams::*m) const {
         m_Blend->*m = LerpAngle(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
 };
+/** Blends a whole number. */
 struct BlendInt {
     void operator()(s32 RenderParams::*m) const {
         m_Blend->*m = LerpInt(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
 };
+/** Blends a switch: on unless the blend is exactly 0. */
 struct BlendBool {
     void operator()(bool RenderParams::*m) const {
         m_Blend->*m = LerpBool(m_Blend->m_From->*m, m_Blend->m_To->*m, m_Blend->m_Rate);
     }
     RenderParamsBlend* m_Blend;
 };
+/** Blends a vector or a colour. */
 struct BlendVector {
     template <class T>
     void operator()(T RenderParams::*m) const {
@@ -1406,6 +1432,7 @@ struct BlendVector {
     }
     RenderParamsBlend* m_Blend;
 };
+/** Has no effect. */
 // FAKE: stores a vector's own value back, which has no effect; the number of stores in the function decides
 // how it is compiled.
 struct Restore {
@@ -1435,7 +1462,8 @@ const RenderParams* RenderParamsBlend::calc(bool dipIndirect) {
     }
     BLEND_VECTOR(&RenderParams::m_BakeSunIntensityMultiplier)
     BLEND_VECTOR(&RenderParams::m_GlobalLightColor)
-    restore(&RenderParams::m_GlobalLightColor, m_GlobalLightColor._v);  // FAKE: no effect (see Restore)
+    // FAKE: no effect, see Restore.
+    restore(&RenderParams::m_GlobalLightColor, m_GlobalLightColor._v);
     blendAngle(&RenderParams::m_GlobalLightAzimuth);
     blend(&RenderParams::m_GlobalLightAltitude);
     BLEND_VECTOR(&RenderParams::m_GlobalLightAmbient)
@@ -1610,7 +1638,7 @@ bool Renderer::loadRenderParams(const std::string& id, bool withOptimization, bo
         return false;
     }
     // The low half holds the depth prepass flags of the set (loadOptimization).
-    m_DepthPrepassFlags = m_DepthPrepassFlags >> 32 << 32;
+    m_OptimizationFlags = m_OptimizationFlags >> 32 << 32;
     if (withOptimization) {
         loadOptimization(id);
     }
@@ -1725,7 +1753,7 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     FAKE_VALUE(reflectionObj);
     ReflectionObj* reflection = reinterpret_cast<ReflectionObj*>(reflectionObj);
     ExponentialFog* fog = find<ExponentialFog>("ExponentialFog");
-    // FAKE: as the ReflectionObj above.
+    // FAKE: FAKE_VALUE has no effect, and the pointer's type is unknown.
     FoundObj* peraObj = reinterpret_cast<FoundObj*>(find<PeraObjShadow>("PeraObjShadow"));
     FAKE_VALUE(peraObj);
     PeraObjShadow* peraObjShadow = reinterpret_cast<PeraObjShadow*>(peraObj);
@@ -1773,10 +1801,10 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     // The after-reflection scene: the "ar/" keys override the room's "after_ref" settings.
     Sync(fetch, values.m_ArEnable, m_EnablesAfterReflection);
     Sync(fetch, values.m_ArEnableSsrImageShading, m_AfterReflectionSsrImageShading);
-    Sync(fetch, values.m_ArCategoryPlayer, m_AfterReflectionCategories[0]);
-    Sync(fetch, values.m_ArCategoryNpc, m_AfterReflectionCategories[1]);
-    Sync(fetch, values.m_ArCategoryItem, m_AfterReflectionCategories[2]);
-    Sync(fetch, values.m_ArCategoryOther, m_AfterReflectionCategories[3]);
+    Sync(fetch, values.m_ArCategoryPlayer, m_AfterReflectionCategories[AFTER_REFLECTION_PLAYER]);
+    Sync(fetch, values.m_ArCategoryNpc, m_AfterReflectionCategories[AFTER_REFLECTION_NPC]);
+    Sync(fetch, values.m_ArCategoryItem, m_AfterReflectionCategories[AFTER_REFLECTION_ITEM]);
+    Sync(fetch, values.m_ArCategoryOther, m_AfterReflectionCategories[AFTER_REFLECTION_OTHER]);
     // The distance and height fog; "expFog_visible" shows or hides the fog object.
     if (fog != nullptr) {
         ExponentialFog::Params& fogParams = fog->m_Params;
@@ -1994,9 +2022,9 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
         values.m_HighLuminanceIntensity = env->m_HighLuminanceIntensity;
         values.m_HighLuminanceBufferLevel = env->m_HighLuminanceBufferLevel;
         values.m_AoMixAlbedo = env->m_AoMixAlbedo;
-        CopyName(values.m_IblNameSpec, env->m_IblNames[0].c_str());
-        CopyName(values.m_IblNameDiff, env->m_IblNames[1].c_str());
-        CopyName(values.m_IblNameMetal, env->m_IblNames[2].c_str());
+        CopyName(values.m_IblNameSpec, env->m_IblNames[EnvObj::IBL_SPECULAR].c_str());
+        CopyName(values.m_IblNameDiff, env->m_IblNames[EnvObj::IBL_DIFFUSE].c_str());
+        CopyName(values.m_IblNameMetal, env->m_IblNames[EnvObj::IBL_METAL].c_str());
     }
     if (clearProbes) {
         memset(values.m_SubProbe, 0, sizeof(values.m_SubProbe));
@@ -2015,11 +2043,8 @@ void Renderer::applyRenderParams(const RenderParams& params, bool fetch, bool cl
     }
 }
 
-/**
- * Reads the scene's exposure bias when there is an environment. FAKE: `hasEnv` says the same as `env`; it
- * keeps the two tests apart.
- */
-// FAKE: `hasEnv` repeats `env`: the caller's null test stays a flag of its own.
+/** Reads the scene's exposure bias when there is an environment. */
+// FAKE: `hasEnv` says the same as `env`; it keeps the two tests apart.
 static inline f32 ReadExposureBias(f32 bias, const EnvObj* env, bool hasEnv) {
     if (hasEnv) {
         bias = env->m_AppliedExposureBias;
@@ -2116,7 +2141,8 @@ void Renderer::calc() {
     if ((m_Manager->m_UpdateFlags & UPDATE_AS_TASKS) != 0) {
         TaskManager* tasks = g_TaskManager;
         for (Entry& entry : m_Entries) {
-            if (entry.m_Obj->isHidden() || entry.m_Obj->m_IsPaused || entry.m_Obj->m_UpdateMode == 2) {
+            if (entry.m_Obj->isHidden() || entry.m_Obj->m_IsPaused ||
+                entry.m_Obj->m_UpdateMode == RenderObj::UPDATE_MODE_NONE) {
                 continue;
             }
             entry.m_Obj->m_IsUpdateDone = false;
@@ -2137,13 +2163,13 @@ void Renderer::calc() {
     // FAKE: the reference has no effect on the result.
     nn::util::Vector3fType& followPosition = m_ProbeFollowPosition;
     math::Vec3 follow;
-    if ((m_ProbeFollowFlags & 1) != 0) {
+    if ((m_ProbeFollowFlags & PROBE_FOLLOW_X) != 0) {
         follow.set_x(vgetq_lane_f32(followPosition._v, 0));
     }
-    if ((m_ProbeFollowFlags & 2) != 0) {
+    if ((m_ProbeFollowFlags & PROBE_FOLLOW_Y) != 0) {
         follow.set_y(vgetq_lane_f32(followPosition._v, 1));
     }
-    if ((m_ProbeFollowFlags & 4) != 0) {
+    if ((m_ProbeFollowFlags & PROBE_FOLLOW_Z) != 0) {
         follow.set_z(vgetq_lane_f32(followPosition._v, 2));
     }
     {

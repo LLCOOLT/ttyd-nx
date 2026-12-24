@@ -99,7 +99,8 @@ public:
     /**
      * get() for as::Manager's script loaders (the name is invented).
      */
-    // FAKE: a second form of get() that casts the pointer before the null test, which only changes registers.
+    // FAKE: a second form of get() that casts the pointer before the null test, which only changes how the compiler
+    // keeps the pointer.
     T* lookup() const {
         if (m_Index == HandlePtr::INVALID_INDEX) {
             return nullptr;
@@ -164,7 +165,7 @@ public:
 /**
  * A new handle to the object `handle` names: `H(handle.get())`.
  */
-// FAKE: written out with an empty asm, so that all failed tests end in one place. Used where the game has them so.
+// FAKE: written out with an empty asm, so that all failed tests end in one place. Used where the original has them so.
 template <class H>
 inline H Retake(const H& handle) {
     H result;
@@ -178,7 +179,8 @@ inline H Retake(const H& handle) {
             return result;
         }
     }
-    FAKE_BARRIER();  // FAKE: see above
+    // FAKE: keeps the failed tests in one place (see above).
+    FAKE_BARRIER();
     result.m_Ptr = ptr;
     return result;
 }

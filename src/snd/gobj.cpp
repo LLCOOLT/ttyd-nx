@@ -46,26 +46,13 @@ static inline void ClearCrushState(Gobj::Entry& entry) {
     memset(&entry.m_Crushed, 0, 8);
 }
 
-/**
- * Plays the sound `format` names for `entry` ("SE_<name>_Touch") at `pos`, in the sound group of
- * its kind.
- */
-static inline void PlayEntrySound(const Gobj::Entry& entry, const char* format, const math::Vec3& pos) {
-    char name[0x100];
-    const char* group;
-    if (entry.m_Kind == Gobj::KIND_WHEAT) {
-        group = "wheat";
-    } else if (entry.m_Kind == Gobj::KIND_GRASS) {
-        group = "grass";
-    } else {
-        group = "flower";
+// Plays the sound that `format` names for `entry` ("SE_%s_Touch") at `pos`, in the sound group `group`.
+#define PLAY_ENTRY_SOUND(group, entry, format, pos)                                                                  \
+    {                                                                                                                \
+        char name[0x100];                                                                                            \
+        sprintf(name, format, (entry).m_Name);                                                                       \
+        se::PlayPos(group, name, fnd::Vec3((pos).get_x(), (pos).get_y(), (pos).get_z()), Fade(0.0f), 0.0f, 1.0f);    \
     }
-    sprintf(name, format, entry.m_Name);
-    se::PlayPos(group, name, fnd::Vec3(pos.get_x(), pos.get_y(), pos.get_z()), Fade(0.0f), 0.0f, 1.0f);
-}
-
-// PlayEntrySound with the group known.
-#define PLAY_ENTRY_SOUND(group, entry, format, pos)                                                           {                                                                                                             char name[0x100];                                                                                         sprintf(name, format, (entry).m_Name);                                                                    se::PlayPos(group, name, fnd::Vec3((pos).get_x(), (pos).get_y(), (pos).get_z()), Fade(0.0f), 0.0f,                     1.0f);                                                                                    }
 
 /** The cell at (`x`, `z`), or null outside the grid. */
 inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
@@ -87,6 +74,7 @@ inline Gobj::Cell* Gobj::getCell(f32 x, f32 z) {
     return &m_Cells[index];
 }
 
+/** Neither Mario nor his partner has moved yet. */
 Gobj::Gobj() : reserved_09(false), m_Rows(0), m_Columns(0), m_CellCount(0) {
     m_Mario.m_Reset = false;
     m_Mario.m_Time = 0.0f;
@@ -95,6 +83,7 @@ Gobj::Gobj() : reserved_09(false), m_Rows(0), m_Columns(0), m_CellCount(0) {
     m_Enabled = true;
 }
 
+/** Switches the object sounds off. */
 Gobj::~Gobj() {
     if (m_Enabled) {
         m_Enabled = false;
@@ -218,6 +207,7 @@ void Gobj::Prepare() {
     m_Party.m_Reset = true;
 }
 
+/** Forgets the objects of the map. */
 void Gobj::Clear() {
     m_Cells.clear();
     m_Cells.shrink_to_fit();

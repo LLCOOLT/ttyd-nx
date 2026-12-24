@@ -23,10 +23,9 @@ namespace wld {
 namespace chr {
 
 /** The kinds of footprints. */
-// FAKE: declared as a scalar array (with cast below) rather than Footprints::Data[], because Clang
-// withholds `constant` from extern declarations of C++ record types (isTypeConstant ExcludeCtor=false),
-// which adds a GOT barrier edge against s_FootprintsData loads in PostGenericScheduler.
-// Kept (possibly original): hidden visibility: main reaches it directly, as from its own file.
+// FAKE: declared as an array of pointers and cast below, and not as Footprints::Data[]: that sets the order in which
+// the table is read.
+// Kept (possibly original): hidden visibility: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const u64 s_FootprintsData[];
 
 namespace {
@@ -36,7 +35,7 @@ inline gfx::SceneObj* GetWorldScene() {
     return g_Wld->m_GfxObj->getSceneObj();
 }
 
-/** The SDK's MatrixSetRotateXyz as Mtx43::SetRotate builds it (cos(y) times (1, 0) a real fmul). */
+/** The SDK's MatrixSetRotateXyz, written out: cos(y) is really multiplied by (1, 0). */
 inline float32x4x4_t RotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);

@@ -1,12 +1,17 @@
+// sys::proc: the processes the game runs once a frame, and the manager that keeps them in order.
+
 #include "sys/proc/proc.h"
 
 namespace sys {
 namespace proc {
 
+/** Marks the memory as that of a deleted process. */
 Proc::~Proc() { m_Name = "<<destructed>>"; }
 
+/** Deletes the process and its function. */
 TProc::~TProc() {}
 
+/** Deletes the process and its function. */
 TProc2::~TProc2() {}
 
 }  // namespace proc
@@ -70,13 +75,12 @@ void* Manager::Alloc(size_t size, u32 link) {
 }
 
 /**
- * Replaces the scene when one asked (m_ChangeRequest, m_HasNextEntry) and keeps the tick count below a
- * second.
+ * One frame: moves the processes created since the last frame into the first run list by priority, then runs every
+ * live one; those whose exec() returns false are released.
  */
 void Manager::exec() {
     m_IsRunning = false;
-    // FAKE: __builtin_annotation: keeps &m_Lists[1] as a single add +0x20 before &m_Lists[0] (+0x10) instead
-    // of DAGCombiner folding 0x10+0x10 after +0x10.
+    // FAKE: the annotation makes the compiler compute the address of the second list by itself, not from the first's.
     ProcList& list1 = *reinterpret_cast<ProcList*>(
         __builtin_annotation(reinterpret_cast<uintptr_t>(this), "fake") +
         offsetof(Manager, m_Lists[1]));
@@ -180,7 +184,7 @@ bool Manager::kill(Proc* proc, u16 mask, u16 value) {
     return true;
 }
 
-/** Inlined into every caller at link time. */
+/** The first process named `name`, running or waiting to join; null when there is none. */
 Proc* Manager::find(const char* name) {
     for (ProcList::iterator it = m_Lists[0].begin(); it != m_Lists[0].end(); ++it) {
         if (strcmp(it->m_Name, name) == 0) {

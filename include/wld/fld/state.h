@@ -25,15 +25,15 @@ enum StateId {
     STATE_BATTLE = 7,
     STATE_GAME_OVER_FOR_BATTLE = 8,
     STATE_GAME_OVER_FOR_FIELD = 9,
-    STATE_MENU = 0xa,
-    STATE_ESCAPE_MAP = 0xb,
-    STATE_PAPERYZE = 0xc,
-    STATE_EXIT = 0xd,
-    STATE_NUM = 0xe,
+    STATE_MENU = 10,
+    STATE_ESCAPE_MAP = 11,
+    STATE_PAPERYZE = 12,
+    STATE_EXIT = 13,
+    STATE_NUM = 14,
 };
 
-// Kept (possibly original): five states are declared hidden, so that the constructor of StateManager reaches their vtables directly, as
-// from the file that defines their updates.
+// Kept (possibly original): five of the states below have hidden visibility: the game reaches them directly, as from
+// their own file.
 
 /** A state of the field (0x68 bytes). */
 class State : public base::Seq {
@@ -62,6 +62,7 @@ public:
     void update() override;
 };
 
+/** The map is loaded, set up and shown, and Mario comes in by a link. */
 // Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateEnterField : public State {
 public:
@@ -77,6 +78,7 @@ public:
     void update() override;
 };
 
+/** The field runs, until a game over, a menu, a battle or the exit of the map. */
 // Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateFieldMain : public State {
 public:
@@ -84,6 +86,7 @@ public:
     void update() override;
 };
 
+/** The map is left: its exit script and fade, the save, the release, then the next map. */
 // Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateExitField : public State {
 public:
@@ -98,6 +101,7 @@ public:
     void update() override;
 };
 
+/** A battle, from the set-up of its stage to the way back into the field. */
 // Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateBattle : public State {
 public:
@@ -113,6 +117,7 @@ public:
     void update() override;
 };
 
+/** The game over in the field. */
 // Kept (possibly original): hidden visibility (see the note below StateId).
 class __attribute__((visibility("hidden"))) StateGameOverForField : public State {
 public:
@@ -149,12 +154,12 @@ public:
     void update() override {}
 };
 
-// The fiber StateExitField runs the map's exit on (null while none).
+// The fiber that saves the game while StateExitField goes on, null while there is none.
 // FAKE: hidden: the game reaches it directly.
 extern __attribute__((visibility("hidden"))) sys::fiber::Fiber* g_ExitFiber;
 
-// Cleared wherever the NPC manager's battle entries are cleared.
-extern bool g_BattleEntryPending;
+// Set for the length of a battle, from the moment the field enters it.
+extern bool g_IsInBattle;
 
 /** The state machine of the field. */
 class StateManager : public base::SeqManager<StateId> {

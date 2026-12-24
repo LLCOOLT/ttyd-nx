@@ -130,16 +130,22 @@ const RuntimeTypeInfo* HandlePtr::getRuntimeTypeInfo() const {
     return getRuntimeTypeInfoStatic();
 }
 
+/** An empty handle. */
 PointLight::PointLight() {}
 
+/** A second handle on the light of `other`. */
 PointLight::PointLight(const PointLight& other) : LightBase(other) {}
 
+/** Lets go of the light; the light group keeps it. */
 PointLight::~PointLight() {}
 
+/** An empty handle. */
 SpotLight::SpotLight() {}
 
+/** A second handle on the light of `other`. */
 SpotLight::SpotLight(const SpotLight& other) : LightBase(other) {}
 
+/** Lets go of the light; the light group keeps it. */
 SpotLight::~SpotLight() {}
 
 /** A new point light in the scene's light group, or an empty handle when the scene has none. */
@@ -158,6 +164,7 @@ static inline SpotLight CreateSpotLight(SceneObj* scene) {
     return scene->m_LightGroup->createSpotLight();
 }
 
+/** The locators of `model`: none yet. */
 inline lct::Manager::Manager(ModelObj* model)
     : m_Model(model),
       m_Skeleton(static_cast<nn::g3d::ModelObj*>(model->getG3dModel())->GetSkeleton()),
@@ -295,16 +302,8 @@ void DefaultObj::updateQueryResults() {
 /** Draws nothing itself: the model's shapes are drawn as elements (collect). */
 void DefaultObj::draw(CommandBuffer& buffer) {}
 
-/** The element render flags collect sets (element::Element::m_RenderFlags). */
-static const s32 RENDER_FLAGS_BLEND_LAYER = 2;  // categories 2 and AFTER_UI
-static const s32 RENDER_FLAG_AFTER_REFLECTION = 0x08;
-static const s32 RENDER_FLAG_STENCIL_SHADOW = 0x10;  // no visible stencil shadow, or none received
-static const s32 RENDER_FLAG_OMNI_SHADOW = 0x20;
-static const s32 RENDER_FLAG_BATCHED = 0x40;
-static const s32 RENDER_FLAG_SCENERY = 0x80;  // a model with m_IsScenery
-
 /**
- * Whether a scene draws elements of this render category itself (the same set as in scene_obj.cpp); the
+ * Whether a scene draws elements of this render category itself (scene_obj.cpp has the same set); the
  * others are left to the render objects that pick them.
  */
 static inline bool IsDrawnWithScene(s32 category) {
@@ -316,39 +315,43 @@ static inline bool IsDrawnWithScene(s32 category) {
     case RENDER_CATEGORY_ANISO_COATING:
     case RENDER_CATEGORY_SPARKLY_COATING:
     case RENDER_CATEGORY_HIGHLIGHT_COATING:
-    case 20:
-    case 21:
-    case 27:
+    case RENDER_CATEGORY_UNUSED_20:
+    case RENDER_CATEGORY_UNUSED_21:
+    case RENDER_CATEGORY_UNUSED_27:
     case RENDER_CATEGORY_INSIDE_SHADOW:
-    case 36:
+    case RENDER_CATEGORY_UNUSED_36:
     case RENDER_CATEGORY_AFTER_UI:
     case RENDER_CATEGORY_AURORA_COATING:
-    case 42:
+    case RENDER_CATEGORY_UNUSED_42:
         return true;
     default:
         return false;
     }
 }
 
-/** Whether draw pass `drawPass` (Shape::m_DrawPass) is one of the shadow draw passes. */
+/** Whether a shape of draw pass `drawPass` (Shape::DrawPass) casts the sun's shadow. */
 static inline bool IsShadowPassShape(u32 drawPass) {
-    return drawPass == 1 || drawPass == 7 || drawPass == 8 || drawPass == 9;
+    return drawPass == Shape::DRAW_PASS_SCENE_AND_SUN_SPOT || drawPass == Shape::DRAW_PASS_SUN_POINT_SHADOW ||
+           drawPass == Shape::DRAW_PASS_SCENE_AND_SHADOWS || drawPass == Shape::DRAW_PASS_SHADOWS;
 }
-/** The draw passes the main passes leave out. */
+/** Whether a shape of draw pass `drawPass` is only there for its shadow: the scenes do not draw it. */
 static inline bool IsLeftOutOfMainPass(u32 drawPass) {
-    return (drawPass >= 2 && drawPass <= 7) || drawPass == 9 || drawPass == 10 || drawPass == 11;
+    return (drawPass >= Shape::DRAW_PASS_STENCIL_ELLIPSE && drawPass <= Shape::DRAW_PASS_SUN_POINT_SHADOW) ||
+           drawPass == Shape::DRAW_PASS_SHADOWS || drawPass == Shape::DRAW_PASS_SHADOW_10 ||
+           drawPass == Shape::DRAW_PASS_SHADOW_11;
 }
-/** The draw passes of the spot shadow. */
+/** Whether a shape of draw pass `drawPass` casts shadows from spot lights. */
 static inline bool IsSpotShadowShape(u32 drawPass) {
-    return drawPass == 1 || drawPass == 8 || drawPass == 9;
+    return drawPass == Shape::DRAW_PASS_SCENE_AND_SUN_SPOT || drawPass == Shape::DRAW_PASS_SCENE_AND_SHADOWS ||
+           drawPass == Shape::DRAW_PASS_SHADOWS;
 }
 
-/** The off-screen and planar shadows' passes. */
+/** Whether `type` is the off-screen shadow's or the planar shadow's pass. */
 static inline bool IsFlatShadowPass(CollectType type) {
     return type == COLLECT_TYPE_OFFSCREEN_SHADOW || type == COLLECT_TYPE_PLANAR_SHADOW;
 }
 
-/** The two shadow draw passes. */
+/** Whether `type` is one of the two passes for the shapes of DRAW_PASS_SHADOW_10 and DRAW_PASS_SHADOW_11. */
 static inline bool IsShadowDrawPass(CollectType type) {
     return type == COLLECT_TYPE_SHADOW_DRAW_PASS_10 || type == COLLECT_TYPE_SHADOW_DRAW_PASS_11;
 }
@@ -395,7 +398,8 @@ static inline void AddNumberedElement(element::Manager& manager, element::DrawFu
     manager.add(std::move(draw), arg);
 }
 
-// FAKE: an ElementArg copied field by field, which leaves its padding unset.
+/** A copy of an ElementArg. */
+// FAKE: copied field by field, which leaves the padding unset.
 union CopiedElementArg {
     explicit CopiedElementArg(const element::ElementArg& other) {
         m_Arg.m_Name = other.m_Name;
@@ -517,7 +521,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                 }
             }
         }
-        if (type <= COLLECT_TYPE_SHADOW_CASCADE_2 && drawPass - 2 < 4) {
+        if (type <= COLLECT_TYPE_SHADOW_CASCADE_2 && drawPass - Shape::DRAW_PASS_STENCIL_ELLIPSE < 4) {
             continue;
         }
         // The static shadows: in a model that keeps them, a "StaticShadow" shape drawn with the
@@ -538,7 +542,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         // FAKE: the order of the cases decides which tests the compiler repeats.
         switch (type) {
         case COLLECT_TYPE_POINT_SHADOW:
-            if (!(drawPass >= 6 && drawPass <= 9) || !m_CastOmniShadow) {
+            if (!(drawPass >= Shape::DRAW_PASS_POINT_SHADOW && drawPass <= Shape::DRAW_PASS_SHADOWS) ||
+                !m_CastOmniShadow) {
                 continue;
             }
             break;
@@ -548,12 +553,12 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             }
             break;
         case COLLECT_TYPE_SHADOW_DRAW_PASS_10:
-            if (drawPass != 10 || !m_CastShadow) {
+            if (drawPass != Shape::DRAW_PASS_SHADOW_10 || !m_CastShadow) {
                 continue;
             }
             break;
         case COLLECT_TYPE_SHADOW_DRAW_PASS_11:
-            if (drawPass != 11 || !m_CastShadow) {
+            if (drawPass != Shape::DRAW_PASS_SHADOW_11 || !m_CastShadow) {
                 continue;
             }
             break;
@@ -573,7 +578,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         // Draw passes 10 and 11 draw only in their own shadow passes.
         bool isPeraShadow = false;
         if (!IsShadowDrawPass(type)) {
-            if (drawPass == 10 || drawPass == 11) {
+            if (drawPass == Shape::DRAW_PASS_SHADOW_10 || drawPass == Shape::DRAW_PASS_SHADOW_11) {
                 continue;
             }
             if (type == COLLECT_TYPE_PERA_SHADOW) {
@@ -691,7 +696,9 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             if (!offscreen->isShapeVisible(shapeIndex, static_cast<ModelShaderType>(type))) {
                 continue;
             }
-            offscreenCategory = offscreen->m_RenderType == 1 ? RENDER_CATEGORY_OTHERS_NO_DRAW : RENDER_CATEGORY_DEFAULT;
+            offscreenCategory = offscreen->m_RenderType == OffscreenComponent::RENDER_TYPE_CAPTURE
+                                    ? RENDER_CATEGORY_OTHERS_NO_DRAW
+                                    : RENDER_CATEGORY_DEFAULT;
         }
         // FAKE: never shown. The unused element keeps the original's numbering of the lambdas and its order
         // of clearing them.
@@ -721,7 +728,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                                                                         : element::COLLECT_DEFAULT;
             }
             s32 stencilShadowFlags =
-                (hasVisibleStencilShadow() || !m_ReceiveStencilShadow) ? RENDER_FLAG_STENCIL_SHADOW : 0;
+                (hasVisibleStencilShadow() || !m_ReceiveStencilShadow) ? element::RENDER_FLAG_STENCIL_SHADOW : 0;
             bool castsOmniShadow = m_CastOmniShadow && !m_Shapes[shapeIndex]->m_OmniShadowSetting;
             s32 category = shape->m_RenderCategory;
             u32 specialMask = shape->m_SpecialMask;
@@ -739,19 +746,20 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             if (category == RENDER_CATEGORY_PAPER_WATER_SURFACE) {
                 renderFlags = 0;
             } else if (category == RENDER_CATEGORY_IGNORE_PAPER_WATER_FILTER) {
-                renderFlags = RENDER_FLAGS_BLEND_LAYER;
+                renderFlags = element::RENDER_FLAGS_LAST;
             } else if (category == RENDER_CATEGORY_AFTER_UI) {
-                renderFlags = RENDER_FLAGS_BLEND_LAYER;
+                renderFlags = element::RENDER_FLAGS_LAST;
             } else if (m_IsScenery) {
-                renderFlags = RENDER_FLAG_SCENERY;
+                renderFlags = element::RENDER_FLAG_SCENERY;
             } else {
-                renderFlags = castsOmniShadow ? stencilShadowFlags | RENDER_FLAG_OMNI_SHADOW : stencilShadowFlags;
+                renderFlags =
+                    castsOmniShadow ? stencilShadowFlags | element::RENDER_FLAG_OMNI_SHADOW : stencilShadowFlags;
             }
-            if (isBatched()) {
-                renderFlags |= RENDER_FLAG_BATCHED;
+            if (isPeraChara()) {
+                renderFlags |= element::RENDER_FLAG_CHARA;
             }
             if (collectType == element::COLLECT_AFTER_REFLECTION) {
-                renderFlags |= RENDER_FLAG_AFTER_REFLECTION;
+                renderFlags |= element::RENDER_FLAG_AFTER_REFLECTION;
             }
 
             // The combined albedo: drawn when the material has a combine shader and the core
@@ -819,8 +827,8 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                     }
                     translucentPass = translucent;
                     if (m_MaskFromGfxFilter) {
-                        // FAKE: the empty barriers have no effect; they only decide which registers the
-                        // loop's addresses take.
+                        // FAKE: the empty barriers have no effect; they only settle where the compiler
+                        // keeps the loop's addresses.
                         FAKE_BARRIER();
                         FAKE_BARRIER();
                         FAKE_BARRIER();
@@ -986,7 +994,9 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             if (offscreenModel != nullptr) {
                 if (offscreenModel->isShapeVisible(shapeIndex, static_cast<ModelShaderType>(type))) {
                     s32 modelCategory =
-                        offscreenModel->m_RenderType == 1 ? RENDER_CATEGORY_OTHERS_NO_DRAW : RENDER_CATEGORY_DEFAULT;
+                        offscreenModel->m_RenderType == OffscreenComponent::RENDER_TYPE_CAPTURE
+                            ? RENDER_CATEGORY_OTHERS_NO_DRAW
+                            : RENDER_CATEGORY_DEFAULT;
                     element::DrawFunc draw = [this, type, shapeIndex](CommandBuffer& buffer,
                                                                       ModelShaderType shaderType) {
                         const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, type, shapeIndex);
@@ -1053,7 +1063,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                 }
                 elementCategory = RENDER_CATEGORY_DEFAULT;
                 renderFlags = stencilShadowFlags;
-            } else if (m_PlayerSilhouette == 0xff && elementCategory != RENDER_CATEGORY_DECAL) {
+            } else if (m_PlayerSilhouette == SILHOUETTE_PLAYER && elementCategory != RENDER_CATEGORY_DECAL) {
                 // The player's silhouette (its samples are counted).
                 {
                     element::DrawFunc draw = [this, shapeIndex](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -1065,10 +1075,11 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                                     RENDER_CATEGORY_PLAYER_SILHOUETTE);
                     manager.add(std::move(draw), arg);
                 }
-                if (renderFlags == 0xff) {
+                if (renderFlags == SILHOUETTE_PLAYER) {
                     renderFlags = 0;
                 }
-            } else if (m_PlayerSilhouette == 0xfe || elementCategory == RENDER_CATEGORY_EVENT_SILHOUETTE_SOURCE) {
+            } else if (m_PlayerSilhouette == SILHOUETTE_EVENT ||
+                       elementCategory == RENDER_CATEGORY_EVENT_SILHOUETTE_SOURCE) {
                 {
                     element::DrawFunc draw = [this, shapeIndex](CommandBuffer& buffer, ModelShaderType shaderType) {
                         const_cast<DefaultObj*>(this)->drawElement(buffer, shaderType, COLLECT_TYPE_EVENT_SILHOUETTE,
@@ -1080,7 +1091,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                     manager.add(std::move(draw), arg);
                 }
                 elementCategory = RENDER_CATEGORY_DEFAULT;
-                if (renderFlags == 0xfe) {
+                if (renderFlags == SILHOUETTE_EVENT) {
                     renderFlags = 0;
                 }
             } else if (elementCategory == RENDER_CATEGORY_EVENT_SILHOUETTE_TARGET) {
@@ -1116,7 +1127,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
                                    std::stoi(std::string(name.substr(start, length).c_str())));
                 continue;
             }
-            if (m_DisplayType == 6 && material->m_Shaders[MODEL_SHADER_COLOR_METAL] != nullptr) {
+            if (m_DisplayType == DISPLAY_TYPE_COLOR_METAL && material->m_Shaders[MODEL_SHADER_COLOR_METAL] != nullptr) {
                 elementCategory = RENDER_CATEGORY_COLOR_METAL;
             }
             // The model's own element. A translucent shape whose depth write is forced on counts as writing
@@ -1148,7 +1159,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
             CopiedElementArg copy(base);
             element::ElementArg& arg = copy.m_Arg;
             u32 flags = shape->m_SpecialMask | m_ReflectionFlags;
-            s32 renderFlags = m_IsScenery ? RENDER_FLAG_SCENERY : m_PlayerSilhouette;
+            s32 renderFlags = m_IsScenery ? element::RENDER_FLAG_SCENERY : m_PlayerSilhouette;
             SetShapeElement(arg, material, shapeObj, &position, element::COLLECT_DEFAULT, drawType,
                             offscreenCategory);
             arg.m_Owner.m_Object = shape;
@@ -1187,7 +1198,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
     }
     // The model's translucent pass, sorted at the model's position.
     if (translucentPass != nullptr) {
-        // FAKE: as the shapes' position above.
+        // FAKE: the translation is copied as a struct.
         math::Vec3 position = reinterpret_cast<const math::Vec3&>(m_Translate->m_Vec);
         s32 collectType = m_DisplayType == DISPLAY_TYPE_LAYER ? m_RenderPass : element::COLLECT_LAYER;
         element::DrawFunc draw = [translucentPass](CommandBuffer& buffer, ModelShaderType shaderType) {
@@ -1196,7 +1207,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
         element::ElementArg arg;
         arg.m_CollectType = collectType;
         arg.m_BlendType = element::BLEND_TYPE_TRANSLUCENT;
-        arg.m_CullMode = 0;
+        arg.m_CullMode = ModelMaterial::CULL_NONE;
         arg.m_Owner.m_Object = translucentPass;
         arg.m_Owner.m_Type = &typeid(ModelTranslucentComponent);
         arg.m_Name = "modelTranslucent";
@@ -1209,8 +1220,7 @@ bool DefaultObj::collect(element::Manager& manager, CollectType type) const {
 
 /** Whether the bone that holds the shape is visible. */
 bool DefaultObj::isShapeVisible(s32 shapeIndex) const {
-    // BUG: the test is never true (`&&` instead of `||`), here and in the next two functions, so a wrong
-    // index is not caught.
+    // BUG: the test is never true (`&&` instead of `||`), so a wrong index is not caught.
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
         return false;
     }
@@ -1219,6 +1229,7 @@ bool DefaultObj::isShapeVisible(s32 shapeIndex) const {
 
 /** The world matrix of the bone that holds the shape. */
 nn::util::MatrixRowMajor4x3fType DefaultObj::getShapeMatrix(s32 shapeIndex) const {
+    // BUG: as in isShapeVisible, a wrong index is not caught.
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
         const nn::util::MatrixRowMajor4x3fType* identity = &nn::util::MatrixRowMajor4x3f::ConstantIdentity;
         // FAKE: FAKE_VALUE has no effect on the pointer; it keeps the order in which the rows are read.
@@ -1231,6 +1242,7 @@ nn::util::MatrixRowMajor4x3fType DefaultObj::getShapeMatrix(s32 shapeIndex) cons
 
 /** The name of the bone that holds the shape. */
 const char* DefaultObj::getShapeBoneName(s32 shapeIndex) const {
+    // BUG: as in isShapeVisible, a wrong index is not caught.
     if (shapeIndex < 0 && shapeIndex >= m_G3dModel.GetShapeCount()) {
         return nullptr;
     }
@@ -1332,8 +1344,8 @@ void DefaultObj::setOpacity(const char* name, f32 opacity) {
 }
 
 /**
- * Sets how far the material `name` has faded from its baked texture to the second one. It shares shader
- * parameter "param_0f" with the next two.
+ * Sets how far the material `name` has faded from its baked texture to the second one. It is the
+ * shader parameter "param_0f", which setParam0f and setFakeHighlightAnisoSpin set too.
  */
 void DefaultObj::setBakeFade(const char* name, f32 bake_fade) {
     nn::g3d::MaterialObj* material = findMaterial(name);
@@ -1554,10 +1566,10 @@ ModelMaterial::ModelMaterial(const CreateArg& arg)
                 m_CullMode = CULL_BACK;
                 break;
             case 1:
-                m_CullMode = CULL_BACK - 1;
+                m_CullMode = CULL_FRONT;
                 break;
             case 2:
-                m_CullMode = CULL_BACK - 2;
+                m_CullMode = CULL_NONE;
                 break;
             }
         } else if (info->GetType() == nn::g3d::ResRenderInfo::Type_String) {
@@ -1926,8 +1938,8 @@ void DefaultObj::setMatrixLate(const nn::util::MatrixRowMajor4x3fType& mtx) {
 }
 
 /**
- * Has the model cast a paper shadow (PeraShadowComponent, made if needed): always (kind 0) with
- * `castsAlways`, else only in the limit break mode (kind 1).
+ * Has the model cast a paper shadow (PeraShadowComponent, made if needed): with `castsAlways` as
+ * CASTER_MAIN, else as CASTER_NPC, which casts only in the limit break mode.
  */
 void DefaultObj::enablePeraShadow(bool castsAlways) {
     PeraShadowComponent* component = getComponent<PeraShadowComponent>();
@@ -1935,7 +1947,7 @@ void DefaultObj::enablePeraShadow(bool castsAlways) {
     component->m_Kind = !castsAlways;
 }
 
-/** Tells the fade's owner that a fade-out starts. */
+/** Calls the fade's m_OnFadeOutStart, if it has one. */
 static void NotifyFadeOutStart(ModelFadeComponent* fade) {
     if (fade->m_OnFadeOutStart) {
         fade->m_OnFadeOutStart(fade->m_Model);
@@ -2105,7 +2117,7 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
                 }
                 if (m_RenderPass == RENDER_PASS_AFTER_2D) {
                     result = MODEL_SHADER_CHANGE_LAYER_2D;
-                } else if (m_RenderPass == 0x80 || m_RenderPass == RENDER_PASS_LDR) {
+                } else if (m_RenderPass == RENDER_PASS_CAPTURE_UI || m_RenderPass == RENDER_PASS_LDR) {
                     result = MODEL_SHADER_BASE;
                 } else {
                     result = MODEL_SHADER_CHANGE_LAYER;
@@ -2116,7 +2128,7 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
                 result = MODEL_SHADER_CHANGE_LAYER_2D;
                 break;
             case DISPLAY_TYPE_PLANE_CLIP:
-            case 9:
+            case 9:  // Unknown: nothing found sets this display type
                 result = MODEL_SHADER_PLANE_CLIP;
                 break;
             case DISPLAY_TYPE_LOD_FADE: {
@@ -2135,10 +2147,10 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
         }
     }
     if (m_Scene != nullptr) {
-        s32 sceneMode = m_Scene->m_DrawStep;
-        if (sceneMode == 1) {
+        s32 drawStep = m_Scene->m_DrawStep;
+        if (drawStep == SUB_RENDER_PASS_DEPTH) {
             result = MODEL_SHADER_SHADOW;
-        } else if (sceneMode == 2 && m_Shapes[shapeIndex]->m_UsesSceneShader &&
+        } else if (drawStep == SUB_RENDER_PASS_COLOR && m_Shapes[shapeIndex]->m_UsesSceneShader &&
                    m_DisplayType != DISPLAY_TYPE_LOD_FADE) {
             result = MODEL_SHADER_DEPTH_EQUAL;
         }
@@ -2162,8 +2174,8 @@ ModelShaderType DefaultObj::resolveShaderType(ModelShaderType type, CollectType 
     }
     s32 materialIndex = m_G3dModel.GetShape(shapeIndex)->GetResource()->GetMaterialIndex();
     s32 drawType = m_Materials[materialIndex]->m_DrawType;
-    if (drawType == 4 && result == MODEL_SHADER_BASE) {
-        result = MODEL_SHADER_DRAW_TYPE_4;
+    if (drawType == element::BLEND_TYPE_MUL && result == MODEL_SHADER_BASE) {
+        result = MODEL_SHADER_MUL;
     }
     return result;
 }
@@ -2216,7 +2228,7 @@ void DefaultObj::setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIn
     if (shape->IsBlockBufferValid()) {
         nn::gfx::GpuAddress address;
         address.ToData()->value = nvnBufferGetAddress(shape->GetShapeBlock(m_CalcBufferIndex)->GetNvnBuffer());
-        // Kept (possibly original): branch hint.
+        // The hint may be in the original.
         if (__builtin_expect(!m_Renderer->isCachedConstantBuffer(Renderer::DRAW_CACHE_SHAPE, address), 0)) {
             nvnCommandBufferBindUniformBuffer(buffer.currentNvn(), 0, 7, address.ToData()->value, 0x100);
         }
@@ -2270,7 +2282,8 @@ void DefaultObj::bindTextures(CommandBuffer& buffer, CollectType type, s32 shape
             samplerSlot.ToData()->value = static_cast<u64>(entry->m_Slots[entry->m_LevelSlots[entry->m_DefaultIndex]]);
         }
         if (samplerSlot.IsValid()) {
-            // FAKE: the texture's slot is passed as a copy, which keeps the value read above in a register.
+            // FAKE: the texture's slot is passed as a copy, which keeps the value read above from being read
+            // again.
             util::SetTextureAndSampler(&buffer.current(), nn::gfx::DescriptorSlot(textureSlot), samplerSlot, program,
                                        i);
         }
@@ -2284,9 +2297,10 @@ void DefaultObj::setTranslucentOpacity(f32 opacity) {
 
 /** Steps the model's animations and works out its skeleton. A hidden model can leave part of that out. */
 void DefaultObj::calcAnim() {
-    // A hidden model with an update optimisation mode leaves the skeleton to the chr update.
-    bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() && m_UpdateOptimizeMode != 0;
-    bool worldOnly = deferred && m_UpdateOptimizeMode == 2;
+    // A hidden model with an update optimisation mode does not move its skeleton.
+    bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() &&
+                    m_UpdateOptimizeMode != UPDATE_OPTIMIZE_NONE;
+    bool worldOnly = deferred && m_UpdateOptimizeMode == UPDATE_OPTIMIZE_WORLD_ONLY;
     ModelAnimSet* set = m_AnimSet.get();
     for (size_t i = 0; i < set->m_Anims.size(); i++) {
         if (ModelAnim* anim = set->m_Anims[i].get()) {
@@ -2362,7 +2376,7 @@ __attribute__((always_inline)) static inline bool TessellatesShape(const Default
     }
     const TessellationComponent* tess = static_cast<const TessellationComponent*>(it->second);
     if (!tess->m_Enabled || !(type == COLLECT_TYPE_DEFAULT || type == COLLECT_TYPE_GFX_FILTER_MASK) ||
-        (tess->m_Model->isBatched() && !static_cast<PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+        (tess->m_Model->isPeraChara() && !static_cast<PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
         return false;
     }
     nn::g3d::ModelObj* g3d = static_cast<nn::g3d::ModelObj*>(tess->m_Model->getG3dModel());
@@ -2370,11 +2384,12 @@ __attribute__((always_inline)) static inline bool TessellatesShape(const Default
     return tess->m_Shaders[materialIndex]->m_Program != nullptr;
 }
 
-/** The ResMesh fields a run of submeshes is drawn from (as nn::g3d::ResMesh::Draw reads them). */
+/** One submesh of a mesh: where its indices start, in bytes, and how many there are. */
 struct SubMeshData {
     u32 offset;
     u32 count;
 };
+/** The start of nn::g3d::ResMesh: what a run of submeshes is drawn from. */
 struct MeshData {
     const SubMeshData* subMeshes;
     u64 pad_8;
@@ -2441,7 +2456,7 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
     // fades from.
     s32 lod;
     if (type == COLLECT_TYPE_LOD_CHANGE) {
-        lod = LodFor(this, &DefaultObj::m_ShadowLodLevel, shapeIndex);
+        lod = LodFor(this, &DefaultObj::m_PreviousLodLevel, shapeIndex);
     } else {
         lod = LodFor(this, &DefaultObj::m_LodLevel, shapeIndex);
     }
@@ -2464,7 +2479,7 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
                 s32 current = buffer.m_Current;
                 nn::gfx::IndexFormat indexFormat = data->indexFormat;
                 s32 baseVertex = data->baseVertex;
-                buffer.m_Buffers[current].DrawIndexed(static_cast<nn::gfx::PrimitiveTopology>(9), indexFormat,
+                buffer.m_Buffers[current].DrawIndexed(nn::gfx::PrimitiveTopology_PatchList, indexFormat,
                                                       indexAddress, indexCount, baseVertex, 1, 0);
             } else {
                 mesh->Draw(&buffer.current(), range.m_Start, range.m_Count, 1);
@@ -2480,7 +2495,7 @@ void DefaultObj::drawShape(CommandBuffer& buffer, ModelShaderType shaderType, Co
         s32 current = buffer.m_Current;
         nn::gfx::IndexFormat indexFormat = data->indexFormat;
         s32 baseVertex = data->baseVertex;
-        buffer.m_Buffers[current].DrawIndexed(static_cast<nn::gfx::PrimitiveTopology>(9), indexFormat, indexAddress,
+        buffer.m_Buffers[current].DrawIndexed(nn::gfx::PrimitiveTopology_PatchList, indexFormat, indexAddress,
                                               indexCount, baseVertex, 1, 0);
     } else {
         mesh->Draw(&buffer.current(), 0, mesh->GetSubMeshCount(), 1);
@@ -2652,8 +2667,9 @@ void DefaultObj::createLights(const LightSetting& setting) {
     // The setting handed over is the light file.
     const fs::LightResFile& file = reinterpret_cast<const fs::LightResFile&>(setting);
     // The file's lights: a header (its count at +4) and 0x60-byte records of a name, the kind
-    // (1 point, 2 spot), a position and the direction of a spot light.
+    // (a Kind), a position and the direction of a spot light.
     struct LightRecord {
+        enum Kind { KIND_POINT = 1, KIND_SPOT = 2 };
         char m_Name[0x20];  // 0x00
         s32 m_Kind;         // 0x20
         f32 m_Position[3];  // 0x24
@@ -2682,7 +2698,7 @@ void DefaultObj::createLights(const LightSetting& setting) {
             // "<model>.<light>".
             std::string name(m_Name);
             name.append(std::string(".") + record.m_Name);
-            if (record.m_Kind == 1) {
+            if (record.m_Kind == LightRecord::KIND_POINT) {
                 PointLight light = CreatePointLight(m_Scene);
                 light.setName(name.c_str());
                 light.m_Light->m_ScaleWithoutProbes = false;
@@ -2695,7 +2711,7 @@ void DefaultObj::createLights(const LightSetting& setting) {
                 entry.m_PointLight.setPosition(
                     {nn::util::neon::VectorSet(record.m_Position[0], record.m_Position[1], record.m_Position[2], 0.0f)});
                 m_Lights.emplace_back(entry);
-            } else if (record.m_Kind == 2) {
+            } else if (record.m_Kind == LightRecord::KIND_SPOT) {
                 SpotLight light = CreateSpotLight(m_Scene);
                 light.setName(name.c_str());
                 light.m_Light->m_ScaleWithoutProbes = false;
@@ -2785,7 +2801,8 @@ void DefaultObj::createLights(const LightSetting& setting) {
  * detail (a step of calc).
  */
 void DefaultObj::calcAttachments() {
-    bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() && m_UpdateOptimizeMode != 0;
+    bool deferred = (m_Manager->m_UpdateFlags & UPDATE_DEFERS_HIDDEN) != 0 && isHidden() &&
+                    m_UpdateOptimizeMode != UPDATE_OPTIMIZE_NONE;
 
     // The lights on the model's bones follow them: their place, their radius scale, and whether
     // they show (a hidden model, bone or locator hides them).
@@ -2966,7 +2983,7 @@ void DefaultObj::calcAttachments() {
     }
     m_LodLevel = lod;
     if (m_DisplayType == DISPLAY_TYPE_DEFAULT && previousLod != lod) {
-        m_ShadowLodLevel = previousLod;
+        m_PreviousLodLevel = previousLod;
         if (LodChangeComponent* component = FindComponent<LodChangeComponent>(this)) {
             // The shapes start over, and the model fades between the levels.
             s32 shapeCount = static_cast<nn::g3d::ModelObj*>(component->m_Model->getG3dModel())->GetShapeCount();
@@ -3025,7 +3042,7 @@ static inline void AddStencilShadows(const DefaultObj* model, CalcViewArg* arg, 
 void DefaultObj::calcView(const void* view) {
     CalcViewArg* arg = static_cast<CalcViewArg*>(const_cast<void*>(view));
     switch (arg->m_Type) {
-    case CalcViewArg::TYPE_CASTER_BOUNDS_1:
+    case CalcViewArg::TYPE_CASTER_BOUNDS:
     case CalcViewArg::TYPE_CASTER_BOUNDS_7:
     case CalcViewArg::TYPE_CASTER_BOUNDS_8:
     case CalcViewArg::TYPE_CASTER_BOUNDS_9: {
@@ -3055,7 +3072,8 @@ void DefaultObj::calcView(const void* view) {
                 continue;
             }
             u32 drawPass = shape->m_DrawPass;
-            if (drawPass != 1 && drawPass != 7 && drawPass != 8 && drawPass != 9) {
+            if (drawPass != Shape::DRAW_PASS_SCENE_AND_SUN_SPOT && drawPass != Shape::DRAW_PASS_SUN_POINT_SHADOW &&
+                drawPass != Shape::DRAW_PASS_SCENE_AND_SHADOWS && drawPass != Shape::DRAW_PASS_SHADOWS) {
                 continue;
             }
             nn::g3d::Aabb box;
@@ -3092,17 +3110,17 @@ void DefaultObj::calcView(const void* view) {
         }
         return;
     }
-    case CalcViewArg::TYPE_STENCIL_SHADOW_2:
-        AddStencilShadows(this, arg, 2);
+    case CalcViewArg::TYPE_STENCIL_ELLIPSE:
+        AddStencilShadows(this, arg, StencilShadow::KIND_ELLIPSE);
         return;
-    case CalcViewArg::TYPE_STENCIL_SHADOW_3:
-        AddStencilShadows(this, arg, 0);
+    case CalcViewArg::TYPE_STENCIL_BOX:
+        AddStencilShadows(this, arg, StencilShadow::KIND_BOX);
         return;
-    case CalcViewArg::TYPE_STENCIL_SHADOW_4:
-        AddStencilShadows(this, arg, 1);
+    case CalcViewArg::TYPE_STENCIL_CIRCLE:
+        AddStencilShadows(this, arg, StencilShadow::KIND_CIRCLE);
         return;
-    case CalcViewArg::TYPE_STENCIL_SHADOW_5:
-        AddStencilShadows(this, arg, 3);
+    case CalcViewArg::TYPE_STENCIL_RICH_BOX:
+        AddStencilShadows(this, arg, StencilShadow::KIND_RICH_BOX);
         return;
     case CalcViewArg::TYPE_SHADOW_DRAW_PASS_10:
     case CalcViewArg::TYPE_SHADOW_DRAW_PASS_11: {
@@ -3118,7 +3136,8 @@ void DefaultObj::calcView(const void* view) {
                 continue;
             }
             const Shape* shape = m_Shapes[i];
-            if (!shape->m_Visible || (shape->m_DrawPass != 10 && shape->m_DrawPass != 11)) {
+            if (!shape->m_Visible || (shape->m_DrawPass != Shape::DRAW_PASS_SHADOW_10 &&
+                                      shape->m_DrawPass != Shape::DRAW_PASS_SHADOW_11)) {
                 continue;
             }
             s32 bone = shape->m_ShadowBoneIndex;
@@ -3126,7 +3145,7 @@ void DefaultObj::calcView(const void* view) {
                 continue;
             }
             arg->addBoxMtx(m_G3dModel.GetSkeleton()->GetWorldMtxArray()[bone]);
-            arg->addBoxShape(m_Shapes[i]->m_DrawPass == 10 ? 0.0f : 1.0f);
+            arg->addBoxLength(m_Shapes[i]->m_DrawPass == Shape::DRAW_PASS_SHADOW_10 ? 0.0f : 1.0f);
         }
         return;
     }
@@ -3148,7 +3167,8 @@ void DefaultObj::calcView(const void* view) {
                 continue;
             }
             u32 drawPass = shape->m_DrawPass;
-            if (drawPass != 1 && drawPass != 7 && drawPass != 8 && drawPass != 9) {
+            if (drawPass != Shape::DRAW_PASS_SCENE_AND_SUN_SPOT && drawPass != Shape::DRAW_PASS_SUN_POINT_SHADOW &&
+                drawPass != Shape::DRAW_PASS_SCENE_AND_SHADOWS && drawPass != Shape::DRAW_PASS_SHADOWS) {
                 continue;
             }
             nn::g3d::Aabb box;
@@ -3183,14 +3203,14 @@ void DefaultObj::calcView(const void* view) {
 }
 
 /**
- * Adds the box of a shape placed by `mtx`, with the value of m_BoxShapes and the darkness, blur and radius of
+ * Adds the box of a shape placed by `mtx`, with the length and the darkness, blur and radius of
  * its shadow.
  */
-void CalcViewArg::addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRowMajor4x3fType& mtx, f32 shape,
+void CalcViewArg::addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRowMajor4x3fType& mtx, f32 length,
                               f32 darkness, f32 blur, f32 radius) {
     m_Boxes.emplace_back(box);
     m_BoxMtxs.emplace_back(mtx);
-    m_BoxShapes.emplace_back(shape);
+    m_BoxLengths.emplace_back(length);
     m_BoxDarkness.emplace_back(darkness);
     m_BoxBlurs.emplace_back(blur);
     m_BoxRadii.emplace_back(radius);
@@ -3201,6 +3221,7 @@ inline void MemoryPoolSetDeleter::operator()(MemoryPoolSet* pools) const {
     delete pools;
 }
 
+/** Gives the model's lights back to the scene and frees its buffers, materials and components. */
 DefaultObj::~DefaultObj() {
     // The scene lights of the model's lights go back to the light group: the point light while it
     // lives, else the spot light.
@@ -3229,10 +3250,10 @@ DefaultObj::~DefaultObj() {
     m_AnimSet.reset();
     m_Shapes.clear();
     m_ShapeBlockAddresses.clear();
-    // The g3d model's GPU buffers and its work memory (heap 3).
+    // The g3d model's GPU buffers and its work memory.
     if (void* buffer = m_G3dModel.GetBufferPtr()) {
         m_G3dModel.CleanupBlockBuffer(&g_Manager->m_Device);
-        mem::g_Manager->GetAllocator(3)->Free(buffer);
+        mem::g_Manager->GetAllocator(Manager::HEAP)->Free(buffer);
     }
     m_Materials.clear();
     for (std::pair<const u16, ModelComponent*>& component : m_Components) {
@@ -3322,7 +3343,7 @@ static size_t ShapeDrawMemorySize() {
  */
 static bool HasRoom(const MemoryPoolSet* pools, size_t size, size_t alignment) {
     const GpuMemory* memory;
-    if (pools->m_Mode == 1) {
+    if (pools->m_Mode == MemoryPoolSet::MODE_ONE_POOL) {
         memory = pools->m_Pools[0];
     } else {
         if (pools->m_Pools.size() < 3) {
@@ -3348,7 +3369,7 @@ static inline nn::g3d::ResModel* GetModel(const nn::g3d::ResFile* file, s32 inde
 /** Makes the g3d model object and the memory pools of its buffers. */
 void DefaultObj::_initializeModel() {
     // The g3d model object: double-buffered skeleton and shapes, every level of detail the
-    // shapes have, and bounding volumes; its work memory comes from heap 3.
+    // shapes have, and bounding volumes; its work memory comes from the graphics heap.
     nn::gfx::Device* device = &g_Manager->m_Device;
     {
         nn::g3d::ModelObj::InitializeArgument init(resModel());
@@ -3362,7 +3383,7 @@ void DefaultObj::_initializeModel() {
         init.SetBoundingEnabled(true);
         init.CalculateMemorySize();
         size_t workSize = init.GetWorkMemorySize();
-        void* work = mem::g_Manager->Alloc(workSize, 0x10, 3);
+        void* work = mem::g_Manager->Alloc(workSize, 0x10, Manager::HEAP);
         m_G3dModel.Initialize(init, work, workSize);
 
         // The GPU memory the model needs: the g3d blocks, per resource shape the two sample-count
@@ -3604,20 +3625,20 @@ void DefaultObj::_createStencilShadows() {
             shadow.m_Radius = params->GetFloat()[3];
         }
         switch (type->GetInt()[0]) {
-        case 2:
-            shadow.m_Kinds[2] = true;
+        case Shape::DRAW_PASS_STENCIL_ELLIPSE:
+            shadow.m_Kinds[StencilShadow::KIND_ELLIPSE] = true;
             m_StencilShadows.emplace_back(shadow);
             break;
-        case 3:
-            shadow.m_Kinds[0] = true;
+        case Shape::DRAW_PASS_STENCIL_BOX:
+            shadow.m_Kinds[StencilShadow::KIND_BOX] = true;
             m_StencilShadows.emplace_back(shadow);
             break;
-        case 4:
-            shadow.m_Kinds[1] = true;
+        case Shape::DRAW_PASS_STENCIL_CIRCLE:
+            shadow.m_Kinds[StencilShadow::KIND_CIRCLE] = true;
             m_StencilShadows.emplace_back(shadow);
             break;
-        case 5:
-            shadow.m_Kinds[3] = true;
+        case Shape::DRAW_PASS_STENCIL_RICH_BOX:
+            shadow.m_Kinds[StencilShadow::KIND_RICH_BOX] = true;
             m_StencilShadows.emplace_back(shadow);
             break;
         default:
@@ -3660,8 +3681,8 @@ void DefaultObj::_createExtraSamplers() {
             }
             s32 value;
             size_t equals = options[0].find("=");
-        enableKey = options[0].substr(0, equals);
-        value = std::stoi(options[0].substr(equals + 1));
+            enableKey = options[0].substr(0, equals);
+            value = std::stoi(options[0].substr(equals + 1));
             size_t first = 0;
             if (enableKey.size() == 6 && enableKey.compare(0, std::string::npos, "enable", 6) == 0) {
                 if (value == 0) {
@@ -3673,8 +3694,8 @@ void DefaultObj::_createExtraSamplers() {
             {
                 for (size_t k = first; options.size() > k; k++) {
                     equals = options[k].find("=");
-                key = options[k].substr(0, equals);
-                value = std::stoi(options[k].substr(equals + 1));
+                    key = options[k].substr(0, equals);
+                    value = std::stoi(options[k].substr(equals + 1));
                     values[key] = value;
                 }
                 const nn::g3d::ResShadingModel* shadingModel =
@@ -3744,6 +3765,7 @@ void DefaultObj::_setupSkeletonBlockAddresses() {
     }
 }
 
+/** Builds the model of `arg`: its materials, shapes, animations, components, lights and shadows. */
 DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     : ModelObj(manager, scene, reinterpret_cast<const ModelObj::InitArg&>(arg)),
       m_Renderer(m_Manager->m_Renderer),
@@ -3758,7 +3780,7 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
       // The transform: a matrix, a rotation and a translation, applied in that order.
       m_Srt(new Srt()),
       m_Matrix(m_Srt->createSrtOrder_SetMtx43()),
-      m_Rotate(m_Srt->createSrtOrder_MulRotateVec3(0, nullptr)),
+      m_Rotate(m_Srt->createSrtOrder_MulRotateVec3(SrtOrderRotateVec3::AXIS_ORDER_XYZ, nullptr)),
       m_Translate(m_Srt->createSrtOrder_SetTranslateVec3()),
       m_LocatorChanged(false),
       m_BoundingType(BOUNDING_TYPE_DEFAULT),
@@ -3767,7 +3789,7 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
       m_SilhouetteVisibilitySource(false),
       m_SilhouetteSize(),
       m_TextureFiles(),
-      m_UpdateOptimizeMode(2),
+      m_UpdateOptimizeMode(UPDATE_OPTIMIZE_WORLD_ONLY),
       m_SkipFrustumCulling(false),
       m_HasWorldSphere(false),
       m_WorldBounds(),
@@ -3777,11 +3799,11 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
       m_SkipsAnim(false),
       m_TriangleCount(0),
       m_LodLevel(0),
-      m_ShadowLodLevel(0),
+      m_PreviousLodLevel(0),
       m_LodRequest(0),
       m_MaxLodCount(0),
-      m_DisplayType(0),
-      m_RenderPass(4),
+      m_DisplayType(DISPLAY_TYPE_DEFAULT),
+      m_RenderPass(RENDER_PASS_AFTER_PP),
       m_CastShadow(false),
       m_CastOmniShadow(false),
       m_CastStencilShadow(false),
@@ -3835,10 +3857,10 @@ DefaultObj::DefaultObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     // The last defaults: the locators are recomputed on the first calc.
     m_LocatorChanged = true;
     m_BoundingType = BOUNDING_TYPE_DEFAULT;
-    m_UpdateOptimizeMode = 2;
+    m_UpdateOptimizeMode = UPDATE_OPTIMIZE_WORLD_ONLY;
     m_LodLevel = 0;
-    m_DisplayType = 0;
-    m_RenderPass = 4;
+    m_DisplayType = DISPLAY_TYPE_DEFAULT;
+    m_RenderPass = RENDER_PASS_AFTER_PP;
     m_CastShadow = true;
     m_CastOmniShadow = false;
     m_CastStencilShadow = true;

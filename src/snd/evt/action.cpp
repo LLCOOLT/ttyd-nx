@@ -9,6 +9,7 @@
 namespace snd {
 namespace evt {
 
+/** Destroys the event the action started. */
 Action::~Action() {
     // Tests its own voice here and does nothing with the result.
     if (m_OwnVoice.isValid()) {
@@ -18,9 +19,10 @@ Action::~Action() {
     }
 }
 
-/** Called once a frame and with the time passed; both empty. */
+/** Has no work once a frame. */
 void Action::Update() {}
 
+/** Has nothing that moves with the time. */
 void Action::UpdateTime(f32 ms) {}
 
 /** Hands the action back to the manager. */
@@ -132,6 +134,7 @@ void Action::Execute(f32 volume) {
     }
 }
 
+/** A set called `name` whose parameter groups are free and at their defaults. */
 ActionSet::ActionSet(ActionManager* manager, const char* name)
     : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), reserved_44(0),
       m_ActionCount(0), m_Pos(), m_VoiceAtPos(false) {

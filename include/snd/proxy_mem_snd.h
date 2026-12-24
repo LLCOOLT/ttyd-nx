@@ -4,7 +4,7 @@
 // gives the library memory and the capacities of its pools, snd::ProxySnd its settings, its data
 // (the sound data ELF modules) and its back-end files and vibrations. snd::Setup makes both,
 // the library's manager and the game's sound manager, and starts the thread that loads the
-// sound data. Method names follow what the code does (NAME_PROVENANCE.md).
+// sound data. Method names follow what the code does (docs/NAME_PROVENANCE.md).
 
 #include <vector>
 
@@ -88,58 +88,52 @@ public:
     const char* GetVibrationDirectory() override;
     s32 GetRendererSampleRate() override;
     bool IsAuxBusEnabled() override;
-    s32 GetFxChannelCount() override;
+    s32 GetSubMixCount() override;
     bool IsPlayHistoryEnabled() override;
-    /** Slots 33-61 and 64 (in brackets; IProxy's comments say what each is for). */
     s32 GetVoiceCountMax() override;
     s32 GetPlayLimit() override;
     bool IsVoiceDropEnabled() override;
     s32 GetSubMixBusCount() override;
     s32 GetSubMixChannelCount() override;
     s32 GetEffectCountMax() override;
-    s32 GetListenerNameCount() override;
-    bool IsStreamEnabled() override;
-    bool IsDebugEnabled() override;
-    bool IsVirtualVoiceEnabled() override;
+    s32 GetAddonArchiveCount() override;
+    bool IsRendererOutputEnabled() override;
+    bool IsCircularBufferEnabled() override;
+    bool UnusedFlag3() override;
     bool IsCaptureEnabled() override;
-    /**
-     * The game's output is the headphone jack [47] (Game::m_Headphone), 2 while the final mix's
-     * speaker filter is on [48] (Game::m_FinalMixEnabled), the output mode [49] and its
-     * channels [50] (2 and 4 while wld::fld::g_BattleEntryPending is set, else 1 and 0).
-     */
     bool IsHeadphoneOutput() override;
     s32 GetTvOutputMode() override;
-    s32 GetOutputMode() override;
-    s32 GetOutputChannelCount() override;
-    bool IsMonoOutput() override;
+    s32 GetPlayMode() override;
+    s32 GetDefaultVoiceFlags() override;
+    bool IsPlayModeIgnored() override;
     s32 GetStreamCountMin() override;
     s32 GetStreamBufferKiloBytes() override;
-    s32 GetWaveSoundCount() override;
-    s32 GetOutputLineCount() override;
-    s32 IsLimiterEnabled() override;
-    s32 GetLimiterMode() override;
+    s32 GetOpusDecoderCount() override;
+    s32 GetHardwareOpusDecoderCount() override;
+    s32 IsHeadphoneVolumeCombined() override;
+    s32 GetInitialOutputMode() override;
     bool IsPositionVolumeEnabled() override;
     f32 GetPositionVolumeRange() override;
-    f32 GetDefaultVolume() override;
+    f32 GetPlaySpeed() override;
     void OnVoiceStart(Voice* voice) override;
     /**
-     * How much a voice with option 0x11 is muffled: SND_SILHOUETTE_LPF_RATE times the fade of the player's
-     * silhouette, which shows while Mario is behind the map; whether vibration is on.
+     * How much a voice with OPTION_SILHOUETTE_LPF is muffled: SND_SILHOUETTE_LPF_RATE times the fade of the
+     * player's silhouette, which shows while Mario is behind the map.
      */
     f32 GetVoiceOcclusion(Voice* voice) override;
-    bool IsVibrationEnabled() override;
+    bool IsLateFrameSkipped() override;
     target::File* CreateFile(Manager* owner, const char* path, s32 flags) override;
     target::File* CreateElfFile(Manager* owner, const char* path, s32 flags) override;
     void DestroyFile(target::File* file) override;
 
     /** Sets up the final mix's sub-mix over the audio system's renderer. */
     void SetupSubMix() override;
-    /** Debug output, empty in this build [62, 63]. */
+    /** Debug output, empty in this build. */
     void Print(const char* format, ...) override;
     void PrintError(const char* format, ...) override;
-    /** A world position as the screen position the 3D sounds pan by, -1 to 1 [60]; false off screen. */
+    /** A world position as the screen position the 3D sounds pan by, -1 to 1; false off screen. */
     bool ProjectToScreen(f32* x, f32* y, f32* z) override;
-    /** The data lists of the sound data modules, by their symbols [66-85] (FindDataList). */
+    /** The data lists of the sound data modules, by their symbols (FindDataList). */
     const void* GetSlotDataList() override;
     const void* GetSettingData() override;
     const void* GetCategoryData() override;
@@ -160,7 +154,7 @@ public:
     const void* GetActionDataList() override;
     const void* GetActionSetDataList() override;
     const void* GetDefineDataList() override;
-    /** A vibration of controller `npad` from the pool of 0x80, and one given back [90, 91]. */
+    /** A vibration of controller `npad` from the pool of 0x80, and one given back. */
     TargetVibration* CreateVibration(Manager* owner, s32 npad) override;
     void DestroyVibration(TargetVibration* vibration) override;
 

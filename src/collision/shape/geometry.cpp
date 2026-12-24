@@ -81,8 +81,8 @@ const util::Color4u8 g_ShapeColor48(TintChannel(g_ShapeColor12.r, 5, 3, 96, 0xff
 /**
  * Whether the segment with the midpoint `mid` and the half length `half` touches the box with the
  * half extents `extent` centred on the origin (separating axes: the box's three, then their cross
- * products with the segment, widened by `epsilon`). Not static: an internal function gets its
- * reference arguments promoted to values (ArgumentPromotion), which loads `extent` before the fabs.
+ * products with the segment, widened by `epsilon`). It is not static, because for a static function the
+ * compiler passes `extent` by value and so loads it earlier than the original does.
  */
 inline bool HitSegmentCenteredBox(const math::Vec3& mid, const math::Vec3& half, const math::Vec3& extent,
                                          f32 epsilon) {
@@ -128,12 +128,6 @@ static inline const math::Mtx43& AxisAlignedFrame() {
 /** The row `axis` of `matrix` (one of the box's local axes). */
 static inline math::Vec3 BoxAxis(const math::Mtx43& matrix, s32 axis) { return math::Vec3(matrix._m.val[axis]); }
 
-/** `v` clamped to [-extent, extent]. */
-static inline f32 ClampToExtent(f32 v, f32 extent) {
-    f32 clamped = v <= extent ? v : extent;
-    return -extent <= clamped ? clamped : -extent;
-}
-
 /** `dist` clamped to [-extent, extent], tested as BoxAxisDistance tests it. */
 static inline f32 ClampBoxDistance(f32 dist, f32 extent) {
     if (dist > extent) {
@@ -145,37 +139,6 @@ static inline f32 ClampBoxDistance(f32 dist, f32 extent) {
     return dist;
 }
 
-/** The distance of `d` along `axis`, clamped to [-extent, extent]. */
-static inline f32 BoxAxisDistance(const math::Vec3& axis, const math::Vec3& d, f32 extent) {
-    math::Vec3 m(vmulq_f32(axis._v, d._v));
-    return ClampBoxDistance(m.get_x() + axis.get_y() * d.get_y() + axis.get_z() * d.get_z(), extent);
-}
-
-/** The point of the box (half extents `extent`, centre `center`, axes the rows of `matrix`) closest to `p`. */
-static inline math::Vec3 ClosestPointOnBox(const math::Mtx43& matrix, const math::Vec3& p, const math::Vec3& center,
-                                           const math::Vec3& extent) {
-    math::Vec3 axis0 = BoxAxis(matrix, 0);
-    math::Vec3 axis1 = BoxAxis(matrix, 1);
-    math::Vec3 d = p - center;
-    math::Vec3 axis2 = BoxAxis(matrix, 2);
-    f32 qx = center.get_x();
-    f32 qy = center.get_y();
-    f32 qz = center.get_z();
-    f32 dist = BoxAxisDistance(axis0, d, extent.get_x());
-    qx += dist * axis0.get_x();
-    qy += dist * axis0.get_y();
-    qz += dist * axis0.get_z();
-    dist = BoxAxisDistance(axis1, d, extent.get_y());
-    qx += dist * axis1.get_x();
-    qy += dist * axis1.get_y();
-    qz += dist * axis1.get_z();
-    dist = BoxAxisDistance(axis2, d, extent.get_z());
-    qx += dist * axis2.get_x();
-    qy += dist * axis2.get_y();
-    qz += dist * axis2.get_z();
-    return math::Vec3(qx, qy, qz);
-}
-
 /** The point of the cylinder's axis (from `center` up by `height`) closest to `p`. */
 static inline math::Vec3 ClosestPointOnAxis(const math::Vec3& center, f32 height, const math::Vec3& p) {
     math::Vec3 top(center.get_x(), center.get_y() + height, center.get_z());
@@ -183,13 +146,6 @@ static inline math::Vec3 ClosestPointOnAxis(const math::Vec3& center, f32 height
     f32 t = std::min(std::max((p - center).Dot(axis) / axis.Dot(axis), 0.0f), 1.0f);
     return math::Vec3(nn::util::neon::VectorSetLanes(center.get_x() + t * axis.get_x(), center.get_y() + t * axis.get_y(),
                                                      center.get_z() + t * axis.get_z()));
-}
-
-/** The half height of the box (half extents `extent`, axes the rows of `matrix`) along its y axis. */
-static inline f32 BoxHalfHeight(const math::Mtx43& matrix, const math::Vec3& extent) {
-    math::Vec3 axisY = BoxAxis(matrix, 1);
-    return extent.get_z() * std::fabs(axisY.get_z()) + extent.get_x() * std::fabs(axisY.get_x()) +
-           extent.get_y() * std::fabs(axisY.get_y());
 }
 
 /**
@@ -240,7 +196,7 @@ static inline f32 ClosestSegmentSegment(const math::Vec3& p1, const math::Vec3& 
     return (c1 - c2).LengthSquared();
 }
 
-/** The tops of the two upright cylinders' axes. */
+/** The top of an upright cylinder's axis. */
 static inline math::Vec3 CylinderTop(const math::Vec3& center, f32 height) {
     math::Vec3 top = center;
     top.set_y(center.get_y() + height);
@@ -248,8 +204,8 @@ static inline math::Vec3 CylinderTop(const math::Vec3& center, f32 height) {
 }
 
 /**
- * The geometry the hit tests are built on. A box is given by its half extents, its centre and its matrix, of
- * which the rotation part is used.
+ * Whether the segment start-end meets the turned box, given by its half extents, its centre and its matrix, of
+ * which only the rotation is used.
  */
 bool HitSegmentBox(const math::Vec3& start, const math::Vec3& end, const math::Vec3& extent, const math::Vec3& center,
                    const math::Mtx43& matrix) {
@@ -652,8 +608,8 @@ bool CalcPushCylinderYAOBB(const math::Vec3& center, f32 radius, f32 height, con
 }
 
 /**
- * HitCylinderYAOBB's distance test on the box's x and z only, then the separating axis tests. The second half
- * reads the box's axes and centre again into vectors of its own.
+ * Whether the upright cylinder meets the turned box: first the distance of the box's closest point from the
+ * cylinder's axis in x and z, then separating axis tests along the vertical and the box's three axes.
  */
 bool HitCylinderOBB(const math::Vec3& center, f32 radius, f32 height, const math::Mtx43& matrix,
                     const math::Vec3& extent) {
@@ -868,7 +824,7 @@ bool HitBoxBox(const math::Vec3& extentA, const math::Vec3& centerA, const math:
 }
 
 /** Whether the sphere meets the box without rotation. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32& radius, const math::Vec3& boxCenter, math::Vec3 extent) {
     if ((boxCenter - center).LengthSquared() < radius * radius) {
         return true;
@@ -899,7 +855,7 @@ __attribute__((noinline)) bool HitSphereAABB(const math::Vec3& center, const f32
 }
 
 /** Whether the sphere meets the turned box. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) bool HitSphereBox(const math::Vec3& center, const f32& radius, math::Vec3 extent, const math::Vec3& boxCenter,
                   const math::Mtx43& matrix) {
     if ((boxCenter - center).LengthSquared() < radius * radius) {
@@ -958,7 +914,7 @@ bool CalcPushCylinderCylinder(const math::Vec3& centerA, f32 radiusA, f32 height
         return false;
     }
     f32 reach = radiusA + radiusB;
-    // FAKE: keep centerB.x out of ClosestSegmentSegment's (p1 - p2) CSE so push.x stays a scalar fsub.
+    // FAKE: hides that this is the x ClosestSegmentSegment has subtracted already, so that push.x is computed again.
     f32 bx = centerB.get_x();
     FAKE_VALUE_FP(bx);
     if (!(distanceSquared < reach * reach)) {

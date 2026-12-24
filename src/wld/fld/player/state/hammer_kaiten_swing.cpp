@@ -48,8 +48,8 @@ namespace player {
 namespace state {
 
 /**
- * The animations of the swing by the hammer's level (16-byte entries: the name and its length), levels 1 to
- * 3, indexed by level - 1: the swing of a charge of one, two and three turns, then the stop and the hit.
+ * An animation of the swing: its name and the name's length. The tables below have one for each level of the
+ * hammer (1 to 3, indexed by level - 1).
  */
 struct SwingAnime {
     const char* name;
@@ -73,14 +73,14 @@ static const SwingAnime s_KaitenSwing3Anime[3] = {
     SWING_ANIME("かいてんハンマーLv3タメ3回転"),
 };
 #undef SWING_ANIME
-/** The swing's stop when the charge ends, levels 1 to 3. */
-static const SwingAnime s_KaitenSwingStartAnime[3] = {
+/** The pose the spin turns in, by the hammer's level ("swing stop"). */
+static const SwingAnime s_KaitenSwingPoseAnime[3] = {
     {"かいてんハンマーLv1振り停止", sizeof("かいてんハンマーLv1振り停止") - 1},
     {"かいてんハンマーLv2振り停止", sizeof("かいてんハンマーLv2振り停止") - 1},
     {"かいてんハンマーLv3振り停止", sizeof("かいてんハンマーLv3振り停止") - 1},
 };
-/** The hit, levels 1 to 3. */
-static const SwingAnime s_KaitenSwingStopAnime[3] = {
+/** The clash with something solid, by the hammer's level. */
+static const SwingAnime s_KaitenSwingHitAnime[3] = {
     {"かいてんハンマーLv1ヒット", sizeof("かいてんハンマーLv1ヒット") - 1},
     {"かいてんハンマーLv2ヒット", sizeof("かいてんハンマーLv2ヒット") - 1},
     {"かいてんハンマーLv3ヒット", sizeof("かいてんハンマーLv3ヒット") - 1},
@@ -103,7 +103,7 @@ static s32 GetHammerLevel() {
 /** The milliseconds the last frame took. */
 static f32 GetFrameMilliSeconds() {
     return static_cast<f32>(
-        nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).GetMilliSeconds());
+        nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_DeltaTicks).GetMilliSeconds());
 }
 
 /** The player's shape set. */
@@ -174,9 +174,9 @@ void HammerKaitenSwing::enter(Player* player) {
         f32 height = player->m_Style->m_HitOffsetY + size.get_y() * 2.0f;
         player->setHitSize(math::Vec3(KAITEN_HIT_RADIUS * 2.0f, height, KAITEN_HIT_RADIUS * 2.0f));
     }
-    m_LowSet = false;
-    m_Once = false;
-    m_Step = 0;
+    m_PassedSet = false;
+    m_Passing = false;
+    m_Step = KAITEN_SWING_STEP_WIND_UP;
     m_Time = 0.0f;
     m_Hits.clear();
 
@@ -202,25 +202,25 @@ void HammerKaitenSwing::enter(Player* player) {
         added->m_Owner = root;
         root->m_Dirty = true;
         added->SetGroup(collision::hit::SHAPE_GROUP_HAMMER);
-        added->m_CollideMask = 0x4455a;
+        added->m_CollideMask = HAMMER_COLLIDE_MASK;
     }
     m_Locked = true;
 }
 
 /**
- * Steps: 0 waits for the swing's animation to pass half way, 1 swings (5 once the level 3
- * swing turned its last turn), 4 ends the swing, 2 hits the ground at level 3, 3 and 6 wait,
- * 7 goes back to standing.
+ * After half of the first animation Mario spins with the hammer, as long and as often as his charge says. Something
+ * solid stops him with a clash; without it the spin runs out (after level 3 he has let go of the hammer in the last
+ * turn). A short wait ends the state.
  */
 void HammerKaitenSwing::update(Player* player) {
-    bool swings = m_Step == 5 || m_Step == 1;
+    bool swings = m_Step == KAITEN_SWING_STEP_LAST_TURN || m_Step == KAITEN_SWING_STEP_SWING;
     if (!swings) {
-        if (m_Step == 0) {
+        if (m_Step == KAITEN_SWING_STEP_WIND_UP) {
             f32 frame = player->getAnimeFrame(0);
             f32 end = player->getAnimeEndFrame(0);
             if (frame >= end * 0.5f) {
-                player->changeAnime(s_KaitenSwingStartAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
-                m_Step = 1;
+                player->changeAnime(s_KaitenSwingPoseAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
+                m_Step = KAITEN_SWING_STEP_SWING;
                 m_Restarted = true;
                 swings = true;
             }
@@ -251,41 +251,41 @@ void HammerKaitenSwing::update(Player* player) {
         user::HammerKaitenShape* kaiten = FindKaitenShape(player);
         if (kaiten != nullptr) {
             f32 angle = (turns + 0.25f) * 8.0f;
-            kaiten->m_FromAngle = math::intplGetValue(4, 2.0f, angle, m_PrevTime, length);
-            kaiten->m_ToAngle = math::intplGetValue(4, 2.0f, angle, m_Time, length);
+            kaiten->m_FromAngle = math::intplGetValue(math::MOVE_TYPE_DECEL, 2.0f, angle, m_PrevTime, length);
+            kaiten->m_ToAngle = math::intplGetValue(math::MOVE_TYPE_DECEL, 2.0f, angle, m_Time, length);
             kaiten->m_AngleOffset = 0.0f;
             if (m_Restarted || m_PrevTime == 0.0f) {
                 kaiten->m_FromAngle = 0.0f;
                 m_Restarted = false;
             }
         }
-        if (m_Level == 3 && m_Step == 1 && m_Time >= length * ((turns - 1.0f) / turns)) {
+        if (m_Level == 3 && m_Step == KAITEN_SWING_STEP_SWING && m_Time >= length * ((turns - 1.0f) / turns)) {
             GetShapeRoot(player)->FindShape(sKaitenShapeName)->m_Enabled = false;
             player->changeAnime("静止", 0, 0.0f, false, false);
-            m_Step = 5;
+            m_Step = KAITEN_SWING_STEP_LAST_TURN;
         }
         if (m_Time >= length) {
             player->m_2ndRot.set_y(0.0f);
-            m_Step = 4;
+            m_Step = KAITEN_SWING_STEP_END;
             m_Time = 0.0f;
         }
     }
-    if (m_Step == 4) {
+    if (m_Step == KAITEN_SWING_STEP_END) {
         player->m_2ndRot.set_y(0.0f);
         GetShapeRoot(player)->FindShape(sKaitenShapeName)->m_Enabled = false;
         if (m_Level == 3) {
-            m_Step = 7;
+            m_Step = KAITEN_SWING_STEP_LEAVE;
         } else {
-            m_Step = 6;
+            m_Step = KAITEN_SWING_STEP_END_WAIT;
         }
     }
-    if (m_Step == 6) {
+    if (m_Step == KAITEN_SWING_STEP_END_WAIT) {
         m_Time += GetFrameMilliSeconds();
         if (m_Time >= g_MoveWork.kaitenEndWait) {
-            m_Step = 7;
+            m_Step = KAITEN_SWING_STEP_LEAVE;
         }
     }
-    if (m_Step == 2) {
+    if (m_Step == KAITEN_SWING_STEP_HIT) {
         gfx::cam::Shake::Channel& shake = ::g_Wld->m_GfxObj->getCamera3d()->m_Shake->m_Channels[0];
         shake.m_Width = 0.1f;
         shake.m_Height = 0.1f;
@@ -294,26 +294,26 @@ void HammerKaitenSwing::update(Player* player) {
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
 
         math::Mtx43 frame = math::Mtx43::MakeRotation(
-            math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), m_HitPos));
+            math::Quat::MakeVectorRotation(math::Vec3(0.0f, 1.0f, 0.0f), m_HitNormal));
         frame *= player->m_HammerEffectScale;
-        frame.set_axis_w(m_HitPos2);
+        frame.set_axis_w(m_HitPos);
 
-        f32 xz = std::sqrt(m_HitPos.GetX() * m_HitPos.GetX() + m_HitPos.GetZ() * m_HitPos.GetZ());
-        f32 angle = angleABf(0.0f, 0.0f, xz, -m_HitPos.GetY());
+        f32 xz = std::sqrt(m_HitNormal.GetX() * m_HitNormal.GetX() + m_HitNormal.GetZ() * m_HitNormal.GetZ());
+        f32 angle = angleABf(0.0f, 0.0f, xz, -m_HitNormal.GetY());
         bool inRange = angle >= collision::dbg::g_DebugFlag.m_SlopeAngleMin &&
                        angle <= collision::dbg::g_DebugFlag.m_SlopeAngleMax;
         player->playHammerHitEffect(frame, inRange);
-        player->changeAnime(s_KaitenSwingStopAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
-        m_Step = 3;
+        player->changeAnime(s_KaitenSwingHitAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
+        m_Step = KAITEN_SWING_STEP_HIT_WAIT;
         m_Time = 0.0f;
     }
-    if (m_Step == 3) {
+    if (m_Step == KAITEN_SWING_STEP_HIT_WAIT) {
         m_Time += GetFrameMilliSeconds();
-        if (m_Time >= g_MoveWork.kaitenLv3EndWait) {
-            m_Step = 7;
+        if (m_Time >= g_MoveWork.kaitenHitWait) {
+            m_Step = KAITEN_SWING_STEP_LEAVE;
         }
     }
-    if (m_Step != 7) {
+    if (m_Step != KAITEN_SWING_STEP_LEAVE) {
         return;
     }
     m_Locked = false;
@@ -403,9 +403,8 @@ __attribute__((always_inline)) static void CutGrass(Player* player, const user::
 }
 
 /**
- * Reads what the swing's shape met this frame: the hammer's hit position and normal, the ground
- * under the head at level 3 (which moves the swing to its stop), and cuts the grass the head
- * passes over.
+ * Reads what the swing's shape met this frame. Something solid stops the spin; what the hammer passes through only
+ * shakes the camera, unless the hammer is still in it half a step on. The head cuts the grass it passes over.
  */
 void HammerKaitenSwing::postCollision(Player* player) {
     m_Locked = false;
@@ -417,7 +416,7 @@ void HammerKaitenSwing::postCollision(Player* player) {
         player->m_StateManager->change(STATE_FALL);
     }
     if (player->m_StateManager->m_Current == nullptr ||
-        player->m_StateManager->m_Current->m_Id != 0x20) {
+        player->m_StateManager->m_Current->m_Id != STATE_KAITEN_HAMMER_SWING) {
         return;
     }
 
@@ -436,8 +435,8 @@ void HammerKaitenSwing::postCollision(Player* player) {
             found = true;
             hitFrame = hit->frame;
             passes = hit->passes;
-            m_HitPos2 = hit->from;
-            m_HitPos = hit->to;
+            m_HitPos = hit->headPos;
+            m_HitNormal = hit->headDir;
         }
     }
 
@@ -448,26 +447,26 @@ void HammerKaitenSwing::postCollision(Player* player) {
         }
     }
 
-    if (m_Step == 1 || m_Step == 5) {
+    if (m_Step == KAITEN_SWING_STEP_SWING || m_Step == KAITEN_SWING_STEP_LAST_TURN) {
         bool isLeft = player->m_Direction.isLeft();
         f32 turn = 0.0f;
         if (found) {
             f32 angle = hitFrame * 360.0f * 0.125f - 90.0f;
             turn = isLeft ? -angle : angle;
-            m_Height = turn;
+            m_HitAngle = turn;
             if (passes) {
-                if (!m_Once) {
-                    m_Once = true;
+                if (!m_Passing) {
+                    m_Passing = true;
                 }
-                if (m_LowSet && !(m_Low + 0.5f < hitFrame)) {
-                    m_Step = 2;
+                if (m_PassedSet && !(m_PassedFrame + 0.5f < hitFrame)) {
+                    m_Step = KAITEN_SWING_STEP_HIT;
                 } else {
-                    m_Low = hitFrame;
-                    m_LowSet = true;
+                    m_PassedFrame = hitFrame;
+                    m_PassedSet = true;
                     m_Time = m_PrevTime;
                 }
             } else {
-                m_Step = 2;
+                m_Step = KAITEN_SWING_STEP_HIT;
             }
             gfx::cam::Shake* shake = g_Wld->m_GfxObj->getCamera3d()->m_Shake;
             shake->m_Channels[0].m_Type = gfx::cam::Shake::TYPE_DEFAULT;
@@ -476,9 +475,9 @@ void HammerKaitenSwing::postCollision(Player* player) {
             shake->m_Channels[0].m_Count = 6.0f;
             shake->m_Channels[0].m_Frames = 6.0f;
         } else {
-            if (m_Once) {
-                m_Once = false;
-                PlayAttackFxSE(player, m_HitPos2);
+            if (m_Passing) {
+                m_Passing = false;
+                PlayAttackFxSE(player, m_HitPos);
             }
             collision::hit::ShapeObj* kaiten = GetShapeRoot(player)->FindShape(sKaitenShapeName);
             if (kaiten->m_Active && kaiten->m_ShapeKind == collision::hit::ShapeKindOf<user::HammerKaitenShape>::value) {
@@ -499,7 +498,7 @@ void HammerKaitenSwing::postCollision(Player* player) {
         player->m_2ndRot.set_y(turn);
     }
 
-    if (m_Step == 2 && found && m_Effect.isValid()) {
+    if (m_Step == KAITEN_SWING_STEP_HIT && found && m_Effect.isValid()) {
         eft::g_Manager->killEffect(m_Effect.m_Effect);
         m_Effect.m_Effect = nullptr;
         m_Effect.m_Id = 0;
@@ -521,7 +520,7 @@ void HammerKaitenSwing::exit(Player* player) {
     }
 }
 
-HammerKaitenSwing::HammerKaitenSwing(const char* name, s32 id) : State(name, id) {}
+HammerKaitenSwing::HammerKaitenSwing(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player
@@ -760,7 +759,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                 collision::shape::Segment segInit;
                 segInit.start._v = segStart._v;
                 segInit.end._v = segEnd._v;
-                ShapeObj probe(0x20, 0x4455a);
+                ShapeObj probe(collision::hit::SHAPE_GROUP_HAMMER, fld::player::HAMMER_COLLIDE_MASK);
                 probe.SetShape(segInit);
 
                 f32 frame = rest0 + (rest1 - rest0) * static_cast<f32>(sub) * 0.25f;
@@ -795,8 +794,8 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                     hammerHitResult hitResult = {};
                     hitResult.pos = segStart;
                     hitResult.normal = way;
-                    hitResult.from = segStart;
-                    hitResult.to = way;
+                    hitResult.headPos = segStart;
+                    hitResult.headDir = way;
                     hitResult.frame = frame;
                     hitResult.isDamage = true;
                     hitResult.isShake = check.m_Shape->m_Level != 3;
@@ -810,7 +809,7 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
                     check.m_Results->push_back(pair);
                     goes = false;
                 }
-                // FAKE: hides the flag's value, or clang ends the probe once per outcome.
+                // FAKE: hides the flag's value, so that both outcomes end the probe in one place.
                 FAKE_VALUE(goes);
             }
             if (!goes) {
@@ -824,7 +823,9 @@ static inline bool HitKaitenShapes(const HammerKaitenHitCheck& check, math::Mtx4
     std::sort(hits.begin(), hits.end(), NearerShapeHit());
     for (const HammerKaitenShapeHit& hit : hits) {
         ShapeObj* other = hit.m_Other;
-        if (other->m_Group == 0x40 || other->m_Group == 0x40000 || other->m_Group == 0x400) {
+        if (other->m_Group == collision::hit::SHAPE_GROUP_PARTY ||
+            other->m_Group == collision::hit::SHAPE_GROUP_PARTY_HAMMER_HIT ||
+            other->m_Group == collision::hit::SHAPE_GROUP_EX_PARTY) {
             continue;
         }
         ResultPair pair;
@@ -1041,15 +1042,15 @@ static inline collision::result::ResultMeshHit MakeClearMesh() {
  */
 void EntryKaitenMeshHit(const HammerKaitenHitCheck& check, ShapeObj* mesh, f32 frame, const math::Vec3& pos,
                         const math::Vec3& normal, const char* node, u64 attribute, u32 word28) {
-    bool passes = (attribute & 0x80001000) != 0;
+    bool passes = (attribute & fld::player::HAMMER_PASS_ATTRIBUTES) != 0;
     HammerHit hit = {MakeMeshResult(), MakeClearMesh(), nullptr};
     hit.m_Result.pos = pos;
     hit.m_Result.normal = normal;
     hit.m_Result.frame = frame;
     hit.m_Result.isShake = check.m_Shape->m_Level != 3;
     hit.m_Result.passes = passes;
-    hit.m_Result.from = pos;
-    hit.m_Result.to = normal;
+    hit.m_Result.headPos = pos;
+    hit.m_Result.headDir = normal;
     hit.m_Other = mesh;
     hit.m_Mesh.node.assign(node);
     hit.m_Mesh.pos = pos;

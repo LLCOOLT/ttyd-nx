@@ -16,6 +16,7 @@
 #include "gfx/model_obj.h"
 #include "gfx/shader.h"
 #include "gfx/texture.h"
+#include "gfx/util/state.h"
 #include "mem/manager.h"
 #include "mov/manager.h"
 #include "mov/movie_audio_output_handler.h"
@@ -40,10 +41,17 @@ static_assert(offsetof(MovieDrawObj, m_Sampler) == 0xa68, "");
 static_assert(offsetof(MovieDrawObj, m_Frames) == 0xb18, "");
 static_assert(offsetof(MovieDrawObj, m_IsDone) == 0xb30, "");
 
+/**
+ * Sets up the shaders, the buffer a decoded frame is copied into and the two pairs of planes (luma, chroma)
+ * and colour textures, for a video of `width` x `height`.
+ */
 MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 height)
-    : gfx::ScreenSpaceObj(manager, gfx::ScreenSpaceObj::InitArg(0, false, 0, 0xff, 0xff, nn::gfx::ComparisonFunction_Equal, false)), m_Movie(movie), m_VideoWidth(width), m_VideoHeight(height), m_FramesMutex(true) {
-    // The screen shaders by chromakey mask (bit 0) and gamma (bit 1), then the one that draws
-    // into the rendering targets' texture.
+    : gfx::ScreenSpaceObj(manager,
+                          gfx::ScreenSpaceObj::InitArg(gfx::util::BLEND_MODE_OPAQUE, false, 0, 0xff, 0xff,
+                                                        nn::gfx::ComparisonFunction_Equal, false)),
+      m_Movie(movie), m_VideoWidth(width), m_VideoHeight(height), m_FramesMutex(true) {
+    // The shaders that draw to the screen, by SHADER_MASK and SHADER_GAMMA, then the one that draws into the
+    // colour textures.
     m_Shaders[0] = std::make_shared<gfx::Shader>("ui", "movie");
     m_Shaders[0]->addOption("mask", 0);
     m_Shaders[0]->addOption("gamma", 0);
@@ -60,17 +68,17 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     m_Shaders[3]->addOption("mask", 1);
     m_Shaders[3]->addOption("gamma", 1);
     m_Shaders[3]->selectProgram();
-    m_Shaders[4] = std::make_shared<gfx::Shader>("ui", "movie");
-    m_Shaders[4]->addOption("flipY", 1);
-    m_Shaders[4]->addOption("gamma", m_Movie->m_Param.m_Background);
-    m_Shaders[4]->selectProgram();
+    m_Shaders[SHADER_TARGET] = std::make_shared<gfx::Shader>("ui", "movie");
+    m_Shaders[SHADER_TARGET]->addOption("flipY", 1);
+    m_Shaders[SHADER_TARGET]->addOption("gamma", m_Movie->m_Param.m_Background);
+    m_Shaders[SHADER_TARGET]->selectProgram();
 
     // The buffer a decoded NV12 frame is copied into: the luma, then the chroma at half size.
     gfx::Manager* gfxManager = gfx::g_Manager;
     u32 bufferSize = width * height * 3 / 2;
     {
         gfx::GpuMemory::InitArg bufferArg;
-        bufferArg.m_PoolProperty = 0x22;
+        bufferArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         bufferArg.m_Size = bufferSize;
         bufferArg.m_Name = "movie:buffer";
         gfx::GpuMemory* bufferMemory = new gfx::GpuMemory(gfxManager, bufferArg);
@@ -79,7 +87,7 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
         nn::gfx::BufferInfo info = {};
         info.SetDefault();
         info.SetSize(bufferSize);
-        info.SetGpuAccessFlags(0x21);
+        info.SetGpuAccessFlags(nn::gfx::GpuAccess_Read | nn::gfx::GpuAccess_Texture);
         m_Buffer.Initialize(&gfxManager->m_Device, info, &m_BufferMemory->m_Pool, 0, info.GetSize());
     }
     m_BufferSize = bufferSize;
@@ -91,7 +99,8 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     {
         gfx::GpuMemory::InitArg textureArg;
         textureArg.m_Name = nullptr;
-        textureArg.m_PoolProperty = 0xa1;
+        textureArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached |
+                                    nn::gfx::MemoryPoolProperty_Compressible;
         textureArg.m_Size = 0;
         halfWidth = width / 2;
         halfHeight = height / 2;
@@ -125,6 +134,7 @@ MovieDrawObj::MovieDrawObj(gfx::Manager& manager, Movie* movie, s32 width, s32 h
     m_ColorTextures[1].initialize(width, height, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, m_TextureMemory);
 }
 
+/** Frees the textures and the buffer. */
 MovieDrawObj::~MovieDrawObj() {
     nn::gfx::Device* device = &gfx::g_Manager->m_Device;
     m_ColorTextures[0].finalize();
@@ -143,7 +153,7 @@ void MovieDrawObj::calc() {
     gfx::ScreenSpaceObj::calc();
 }
 
-/** Gives the textures called `name` of the materials of `model` the colour texture `ref`. */
+/** Puts the colour texture `ref` in place of the textures called `name` of the materials of `model`. */
 static void BindMovieTexture(nn::g3d::ModelObj* model, const std::string& name, const nn::g3d::TextureRef& ref) {
     s32 materialCount = model->GetMaterialCount();
     for (s32 i = 0; i < materialCount; i++) {
@@ -176,7 +186,7 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
             }
         } else {
             const Frame& frame = m_Frames.front();
-            s32 status = frame.m_Status;
+            s32 flags = frame.m_Flags;
             s32 index = frame.m_Index;
             movie::Buffer output;
             output.SetDataAndCapacity(m_Buffer.Map(), m_BufferSize);
@@ -188,7 +198,7 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
                 m_ShownIndex = m_WriteIndex;
                 m_WriteIndex = 1 - m_WriteIndex;
             }
-            if (status == 4) {
+            if (flags == movie::BufferFlag_EndOfStream) {
                 m_IsDone = true;
             }
         }
@@ -238,8 +248,8 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
         std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SharedFrameBuffer)->setRenderTargets(buffer);
         gfx::g_Manager->setScreenViewport(buffer);
         u32 shader = m_Movie->m_Param.m_ChromakeyMask;
-        if (m_Movie->m_Param.m_Flag6) {
-            shader |= 2;
+        if (m_Movie->m_Param.m_Gamma) {
+            shader |= SHADER_GAMMA;
         }
         m_Shaders[shader]->m_Program->Load(&buffer.current());
         buffer.current().SetBlendState(&m_Blend);
@@ -251,7 +261,7 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
 
     // Into the colour texture, which the targets' materials then take.
     m_ColorTextures[m_ShownIndex].setRenderTarget(buffer, true);
-    m_Shaders[4]->m_Program->Load(&buffer.current());
+    m_Shaders[SHADER_TARGET]->m_Program->Load(&buffer.current());
     buffer.current().SetBlendState(&m_Blend);
     buffer.current().SetDepthStencilState(&m_DepthStencil);
     buffer.current().SetRasterizerState(&m_Rasterizer);
@@ -263,6 +273,7 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
             nn::g3d::TextureRef ref;
             ref.pTextureView = colors.m_Texture->m_Views.get();
             ref.descriptorSlot = colors.m_TextureSlot;
+            // The target is a ui::hud::Model: 0xb0 is its layout's model, whose render object is at 0x8.
             const u8* work = reinterpret_cast<const u8*>(m_Movie->m_Param.m_Target);
             const u8* obj = *reinterpret_cast<const u8* const*>(work + 0xb0);
             gfx::ModelObj* renderObj = *reinterpret_cast<gfx::ModelObj* const*>(obj + 0x8);
@@ -297,11 +308,13 @@ void MovieDrawObj::draw(gfx::CommandBuffer& buffer) {
 
 static_assert(offsetof(Movie, m_Extractor) == 0x68, "");
 static_assert(offsetof(Movie, m_SeHandle) == 0xb0, "");
-static_assert(offsetof(Movie, m_VideoDecoderEvent0) == 0xe0, "");
+static_assert(offsetof(Movie, m_VideoInputEvent) == 0xe0, "");
 static_assert(offsetof(Movie, m_QuitEvent) == 0x240, "");
 
+/** A movie that plays nothing yet. */
 Movie::Movie() {}
 
+/** Stops the movie. */
 Movie::~Movie() {
     stop();
 }
@@ -363,6 +376,7 @@ void Movie::stop() {
         }
         m_Param.m_RenderingTargets.clear();
     } else if (m_Param.m_Target != 0) {
+        // The target is a ui::hud::Model: 0xb0 is its layout's model, whose render object is at 0x8.
         const u8* work = reinterpret_cast<const u8*>(m_Param.m_Target);
         const u8* obj = *reinterpret_cast<const u8* const*>(work + 0xb0);
         gfx::ModelObj* renderObj = *reinterpret_cast<gfx::ModelObj* const*>(obj + 0x8);
@@ -502,7 +516,8 @@ static inline __attribute__((always_inline)) void ReadMediaData(const movie::Med
 /** Makes the draw object of `movie` and has the renderer draw it as `name` at `priority`. */
 static inline MovieDrawObj* AddMovieDrawObj(gfx::Renderer* renderer, const char* name, s32 priority, Movie* movie,
                                             const s32& width, const s32& height) {
-    // FAKE: the global operator new written out as one of the class (see eft::Emitter::operator new).
+    // FAKE: the object is made in memory allocated here instead of with `new`, which only moves the reading of
+    // `width` and `height` after the allocation.
     MovieDrawObj* obj = new (mem::g_Manager->Alloc(sizeof(MovieDrawObj), 0x10, 0))
         MovieDrawObj(*renderer->m_Manager, movie, width, height);
     renderer->add(obj, name, priority);
@@ -537,10 +552,10 @@ void Movie::play(const char* path, const PlayParam& param) {
         strstr(path, ".mp4") != nullptr ? movie::ContainerType_Mpeg4 : movie::ContainerType_WebM;
     m_Extractor.reset(new movie::Extractor(container, movie::CacheSize_Default));
     m_Extractor->SetDataSource(m_File->getData(), m_File->getSize());
-    SetDecoderEvents(&m_VideoEvents, m_VideoDecoderEvent0, m_VideoDecoderEvent1, m_VideoDecoderEvent2,
-                     m_VideoDecoderEvent3);
-    SetDecoderEvents(&m_AudioEvents, m_AudioDecoderEvent0, m_AudioDecoderEvent1, m_AudioDecoderEvent2,
-                     m_AudioDecoderEvent3);
+    SetDecoderEvents(&m_VideoEvents, m_VideoInputEvent, m_VideoOutputEvent, m_VideoFormatEvent,
+                     m_VideoErrorEvent);
+    SetDecoderEvents(&m_AudioEvents, m_AudioInputEvent, m_AudioOutputEvent, m_AudioFormatEvent,
+                     m_AudioErrorEvent);
 
     s32 trackCount;
     m_Extractor->GetTrackCount(&trackCount);
@@ -596,8 +611,8 @@ void Movie::play(const char* path, const PlayParam& param) {
         if (strstr(mime, "audio/vorbis") != nullptr && m_AudioDecoder == nullptr && !param.m_DisableAudio) {
             m_AudioTrack = i;
             m_Extractor->SelectTrack(i);
-            m_AudioDecoder.reset(new movie::Decoder(static_cast<movie::DecoderType>(5),
-                                                    static_cast<movie::DecoderOutputFormat>(1), movie::DecoderMode_Cpu,
+            m_AudioDecoder.reset(new movie::Decoder(movie::DecoderType_AudioVorbis,
+                                                    movie::DecoderOutputFormat_AudioPcm16, movie::DecoderMode_Cpu,
                                                     movie::GetThreadPriority()));
             m_AudioDecoder->RegisterClientEvents(&m_AudioEvents);
             m_AudioDecoder->Configure(&data);
@@ -610,7 +625,7 @@ void Movie::play(const char* path, const PlayParam& param) {
             m_Sound->initialize(m_Clock.get(), nullptr);
             m_Sound->open(m_AudioDecoder.get(), m_SampleRate, m_ChannelCount, 0, 0);
             m_Volume = 1.0f;
-            m_PlayVolume = 1.0f;
+            reserved_1884 = 1.0f;
             m_Sound->start();
         }
     }
@@ -735,7 +750,7 @@ static void AddFrame(MovieDrawObj* drawObj, s32 index, s64 time, u32 flags) {
     MovieDrawObj::Frame frame;
     frame.m_Index = index;
     frame.m_Time = time;
-    frame.m_Status = flags;
+    frame.m_Flags = flags;
     drawObj->m_Frames.push_back(frame);
     drawObj->m_FramesMutex.Unlock();
 }
@@ -755,14 +770,14 @@ __attribute__((always_inline)) static void ReadOutputFormat(const std::unique_pt
 void Movie::eventThread(void* arg) {
     Movie* movie = static_cast<Movie*>(arg);
     for (;;) {
-        switch (nn::os::WaitAny(&movie->m_VideoDecoderEvent0.m_Event, &movie->m_VideoDecoderEvent1.m_Event,
-                                &movie->m_VideoDecoderEvent2.m_Event, &movie->m_VideoDecoderEvent3.m_Event,
-                                &movie->m_AudioDecoderEvent0.m_Event, &movie->m_AudioDecoderEvent1.m_Event,
-                                &movie->m_AudioDecoderEvent2.m_Event, &movie->m_AudioDecoderEvent3.m_Event,
+        switch (nn::os::WaitAny(&movie->m_VideoInputEvent.m_Event, &movie->m_VideoOutputEvent.m_Event,
+                                &movie->m_VideoFormatEvent.m_Event, &movie->m_VideoErrorEvent.m_Event,
+                                &movie->m_AudioInputEvent.m_Event, &movie->m_AudioOutputEvent.m_Event,
+                                &movie->m_AudioFormatEvent.m_Event, &movie->m_AudioErrorEvent.m_Event,
                                 &movie->m_QuitEvent.m_Event)) {
         case 0:  // the video decoder has a free input buffer
             TakeInputBuffers(movie->m_VideoDecoder, movie->m_VideoInputBuffers, movie->m_VideoCommands);
-            nn::os::ClearEvent(&movie->m_VideoDecoderEvent0.m_Event);
+            nn::os::ClearEvent(&movie->m_VideoInputEvent.m_Event);
             break;
         case 1: {  // the video decoder has decoded a frame
             s32 index = -1;
@@ -778,25 +793,25 @@ void Movie::eventThread(void* arg) {
                     }
                 }
             }
-            nn::os::ClearEvent(&movie->m_VideoDecoderEvent1.m_Event);
+            nn::os::ClearEvent(&movie->m_VideoOutputEvent.m_Event);
             break;
         }
         case 2:  // the format of the video is known
             ReadOutputFormat(movie->m_VideoDecoder);
-            nn::os::ClearEvent(&movie->m_VideoDecoderEvent2.m_Event);
+            nn::os::ClearEvent(&movie->m_VideoFormatEvent.m_Event);
             break;
         case 3:  // the video decoder has an error
-            // FAKE: nomerge keeps the two calls apart, as in the original.
+            // FAKE: nomerge keeps the two calls of ClearEvent apart, which the compiler would join.
             if (movie->m_VideoDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
-                [[clang::nomerge]] nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);
+                [[clang::nomerge]] nn::os::ClearEvent(&movie->m_VideoErrorEvent.m_Event);
                 break;
             }
-            nn::os::ClearEvent(&movie->m_VideoDecoderEvent3.m_Event);
+            nn::os::ClearEvent(&movie->m_VideoErrorEvent.m_Event);
             break;
         case 4:  // the audio decoder has a free input buffer
             TakeInputBuffers(movie->m_AudioDecoder, movie->m_AudioInputBuffers, movie->m_AudioCommands);
-            nn::os::ClearEvent(&movie->m_AudioDecoderEvent0.m_Event);
+            nn::os::ClearEvent(&movie->m_AudioInputEvent.m_Event);
             break;
         case 5: {  // the audio decoder has decoded a buffer
             s32 index = -1;
@@ -812,18 +827,18 @@ void Movie::eventThread(void* arg) {
                     }
                 }
             }
-            nn::os::ClearEvent(&movie->m_AudioDecoderEvent1.m_Event);
+            nn::os::ClearEvent(&movie->m_AudioOutputEvent.m_Event);
             break;
         }
         case 6:  // the format of the audio is known
             ReadOutputFormat(movie->m_AudioDecoder);
-            nn::os::ClearEvent(&movie->m_AudioDecoderEvent2.m_Event);
+            nn::os::ClearEvent(&movie->m_AudioFormatEvent.m_Event);
             break;
         case 7:  // the audio decoder has an error
             if (movie->m_AudioDecoder->GetErrorStatus() != 0) {
                 movie->m_IsEnded = true;
             }
-            nn::os::ClearEvent(&movie->m_AudioDecoderEvent3.m_Event);
+            nn::os::ClearEvent(&movie->m_AudioErrorEvent.m_Event);
             break;
         case 8:  // the movie is stopped
             nn::os::ClearEvent(&movie->m_QuitEvent.m_Event);

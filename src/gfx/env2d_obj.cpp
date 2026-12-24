@@ -137,12 +137,12 @@ void Env2dObj::apply(s32 index, const Env& env) {
     nn::util::Vector4fType capturePoint = nn::util::Vector4f::ConstantZero;
     capturePoint._v[3] = -1.0f;
     nn::util::VectorStore(&constants->m_CapturePoint, capturePoint);
-    // The same as unmap().
+    // UniformBuffer::unmap() written out.
     nn::gfx::Buffer& uniformBuffer = uniform.m_Buffers[uniform.m_Current].m_Buffer;
     uniformBuffer.FlushMappedRange(0, uniform.m_Size);
     uniformBuffer.Unmap();
     if (m_Base != nullptr) {
-        // The same as unmap().
+        // UniformBuffer::unmap() written out.
         UniformBuffer& baseUniform = m_Base->m_Uniform;
         s32 current = baseUniform.m_Current;
         size_t size = baseUniform.m_Size;
@@ -238,9 +238,12 @@ void Env2dObj::setIblTexture(Env& env, s32 index) {
     }
 }
 
-/** Events 2 and 8 look the IBL textures up again, 9 clears their names. */
+/**
+ * EVENT_LIGHT_PROBES_LOADED and EVENT_TO_TARGET look the IBL textures up again, EVENT_STARTUP clears their
+ * names.
+ */
 bool Env2dObj::onEvent(s32 event, const void* arg) {
-    if (event == 2 || event == 8) {
+    if (event == Renderer::EVENT_LIGHT_PROBES_LOADED || event == Renderer::EVENT_TO_TARGET) {
         for (s32 i = 0; i < IBL_COUNT; i++) {
             m_Envs[0].m_IblNames[i] = m_Envs[0].m_IblNames[i].c_str();
             setIblTexture(m_Envs[0], i);
@@ -251,7 +254,7 @@ bool Env2dObj::onEvent(s32 event, const void* arg) {
         }
         return true;
     }
-    if (event != 9) {
+    if (event != Renderer::EVENT_STARTUP) {
         return false;
     }
     for (s32 i = 0; i < IBL_COUNT; i++) {

@@ -149,7 +149,6 @@ void Manager::cancel(const char* name, const void* arg, const char* func) {
     }
 }
 
-/** Takes back the cancel of the cases of `name` and `arg`: only those that run `func`, or all when it is null. */
 void Manager::uncancel(const char* name, const void* arg, const char* func) {
     if (func != nullptr) {
         for (u32 i = 0; i < OBJ_NUM; i++) {
@@ -214,7 +213,6 @@ Manager::Manager() : m_FreeCount(0), m_KeepsSystemBusy(false), m_IsSystemBusy(fa
     memset(m_Objs, 0, sizeof(m_Objs) + sizeof(m_Active) + sizeof(m_Free));
 }
 
-/** The members' destructors only (the slots' pool). */
 Manager::~Manager() {
     m_ObjAlloc.Finalize();
 }

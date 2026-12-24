@@ -1,5 +1,4 @@
-// NintendoSDK nn::font::TextWriterBase<CharType> definitions and explicit instantiations (`char` and
-// `uint16_t`).
+// nn::font::TextWriterBase of the NintendoSDK, for texts of `char` and of `uint16_t`.
 
 #include <cfloat>
 #include <cmath>
@@ -25,7 +24,7 @@ ExtendedTagProcessorBase<CharType> TextWriterBase<CharType>::m_DefaultExtendedTa
 template <typename CharType>
 TextWriterBase<CharType>::~TextWriterBase() {}
 
-/** Height of a single line (font linefeed * scaleY + m_LineSpace). */
+/** The height of a line with the space to the next one. */
 template <typename CharType>
 float TextWriterBase<CharType>::GetLineHeight() const {
     const Font* font = GetFont();
@@ -211,19 +210,18 @@ end_calc:
     return isWrapped;
 }
 
-/** Prints `length` characters of `str` from the cursor and gives the width they take. */
+/** Prints `length` characters of `str` from the cursor, moves it past them and gives the width they take. */
 template <typename CharType>
 float TextWriterBase<CharType>::Print(const CharType* str, int length) {
     TextWriterBase<CharType> writer(*this);
     float width = writer.PrintImpl(str, length, 0, nullptr, nullptr);
     SetCursor(writer.GetCursorX(), writer.GetCursorY());
-    // FAKE: one instruction more on the shortest path (no code): LLVM then pairs the two cursor stores
-    // where PrintImpl is inlined (the char writer), as main has them.
+    // FAKE: an empty asm, so that the two halves of the cursor are stored together.
     FAKE_BARRIER();
     return width;
 }
 
-/** Prints `length` characters of `str` from the cursor and moves it past them. */
+/** The body of Print, which moves the cursor of this writer. The last three parameters are not identified. */
 template <typename CharType>
 float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int flags, float* width, float* height) {
     const float originX = GetCursorX();
@@ -234,7 +232,8 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
 
     float totalWidth = 0.0f;
     float totalHeight = 0.0f;
-    if ((m_DrawFlag & 0x333) != 0 && (m_DrawFlag & 0x333) != 0x300) {
+    if ((m_DrawFlag & (DrawFlag_AlignMask | DrawFlag_HOriginMask | DrawFlag_VOriginMask)) != 0 &&
+        (m_DrawFlag & (DrawFlag_AlignMask | DrawFlag_HOriginMask | DrawFlag_VOriginMask)) != DrawFlag_VOriginBaseline) {
         float rectBottom = 0.0f;
         float rectRight = 0.0f;
         float rectTop = 0.0f;
@@ -259,9 +258,10 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
     }
 
     float baseX = originX;
-    if ((m_DrawFlag & 0x30) == 0x20 || (m_DrawFlag & 0x30) == 0x10) {
+    if ((m_DrawFlag & DrawFlag_HOriginMask) == DrawFlag_HOriginRight ||
+        (m_DrawFlag & DrawFlag_HOriginMask) == DrawFlag_HOriginCenter) {
         float offsetX = totalWidth;
-        if ((m_DrawFlag & 0x30) == 0x10) {
+        if ((m_DrawFlag & DrawFlag_HOriginMask) == DrawFlag_HOriginCenter) {
             offsetX = totalWidth * 0.5f;
             if (m_Reserved60 != 0) {
                 offsetX = std::ceilf(offsetX);
@@ -271,13 +271,13 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
     }
 
     float baseY = originY;
-    if ((m_DrawFlag & 0x300) == 0x100) {
+    if ((m_DrawFlag & DrawFlag_VOriginMask) == DrawFlag_VOriginMiddle) {
         float halfH = totalHeight * 0.5f;
         if (m_Reserved60 != 0) {
             halfH = std::ceilf(halfH);
         }
         baseY = originY - halfH;
-    } else if ((m_DrawFlag & 0x300) == 0x200) {
+    } else if ((m_DrawFlag & DrawFlag_VOriginMask) == DrawFlag_VOriginBottom) {
         baseY = originY - totalHeight;
     }
 
@@ -296,7 +296,7 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
     }
 
     float startX = baseX;
-    if ((m_DrawFlag & 3) == 1) {
+    if ((m_DrawFlag & DrawFlag_AlignMask) == DrawFlag_AlignCenter) {
         float lineW;
         {
             const CharType* p = str;
@@ -315,7 +315,7 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
             halfLine = std::ceilf(halfLine);
         }
         startX = baseX + (halfTotal - halfLine);
-    } else if ((m_DrawFlag & 3) == 2) {
+    } else if ((m_DrawFlag & DrawFlag_AlignMask) == DrawFlag_AlignRight) {
         float lineW;
         {
             const CharType* p = str;
@@ -330,7 +330,7 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
 
     SetCursorX(startX);
     float initialCursorY = baseY;
-    if ((~m_DrawFlag & 0x300) != 0) {
+    if ((~m_DrawFlag & DrawFlag_VOriginBaseline) != 0) {
         initialCursorY = baseY + GetFontAscent();
     }
     SetCursorY(initialCursorY);
@@ -406,7 +406,7 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
                 lineIdx++;
                 float lineOffset = (lineIdx < flags) ? width[lineIdx] : 0.0f;
                 float lineXPos;
-                if ((m_DrawFlag & 3) == 1) {
+                if ((m_DrawFlag & DrawFlag_AlignMask) == DrawFlag_AlignCenter) {
                     float lineW;
                     {
                         const CharType* p = static_cast<const CharType*>(context.str);
@@ -426,7 +426,7 @@ float TextWriterBase<CharType>::PrintImpl(const CharType* str, int length, int f
                         halfLine = std::ceilf(halfLine);
                     }
                     lineXPos = (halfTotal - halfLine) + context.xOrigin;
-                } else if ((m_DrawFlag & 3) == 2) {
+                } else if ((m_DrawFlag & DrawFlag_AlignMask) == DrawFlag_AlignRight) {
                     float lineW;
                     {
                         const CharType* p = static_cast<const CharType*>(context.str);
@@ -510,7 +510,8 @@ end_print:
     float lastKernF = static_cast<float>(lastKern) * m_ScaleX;
     SetCursorX(GetCursorX() + lastKernF);
     float printedWidth = GetCursorX() - context.xOrigin;
-    SetCursorY((m_DrawFlag & 0x300) != 0x100 && (m_DrawFlag & 0x300) != 0x200
+    SetCursorY((m_DrawFlag & DrawFlag_VOriginMask) != DrawFlag_VOriginMiddle &&
+                       (m_DrawFlag & DrawFlag_VOriginMask) != DrawFlag_VOriginBottom
                    ? (originY - initialCursorY) + GetCursorY()
                    : originY);
     float resultWidth = totalWidth < printedWidth ? printedWidth : totalWidth;
@@ -519,7 +520,7 @@ end_print:
     return resultWidth;
 }
 
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template class TextWriterBase<char>;
 template class TextWriterBase<uint16_t>;
 

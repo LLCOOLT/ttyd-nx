@@ -1,3 +1,6 @@
+// save::data::Pouch: the save files of the player's progress. The pouch is written as one JSON document, on the save
+// thread; reading only fills a buffer, which revert turns back into the pouch.
+
 #include "fake.h"
 #include "save/data/pouch.h"
 
@@ -26,7 +29,7 @@ using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::str
 
 }  // namespace pouch
 
-// Kept (possibly original): instantiated in src/pouch/switch.cpp, where the game has them.
+// Kept (possibly original): instantiated in src/pouch/switch.cpp, where the original has them.
 extern template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
 extern template void pouch::SwitchStdMap<s32>::__table::__assign_multi<pouch::SwitchStdMap<s32>::__table::const_iterator>(pouch::SwitchStdMap<s32>::__table::const_iterator, pouch::SwitchStdMap<s32>::__table::const_iterator);
@@ -37,6 +40,7 @@ namespace data {
 
 namespace {
 
+// Numbered copies of a save file ("<file>.00" to "<file>.15"), which removeTask deletes too. Nothing here writes them.
 const s32 BACKUP_COUNT = 16;
 
 /** The file of slot `slot`: `path` without its "_<slot>" suffix, then "_<slot>.bin". */
@@ -170,7 +174,7 @@ void Pouch::checkTask() {
     g_Manager->m_Storage->close();
 }
 
-/** Reads a text field; an empty or missing one gives an empty string or changes nothing. */
+/** Reads a text field: an empty one clears the text, a missing one leaves it as it is. */
 template <>
 void JsonReader::load<std::string>(NameValue<std::string>& field) {
     MpObject* object = find(field);
@@ -247,22 +251,22 @@ static inline void ReadRoot(JsonReader& reader, pouch::PouchData& data) {
     reader & NameValue<pouch::PouchData>("", data);
 }
 
-
 }  // namespace
 
-/** The story event the settings remember. */
+/** Sets the story event the settings remember. */
 static inline void SetGswEvent(pouch::PouchData::SaveConfig& config, const std::string& event) {
     config.configGswEvent = event;
 }
 
-/** Writes the settings on the storage thread. */
+/** Has the save thread write the settings. */
 static inline void PostConfigSave() {
     g_Manager->m_Config->requestSave();
 }
 
 /**
- * Writes the pouch to slot `slot` (SLOT_CURRENT: m_Slot), on the save thread; writeTask does it (name
- * invented).
+ * Writes the pouch to slot `slot` (SLOT_CURRENT: m_Slot, SLOT_TEMP: only into memory) with the time of the save;
+ * writeTask does it on the save thread. A real save also updates the settings: the furthest story event, whether Yoshi
+ * and Ms. Mowz have joined, Yoshi's color, and whether Luigi's fifth book was found. (The function's name is invented.)
  */
 const char* Pouch::save(s32 slot, const char* path) {
     m_IsMissing = false;
@@ -330,7 +334,7 @@ const char* Pouch::save(s32 slot, const char* path) {
 
 /** Writes the pouch as JSON into the save file of the slot (save thread). */
 void Pouch::writeTask() {
-    // FAKE: the generator's settings as a plain u32, only for their place on the stack.
+    // FAKE: the generator's settings as a plain u32, which only changes the order of the locals in memory.
     u32 flags;
     std::string path = MakeFileName(g_Manager->m_Paths->m_Path, m_WriteSlot);
     u8* buffer = m_WriteSlot != SLOT_TEMP ? m_Buffer : m_TempBuffer;
@@ -400,7 +404,7 @@ void Pouch::copyTask() {
 }
 
 /** Reads the pouch back from m_Buffer, the last slot read. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) void Pouch::revert() {
     if (m_IsMissing || !m_IsLoaded) {
         return;

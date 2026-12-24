@@ -41,8 +41,7 @@ extern fs::BntxFile* g_BattleIconFile;
 /**
  * The delays the buttons come in with (frames, one button after the other).
  */
-// FAKE: neither const nor static: a table that may alias the list keeps the optimiser from turning StartList's
-// flag stores into a memset before the link.
+// FAKE: neither const nor static, so that the compiler does not join StartList's stores of the flags.
 f32 s_InDelays[COMMAND_LIST_BUTTON_MAX] = {-2.0f, -4.0f, -6.0f, -8.0f, -10.0f, -12.0f, -14.0f};
 
 /** The frames a step of the list takes (a fifth of the status blink time). */
@@ -92,10 +91,10 @@ static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
             ring->m_ButtonSlot[index] = i;
             ring->m_ButtonFlags[index] = RING_BUTTON_FLAG_DRAW;
             if (i == cursor->m_Num - 1) {
-                ring->m_ButtonState[index] = 1;
+                ring->m_ButtonState[index] = RING_BUTTON_CLOSE_MOVED;
                 layer->changeAnime("Btn_Main_In2", 0, 1, 0.0f);
             } else {
-                ring->m_ButtonState[index] = 11;
+                ring->m_ButtonState[index] = RING_BUTTON_CLOSE_GONE;
             }
             layer->show();
             ring->m_Buttons[index].m_TextSet = false;
@@ -115,15 +114,17 @@ static inline void ReturnRing(BattleWork* wp, bool back, bool keepGrow) {
         bool last = i == cursor->m_Num - 1;
         bool started = g_BattleWork->m_Command->m_EventStarted != 0;
         if (!last) {
-            ring->m_ButtonState[index] = started ? 11 : 10;
+            ring->m_ButtonState[index] = started ? RING_BUTTON_CLOSE_GONE : RING_BUTTON_CLOSE_SHRINK;
         } else {
-            ring->m_ButtonState[index] = started ? 2 : 0;
+            ring->m_ButtonState[index] = started ? RING_BUTTON_CLOSE_JUMP : RING_BUTTON_CLOSE_FLY;
         }
     }
 }
 
-// The layout (at its last frame when `settled`), the cursor and the scroll arrows as a list opens,
-// the buttons' icons cleared.
+/**
+ * Shows the layout (at its last frame when `settled`), the cursor and the scroll arrows as a list of `num` entries
+ * opens, and clears the icons of its buttons.
+ */
 #define ShowList(list, num, settled)                                            \
     do {                                                                        \
         (list)->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);                      \
@@ -155,7 +156,7 @@ UICommandList::UICommandList(Manager* manager)
             new (&m_Buttons[0].m_Position) math::Vec3(0.0f, 0.0f, 0.0f);
             m_Layout = nullptr;
             m_Cursor = nullptr;
-            // FAKE: annotation: keeps this null out of the memset that clears the members around it.
+            // FAKE: annotation: keeps this null apart from the members around it, which are cleared together.
             m_Buttons[0].m_Layout = reinterpret_cast<UILayer*>(__builtin_annotation(0, "fake"));
         }
         new (&m_Buttons[i].m_Scale) math::Vec3(1.0f, 1.0f, 1.0f);
@@ -300,9 +301,8 @@ void UICommandList::update() {
     }
 }
 
-/** The component that draws `model` in grey, or null. */
-// The gray scale component of a button's model.
-// FAKE: a function of its own keeps getCurrentObj's empty test apart from the search, as in the original.
+/** The component that draws `model`, a button's, in grey, or null. */
+// FAKE: a function of its own, so that getCurrentObj's empty test stays apart from the search, as in the original.
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
 }
@@ -375,7 +375,7 @@ void UICommandList::draw() {
             nn::gfx::ResTextureFile::ResCast(g_BattleIconFile->getData());
         m_SelectName.assign("");
         m_SelectIcon.assign("");
-        m_SelectCostType = 0;
+        m_SelectCostType = COMMAND_COST_TYPE_NONE;
         m_SelectCost = 0;
 
         f32 scrollOffset = frac * stepY;
@@ -402,13 +402,13 @@ void UICommandList::draw() {
                 m_SelectName = btn.m_Name;
                 m_SelectIcon = btn.m_Icon;
                 if (btn.m_Count > 0) {
-                    m_SelectCostType = 2;
+                    m_SelectCostType = COMMAND_COST_TYPE_STAR_POWER;
                     m_SelectCost = btn.m_Count;
                 } else if (btn.m_Cost > 0) {
-                    m_SelectCostType = 1;
+                    m_SelectCostType = COMMAND_COST_TYPE_FP;
                     m_SelectCost = btn.m_Cost;
                 } else {
-                    m_SelectCostType = 3;
+                    m_SelectCostType = COMMAND_COST_TYPE_FREE;
                     m_SelectCost = 0;
                 }
             }
@@ -418,7 +418,8 @@ void UICommandList::draw() {
             btn.m_Layout->m_Scale = btn.m_Scale;
             if (iconFile != nullptr) {
                 s32 idx = ::ui::hud::IconGetIndex(btn.m_Icon, false);
-                btn.m_Layout->changeMaterialTexture("Mt_Icon", iconFile, iconFile->GetResTexture(idx < 0 ? 0 : idx)->GetName());
+                btn.m_Layout->changeMaterialTexture("Mt_Icon", iconFile,
+                                                    iconFile->GetResTexture(idx < 0 ? 0 : idx)->GetName());
             }
             if (!btn.m_NameSet) {
                 btn.m_NameSet = true;
@@ -769,7 +770,8 @@ void UICommandList::updateWeapon() {
             button.m_Enable = m_Weapons[index].m_Enable;
             button.m_Icon = command->m_Weapons[index].m_Icon;
             button.m_Name = m_Weapons[index].m_Name;
-            button.m_Cost = m_Weapons[index].m_Weapon != nullptr ? attacker->getWeaponCost(m_Weapons[index].m_Weapon) : 0;
+            button.m_Cost =
+                m_Weapons[index].m_Weapon != nullptr ? attacker->getWeaponCost(m_Weapons[index].m_Weapon) : 0;
             button.m_Count = m_Weapons[index].m_Weapon != nullptr ? m_Weapons[index].m_Weapon->m_SpCost : 0;
             button.m_NameSet = false;
             button.m_PointSet = false;
@@ -980,11 +982,10 @@ void UICommandList::end(s32 mode) {
     bool push = mode & 1;
     m_Cursor->hide();
     m_ScrollArrow->hide();
-    for (s32 i = 0; i < entries->m_Num && i < 7; i++) {
+    for (s32 i = 0; i < entries->m_Num && i < COMMAND_LIST_BUTTON_MAX; i++) {
         if (std::strcmp(m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_Select") == 0) {
             UIModel* layout = m_Buttons[i].m_Layout;
-            // FAKE: the annotations hide the flag's test from the compiler, so that the push arm stays the first
-            // one, as in the original.
+            // FAKE: the annotations keep the push branch the first one, as in the original.
             if (__builtin_annotation(__builtin_annotation(mode, "mode") & 1, "push") == 1) {
                 layout->changeAnime("Btn_Sub_Push", 2, 0, 0.0f);
             } else {
@@ -998,15 +999,15 @@ void UICommandList::end(s32 mode) {
             }
         }
     }
-    // FAKE: clears m_ButtonFlags. The addresses start from a member before it and the assumes (always true) stand
-    // between the stores, so that they are not joined into one memset.
+    // FAKE: clears m_ButtonFlags with four stores, as in the original: the odd addresses and the assumes (always
+    // true) keep the compiler from joining them.
     typedef u64 __attribute__((aligned(4))) u64_a4;
     math::Vec3* p = &m_Buttons[0].m_Position;
     *reinterpret_cast<u32*>(reinterpret_cast<u8*>(&p[(0x67ac - 0x210) / 16]) + 12) = 0;
     *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x67a4 - 0x210) / 16]) + 4) = 0;
     __builtin_assume(mode != 0x7ffffffe);
     *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x679c - 0x210) / 16 - 100]) + 1612) = 0;
-    // FAKE: the assume makes the value known here, without code.
+    // FAKE: as above: an assume between two of the stores.
     __builtin_assume(mode != 0x7ffffffc);
     *reinterpret_cast<u64_a4*>(reinterpret_cast<u8*>(&p[(0x6794 - 0x210) / 16]) + 4) = 0;
     m_ButtonState[0] = COMMAND_LIST_BUTTON_OUT;
@@ -1053,12 +1054,12 @@ void UICommandList::setup() {
     }
     m_SelectName.assign("");
     m_SelectIcon.assign("");
-    m_SelectCostType = 0;
+    m_SelectCostType = COMMAND_COST_TYPE_NONE;
     m_SelectCost = 0;
     m_Ready = true;
 }
 
-/** The buttons all in the state `state` count as settled. */
+/** Whether every button is in state `state` (COMMAND_LIST_BUTTON_*). */
 static inline bool AllButtonsIn(const UICommandList* list, s32 state) {
     s32 n = 0;
     for (s32 i = 0; i < COMMAND_LIST_BUTTON_MAX; i++) {

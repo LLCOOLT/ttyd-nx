@@ -8,6 +8,7 @@
 #include <cmath>
 #include <string.h>
 
+/** Frees the vertices and faces. */
 CMeshT::~CMeshT() {
     if (m_Vertices != nullptr) {
         delete[] m_Vertices;
@@ -44,6 +45,7 @@ void CMeshWiiU::Allocate(u32 vertexCount, u32 faceCount) {
     m_Faces = new Face[faceCount];
 }
 
+/** Frees the vertices and faces. */
 CMeshWiiU::~CMeshWiiU() {
     Free();
 }
@@ -60,12 +62,12 @@ void CMeshWiiU::Free() {
     m_Faces = nullptr;
 }
 
-/** The identity the matrix setters compare with (a function-local copy). */
+/** The identity matrix, which SetMatrix compares with. */
 static const math::Mtx43& GetIdentity() {
     return math::Mtx43::Identity();
 }
 
-/** The off-diagonal terms of the rotation part are all zero (z.y is checked by the caller). */
+/** Whether the matrix with these rows only scales, apart from z.y, which the caller tests. */
 static bool IsDiagonal(const math::Vec3& x, const math::Vec3& y, const math::Vec3& z) {
     return x.get_y() == 0.0f && x.get_z() == 0.0f && y.get_x() == 0.0f && y.get_z() == 0.0f && z.get_x() == 0.0f;
 }
@@ -93,7 +95,7 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
         f32 sz = z.get_z();
         m_IsTransformed = z.get_y() != 0.0f;
         f32 xy = x.get_x() * y.get_y();
-        // FAKE: keeps z first in `sz * xy` (Reassociate ranks z's load above the product otherwise).
+        // FAKE: `xy` passes through an empty asm, so that `sz * xy` is worked out in this order.
         FAKE_VALUE_FP(xy);
         if (!m_IsTransformed && !(m_IsTransformed = sz * xy > 0.0f)) {
             m_IsScaled = true;
@@ -132,7 +134,7 @@ void CMeshWiiU::SetMatrix(const math::Mtx43& mtx) {
         m_IsNonUniform = diffY > 0.001f || diffZ > 0.001f;
     } else {
         math::Vec3 cross;
-        cross = axes[0].Cross(axes[1]);  // assigned through operator=, which clears w
+        cross = axes[0].Cross(axes[1]);
         if (cross.Dot(axes[2]) < 0.0f) {
             // A mirrored rotation counts as a non-uniform scale.
             m_IsScaled = true;
@@ -173,7 +175,7 @@ void CMeshWiiU::GetNormalMatrix(math::Mtx43* out) const {
     out->set_axis_w(math::Vec3(0.0f, 0.0f, 0.0f));
 }
 
-/** The box's centre through the matrix, half size and radius. */
+/** Works out the centre, half size and radius of the bounding box, and where the matrix takes its centre. */
 inline void CMeshWiiU::UpdateBounds() {
     m_Center.set_x((m_Min.get_x() + m_Max.get_x()) * 0.5f);
     m_Center.set_y((m_Min.get_y() + m_Max.get_y()) * 0.5f);
@@ -274,7 +276,7 @@ inline void ApplyHeaderFlags(CMeshWiiU* mesh, const H& hdr) {
     mesh->m_Flags = hdr.flags;
 }
 
-/** / Reads a single element into @p vec via CCollisionReader::ReadVec3. */
+/** Reads three numbers into `vec`. */
 inline void ReadVector(CCollisionReader* reader, nn::util::Vector3f& vec) {
     vec._v = reader->ReadVec3()._v;
 }
@@ -307,10 +309,7 @@ inline void ReadCommonTailAndApply(CMeshWiiU* mesh, CCollisionReader* reader, H&
 
 }  // namespace
 
-/**
- * Reads a v1/v2/v3 Wii U collision mesh, updates bounds, allocates and fills vertices/faces, and resets
- * the transform matrices to identity.
- */
+/** Reads the mesh from a collision file: a header of version 1, 2 or 3, then the vertices and the faces. */
 void CMeshWiiU::Load(const void* data) {
     CCollisionReader* reader = const_cast<CCollisionReader*>(static_cast<const CCollisionReader*>(data));
     u8 b[4];

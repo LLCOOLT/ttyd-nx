@@ -1,7 +1,7 @@
 #pragma once
 
 // A script function a character runs for one of its actions. The NPC keeps one per action type; the npc
-// Switch* natives replace them. The names are invented.
+// Switch* script functions replace them. The names are invented.
 
 #include <cstddef>
 #include <cstring>
@@ -147,8 +147,7 @@ public:
     u32 m_Num;            // 0x80: the number of action types
     ScriptFunc* m_Last;   // 0x88: an entry that keeps the table busy once the search reaches it
     as::Variable m_Args[3];       // 0x90: the arguments of the pending action (request)
-    // FAKE: in a union so that the constructor leaves it unconstructed, as main's owners do
-    // (request and start treat it as raw memory).
+    // FAKE: in a union, so that the constructor leaves it as it is: request and start treat it as raw memory.
     union {
         as::ContextHandle m_Pending;  // 0x108: cleared by request
     };

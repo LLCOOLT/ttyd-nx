@@ -1,4 +1,4 @@
-// gfx::DarknessFilter: the dark of the unlit rooms, the light around the player and the filter shadows.Keep
+// gfx::DarknessFilter: the dark of the unlit rooms, the light around the player and the filter shadows. Keep
 // the functions in this order: the names of the file's lambdas are numbered by it.
 
 #include "gfx/darkness_filter.h"
@@ -133,8 +133,8 @@ inline void MatrixSetRotateXyz(math::Mtx43& mtx, const math::Vec3& v) {
     mtx._m.val[2] = row2;
 }
 
-/** The same rotation as calc() has it. */
-// FAKE: the order of the statements.
+/** A rotation about x, then y, then z, from angles in radians (for calc). */
+// FAKE: MatrixSetRotateXyz written out, with the statements in another order.
 inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(v._v, Float1Divided2Pi);
@@ -200,8 +200,8 @@ inline void MatrixSetRotateXyzCalc(math::Mtx43& mtx, const math::Vec3& v) {
     mtx._m.val[2] = row2;
 }
 
-/** The SDK's MatrixLookAtRightHanded. */
-// FAKE: the order of the statements.
+/** The view matrix from `eye` to `target`. */
+// FAKE: nn::util's MatrixLookAtRightHanded written out, with the statements in another order.
 inline void LookAtCalc(float32x4x4_t* pOut, float32x4_t eye, float32x4_t target, float32x4_t up) {
     using namespace ::nn::util::neon;
     float lengthSquared;
@@ -239,6 +239,7 @@ __attribute__((noinline)) void MakeShadowTexRotate(f32* row0, f32* row1, s32 typ
 
 }  // namespace
 
+/** Frees the states, the samplers and the buffers. */
 DarknessFilter::~DarknessFilter() {
     util::FinalizeBlendState(&m_Blend);
     m_DepthTest.Finalize(&g_Manager->m_Device);
@@ -633,7 +634,7 @@ bool DarknessFilter::destroy() {
 
 /** Clears the darkness events when a map resets (1) and at start-up (9). */
 bool DarknessFilter::onEvent(s32 event, const void* arg) {
-    if (event == 1 || event == 9) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS || event == Renderer::EVENT_STARTUP) {
         _resetEvents();
         return true;
     }
@@ -949,7 +950,7 @@ inline void SetAlphaMask(CommandBuffer& buffer, bool masksAlpha) {
 /**
  * Writes the stencil marks the darkness passes test: 1 for the shapes that ForceFar marks and, when the
  * parameters ask for it, 2 for the near filter receivers. A full-screen pass with the first shader (the
- * sphere cut out of the mask) runs first, into a depth-only target. Inlined into draw.
+ * sphere cut out of the mask) runs first, into a depth-only target.
  */
 void DarknessFilter::_writeStencilMask(CommandBuffer& buffer) {
     {
@@ -1002,7 +1003,7 @@ void DarknessFilter::_writeStencilMask(CommandBuffer& buffer) {
 
 /**
  * Draws the shapes of RENDER_CATEGORY_DARKNESS_HAND (the darkness models: the hands and what the events
- * place) into the colour buffer, with their alpha left alone. Inlined into draw.
+ * place) into the colour buffer, with their alpha left alone.
  */
 void DarknessFilter::_drawDarknessModel(CommandBuffer& buffer) {
     s32 count = m_Scene->m_ElementManager->pickup(
@@ -1027,7 +1028,7 @@ void DarknessFilter::_drawDarknessModel(CommandBuffer& buffer) {
     SetAlphaMask(buffer, false);
 }
 
-/** Draws the animated shadow layers over a copy of the colour buffer. Inlined into draw. */
+/** Draws the animated shadow layers over a copy of the colour buffer. */
 void DarknessFilter::_drawShadowLayers(CommandBuffer& buffer) {
     nn::gfx::TextureSubresource subresource;
     subresource.SetDefault();
@@ -1206,7 +1207,8 @@ void DarknessFilter::draw(CommandBuffer& buffer) {
  * depth-stencil and blend states and the two colour buffers the passes use. It starts hidden.
  */
 DarknessFilter::DarknessFilter(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(3)), m_CustomFadeEnable(false), m_FadeWidth(0.0f), m_FadeExp(1.0f),
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_MULTIPLY)),
+      m_CustomFadeEnable(false), m_FadeWidth(0.0f), m_FadeExp(1.0f),
       m_LightIntensity(1.0f), m_EnableSpecialLightIntensity(false), m_SpecialMaterialId(-1),
       m_SpecialLightIntensity(1.0f), m_IsStarted(false), m_EventPlayer(new EventPlayer) {
     // FAKE: a function object that does nothing; it keeps the numbering of the file's lambdas.
@@ -1344,7 +1346,7 @@ DarknessFilter::DarknessFilter(Manager& manager)
             back.SetStencilRef(2);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_Blend, 10, 1, 0xf, false);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_MIN, 1, 0xf, false);
     m_LdrBuffer = m_Manager->findColorBuffer("full_r8g8b8a8");
     m_R10G10B10A2Buffer = m_Manager->findColorBuffer("full_r10g10b10a2");
     m_IsVisible = false;

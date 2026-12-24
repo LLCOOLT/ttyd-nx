@@ -24,7 +24,7 @@ data::BATTLEDATA data_table_fmarioRampellLas[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-/** The false partner's events by index. */
+/** The events of Doopliss as Goombella by index. */
 data::BATTLEDATA data_table_christine[] = {
     {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event_christine"},
     {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_christine"},
@@ -33,7 +33,7 @@ data::BATTLEDATA data_table_christine[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-/** The false partner's events by index. */
+/** The events of Doopliss as Koops by index. */
 data::BATTLEDATA data_table_nokotarou[] = {
     {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event_nokotarou"},
     {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_nokotarou"},
@@ -43,7 +43,7 @@ data::BATTLEDATA data_table_nokotarou[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-/** The false partner's events by index. */
+/** The events of Doopliss as Flurrie by index. */
 data::BATTLEDATA data_table_clauda[] = {
     {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event_clauda"},
     {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_clauda"},
@@ -52,7 +52,7 @@ data::BATTLEDATA data_table_clauda[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-/** The false partner's events by index. */
+/** The events of Doopliss as Yoshi by index. */
 data::BATTLEDATA data_table_yoshi[] = {
     {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event_yoshi"},
     {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_yoshi"},
@@ -61,7 +61,7 @@ data::BATTLEDATA data_table_yoshi[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-/** The false partner's events by index. */
+/** The events of Doopliss as Vivian by index. */
 data::BATTLEDATA data_table_vivian[] = {
     {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event_vivian"},
     {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_vivian"},
@@ -81,7 +81,7 @@ data::BATTLEDATA data_table_vivian[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-/** The false partner's events by index. */
+/** The events of Doopliss as Bobbery by index. */
 data::BATTLEDATA data_table_barrel[] = {
     {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event_barrel"},
     {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_barrel"},
@@ -90,7 +90,7 @@ data::BATTLEDATA data_table_barrel[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-/** The false partner's events by index. */
+/** The events of Doopliss as Ms. Mowz by index. */
 data::BATTLEDATA data_table_chuchurina[] = {
     {BATTLEDATAINDEX_ATTACK_DECLARE_EVENT, "attack_declare_event_chuchurina"},
     {BATTLEDATAINDEX_DMG_PREDEAD_EVENT, "predead_event_chuchurina"},

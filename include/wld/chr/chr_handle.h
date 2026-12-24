@@ -12,7 +12,7 @@ namespace chr {
 class Chr;
 
 /**
- * A handle to any character (0x20 bytes). Its vtable is defined with its destructor, outside the natives
+ * A handle to any character (0x20 bytes). Its vtable is defined with its destructor, outside the script functions
  * (src/wld/chr/chr_handle.cpp).
  */
 class ChrHandle : public Handle<Chr> {
@@ -27,7 +27,7 @@ public:
      */
     template <class T>
     ChrHandle(const Handle<T>& h);
-    /** The same as an assignment. */
+    /** Names the character `h` names, or none when it is not a character. */
     template <class T>
     ChrHandle& operator=(const Handle<T>& h);
     virtual ~ChrHandle();

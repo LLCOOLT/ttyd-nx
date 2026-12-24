@@ -65,7 +65,9 @@ static inline bool HitCylinderPoint(const math::Vec3& bottom, const math::Vec3& 
     return true;
 }
 
-/** Whether two shapes touch, for every pair of kinds (registered by RegisterHitTests). */
+// One IsHit for every pair of kinds; RegisterHitTests puts them in the table.
+
+/** Whether the point lies in the sphere. */
 bool IsHit(const Sphere& a, const Point& b) {
     math::Vec3 pos = b.pos;
     f32 r = a.radius;
@@ -185,7 +187,8 @@ bool IsHit(const Segment& a, const AACylinder& b) {
 
 /** Whether the segment meets the box turned about y. */
 bool IsHit(const Segment& a, const YAOBB& b) {
-    // FAKE: a reference to `end` taken first and a copy of the extent, which only choose registers.
+    // FAKE: a reference to `end` taken first and a copy of the extent. Both change only the order in which the
+    // compiler loads the arguments.
     const math::Vec3& end = a.end;
     math::Vec3 center = b.GetCenter();
     return HitSegmentBox(a.start, end, math::Vec3(b.extent._v), center, b.matrix);
@@ -193,7 +196,8 @@ bool IsHit(const Segment& a, const YAOBB& b) {
 
 /** Whether the segment meets the turned box. */
 bool IsHit(const Segment& a, const OBB& b) {
-    // FAKE: a reference to `end` taken first and a copy of the extent, which only choose registers.
+    // FAKE: a reference to `end` taken first and a copy of the extent. Both change only the order in which the
+    // compiler loads the arguments.
     const math::Vec3& end = a.end;
     math::Vec3 center = b.GetCenter();
     return HitSegmentBox(a.start, end, math::Vec3(b.extent._v), center, b.matrix);
@@ -284,7 +288,8 @@ bool IsHit(const AABB& a, const AACylinder& b) {
 
 /** Whether the box without rotation meets the box turned about y. */
 bool IsHit(const AABB& a, const YAOBB& b) {
-    // FAKE: a reference to `center` taken first, which only chooses registers.
+    // FAKE: a reference to `center` taken first, which changes only the order in which the compiler loads the
+    // arguments.
     const math::Vec3& center = a.center;
     math::Mtx43 rotation;
     math::Vec3 boxCenter = b.GetCenter();
@@ -294,7 +299,8 @@ bool IsHit(const AABB& a, const YAOBB& b) {
 
 /** Whether the box without rotation meets the turned box. */
 bool IsHit(const AABB& a, const OBB& b) {
-    // FAKE: a reference to `center` taken first, which only chooses registers.
+    // FAKE: a reference to `center` taken first, which changes only the order in which the compiler loads the
+    // arguments.
     const math::Vec3& center = a.center;
     math::Mtx43 rotation;
     math::Vec3 boxCenter = b.GetCenter();
@@ -343,27 +349,34 @@ bool IsHit(const Ellipse& a, const Ellipse& b) {
     return HitEllipsePoint(b.matrix, b.radiusX, b.radiusZ, b.height, math::Vec3(a.matrix._m.val[3]));
 }
 
-/** How far `a` must move to leave `b`, for the pairs that push characters apart. */
+// CalcPush: whether the two shapes meet, and in `push` how far they must move apart. Only these pairs push
+// characters.
+
+/** The push between a box without rotation and an upright cylinder, seen from the cylinder. */
 bool CalcPush(const AABB& a, const AACylinder& b, math::Vec3& push) {
     return CalcPushCylinderAABB(b.center, b.radius, b.height, a.center, a.extent, push);
 }
 
+/** The push between an upright cylinder and a box without rotation, seen from the box. */
 bool CalcPush(const AACylinder& a, const AABB& b, math::Vec3& push) {
     bool hit = CalcPush(b, a, push);
     push.Set(-push.get_x(), -push.get_y(), -push.get_z());
     return hit;
 }
 
+/** The push that takes the upright cylinder `a` out of the upright cylinder `b`. */
 bool CalcPush(const AACylinder& a, const AACylinder& b, math::Vec3& push) {
     return CalcPushCylinderCylinder(a.center, a.radius, a.height, b.center, b.radius, b.height, push);
 }
 
+/** The next pair the other way round: the opposite push. */
 bool CalcPush(const AACylinder& a, const YAOBB& b, math::Vec3& push) {
     bool hit = CalcPush(b, a, push);
     push.Set(-push.get_x(), -push.get_y(), -push.get_z());
     return hit;
 }
 
+/** The push between a box turned about y and an upright cylinder, seen from the cylinder. */
 bool CalcPush(const YAOBB& a, const AACylinder& b, math::Vec3& push) {
     return CalcPushCylinderYAOBB(b.center, b.radius, b.height, a.matrix, a.extent, push);
 }

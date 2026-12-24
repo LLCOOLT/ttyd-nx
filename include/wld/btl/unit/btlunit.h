@@ -2,7 +2,7 @@
 
 // A battle unit (RTTI wld::btl::unit::BTLUNIT, derived from wld::HandlePtr): Mario, his partner,
 // each enemy and the system units. The battle keeps them in BattleWork::m_Units, indexed by m_Id.
-// Members are named after the btl::unit natives that read and write them.
+// Members are named after the btl::unit script functions that read and write them.
 
 #include <cstring>
 #include <string>
@@ -142,12 +142,12 @@ inline void StopEvent(as::ContextHandle& handle) {
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, const char* event,
                                const char* func, s32 arg);
 /**
- * The same for a sub-event `sub` of the unit (context "<kind>_<id>_<sub>_<event>"), from the sub script
- * (LoadSubScript) first when it has the function.
+ * Starts `func` as the sub-event `sub` of a unit's event (context "<kind>_<id>_<sub>_<event>"): from the sub
+ * script (LoadSubScript) when that has the function, else from `script`.
  */
 as::ContextHandle RunUnitEvent(res::ResHandle& script, const char* kind, u32 id, u32 sub,
                                const char* event, const char* func, s32 arg);
-/** The same with no script module: the function is looked up in every script. */
+/** Starts `func` as a unit's event without naming a script module: the function is looked up in every script. */
 as::ContextHandle RunUnitEvent(const char* kind, u32 id, const char* event, const char* func, s32 arg);
 /** Starts `func` as the event "none" of `name` with index `id`, or index 0, with no script module. */
 as::ContextHandle RunEvent(const char* name, u32 id, const char* func, s32 arg);
@@ -365,7 +365,7 @@ public:
     void getStatus(s32 type, s32* turn, s32* power);
     /** Sets or clears STATUSFLAG_PINCH and STATUSFLAG_DANGER by the unit's HP. */
     void checkPinchStatus(bool first);
-    /** The same for the status the unit had before the current one was given. */
+    /** The turns and power left of status `type` before the last one was given. */
     void getPrevStatus(s32 type, s32* turn, s32* power);
     /**
      * The sound to play when the unit lands, for the ground it stands on ("" for none). The name is built in a
@@ -451,7 +451,7 @@ public:
      * side's facing.
      */
     math::Vec3 getHitPos(UNITPARTS* parts);
-    /** The same, returned in `out`. */
+    /** Writes where `parts` is hit to `out`. */
     void getHitPos(UNITPARTS* parts, math::Vec3* out);
     /** Mario's or the partner's HP, FP and limits from the pouch, and back to it. */
     void setParamFromPouch();
@@ -904,7 +904,7 @@ inline const char* FindPose(UNITPARTS* p, s32 type) {
     return nullptr;
 }
 
-/** FindPose, written another way, as the members of BTLUNIT and UNITPARTS and most scripts' functions have it. */
+/** The pose for situation `type` in a pose table, as FindPose; the members of BTLUNIT and UNITPARTS use this one. */
 inline const char* FindPoseEntry(UNITPARTS* p, s32 type) {
     const data::BATTLEPOSE* entry = p->m_PoseTable;
     s32 fallback;

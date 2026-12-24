@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::GaussianFilter (name from its constructor's RTTI lambda): the separable Gaussian blur that
-// gfx::DepthShadowObj blurs its shadow maps with: a compute shader ("filter"/"gaussianFilter_cs") per blur
-// type and phase. Member names are invented.
+// gfx::GaussianFilter: the separable Gaussian blur that gfx::DepthShadowObj blurs its shadow maps with: a
+// compute shader ("filter"/"gaussianFilter_cs") per blur type and phase. Member names are invented.
 
 #include <cmath>
 #include <memory>
@@ -18,6 +17,7 @@ namespace gfx {
 
 class Manager;
 
+/** A Gaussian blur in two passes, with a compute shader for each blur type and phase. */
 class GaussianFilter {
 public:
     // The "type" option values of "gaussianFilter_cs" (the blur sizes).

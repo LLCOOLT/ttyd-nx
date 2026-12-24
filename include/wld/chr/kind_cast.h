@@ -14,7 +14,7 @@ namespace chr {
 template <class T>
 inline T* KindCast(Chr* chr) {
     if (chr != nullptr) {
-        const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+        const ChrType* type = static_cast<const ChrType*>(chr->getChrType());
         const ChrType* target = T::GetStaticType();
         if (type == target) {
             return static_cast<T*>(chr);

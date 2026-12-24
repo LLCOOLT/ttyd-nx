@@ -19,10 +19,10 @@ extern const std::type_info* const g_OwnerTypes[] = {
  * blend type, last (0xff) the elements with other render flags.
  */
 u32 Element::getBlendRank() const {
-    switch (m_RenderFlags & ~0x48u) {
+    switch (m_RenderFlags & ~static_cast<u32>(RENDER_FLAG_AFTER_REFLECTION | RENDER_FLAG_CHARA)) {
     case 0:
-    case 0x80:
-    case 0x20:
+    case RENDER_FLAG_SCENERY:
+    case RENDER_FLAG_OMNI_SHADOW:
         switch (m_BlendType) {
         case BLEND_TYPE_TRANSLUCENT_DEPTH_WRITE:
         case BLEND_TYPE_TRANSLUCENT:

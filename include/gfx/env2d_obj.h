@@ -19,6 +19,7 @@ namespace gfx {
 
 class EnvObj;
 
+/** The lighting environment of the 2D layers, in three sets. */
 class Env2dObj : public RenderObj {
 public:
     static const s32 ENV_COUNT = 3;
@@ -53,7 +54,10 @@ public:
     void calc() override;
     /** Binds the first environment's constants and textures. */
     void draw(CommandBuffer& buffer) override;
-    /** Events 2 and 8 look the IBL textures up again, 9 clears their names. */
+    /**
+     * EVENT_LIGHT_PROBES_LOADED and EVENT_TO_TARGET look the IBL textures up again, EVENT_STARTUP clears their
+     * names.
+     */
     bool onEvent(s32 event, const void* arg) override;
 
     /** Writes environment `index` into its constants, over a copy of m_Base's when there is one. */

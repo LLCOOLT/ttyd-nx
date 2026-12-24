@@ -147,9 +147,9 @@ apply:
     }
 }
 
-JabaraHitFall::JabaraHitFall(const char* name, s32 id) : State(name, id) {}
+JabaraHitFall::JabaraHitFall(const char* name, s32 id) : PlayerState(name, id) {}
 
-JabaraGrab::JabaraGrab(const char* name, s32 id) : State(name, id) {}
+JabaraGrab::JabaraGrab(const char* name, s32 id) : PlayerState(name, id) {}
 
 void JabaraGrab::postCollision(Player* player) {}
 
@@ -171,7 +171,7 @@ void JabaraGrab::exit(Player* player) {
         }
     }
     player->m_Jump.data = data;
-    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_SystemCtrl->partyHelloPending = true;
 }
 
 JabaraGrab::~JabaraGrab() {}

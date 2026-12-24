@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::GerstnerWaveComponent: moves the vertices of a model's water shapes with a sum of four Gerstner waves
-// Each shape gets its own uniform buffer, and its bone's "WaveHeightFog" and "WaveMeshFog" user
-// values. Member names are invented.
+// gfx::GerstnerWaveComponent: moves the vertices of a model's water shapes with a sum of four Gerstner waves.
+// Each shape gets its own uniform buffer, and its bone's "WaveHeightFog" and "WaveMeshFog" user values.
+// Member names are invented.
 
 #include <vector>
 
@@ -13,6 +13,7 @@
 
 namespace gfx {
 
+/** Moves the water shapes of a model with a sum of four Gerstner waves. */
 class GerstnerWaveComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.
@@ -55,6 +56,7 @@ public:
 
     /** A shape's constants (CONSTANTS_SIZE bytes). */
     struct Constants {
+        /** A wave at the 0x20-byte step the shader reads them with. */
         struct PaddedWave {
             Wave m_Wave;
             u8 pad_1c[0x20 - 0x1c];
@@ -73,9 +75,9 @@ public:
      * shape's bone, and reads the waves from the map's parameters.
      */
     void addShape(models::DefaultObj* model, s32 shapeIndex);
-    /** Writes the waves and the fogs into each shape's constants and its draw's parameters . */
+    /** Writes the waves and the fogs into each shape's constants and its draw's parameters. */
     void calc() override;
-    /** Binds the shape's constants and the scene's depth for the draws of type 9. */
+    /** Binds the shape's constants and the scene's depth for the draws of COLLECT_TYPE_DEFAULT. */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model = nullptr;  // 0x08

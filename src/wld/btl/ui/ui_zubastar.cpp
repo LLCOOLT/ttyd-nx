@@ -156,7 +156,24 @@ void UIZubastar::hide() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIZubastar::setup() {
-    if (m_Base->isReady() && m_Gauge->isReady() && m_Button->isReady() && m_Mash->isReady() && m_Lines[0].m_Layer->isReady() && m_Lines[1].m_Layer->isReady() && m_Lines[2].m_Layer->isReady() && m_Lines[3].m_Layer->isReady() && m_Lines[4].m_Layer->isReady() && m_Lines[5].m_Layer->isReady() && m_Lines[6].m_Layer->isReady() && m_Lines[7].m_Layer->isReady() && m_Lines[8].m_Layer->isReady() && m_Lines[9].m_Layer->isReady() && m_Lines[10].m_Layer->isReady() && m_Lines[11].m_Layer->isReady() && m_Lines[12].m_Layer->isReady() && m_Lines[13].m_Layer->isReady() && m_Lines[14].m_Layer->isReady() && m_Lines[15].m_Layer->isReady()) {
+    if (m_Base->isReady() &&
+        m_Gauge->isReady() && m_Button->isReady() && m_Mash->isReady() &&
+        m_Lines[0].m_Layer->isReady() &&
+        m_Lines[1].m_Layer->isReady() &&
+        m_Lines[2].m_Layer->isReady() &&
+        m_Lines[3].m_Layer->isReady() &&
+        m_Lines[4].m_Layer->isReady() &&
+        m_Lines[5].m_Layer->isReady() &&
+        m_Lines[6].m_Layer->isReady() &&
+        m_Lines[7].m_Layer->isReady() &&
+        m_Lines[8].m_Layer->isReady() &&
+        m_Lines[9].m_Layer->isReady() &&
+        m_Lines[10].m_Layer->isReady() &&
+        m_Lines[11].m_Layer->isReady() &&
+        m_Lines[12].m_Layer->isReady() &&
+        m_Lines[13].m_Layer->isReady() &&
+        m_Lines[14].m_Layer->isReady() &&
+        m_Lines[15].m_Layer->isReady()) {
         m_Base->createLocator("Lct_SpSkill8");
         m_Gauge->createLocator("Lct_Key");
         m_Gauge->createLocator("Lct_Mash");
@@ -164,10 +181,10 @@ void UIZubastar::setup() {
         m_Gauge->hide();
         m_Button->hide();
         m_Mash->hide();
-        for (s32 i = 0; i < 16; i++) {
+        for (s32 i = 0; i < ZUBASTAR_LINE_MAX; i++) {
             m_Lines[i].m_Layer->hide();
             m_Lines[i].m_Active = false;
-            m_Lines[i].m_Step = 0;
+            m_Lines[i].m_Step = ZUBASTAR_LINE_STEP_START;
         }
         m_Ready = true;
     }
@@ -255,10 +272,10 @@ void UIZubastar::draw() {
             math::Vec2 from(line.m_FromX, line.m_FromY);
             math::Vec2 to(line.m_ToX, line.m_ToY);
             f32 angle = math::CalcDir(to.x - from.x, to.y - from.y);
-            if (line.m_Step == 0) {
+            if (line.m_Step == ZUBASTAR_LINE_STEP_START) {
                 line.m_Layer->changeAnime("SpSkill8_Line_Glow", 0, 0, 0.0f);
                 line.m_Step++;
-            } else if (line.m_Step == 1) {
+            } else if (line.m_Step == ZUBASTAR_LINE_STEP_GLOW) {
                 if (line.m_Layer->isAnimeLooped(0)) {
                     line.m_Layer->changeAnime("SpSkill8_Line_Loop", 0, 0, 0.0f);
                     line.m_Step++;

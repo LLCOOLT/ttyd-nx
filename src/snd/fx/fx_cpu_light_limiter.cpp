@@ -7,9 +7,14 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A light limiter called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxCpuLightLimiter::FxCpuLightLimiter(Manager* owner, const char* name, s32 type, const LightLimiterParam* param, s32 option)
     : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxCpuLightLimiter::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -18,9 +23,11 @@ void FxCpuLightLimiter::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** A limiter without a work buffer yet, for two channels at 48000 Hz. */
 FxCpuLightLimiter::FxCpuLightLimiter()
     : m_LightLimiter(), m_Param(), m_Channels(), m_Buffer(nullptr), m_BufferSize(0), m_ChannelCount(2), m_SampleRate(48000), m_LookAheadTimeMax(1000) {}
 
+/** Has nothing to free. */
 FxCpuLightLimiter::~FxCpuLightLimiter() {}
 
 /**

@@ -2,10 +2,8 @@
 
 // gfx::RenderParams: the render parameters a place's "fld_..." archive sets, which
 // gfx::Renderer::loadRenderParams reads and its apply functions hand to the scenes, with the category entries
-// the renderer keeps them in and the blend between two of them. No RTTI names them; the names are invented.
-// The members are named after their keys in the archive. RenderParams has a constructor, so its derived
-// structs place their members in its tail padding (its data ends at 0x46d, which is all its assignment
-// copies).
+// the renderer keeps them in and the blend between two of them. The names are invented; the members are named
+// after their keys in the archive.
 
 #include <cstring>
 
@@ -14,8 +12,9 @@
 
 namespace gfx {
 
+/** The render parameters of a map. */
 struct RenderParams {
-    /** The defaults. */
+    /** Sets nothing; init sets the defaults. */
     RenderParams() {}
     void init();
 
@@ -364,8 +363,11 @@ struct RenderParamsBlend : public RenderParams {
         std::memset(static_cast<RenderParams*>(this), 0, sizeof(RenderParams));
         init();
     }
-    /** Unknown: what `snap` does. */
-    const RenderParams* calc(bool snap);
+    /**
+     * Writes the blend and returns it. With `dipIndirect` the probes' lighting is dimmed on the way, down to
+     * a fifth half way.
+     */
+    const RenderParams* calc(bool dipIndirect);
 
     const RenderParams* m_From;  // 0x470
     const RenderParams* m_To;    // 0x478

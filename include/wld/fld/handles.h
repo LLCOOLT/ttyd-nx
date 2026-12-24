@@ -36,7 +36,7 @@ class Party;
 }  // namespace fld
 }  // namespace wld
 
-// Kept (possibly original): util::Handle<T>'s vtable is reached through the GOT, as when another unit defines it.
+// Kept (possibly original): these are instantiated in another file, as in the game.
 extern template class util::Handle<wld::fld::gmap::Gmap>;
 extern template class util::Handle<wld::fld::mobj::Mobj>;
 extern template class util::Handle<wld::fld::item::Item>;

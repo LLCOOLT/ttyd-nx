@@ -202,7 +202,7 @@ static void SetLectureModeForPartyAbility() {
     mario->m_LectureMode = true;
 }
 
-/** The same for an ability whose button is held. */
+/** Lets Mario do only what the lesson on a partner's ability with a held button needs. */
 static void SetLectureModeForPartyAbilityKeep() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -210,7 +210,7 @@ static void SetLectureModeForPartyAbilityKeep() {
     mario->m_LectureMode = true;
 }
 
-/** The same for holding the button and moving. */
+/** Lets Mario do only what the lesson on a partner's ability needs in which he holds the button and moves. */
 static void SetLectureModeForPartyAbilityKeepAndMove() {
     Player* mario = GetMario();
     as::Context::current()->done();

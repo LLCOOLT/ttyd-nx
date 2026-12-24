@@ -10,8 +10,10 @@ namespace snd {
 
 Bus* Bus::s_Instance;
 
+/** No bus set-up yet. */
 Bus::Bus(Manager* owner) : m_Owner(owner) {}
 
+/** Has nothing to free. */
 Bus::~Bus() {}
 
 /** Makes the bus set-up and keeps it in s_Instance. */
@@ -21,8 +23,13 @@ Bus* Bus::Create(Manager* owner) {
     return bus;
 }
 
+/** Does nothing. The library calls it once a frame. */
 void Bus::Initialize() {}
 
+/**
+ * Takes the effects of the current set-up of `mode` off their buses and puts those of `data` on.
+ * With null the buses stay empty.
+ */
 void Bus::Change(s32 mode, const data::BusData* data) {
     if (!m_Owner->IsDisabled()) {
         Mode& state = m_Modes[mode];
@@ -76,10 +83,7 @@ void Bus::Change(s32 mode, const data::BusData* data) {
     }
 }
 
-/**
- * Switches to the set-up `id` or `data`: removes the effects of the current data of `mode` and
- * makes the new data's effects on their buses.
- */
+/** Switches to the bus set-up called `id` in the sound data. */
 void Bus::Change(s32 mode, const char* id) { Change(mode, data::GetAuxBusData(id)); }
 
 }  // namespace snd

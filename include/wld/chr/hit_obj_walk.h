@@ -17,14 +17,28 @@ namespace chr {
 
 struct HitObj;
 
+// The attribute bits of the map's faces that the walk asks for. The game names only bits 1, 21, 31 and 36 of them
+// (hit::COL_FLAG_IGNORE_*, wld/fld/constants.h); the names here are invented after what the walk does with the bit.
+const u64 FACE_INVISIBLE_WALLS = 1ull << 1 | 1ull << 48;  // bit 1 is COL_FLAG_IGNORE_TOMEI; what 48 is isn't known
+const u64 FACE_TWO_SIDED = 1ull << 5;       // counts from behind as well
+const u64 FACE_STUCK_PASS = 1ull << 14;     // left out for 60 frames once the object is stuck in the walls
+const u64 FACE_STUCK_WALL = 1ull << 15;     // left out, until the object is stuck even without FACE_STUCK_PASS
+const u64 FACE_CARRY_FREE = 1ull << 18;     // a mesh that does not carry the object on it (Unknown: what it stands for)
+const u64 FACE_ALWAYS_WALL = 1ull << 23;    // a wall whatever its slope, and ground only where it is flat
+const u64 FACE_NEVER_WALL = 1ull << 33;     // never a wall for the walls pass
+const u64 FACE_CARRY_ALL = 1ull << 43;      // a mesh whose carry is taken whole on flat ground too
+const u64 FACE_ONE_WAY = 1ull << 46;        // never lifts an object from below
+const u64 FACE_NO_FLOOR = 1ull << 52;       // neither ground nor ceiling
+const u64 FACE_WATER = 0x1000000440ull;     // bits 6, 10 and 36: the walls around water, the last that still hold
+
 /** The faces of HitObj::faces one pass of the walk looks at (0xc28 bytes on the stack). */
 struct HitFaceSelection {
     /**
      * The faces that are not of `exclude`, not of a switched-off part, and stand upright enough to be walls
      * (with `slopeCheck`, between DebugFlag's wall slopes).
      */
-    // FAKE: 5th bool arg (`unused`) is passed in w5 by main's callers (0 for wallFaces, 1 for all/CheckWallSegments)
-    // and kept live against DAE via weak linkage while preserving the existing 4-arg mangled name.
+    // FAKE: `unused` is passed by the callers (false for wallFaces, true for the others) but never read; weak keeps the
+    // compiler from dropping it.
     void selectWalls(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool slopeCheck, bool unused = false)
         __asm__("_ZN3wld3chr16HitFaceSelection11selectWallsEPNS0_6HitObjEPK15CCollisionScenemb")
         __attribute__((weak));
@@ -32,7 +46,8 @@ struct HitFaceSelection {
      * The faces that are not of `exclude` and lie flat enough to be floors, with `meshesOnly` only those of
      * the model's meshes.
      */
-    // FAKE: weak keeps the unread `unused` (w4: 1 from walk, 0 from resolveGround), as for selectWalls.
+    // FAKE: `unused` is passed (true from walk, false from resolveGround) but never read; weak keeps the compiler from
+    // dropping it, as for selectWalls.
     __attribute__((weak)) void selectFloors(HitObj* obj, const CCollisionScene* scene, u64 exclude, bool unused,
                                             bool meshesOnly);
 
@@ -42,7 +57,7 @@ struct HitFaceSelection {
         m_Faces.m_Faces = nullptr;
         m_Faces.m_Count = 0;
         m_Count = 0;
-        m_HasWater = false;
+        m_HasInvisibleWall = false;
         m_WaterOnly = false;
         m_SceneOnly = false;
     }
@@ -54,7 +69,7 @@ struct HitFaceSelection {
     CFaceList m_Faces;  // 0x10
     /** Indices into HitObj::faces, -1 after the last. */
     s32 m_Indices[0x301];  // 0x20
-    bool m_HasWater;    // 0xc24: a face of the water kinds was selected
+    bool m_HasInvisibleWall;    // 0xc24: a face of FACE_INVISIBLE_WALLS was selected
     bool m_WaterOnly;   // 0xc25: only faces of the water kinds
     bool m_SceneOnly;   // 0xc26: only faces of the scene's own mesh
     u8 pad_c27;
@@ -380,10 +395,7 @@ void FindTreeNode(f32 size, f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTr
 /** Fills `face` with the triangle a, b, c and its normal. */
 void SetFaceTriangle(CFaceHitQuery::Face* face, const math::Vec3& normal, const math::Vec3& a,
                      const math::Vec3& b, const math::Vec3& c);
-/**
- * Whether the box of half size `halfSize` at `center` meets the triangle a, b, c of normal `normal`. The
- * points come by value (in v0-v3).
- */
+/** Whether the box of half size `halfSize` at `center` meets the triangle a, b, c of normal `normal`. */
 bool TestBoxTriangle(nn::util::Vector3fType center, nn::util::Vector3fType a, nn::util::Vector3fType b,
                      nn::util::Vector3fType c, const math::Vec3& halfSize, f32* normal);
 /** The slope of the face normal `normal` in degrees, 0 for a flat floor. */

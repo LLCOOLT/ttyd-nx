@@ -9,18 +9,22 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+/** UIUpDown::Mark::m_State: free, shown until its animation is over. */
+static const s32 MARK_STATE_NONE = 0;
+static const s32 MARK_STATE_SHOWN = 1;
+
 UIUpDown::UIUpDown(Manager* manager) : UIBase(manager) {}
 
 UIUpDown::~UIUpDown() {}
 
 /** Loads a layer for each mark: the first MARK_UP_NUM up marks, the rest down marks. */
 void UIUpDown::entry() {
-    m_Mode = 0;
+    m_Mode = UI_STATE_NONE;
     for (s32 i = 0; i < MARK_NUM; i++) {
         Mark& mark = m_Marks[i];
         mark.m_Kind = UP_DOWN_KIND_NONE;
         mark.m_Layer = nullptr;
-        mark.m_State = 0;
+        mark.m_State = MARK_STATE_NONE;
         mark.m_Label = nullptr;
         mark.m_Value = 0;
         mark.m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -46,15 +50,14 @@ void UIUpDown::release() {
 }
 
 /** Sets the number of each shown mark, then draws the layers. */
-// FAKE: branch weights on the tests of the kind, for the order of the original's code.
 void UIUpDown::draw() {
-    if (m_Mode == 1) {
+    if (m_Mode == UI_STATE_READY) {
         for (s32 i = 0; i < MARK_NUM; i++) {
             Mark& mark = m_Marks[i];
-            if (mark.m_State == 0) {
+            if (mark.m_State == MARK_STATE_NONE) {
                 continue;
             }
-            // FAKE: branch weight: it decides the order of the blocks.
+            // FAKE: branch weights, here and in the next test, for the order of the original's code.
             if (__builtin_expect_with_probability(mark.m_Kind == UP_DOWN_KIND_DEFENSE_UP ||
                                                   mark.m_Kind == UP_DOWN_KIND_DEFENSE_DOWN, 1, 0.55)) {
                 mark.m_Layer->setText(mark.m_Label, mark.m_Value, m_TextBuffer, 0x100, "Txt_Num_Defense",
@@ -152,7 +155,6 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
     default:
         return;
     }
-    // The position is scaled before the label and the amount are stored.
     f32 posX = x * scale;
     f32 posY = y * scale;
     f32 posZ = z * scale;
@@ -168,7 +170,7 @@ void UIUpDown::entryMark(s32 kind, s32 value, f32 x, f32 y, f32 z) {
     at.set_z(20.0f);
     mark->m_Layer->m_Position = at;
     mark->m_Layer->show();
-    mark->m_State = 1;
+    mark->m_State = MARK_STATE_SHOWN;
 }
 
 /** Once every mark's layer is loaded, hides them and starts following the units. */
@@ -187,7 +189,7 @@ void UIUpDown::setup() {
     }
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Ready = true;
-    m_Mode = 1;
+    m_Mode = UI_STATE_READY;
 }
 
 /** Keeps the marks over their units, and hides each once its animation is over. */
@@ -196,7 +198,7 @@ void UIUpDown::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_Mode != 1) {
+    if (m_Mode != UI_STATE_READY) {
         return;
     }
     math::Vec3 pos(0.0f, 0.0f, 20.0f);
@@ -205,9 +207,9 @@ void UIUpDown::update() {
         if (static_cast<u32>(mark.m_Kind) > UP_DOWN_KIND_DEFENSE_DOWN) {
             continue;
         }
-        if (mark.m_State == 1 && mark.m_Layer->isAnimeLooped(1)) {
+        if (mark.m_State == MARK_STATE_SHOWN && mark.m_Layer->isAnimeLooped(1)) {
             mark.m_Layer->hide();
-            mark.m_State = 0;
+            mark.m_State = MARK_STATE_NONE;
             mark.m_Kind = UP_DOWN_KIND_NONE;
         }
         math::Vec3 screen;

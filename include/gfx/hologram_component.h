@@ -16,6 +16,7 @@
 
 namespace gfx {
 
+/** Draws a model as a hologram. */
 class HologramComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x2c;
@@ -47,7 +48,10 @@ public:
     ~HologramComponent() override;
     /** Finds the "hologram" texture, advances the fade and writes the constants. */
     void calc() override;
-    /** Binds the shader, the texture and the constants for the draws of type 9 and 11. */
+    /**
+     * Binds the shader, the texture and the constants for the draws of COLLECT_TYPE_DEFAULT and
+     * COLLECT_TYPE_GFX_FILTER_MASK.
+     */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     /**

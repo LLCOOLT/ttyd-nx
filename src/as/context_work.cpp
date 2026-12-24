@@ -21,8 +21,10 @@ Script::Script(Manager* manager)
       m_GlobalSearch(false), m_SearchChanged(false), m_Precompiled(false), m_ImportCount(0),
       m_ImportNames(), pad_3cd0(), m_CompileTime(0), m_BindTime(0) {}
 
+/** Has nothing to free but its members. */
 Script::~Script() {}
 
+/** Takes the object out of the handle table, so that every handle to it reads as empty. */
 HandlePtr::~HandlePtr() {
     if (m_HandleIndex != INVALID_INDEX) {
         HandleEntry& entry = g_HandleTable[m_HandleIndex];
@@ -33,6 +35,7 @@ HandlePtr::~HandlePtr() {
     }
 }
 
+/** A context of `manager` that runs nothing yet. */
 Context::Context(Manager* manager)
     : m_Manager(manager),
       m_ScriptContext(nullptr),
@@ -59,6 +62,7 @@ Context::Context(Manager* manager)
       m_Next(nullptr),
       m_Owned(nullptr) {}
 
+/** Has nothing to free but its members. */
 Context::~Context() {}
 
 /** Names the context and gives it its AngelScript context and its list. */

@@ -1,8 +1,7 @@
 #pragma once
 
 // nn::nlib::msgpack::JsonStreamParser: nlib's reader of JSON (or MessagePack) text into MpObjects.
-// Its functions are in main. Only what save::data::JsonReader calls is
-// declared; the member names are invented (the library's are private).
+// Only what save::data::JsonReader calls is declared; the member names are invented.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -77,7 +76,7 @@ static_assert(offsetof(JsonStreamParserSettings, strict) == 0x28, "JsonStreamPar
 
 class JsonStreamParser {
 public:
-    // FAKE: user-provided (main sets no word at 0x0c: no zero-initialisation by `new T()`).
+    // FAKE: a constructor of its own, so that `new JsonStreamParser()` does not clear the object first.
     JsonStreamParser() {
         m_Position.line = -1;
         m_State.flags = 0;
@@ -90,8 +89,7 @@ public:
     /** Stops reading the stream. */
     int Close();
     /**
-     * Parses the next value of `parser`; the object is the caller's to free. `error` (64 bits in
-     * main) is unused by the game (always null).
+     * Parses the next value of `parser`; the object is the caller's to free. The game always gives null for `error`.
      */
     static MpObjectPtr Parse(JsonStreamParser* parser, int* error);
 

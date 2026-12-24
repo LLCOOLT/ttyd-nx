@@ -46,8 +46,7 @@ inline f32 FindParamValue(const char* name) {
  * A message argument as a pointer or 64-bit integer (0 for a float or none): unit::UnitWork::getPointer with
  * the types tested in another order.
  */
-// FAKE: a second UnitWork::getPointer: the original tests UNITWORK_STRING, UNITWORK_INT and UNITWORK_POINTER in
-// that order only here.
+// FAKE: a second UnitWork::getPointer, for the original's order of the tests here.
 inline s64 ArgPointer(const unit::UnitWork& value) {
     switch (value.m_Type) {
     case unit::UNITWORK_STRING:
@@ -65,7 +64,7 @@ inline s64 ArgPointer(const unit::UnitWork& value) {
 
 /** Creates the window layout and the explanation windows. */
 void UIMessage::entry() {
-    m_State = 0;
+    m_State = UI_STATE_NONE;
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer = nullptr;
         m_Explains[i].m_State = EXPLAIN_STATE_CLOSED;
@@ -91,7 +90,7 @@ void UIMessage::release() {
     UIBase::release();
     m_Layout = nullptr;
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
-        m_Explains[i].m_State = 0;
+        m_Explains[i].m_State = EXPLAIN_STATE_CLOSED;
     }
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer = nullptr;
@@ -108,7 +107,7 @@ void UIMessage::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State != 1) {
+    if (m_State != UI_STATE_READY) {
         return;
     }
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
@@ -295,7 +294,7 @@ void UIMessage::setup() {
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer->hide();
     }
-    m_State = 1;
+    m_State = UI_STATE_READY;
     m_Ready = true;
 }
 
@@ -311,7 +310,7 @@ void UIMessage::hide() {
     m_Layout->hide();
     for (s32 i = 0; i < MESSAGE_EXPLAIN_MAX; i++) {
         m_Explains[i].m_Layer->hide();
-        m_Explains[i].m_State = 0;
+        m_Explains[i].m_State = EXPLAIN_STATE_CLOSED;
     }
 }
 

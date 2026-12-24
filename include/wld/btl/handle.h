@@ -19,7 +19,8 @@ public:
     ItemHandle() {}
     /** Names `object` (defined inline where Item is complete). */
     explicit ItemHandle(Item* object);
-    // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
+    // FAKE: defined in src/wld/fld/mobj/mobj.cpp, which makes this file reach the vtable as the original
+    // does.
     virtual ~ItemHandle();
     /** The script's ItemHandle::opAssign (member-wise). */
     ItemHandle& operator=(const ItemHandle& other) = default;
@@ -37,7 +38,8 @@ public:
     MobjHandle() {}
     /** Names `object` (defined inline where Mobj is complete). */
     explicit MobjHandle(Mobj* object);
-    // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
+    // FAKE: defined in src/wld/fld/mobj/mobj.cpp, which makes this file reach the vtable as the original
+    // does.
     virtual ~MobjHandle();
     /** The script's MobjHandle::opAssign (member-wise). */
     MobjHandle& operator=(const MobjHandle& other) = default;
@@ -55,7 +57,8 @@ public:
     EffectHandle() {}
     /** Names `object` (defined inline where Effect is complete). */
     explicit EffectHandle(Effect* object);
-    // FAKE: out of line (src/wld/fld/mobj/mobj.cpp) so that the vtable is reached through the GOT.
+    // FAKE: defined in src/wld/fld/mobj/mobj.cpp, which makes this file reach the vtable as the original
+    // does.
     virtual ~EffectHandle();
     /** The script's EffectHandle::opAssign (member-wise). */
     EffectHandle& operator=(const EffectHandle& other) = default;

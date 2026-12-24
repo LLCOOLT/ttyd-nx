@@ -12,14 +12,19 @@
 
 namespace snd {
 
+/**
+ * An actor called `name`, with an object of its own in the back end, that plays through `option`
+ * channels.
+ */
 Actor::Actor(Manager* owner, const char* name, s32 type, s32 option)
     : Obj(owner, name), m_Node(), m_Target(nullptr), m_Type(0), m_IsMoving(false), m_MovePos(),
       m_TargetPos(), m_IsActive(false), reserved_901(), m_IsTargetPosChanged(false), m_IsPosReset(false),
       m_IsWarp(false), m_ScaleXZ(1.0f), m_ScaleY(1.0f), m_Flags(0) {
     m_Target = static_cast<target::Sound3DActorNX*>(g_Target->CreateSound3DActor(type, option));
-    SetFlags(g_Proxy->GetOutputChannelCount());
+    SetFlags(g_Proxy->GetDefaultVoiceFlags());
 }
 
+/** Gives back the back end's object, the triggers and the action the actor held. */
 Actor::~Actor() {
     g_Target->DestroySound3DActor(m_Target);
     m_Target = nullptr;
@@ -33,8 +38,10 @@ Actor::~Actor() {
     }
 }
 
+/** Destroys the actor, once the manager has let it go. */
 void Actor::Release() { m_Owner->DestroyReleasedActor(this); }
 
+/** Has no work here; the manager calls UpdateActor. */
 void Actor::Update() {}
 
 /**
@@ -146,10 +153,7 @@ void Actor::UpdateTarget() {
 /** Leaves the manager's lists, to be released once its voices are done. */
 void Actor::Detach() { m_Owner->ReleaseActor(this); }
 
-/**
- * The Param overrides: the position is the parent's when there is one, and setting it moves the
- * actor there at once.
- */
+/** Puts the actor at a place at once. An actor that follows another one stays with it. */
 void Actor::SetPos(f32 x, f32 y, f32 z) {
     if (m_Pos.x != x || m_Pos.y != y || m_Pos.z != z) {
         m_Pos.x = x;
@@ -168,6 +172,7 @@ void Actor::SetPos(f32 x, f32 y, f32 z) {
     m_IsActive = true;
 }
 
+/** Puts the actor at a place at once. */
 void Actor::SetPos(const fnd::Vec3& pos) { SetPos(pos.x, pos.y, pos.z); }
 
 /** Sets the position to move to over the next frames, or to jump to. */
@@ -196,6 +201,7 @@ void Actor::WarpPos(const fnd::Vec3& pos) {
     m_IsActive = true;
 }
 
+/** The actor's position; that of the actor it follows, if there is one. */
 void Actor::GetPos(f32& x, f32& y, f32& z) const {
     if (Actor* parent = m_Parent.Get<Actor>()) {
         parent->GetPos(x, y, z);
@@ -206,6 +212,7 @@ void Actor::GetPos(f32& x, f32& y, f32& z) const {
     z = m_Pos.z;
 }
 
+/** The actor's position as a vector. */
 fnd::Vec3 Actor::GetPos() const {
     f32 x;
     f32 y;
@@ -214,7 +221,7 @@ fnd::Vec3 Actor::GetPos() const {
     return fnd::Vec3(x, y, z);
 }
 
-/** The position passed to the back end (in Param's velocity slots). */
+/** The position passed to the back end. */
 void Actor::GetSurroundPos(f32& x, f32& y, f32& z) const {
     if (Actor* parent = m_Parent.Get<Actor>()) {
         parent->GetSurroundPos(x, y, z);
@@ -225,6 +232,7 @@ void Actor::GetSurroundPos(f32& x, f32& y, f32& z) const {
     z = m_TargetPos.z;
 }
 
+/** The position passed to the back end as a vector. */
 fnd::Vec3 Actor::GetSurroundPos() const {
     f32 x;
     f32 y;
@@ -236,7 +244,7 @@ fnd::Vec3 Actor::GetSurroundPos() const {
 /** Sets a free number on the actor's sound in the back end. */
 void Actor::SetUserParam(s32 param) { m_Target->SetUserParam(param); }
 
-/** Param's, times (plus) the action's. */
+/** The volume of the actor, times that of its action set. */
 f32 Actor::CalcVolume() const {
     f32 volume = Param::CalcVolume();
     if (m_Action.isValid()) {
@@ -254,9 +262,10 @@ f32 Actor::CalcLpf() const {
     return lpf;
 }
 
-/** Sets all flags of the actor. They start out as the number of output channels. */
+/** Sets all flags of the actor. They start out as the back end's default flags. */
 void Actor::SetFlags(u32 flags) { m_Flags = flags; }
 
+/** All flags of the actor. */
 u32 Actor::GetFlags() const { return m_Flags; }
 
 /** Sets the given flags of the actor and leaves the others. */

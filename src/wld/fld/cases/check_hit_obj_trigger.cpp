@@ -23,7 +23,6 @@ bool Check_HitObjTrigger::check(Obj* obj, chr::Chr* chr) {
             obj->m_HitPos._v = vsetq_lane_f32(0.0f, obj->m_HitPos._v, 3);
         }
         bool touching = ContactHasAll(flags, mask);
-        // The first frame of the touch returns true without reading m_Pending back.
         bool result = false;
         if (!param->m_Touching && touching) {
             param->m_Pending = true;

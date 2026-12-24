@@ -6,12 +6,19 @@
 
 namespace hid {
 
+namespace {
+
+/** The root of the time manager's timers: the frame rate itself. */
+const s32 ROOT_TIMER = 0;
+
+}  // namespace
+
 /**
  * One frame of the pad: reads the buttons and sticks, and works out which buttons were pressed, let go or
  * repeat.
  */
-// FAKE: the sticks' address is taken before the source is chosen, and hold is aligned to 8 bytes: the original's
-// order and place on the stack.
+// FAKE: the sticks' address is taken before the source is chosen, and `hold` is aligned to 8 bytes, as in the
+// original.
 void BasePad::update() {
     auto* sticks = &m_Sticks;
     BasePad* source = m_Source != nullptr ? m_Source : this;
@@ -37,9 +44,9 @@ void BasePad::update() {
                 m_Repeat[(i >> 5) & 7] |= bit;
                 m_RepeatFrames[i] -= REPEAT_INTERVAL;
             }
-            m_RepeatFrames[i] += timeManager->m_Timers[0].m_Rate;
+            m_RepeatFrames[i] += timeManager->m_Timers[ROOT_TIMER].m_Rate;
         }
-        m_HoldFrames[i] += timeManager->m_Timers[0].m_Rate;
+        m_HoldFrames[i] += timeManager->m_Timers[ROOT_TIMER].m_Rate;
     }
 }
 

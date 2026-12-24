@@ -2,7 +2,7 @@
 
 // The X-Naut horde of the chapter 5 boss battle (the units boss/gundan_zako_group1 to group3):
 // the members drawn as the large crowd's poses (fld::nannpc::SetupWithCount) and the work they
-// share. Only what the group natives use is mapped; the names follow the GameCube release.
+// share. Only what the group script functions use is mapped; the names follow the GameCube release.
 
 #include "math/matrix.h"
 #include "math/vector.h"
@@ -29,7 +29,7 @@ const s32 ZAKOGUN_FORMATION_TOWER = 0;    // six members stand on each other's s
 const s32 ZAKOGUN_FORMATION_CEILING = 1;  // 25 members hang from the iron frame
 const s32 ZAKOGUN_FORMATION_CROWD = 2;    // 500 members stand on the stage and roll as a ball
 
-// ZakoGun::state, for each formation. The scripts' natives set the first state of the attack, the defeat and
+// ZakoGun::state, for each formation. The script functions set the first state of the attack, the defeat and
 // the escape and wait until the members are back in their places or gone; the rest follow by themselves.
 // The same in every formation:
 const s32 ZAKO_STATE_GONE = -1;
@@ -61,7 +61,7 @@ const s32 ZAKO1_STATE_DEAD_TIP_TOP = 83;
 const s32 ZAKO1_STATE_DEAD_SPIN = 84;
 const s32 ZAKO1_STATE_DEAD_FALL = 85;       // falls on its back
 const s32 ZAKO1_STATE_HOLD = 95;            // holds still where the unit is (ZakogunStartSukima)
-const s32 ZAKO1_STATE_HOLD_SHAKE = 96;      // the same, shaking
+const s32 ZAKO1_STATE_HOLD_SHAKE = 96;      // holds still where the unit is and shakes
 
 // The ceiling.
 const s32 ZAKO2_STATE_APPEAR = 5;         // put under the ceiling
@@ -158,13 +158,12 @@ static_assert(sizeof(ZakoGun) == 0xa0, "ZakoGun layout");
 static_assert(offsetof(ZakoGun, poseBase) == 0x30, "ZakoGun layout");
 static_assert(offsetof(ZakoGun, rot) == 0x90, "ZakoGun layout");
 
-// FAKE: one of the work's models. The original never stores the handle's vptr in the work: it sets only
-// the handle's fields after it (util::HandleData's defaults), so the handle sits in raw storage with
-// only those constructed.
 /** A model of the horde. */
+// FAKE: one of the work's models. The original never stores the handle's vptr in the work: it sets only
+// the handle's fields after it, so the handle sits in raw storage with only those set.
 class ZakoModelSlot {
 public:
-    ZakoModelSlot() { util::HandleData* d = new (m_Storage + sizeof(void*)) util::HandleData(util::HandleData::NoInit()); d->m_Index = util::HANDLE_INDEX_NONE; d->m_Serial = 0; d->m_Type = util::HANDLE_TYPE_NONE; d->m_Object = nullptr; }
+    ZakoModelSlot() { reinterpret_cast<util::HandleBase*>(m_Storage)->reset(); }
     ZakoModelSlot& operator=(const ModelHandle& handle) {
         *reinterpret_cast<ModelHandle*>(m_Storage) = handle;
         return *this;

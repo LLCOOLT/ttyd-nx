@@ -27,7 +27,7 @@ namespace mov {
 
 class MovieDrawObj;
 
-/** A character the movies are drawn on, in its texture `m_Texture` (mov::AddRenderingTarget). */
+/** A character the movies are shown on, in place of its texture `m_Texture` (mov::AddRenderingTarget). */
 struct RenderingTarget {
     RenderingTarget() = default;
     RenderingTarget(const wld::chr::ChrHandle& chr, const char* texture)
@@ -40,7 +40,6 @@ struct RenderingTarget {
         m_Texture = other.m_Texture;
         return *this;
     }
-
 
     wld::chr::ChrHandle m_Chr;
     std::string m_Texture;  // 0x20
@@ -60,16 +59,17 @@ struct PlayParam {
     // 0x05: the movie waits; true from mov::Prepare and PrepareBackground, cleared by mov::Start
     // and StartAndPause.
     bool m_Held = false;
-    bool m_Flag6 = true;        // 0x06: true from playback (the shader's gamma option)
+    bool m_Gamma = true;        // 0x06: the shader's "gamma" option; nothing clears it
     bool m_Background = false;  // 0x07: true from mov::PrepareBackground
     bool m_Paused = false;      // 0x08: mov::StartAndPause sets it, Restart clears it
     std::vector<RenderingTarget> m_RenderingTargets;  // 0x10
-    u64 m_Target = 0;                                 // 0x28
-    std::string m_TargetTexture;                      // 0x30
+    u64 m_Target = 0;             // 0x28: the layout (a ui::hud::Model) of mov::SetTarget, 0 for none
+    std::string m_TargetTexture;  // 0x30: the picture of the layout that the movie takes the place of
 };
 
 /** An event the movie owns (initialized and finalized with it). */
 struct MovieEvent {
+    /** An event that stays signalled until it is cleared. */
     MovieEvent() { nn::os::InitializeEvent(&m_Event, false, nn::os::EventClearMode_ManualClear); }
     ~MovieEvent() { nn::os::FinalizeEvent(&m_Event); }
 
@@ -80,6 +80,7 @@ struct MovieEvent {
 struct MovieQueue {
     static const s32 CAPACITY = 0x80;
 
+    /** An empty queue. */
     MovieQueue() {
         uintptr_t* buffer = m_Buffer;
         nn::os::InitializeLightMessageQueue(&m_Queue, buffer, CAPACITY);
@@ -114,7 +115,9 @@ public:
     // The size of each thread's stack.
     static const size_t THREAD_STACK_SIZE = 0x40000;
 
+    /** A movie that plays nothing yet. */
     Movie();
+    /** Stops the movie. */
     ~Movie();
     /** Stops the threads and the decoders, gives the targets their textures back and releases the file. */
     void stop();
@@ -126,9 +129,11 @@ public:
     // FAKE: defined in a source file, so that the compiler inlines it only at the link.
     bool isPlaying() const;
 
-    /** The threads (`arg` is the movie). */
+    /** The thread that hands the picture samples to the decoder (`arg` is the movie). */
     static void videoExtractorThread(void* arg);
+    /** The thread that hands the sound samples to the decoder (`arg` is the movie). */
     static void audioExtractorThread(void* arg);
+    /** The thread that answers the decoders' events (`arg` is the movie). */
     static void eventThread(void* arg);
 
     fs::File* m_File = nullptr;  // 0x00: the movie file, open while it plays
@@ -147,15 +152,15 @@ public:
     bool m_IsEnded = false;  // 0xa8: set by eventThread
     snd::Handle m_SeHandle;  // 0xb0: stopped with the movie
     movie::DecoderEvents m_VideoEvents;  // 0xc0: point at the four decoder events below
-    MovieEvent m_VideoDecoderEvent0;     // 0xe0
-    MovieEvent m_VideoDecoderEvent1;
-    MovieEvent m_VideoDecoderEvent2;
-    MovieEvent m_VideoDecoderEvent3;
+    MovieEvent m_VideoInputEvent;     // 0xe0
+    MovieEvent m_VideoOutputEvent;
+    MovieEvent m_VideoFormatEvent;
+    MovieEvent m_VideoErrorEvent;
     movie::DecoderEvents m_AudioEvents;  // 0x180
-    MovieEvent m_AudioDecoderEvent0;     // 0x1a0
-    MovieEvent m_AudioDecoderEvent1;
-    MovieEvent m_AudioDecoderEvent2;
-    MovieEvent m_AudioDecoderEvent3;
+    MovieEvent m_AudioInputEvent;     // 0x1a0
+    MovieEvent m_AudioOutputEvent;
+    MovieEvent m_AudioFormatEvent;
+    MovieEvent m_AudioErrorEvent;
     MovieEvent m_QuitEvent;              // 0x240: ends eventThread
     MovieThread m_VideoExtractorThread;  // 0x268
     MovieThread m_AudioExtractorThread;  // 0x430
@@ -166,21 +171,25 @@ public:
     MovieQueue m_VideoInputBuffers;  // 0x1020
     MovieQueue m_AudioInputBuffers;  // 0x1450
     f32 m_Volume = 1.0f;      // 0x1880 (mov::SetVolume)
-    f32 m_PlayVolume = 1.0f;  // 0x1884: set with m_Volume by play
+    f32 reserved_1884 = 1.0f;  // 0x1884: set with m_Volume by play
 };
 
 /**
  * The allocator the movie library is given (movie::SetAllocator at start-up): heap 1 of the memory manager.
  */
-// Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
+// Hidden visibility, here and below, decides how the other files reach it; the original may have had it too.
 __attribute__((visibility("hidden"))) void* MovieAllocate(size_t size, size_t alignment, void* userData);
+/** Frees a block of the movie library. */
 __attribute__((visibility("hidden"))) void MovieFree(void* p, void* userData);
+/** Changes the size of a block of the movie library. */
 __attribute__((visibility("hidden"))) void* MovieReallocate(void* p, size_t size, void* userData);
 
+/** Holds the movies being played and the files loaded ahead for them. */
 class Manager : public sys::proc::Proc {
 public:
     /** Hands the movie library its allocator and the cores it may use. */
     Manager();
+    /** Stops the movies and releases the files (stopForExit). */
     ~Manager() override;
 
     /**
@@ -197,17 +206,17 @@ public:
     void playback(const char* path, bool disableAudio);
     /** Stops and releases the movie at `path`. */
     void stop(const char* path);
-    /**
-     * Loads the movie at `path` ahead; isReadyPreload tells whether it is loaded, isReadyPreloadAll whether
-     * every one is.
-     */
+    /** Starts loading the file of the movie at `path` ahead. */
     void preload(const char* path);
+    /** Whether the file `path`, loaded ahead, is ready. */
     bool isReadyPreload(const char* path);
+    /** Whether every file loaded ahead is ready. */
     bool isReadyPreloadAll();
-    /** Draws the movie `texture` on the character, or stops it. */
+    /** Shows the movies on the character `handle`, in place of its texture `texture`. */
     void addRenderingTarget(wld::chr::ChrHandle handle, const char* texture);
+    /** Gives the character `handle` its texture `texture` back. */
     void removeRenderingTarget(wld::chr::ChrHandle handle, const char* texture);
-    /** Draws the movies into the texture `texture` of the work `target` (mov::SetTarget). */
+    /** Shows the movies in place of the picture `texture` of the layout `target` (mov::SetTarget). */
     void setTarget(u64 target, const char* texture) {
         m_Target = target;
         m_TargetTexture = texture;
@@ -216,7 +225,7 @@ public:
     std::vector<std::unique_ptr<Movie>> m_Movies;  // 0x58
     std::map<std::string, fs::File*> m_Preloads;   // 0x70: the files preload loads, by path
     std::vector<RenderingTarget> m_RenderingTargets;  // 0x88
-    u64 m_Target = 0;             // 0xa0 (mov::SetTarget)
+    u64 m_Target = 0;             // 0xa0: the layout of mov::SetTarget, 0 for none
     std::string m_TargetTexture;  // 0xa8
 };
 static_assert(sizeof(Manager) == 0xc0, "Manager layout");
@@ -234,7 +243,7 @@ static_assert(offsetof(mov::Movie, m_Param) == 0x20, "Movie layout");
 static_assert(offsetof(mov::Movie, m_Extractor) == 0x68, "Movie layout");
 static_assert(offsetof(mov::Movie, m_SeHandle) == 0xb0, "Movie layout");
 static_assert(offsetof(mov::Movie, m_VideoEvents) == 0xc0, "Movie layout");
-static_assert(offsetof(mov::Movie, m_VideoDecoderEvent0) == 0xe0, "Movie layout");
+static_assert(offsetof(mov::Movie, m_VideoInputEvent) == 0xe0, "Movie layout");
 static_assert(offsetof(mov::Movie, m_AudioEvents) == 0x180, "Movie layout");
 static_assert(offsetof(mov::Movie, m_QuitEvent) == 0x240, "Movie layout");
 static_assert(offsetof(mov::Movie, m_VideoExtractorThread) == 0x268, "Movie layout");

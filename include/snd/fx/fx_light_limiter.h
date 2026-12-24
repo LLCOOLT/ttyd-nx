@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::fx::FxLightLimiter: the light limiter (class name from RTTI); snd::target::FxLightLimiterNX is its back-end version.
+// snd::fx::FxLightLimiter: the light limiter (class name from RTTI); snd::target::FxLightLimiterNX is its back-end
+// version.
 
 #include "snd/fx/fx_base.h"
 

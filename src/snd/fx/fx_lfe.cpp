@@ -9,8 +9,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A low-frequency effect called `name` for `type` channels; the back end's class adds the
+ * toolkit's effect.
+ */
 FxLFE::FxLFE(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxLFE::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -19,6 +24,7 @@ void FxLFE::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Makes the filters; the first one is a low-pass at 100 Hz for the low-frequency channel. */
 FxLFE::FxLFE()
     : m_LfeVolume(0.0f), m_TargetLfeVolume(0.0f), m_CenterVolume(0.0f), m_TargetCenterVolume(0.0f),
       m_IsMuteOthers(false) {
@@ -30,6 +36,7 @@ FxLFE::FxLFE()
     filter->Calc();
 }
 
+/** Frees the filters. */
 FxLFE::~FxLFE() { m_Filters.reset(nullptr); }
 
 /** Moves `value` half way to `target`, or onto it once the step is below 0.1. */
@@ -112,6 +119,7 @@ void FxLFE::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     }
 }
 
+/** Makes a filter for each band and gives it the renderer's sample rate. */
 FxLFE::BiQuad4::BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
@@ -119,6 +127,7 @@ FxLFE::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
+/** Frees the filters of the bands. */
 FxLFE::BiQuad4::~BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(nullptr);

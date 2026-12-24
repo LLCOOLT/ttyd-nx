@@ -1,20 +1,21 @@
-// LibMessageStudio: the reading of a file's header and block list and the label compare, shared by
-// the message and project code (src/msg/lms.cpp). A file of its own: the loaders pass it the magic and the
-// version, which it never reads, so it was compiled apart from them.
+// LibMessageStudio: the reading of a file's header and block list and the label compare, shared by the message and
+// project code (src/msg/lms.cpp).
 
 #include "msg/lms.h"
 
 extern "C" {
 
+/** The header of the loaded file. */
 static const LMS_FileHeader* LMSi_GetFileHeader(const LMS_Binary* binary) {
     return reinterpret_cast<const LMS_FileHeader*>(binary->file);
 }
 
+/** The header of the block at `offset` of the file. */
 static const LMS_BlockHeader* LMSi_GetBlockHeader(const LMS_Binary* binary, size_t offset) {
     return reinterpret_cast<const LMS_BlockHeader*>(binary->file + offset);
 }
 
-/** Reads the file header and the block list. */
+/** Reads the file header and the block list. The library does not check `magic` and `version`. */
 void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
     binary->encoding = LMSi_GetFileHeader(binary)->encoding;
     binary->numBlocks = LMSi_GetFileHeader(binary)->numBlocks;
@@ -48,8 +49,7 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version) {
 }
 
 /** Compares `size` characters of two labels: 0 when they are equal. */
-// FAKE: a function in a file of its own: the original has it inlined in the label searches, whose compare loop
-// shows that it was compiled apart from them (the name's index is formed after the loop's counter).
+// FAKE: kept in this file, apart from the label search that uses it, which gives its loop the original's code.
 s32 LMSi_CompareLabel(const char* a, const char* b, s32 size) {
     for (s32 i = 0; i < size; i++) {
         if (a[i] != b[i]) {

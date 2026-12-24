@@ -38,6 +38,8 @@ public:
     template <class Archive>
     void serialize(Archive& archive);
 
+    // The words and flags, 0 or false while they have never been set: getGsw to setGswf the global ones, getLsw to
+    // setLswf those of the group `group`.
     s32 getGsw(const char* name);
     void setGsw(const char* name, s32 value);
     bool getGswf(const char* name);
@@ -46,7 +48,9 @@ public:
     void setLsw(const char* group, const char* name, s32 value);
     bool getLswf(const char* group, const char* name);
     void setLswf(const char* group, const char* name, bool value);
+    /** Forgets all words and flags of `group`. */
     void clearGroup(const char* group);
+    /** Whether the global word `name` has been set. */
     bool hasGsw(const char* name);
     /** Keeps the hash of the "GF_MSG_..." flag `name`, once. */
     void addMessageFlag(const char* name);

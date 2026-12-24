@@ -317,7 +317,7 @@ as::string GetSupercoinLabel(s32 speakNo) {
     return GetCollectLabel(speakNo, false, "un_supercoin", GetShineTable);
 }
 
-/** The same for the shine sprites (not registered). */
+/** The message of the shine sprite hint `speakNo` among those already told (not registered). */
 as::string GetSupercoinReadLabel(s32 speakNo) {
     return GetCollectLabel(speakNo, true, "un_supercoin", GetShineTable);
 }

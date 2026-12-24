@@ -54,20 +54,20 @@ struct PlayerParam {
     /** Back to the values a field starts with. */
     void reset();
 
-    /** The map object in front of the player (player::GetFrontMobj). */
+    /** The map object in front of the player or under his feet (player::GetFrontMobj). */
     chr::ChrHandle getFrontMobj();
 
-    /** Offers the access of the character `chr`; whether it was taken. */
+    /** Offers the access of the character `chr`; whether it is the one the button takes now. */
     bool entryAccess(chr::Chr* chr);
     /** Whether an access by the name `name` is offered. */
     bool hasAccess(std::string_view name);
     /** Whether an access with the balloon `balloon` can be taken now. */
     bool canAccess(s32 balloon);
-    /** Whether the balloon of the access `name` is shown. */
+    /** Whether the player uses the access `name` this frame: it is offered and its button is pressed. */
     bool isActionBalloon(std::string_view name);
     /**
      * Offers the access of the case `name` at its locator `locate`, at `pos` (and from `prevPos`), with
-     * the label `text` for the tattle. Whether it was taken.
+     * the label `text` for the tattle. Whether it is the one the button takes now.
      */
     bool requestAccess(std::string_view name, std::string_view locate, s32 balloon, const math::Vec3* pos,
                        const math::Vec3* prevPos, std::string_view text);
@@ -82,9 +82,9 @@ struct PlayerParam {
     void cancelYAccess(chr::Chr* chr);
     /** Whether an access is offered that takes the jump button (PlayerKey::update). */
     bool isYAccessWalk() const;
-    /** Takes the access the player waits for once he is free (Player::updateHit). */
+    /** Looks for the character Goombella can tell something about (Player::updateHit). */
     void updateAccessWait();
-    /** Opens and closes the access balloon (Player::updateVisibility). */
+    /** Opens and closes the access balloon (Player::update). */
     void updateBalloon();
     /** Whether `chr`'s access shape is hit by `player`. */
     bool isAccessHit(Player* player, chr::Chr* chr);
@@ -220,9 +220,9 @@ public:
     static Manager* create(cam::RoadData* road);
     explicit Manager(cam::RoadData* road);
     ~Manager() override;
-    /** Slot 4: unlinks the player, destroys it and gives its slot back. */
+    /** Unlinks the player, destroys it and gives its slot back. */
     void remove(chr::Chr* chr) override;
-    /** Slot 5: the debug text over the players, with their state's name. */
+    /** The debug text over the players, with their state's name. */
     void drawDebugName() override;
     /**
      * Makes Mario for the side to be played (its model "P_MAR", "P_PCH" or "P_KPA") in the pool, links it,

@@ -7,7 +7,7 @@ namespace fld {
 namespace mobj {
 namespace state {
 
-Pause::Pause(const char* name, s32 id) : State(name, id) {}
+Pause::Pause(const char* name, s32 id) : MobjState(name, id) {}
 
 void Pause::enter(Mobj* mobj) {}
 

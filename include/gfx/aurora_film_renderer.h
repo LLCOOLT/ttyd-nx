@@ -18,6 +18,7 @@ class Camera;
 class ModelObj;
 class SceneObj;
 
+/** Draws the aurora film, waterfall, pond and bubble blower surfaces of the scene. */
 class AuroraFilmRenderer : public RenderObj, private UtilMixin {
 public:
     /** The "aurora_film" parameters. */
@@ -79,9 +80,9 @@ public:
 
     /** Nothing to wait for: the caller may delete the object at once. */
     bool destroy() override;
-    /** Handles no event. */
+    /** Takes no events. */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "aurora_film" parameters. */
+    /** Exchanges the "aurora_film" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
 
     SceneObj* m_Scene = nullptr;    // 0x5b0: set by wld::GfxObj::initialize

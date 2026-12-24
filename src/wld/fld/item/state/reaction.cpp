@@ -9,7 +9,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-Reaction::Reaction(const char* name, s32 id) : State(name, id) {}
+Reaction::Reaction(const char* name, s32 id) : ItemState(name, id) {}
 
 /** Plays the get animation, unless the item has a get event. */
 void Reaction::enter(Item* item) {
@@ -35,6 +35,7 @@ void Reaction::update(Item* item) {
     item->m_StateManager->change(ITEM_STATE_ZOMBIE);
 }
 
+/** Removes the item once its get event is over. */
 void Reaction::postCollision(Item* item) {
     if (item->m_GetEventName.empty()) {
         return;

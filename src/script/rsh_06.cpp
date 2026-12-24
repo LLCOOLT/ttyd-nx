@@ -478,7 +478,10 @@ static void MoamoaFusion() {
     as::Context::current()->done();
 }
 
-/** The same at once: every part starts fusing with no delay. */
+/**
+ * Gathers the parts into the boss at once: every part starts fusing with no delay. Waits until every part has
+ * fused.
+ */
 static void MoamoaFusionSkip() {
     bool first = as::Context::running()->isFirstCall();
     rsh_06::Moamoa* moamoa = rsh_06::g_Moamoa;
@@ -1091,7 +1094,7 @@ static inline bool PushMario(wld::fld::player::Player* mario, const math::Vec3& 
         back.set_y(0.0f);
         FAKE_VALUE_FP(back._v);
         back._v = vsetq_lane_f32(0.0f, back._v, 2);
-        // FAKE: an empty asm hides `back._v` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `back._v`.
         FAKE_VALUE_FP(back._v);
         back._v = vsetq_lane_f32(0.0f, back._v, 3);
         mario->m_MovePower = back;
@@ -1294,7 +1297,7 @@ static inline bool UpdateState(wld::fld::player::Player* mario, gfx::Camera* cam
         }
         break;
     }
-    case 0x3c:
+    case 0x3c:  // waits, then goes on to MOAMOA_PART_STATE_CIRCLE
         part->m_StateTimer -= pouch::g_PouchData->fieldTimeStep;
         if (part->m_StateTimer < 0.0f) {
             part->m_StateTimer = 0.0f;

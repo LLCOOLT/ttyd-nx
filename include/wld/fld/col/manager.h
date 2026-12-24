@@ -20,7 +20,7 @@ namespace fld {
 namespace col {
 
 // The groups the areas the field adds collide with (their own is collision::hit::SHAPE_GROUP_AREA).
-const u32 AREA_COLLIDE_MASK = 0x10001;
+const u32 AREA_COLLIDE_MASK = collision::hit::SHAPE_GROUP_PLAYER | collision::hit::SHAPE_GROUP_ATTACK;
 
 /** The bounding shapes the scripts add to the map, and the lookups of the map's own by name. */
 class Manager {
@@ -28,8 +28,9 @@ public:
     /** One named shape (0x50 bytes). */
     struct Entry {
         std::string m_Name;        // 0x0: may end in a priority number
-        std::string m_Attribute;   // 0x18: what findAttribute returns
-        std::string m_Label;       // 0x30
+        // The two texts the script gives an area. The names are invented.
+        std::string m_Attribute;   // 0x18: the script's `group`: what findAttribute returns
+        std::string m_Label;       // 0x30: the script's `attribute`: "Party", or where Mario is put back instead
         collision::hit::ShapeObj* m_Shape;  // 0x48
     };
 
@@ -50,9 +51,9 @@ public:
     const char* findAttribute(const math::Vec3& pos);
 
     /**
-     * The bounding shape called `name` (gmap::IsExistBoundingShape, GetBoundingShapePos,
-     * GetBoundingShapeSize, IsContainBoundingBox, SetBoundingShapePos, AddBoundingBox,
-     * SetEnabledBoundingShape). The map's boxes come first, then the Gmap's parts.
+     * The bounding shape called `name`: whether there is one, its centre, its half size, whether it holds `pos` when
+     * grown by `expand`, and its new place; adding a box or a sphere, and turning one on or off (the script functions
+     * of the same names in `gmap`). The map file's shapes come first, then those of the map object.
      */
     bool isExistBoundingShape(const std::string& name);
     math::Vec3 getBoundingShapePos(const std::string& name);

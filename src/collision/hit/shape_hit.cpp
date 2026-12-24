@@ -21,20 +21,6 @@ namespace hit {
 /** The octree of the map's collision; null without a map (the name is invented). */
 std::shared_ptr<CheckCTree> GetMapTree() { return g_CollisionScene->m_Scene->m_Tree; }
 
-/** An object takes part in the tests while it is enabled and active (no object: always). */
-static inline bool IsActive(const object::ObjRoot* obj) { return obj == nullptr || (obj->m_Enabled && obj->m_Active); }
-
-/**
- * Whether `a` reacts to `b`: their objects' groups and masks, both entries enabled and active,
- * and the group of `b` in the mask of `a`.
- */
-static inline bool CanHit(const ShapeObj& a, const ShapeObj& b) {
-    bool ownerHit =
-        a.m_Owner == nullptr || b.m_Owner == nullptr || (b.m_Owner->m_Group & a.m_Owner->m_CollideMask) != 0;
-    bool active = IsActive(a.m_Owner) && a.m_Enabled && a.m_Active && IsActive(b.m_Owner) && b.m_Enabled && b.m_Active;
-    return ownerHit && active && (b.m_Group & a.m_CollideMask) != 0;
-}
-
 /** Whether the object is switched on and in use. */
 static inline bool IsOwnerActive(const object::ObjRoot& obj) { return obj.m_Enabled && obj.m_Active; }
 
@@ -43,10 +29,7 @@ static inline void CopyResult(HitContact& info, const std::unique_ptr<util::Dyna
     info.m_Result = result != nullptr ? result->Clone() : nullptr;
 }
 
-/**
- * Whether `a` reacts to `b` in EntryHit: the form collision_step.cpp's step test uses (the object
- * masks, then the shape masks only when both are active). HitShapeObj keeps CanHit's form.
- */
+/** Whether `a` reacts to `b`: the group of `b` is in the mask of `a`, for their objects too, and both are active. */
 static inline bool CanHitEntry(const ShapeObj& a, const ShapeObj& b) {
     bool groups = a.m_Owner == nullptr || b.m_Owner == nullptr || (a.m_Owner->m_CollideMask & b.m_Owner->m_Group) != 0;
     bool active = (a.m_Owner == nullptr || IsOwnerActive(*a.m_Owner)) && a.m_Enabled && a.m_Active &&

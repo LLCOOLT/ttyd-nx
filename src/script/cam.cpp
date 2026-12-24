@@ -268,7 +268,7 @@ static void RoadReset(bool callResetCameraTarget) {
     as::Context::current()->done();
 }
 
-/** The same; `recoverPlaySearch` looks for the road again. */
+/** Puts the camera at once where the road wants it; `recoverPlaySearch` looks for the road again. */
 static void RoadReset(bool callResetCameraTarget, bool recoverPlaySearch) {
     Manager* manager = GetManager();
     manager->current()->reset(-1);
@@ -943,7 +943,7 @@ static void SetViewAimDeg(math::Vec3 eye, math::Vec3 at, f32 twistDeg) {
     as::Context::current()->done();
 }
 
-/** The same in radians. */
+/** Sets the view by the eye, the place looked at and the twist, in radians. */
 static void SetViewAimRad(math::Vec3 eye, math::Vec3 at, f32 twistRad) {
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_Eye = eye;
@@ -964,7 +964,7 @@ static void SetViewRotCamDeg(math::Vec3 eye, math::Vec3 rotDeg) {
     as::Context::current()->done();
 }
 
-/** The same in radians. */
+/** Sets the view by the eye and its angles, in radians. */
 static void SetViewRotCamRad(math::Vec3 eye, math::Vec3 rotRad) {
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_Eye = eye;
@@ -985,7 +985,7 @@ static void SetViewTargetDeg(math::Vec3 at, math::Vec3 targetRotDeg, f32 targetD
     as::Context::current()->done();
 }
 
-/** The same in radians. */
+/** Sets the view by the place looked at, the angles around it and the distance, in radians. */
 static void SetViewTargetRad(math::Vec3 at, math::Vec3 targetRotRad, f32 targetDistance) {
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_At = at;
@@ -1090,7 +1090,7 @@ static void CalcViewAimDeg() {
     as::Context::current()->done();
 }
 
-/** The same from the twist in radians. */
+/** Works out the rest of the view from the eye, the place looked at and the twist in radians. */
 static void CalcViewAimRad() {
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_TwistDeg = nn::util::RadianToDegree(view->m_TwistRad);
@@ -1106,7 +1106,7 @@ static void CalcViewRotCamDeg() {
     as::Context::current()->done();
 }
 
-/** The same from the angles in radians. */
+/** Works out the rest of the view from the eye and its angles in radians. */
 static void CalcViewRotCamRad() {
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_RotDeg = RadianToDegree(view->m_RotRad);
@@ -1122,7 +1122,7 @@ static void CalcViewTargetDeg() {
     as::Context::current()->done();
 }
 
-/** The same from the angles in radians. */
+/** Works out the rest of the view from the place looked at, the distance and the angles in radians. */
 static void CalcViewTargetRad() {
     gfx::cam::View* view = GetManager()->current()->m_View;
     view->m_TargetRotDeg = RadianToDegree(view->m_TargetRotRad);

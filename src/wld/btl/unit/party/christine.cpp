@@ -36,7 +36,7 @@ as::string ChristineGetTattle(u32 id, s32 partsId) {
     return as::string(::ui::hud::GetMonosiriData(kind.c_str())->tattle);
 }
 
-/** Marks the kind of the unit `id` as tattled in the tattle log (the native _monosiri_flag_on). */
+/** Marks the kind of the unit `id` as tattled in the tattle log (the script function _monosiri_flag_on). */
 void ChristineSetTattleFlag(u32 id) {
     std::string kind;
     kind = g_BattleWork->getUnit(id)->m_Kind;
@@ -66,7 +66,7 @@ void ChristineDictionary(u32 id, u32 targetId, u32 targetPartsId) {
     case DICTIONARY_STEP_OPEN: {
         ui::UIMonosiriView* view = work->m_UIManager->getUI<ui::UIMonosiriView>();
         BTLUNIT* target = BattleGetUnitPtr(g_BattleWork, targetId);
-        // FAKE: as above, for `target`.
+        // FAKE: says that `target` is not null; without it the compiler drops the case of no unit.
         FAKE_ASSUME_NOT_NULL(target);
         view->open(data::g_UnitDataTable.Find(target->m_Kind.c_str()));
         step = DICTIONARY_STEP_OPENED;

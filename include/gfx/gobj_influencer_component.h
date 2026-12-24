@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Lets bones of a model push the grass aside. */
 class GobjInfluencerComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

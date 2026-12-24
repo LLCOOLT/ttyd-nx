@@ -64,10 +64,11 @@ static inline s32 GetStepFrames(s32 div) {
  * Places `button` at `angle` (radians, 0 at the front) on the ring around its center, and gives its depth on
  * the ring.
  */
-// FAKE: always_inline, as the game has it inlined at each placement.
-__attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
+// FAKE: always_inline: the original has it inlined at each use.
+__attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* ring, UIRingCommand::Button& button,
+                                                              f32 angle) {
     ring->getRingCenter(&button.m_Position);
-    // FAKE: nodebug: a debug record of `x` would change the registers of the product.
+    // FAKE: nodebug: leaves out the debug record of `x`, which would change the code.
     __attribute__((nodebug)) f32 x = s_RingWidth * math::CosRad(4.712389f - angle);
     f32 y = s_RingHeight * math::SinRad(4.712389f - angle);
     button.m_Position = math::Vec3(button.m_Position.get_x() + x, button.m_Position.get_y() + y, y);
@@ -75,11 +76,12 @@ __attribute__((always_inline)) static inline void PlaceOnRing(UIRingCommand* rin
 }
 
 /** Places `button` at `angle` on the ring, as PlaceOnRing does; updateOpen's copy. */
-// FAKE: a second PlaceOnRing that sets the depth before the position, the order the original has in updateOpen;
-// always_inline, as the game has it inlined at each placement.
-__attribute__((always_inline)) static inline void PlaceOnRingOpen(UIRingCommand* ring, UIRingCommand::Button& button, f32 angle) {
+// FAKE: a second PlaceOnRing that sets the depth before the position, the order the original has in updateOpen.
+// always_inline: the original has it inlined at each use.
+__attribute__((always_inline)) static inline void PlaceOnRingOpen(UIRingCommand* ring, UIRingCommand::Button& button,
+                                                                  f32 angle) {
     ring->getRingCenter(&button.m_Position);
-    // FAKE: nodebug: a debug record of `x` would change the registers of the product.
+    // FAKE: nodebug: leaves out the debug record of `x`, which would change the code.
     __attribute__((nodebug)) f32 x = s_RingWidth * math::CosRad(4.712389f - angle);
     f32 y = s_RingHeight * math::SinRad(4.712389f - angle);
     button.m_Depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
@@ -187,8 +189,8 @@ void UIRingCommand::entry() {
         addChild(button.m_Layer);
         button.m_Layer->load("base", "ui/battle", "Btn_Main");
     }
-    // FAKE: the last button is written out, its position set before m_TextSet: that decides the registers of the
-    // constants used for all buttons.
+    // FAKE: the last button is written out, its position set before m_TextSet: the compiler then stores the constants
+    // of all buttons as the original does.
     {
         Button& button = m_Buttons[RING_COMMAND_BUTTON_MAX - 1];
         button.m_Layer = nullptr;
@@ -241,7 +243,8 @@ void UIRingCommand::update() {
 
 /** The component that draws `model` in grey, or null. */
 // The gray scale component of a button's model.
-// FAKE: a function of its own keeps getCurrentObj's empty test apart from the search (as in UICommandList::draw).
+// FAKE: a function of its own, so that getCurrentObj's empty test stays apart from the search (as in
+// ui_command_list.cpp).
 static gfx::UiGrayScaleComponent* FindGrayScale(gfx::models::DefaultObj* model) {
     return gfx::FindComponent<gfx::UiGrayScaleComponent>(model);
 }
@@ -291,7 +294,7 @@ static void DrawChangeButton(UIRingCommand* ui) {
 
 /** The text (once) and the gray scale of a button's icon. */
 // Sets the face of button `index` of the ring.
-// FAKE: not static: draw then has it inlined late, which keeps the ring loop's early end in one place.
+// FAKE: not static, which gives draw's loop over the ring the original's code.
 void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) {
     if (!button.m_TextSet) {
         button.m_TextSet = true;
@@ -310,7 +313,7 @@ void SetButtonFace(UIRingCommand* ui, UIRingCommand::Button& button, s32 index) 
 
 /** UIRingCommand::draw's body after its state test. */
 // Draws the ring's buttons.
-// FAKE: not static: draw then has it inlined late, which gives its loops the original's counters.
+// FAKE: not static, which gives its loops the original's code.
 void DrawRing(UIRingCommand* ui) {
     // The cursor of the class menu of the unit acting (Mario's unless the partner acts).
     CommandWork* command = g_BattleWork->m_Command;
@@ -382,7 +385,6 @@ void DrawRing(UIRingCommand* ui) {
                     ui->m_PinchPanel->setText("Battle_Caution_HP5", "Txt_HP5_Shadow", TEXT_FLAG_BLACK, 1.0f);
                 }
             }
-            // Set after the texts, so each arm above ends in its own calls.
             danger = hp == 1;
             pinch = hp != 1;
             f32 side = mario->m_HomePosition.get_x() < -120.0f ? -128.0f : 128.0f;
@@ -510,7 +512,6 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
         for (s32 i = 0; i < cursor->m_Num; i++) {
             index = index + 1 < cursor->m_Num ? index + 1 : 0;
             m_ButtonState[index] = RING_BUTTON_STATE_WAIT;
-            // The step is read before the slot is stored.
             s32 step = GetStepFrames(6);
             m_ButtonSlot[index] = i;
             m_ButtonFlags[index] = 0;
@@ -530,7 +531,6 @@ void UIRingCommand::open(CommandCursor* cursor, CommandRingItem* items, s32 mode
             if (m_ButtonSlot[index] >= cursor->m_Num) {
                 m_ButtonSlot[index] -= cursor->m_Num;
             }
-            // The index moves on before the last button's exit; the wrap test uses it again.
             m_ButtonFlags[index++] = 0;
             if (i + 2 >= cursor->m_Num) {
                 break;
@@ -754,7 +754,7 @@ void UIRingCommand::updateOpen() {
             m_ButtonFlags[i] |= RING_BUTTON_FLAG_DRAW | RING_BUTTON_FLAG_FRONT;
             math::Vec3 center(0.0f, 0.0f, 0.0f);
             getRingCenter(&center);
-            // FAKE: nodebug, so that no debug value ends the product's chain, as in PlaceOnRing.
+            // FAKE: nodebug: leaves out the debug record of `x`, which would change the code.
             __attribute__((nodebug)) f32 x = s_RingWidth * math::CosRad(4.712389f);
             f32 y = s_RingHeight * math::SinRad(4.712389f);
             f32 depth = (s_RingHeight + y) / (s_RingHeight + s_RingHeight);
@@ -822,13 +822,15 @@ void UIRingCommand::updateClose() {
             }
             m_ButtonTimer[i] += GetFieldTimeStep();
             if ((f32)GetStepFrames(5) < m_ButtonTimer[i]) {
-                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
+                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT ||
+                    command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
                     button.m_Layer->hideLocator("Txt_Action");
                     button.m_Layer->showLocator("Txt_Monoshiri");
                 }
                 m_ButtonState[i] = RING_BUTTON_CLOSE_MOVED;
             } else {
-                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
+                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT ||
+                    command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
                     button.m_Layer->hideLocator("Txt_Action");
                     button.m_Layer->showLocator("Txt_Monoshiri");
                 }
@@ -848,7 +850,8 @@ void UIRingCommand::updateClose() {
             }
             m_ButtonTimer[i] += GetFieldTimeStep();
             if ((f32)GetStepFrames(5) < m_ButtonTimer[i]) {
-                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT || command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
+                if (command->m_State == COMMAND_STATE_MONOSIRI_SELECT ||
+                    command->m_State == COMMAND_STATE_MONOSIRI_LIST) {
                     button.m_Layer->hideLocator("Txt_Action");
                     button.m_Layer->showLocator("Txt_Monoshiri");
                 }
@@ -945,7 +948,9 @@ static inline void PlayCursorOut(UIRingCommand* ring, bool iconOff) {
     // FAKE: a branch weight and a barrier in one arm: the original picks the name with a branch. The call through the
     // member pointer looks the function up before the arguments are worked out.
     (layer->*&UILayer::changeAnime)(
-        __builtin_expect_with_probability(iconOff, 1, 0.6) ? ({ FAKE_BARRIER(); "Btn_Main_Out2_Iconoff"; }) : "Btn_Main_Out2", 0, 1, 0.0f);
+        __builtin_expect_with_probability(iconOff, 1, 0.6) ? ({ FAKE_BARRIER(); "Btn_Main_Out2_Iconoff"; })
+                                                           : "Btn_Main_Out2",
+        0, 1, 0.0f);
 }
 
 /** Closes the ring. */
@@ -968,7 +973,6 @@ void UIRingCommand::end(s32 mode, s32 wait) {
     m_PinchPanel->deleteAnime(0);
     m_PartyPinchPanel->hide();
     m_PartyPinchPanel->deleteAnime(0);
-    // Written out (not StopLoop): each Fade keeps its own place on the stack, as in the original.
     if (m_DangerSe.isValid()) {
         snd::se::Stop(m_DangerSe, snd::Fade(0.0f));
         m_DangerSe.clear();

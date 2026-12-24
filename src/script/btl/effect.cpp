@@ -390,7 +390,7 @@ static void JumpContinue(const effect::EffectHandle& handle) {
         effect->m_MoveMode = effect::EFFECT_MOVE_MODE_MOVE;
         effect->m_MovePosition = effect->m_Position;
     }
-    // The inner loop is rotated (its test at the bottom); the outer test is the guard.
+    // One step of up to a frame after the other, until the time is used up or the floor is reached.
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
         while (true) {

@@ -10,6 +10,7 @@
 #include "wld/btl/ac.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/constants.h"
+#include "wld/btl/sac/constants.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/btlunit.h"
 #include "wld/btl/unit/constants.h"
@@ -52,8 +53,8 @@ void UIGenki::entry() {
     m_Base = new UILayer(m_Manager);
     addChild(m_Base);
     m_Base->load("base", "ui/battle", "AC_SpSkill1_6_Layout");
-    // Kept (possibly original): the loop is unrolled as in the original.
-    #pragma clang loop unroll(full)
+// Kept (possibly original): the loop is unrolled as in the original.
+#pragma clang loop unroll(full)
     for (s32 i = 0; i < TARGET_MAX; i++) {
         m_Targets[i].m_Icon = new UILayer(m_Manager);
         addChild(m_Targets[i].m_Icon);
@@ -110,7 +111,7 @@ void UIGenki::update() {
         }
         f32 dt = pouch::g_PouchData->fieldTimeStep;
         m_StickTime = std::max(m_StickTime - dt, 0.0f);
-        if (ac->m_GenkiMode == 0) {
+        if (ac->m_GenkiMode == sac::GENKI_TYPE_GenkiGenki) {
             // The stick is drawn pushed for 12 frames after each push.
             if (g_BtlPads[0].m_Trigger[0] & BTLPAD_STICK_LEFT) {
                 m_StickTime = 12.0f;
@@ -183,13 +184,13 @@ static inline void DrawHealIcons(UIGenki* genki, ACWork* ac, unit::BTLUNIT* part
             } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
                 // Green, red, blue, orange, pink, black, white.
                 switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
-                case 0: frame = 4.0f; break;
-                case 1: frame = 9.0f; break;
-                case 2: frame = 10.0f; break;
-                case 3: frame = 6.0f; break;
-                case 4: frame = 5.0f; break;
-                case 5: frame = 7.0f; break;
-                case 6: frame = 8.0f; break;
+                case pouch::PARTY_COLOR_GREEN: frame = 4.0f; break;
+                case pouch::PARTY_COLOR_RED: frame = 9.0f; break;
+                case pouch::PARTY_COLOR_BLUE: frame = 10.0f; break;
+                case pouch::PARTY_COLOR_ORANGE: frame = 6.0f; break;
+                case pouch::PARTY_COLOR_PINK: frame = 5.0f; break;
+                case pouch::PARTY_COLOR_BLACK: frame = 7.0f; break;
+                case pouch::PARTY_COLOR_WHITE: frame = 8.0f; break;
                 default: frame = 9.0f; break;
                 }
             } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
@@ -246,15 +247,14 @@ void UIGenki::draw() {
                     } else if (party->m_Kind == "UNITKIND_PARTY_CLAUDA") {
                         frame = 3;
                     } else if (party->m_Kind == "UNITKIND_PARTY_YOSHI") {
-                        // Green, red, blue, orange, pink, black, white.
-                switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
-                        case 0: frame = 4; break;
-                        case 1: frame = 9; break;
-                        case 2: frame = 10; break;
-                        case 3: frame = 6; break;
-                        case 4: frame = 5; break;
-                        case 5: frame = 7; break;
-                        case 6: frame = 8; break;
+                        switch (pouch::g_PouchData->party[pouch::PARTY_YOSHI].color) {
+                        case pouch::PARTY_COLOR_GREEN: frame = 4; break;
+                        case pouch::PARTY_COLOR_RED: frame = 9; break;
+                        case pouch::PARTY_COLOR_BLUE: frame = 10; break;
+                        case pouch::PARTY_COLOR_ORANGE: frame = 6; break;
+                        case pouch::PARTY_COLOR_PINK: frame = 5; break;
+                        case pouch::PARTY_COLOR_BLACK: frame = 7; break;
+                        case pouch::PARTY_COLOR_WHITE: frame = 8; break;
                         }
                     } else if (party->m_Kind == "UNITKIND_PARTY_VIVIAN") {
                         frame = 11;
@@ -282,7 +282,6 @@ void UIGenki::draw() {
                     icon->changeAnime("AC_SpSkill1_6_TargetIcon_Big", 1, 0, 0.0f);
                 }
                 icon->setAnimeFrame(static_cast<f32>(frame), 0);
-                // Scaled per component, z first in the original.
                 icon->m_Position = math::Vec3(obj.m_Pos.get_x() * g_DispScale, obj.m_Pos.get_y() * g_DispScale,
                                               g_DispScale * obj.m_Pos.get_z());
                 icon->m_Scale = math::Vec3(0.025f, 0.025f, 1.0f);
@@ -304,7 +303,7 @@ void UIGenki::draw() {
             m_Base->hideLocator("Stick_Base");
             m_Stick->hide();
         }
-        if (ac->m_GenkiMode == 0) {
+        if (ac->m_GenkiMode == sac::GENKI_TYPE_GenkiGenki) {
             if (static_cast<u32>(ac->m_GenkiMarioState - SAC_GENKI_MARIO_POISON_START) < 2) {
                 m_Stick->changeAnime("AC_Parts_Stick_Default", 0, 0, 0.0f);
                 m_Stick->changeAnime("AC_Parts_Stick_Dark", 2, 0, 0.0f);
@@ -374,8 +373,8 @@ void UIGenki::open() {
     m_Position = math::Vec3();
     m_Base->m_Position = math::Vec3();
     m_Base->show();
-    // FAKE: m_HealIcons[3] as three separate pointers once the base is shown, hidden from the compiler: the original
-    // reads each by itself around the setFollow calls.
+    // FAKE: a second view of this object that has m_HealIcons as three members of their own: the original loads each
+    // icon again between the setFollow calls.
     struct Split {
         u8 pad_0[sizeof(UIBase)];
         UILayer* m_Base;
@@ -393,7 +392,7 @@ void UIGenki::open() {
         s32 m_State;
     };
     Split* s = reinterpret_cast<Split*>(this);
-    // FAKE: an empty asm hides `s` from the optimiser.
+    // FAKE: an empty asm: the compiler forgets that `s` is `this`.
     FAKE_VALUE(s);
     if (!s->m_HasParty) {
         s->m_Base->changeAnime("AC_SpSkill1_6_Layout_1chara", 0, 0, 0.0f);

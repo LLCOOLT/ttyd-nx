@@ -58,7 +58,7 @@ inline s32 GetArgValue(const Manager::WorkValue& arg) {
 }
 
 /** Plays the window's sound `flag` under `name`. */
-// FAKE: always_inline: the original has it inlined, and the Fades of its calls share their place on the stack.
+// FAKE: always_inline: the original has it inlined at each use.
 inline __attribute__((always_inline)) void PlaySe(const char* name, const char* flag) {
     snd::se::Play(name, flag, snd::Fade(0.0f), 0.0f, 1.0f);
 }
@@ -103,15 +103,15 @@ inline s32 CheckWaitTurn(u32 turn, u32 last, u32 first, s32 n) {
 }
 
 /** How many actions Mario has taken in this battle. */
-// FAKE: always_inline: the original inlines both sums (as in act_record.cpp); plain inline keeps MarioActions a call.
+// FAKE: always_inline: the original has it inlined at each use (as in act_record.cpp).
 __attribute__((always_inline)) inline s32 MarioActions(BattleWork* wp) {
     return wp->m_MarioJumpMoves + wp->m_MarioHammerMoves + wp->m_MarioSpecialAttacks +
            wp->m_MarioSpecialSupports + wp->m_MarioAtItemUseCount + wp->m_MarioSpItemUseCount +
            wp->m_MarioPartyChanges + wp->m_MarioCharges + wp->m_MarioSuperCharges + wp->m_Escapes[0];
 }
 
-/** The actions the partner has taken in this battle. */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+/** How many actions the partner has taken in this battle. */
+// FAKE: always_inline: the original has it inlined at each use (as in act_record.cpp).
 __attribute__((always_inline)) inline s32 PartyActions(BattleWork* wp) {
     return wp->m_PartyAttackMoves + wp->m_PartySupportMoves + wp->m_PartyAtItemUseCount +
            wp->m_PartySpItemUseCount + wp->m_PartyPartyChanges + wp->m_PartyCharges +
@@ -310,7 +310,7 @@ UIArena::~UIArena() {}
 
 /** Creates the window and its check mark. */
 void UIArena::entry() {
-    m_State = 0;
+    m_State = UI_STATE_NONE;
     m_WindowState = ARENA_WINDOW_NONE;
     m_Window = new UILayer(m_Manager);
     addChild(m_Window);
@@ -338,7 +338,7 @@ void UIArena::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State != 1 && m_State != 2) {
+    if (m_State != UI_STATE_READY && m_State != 2) {
         return;
     }
     switch (m_WindowState) {
@@ -437,7 +437,7 @@ void UIArena::update() {
 
 /** Writes the condition's message (with its number) in the window while it is open. */
 void UIArena::draw() {
-    if (m_State >= 1 && m_State <= 3 && m_WindowState != ARENA_WINDOW_NONE) {
+    if (m_State >= UI_STATE_READY && m_State <= 3 && m_WindowState != ARENA_WINDOW_NONE) {
         Manager::Work& work = m_Manager->m_Works[ARENA_WORK];
         m_Window->setText(work.m_Text, GetArgValue(work.m_Values[0]),
                           work.m_ExpandBuffer, REQUEST_TEXT_SIZE, "Txt_Request",
@@ -488,7 +488,7 @@ void UIArena::setup() {
     if (m_Window->isReady()) {
         m_Window->hide();
         m_Check->hide();
-        m_State = 1;
+        m_State = UI_STATE_READY;
         m_Ready = true;
     }
 }

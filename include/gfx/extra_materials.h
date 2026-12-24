@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::ExtraMaterials (the name is the one of its constructor's lambda): the material constants the
-// scenes' pixel shaders read from a storage buffer (slot 3). The renderer keeps one
-// (Renderer::m_ExtraMaterials) and updates it every frame; gfx::models::ModelMaterial registers its material
-// with add. Member names are invented.
+// gfx::ExtraMaterials: the material constants that the scenes' pixel shaders read from a storage buffer (slot
+// 3). The renderer keeps one (Renderer::m_ExtraMaterials) and updates it every frame;
+// gfx::models::ModelMaterial registers its material with add. Member names are invented.
 
 #include <string>
 
@@ -18,6 +17,7 @@ namespace gfx {
 class Manager;
 class Renderer;
 
+/** The table of material constants that the scenes' pixel shaders read. */
 class ExtraMaterials {
 public:
     // The fixed slots (types and their variations, then the characters'), and every slot.

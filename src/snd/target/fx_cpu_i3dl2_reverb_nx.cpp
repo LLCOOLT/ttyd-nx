@@ -13,6 +13,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's I3DL2 reverb for `type` channels, gives it its memory and the settings
+ * `param` and switches it on.
+ */
 FxCpuI3dl2ReverbNX::FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 type, const fx::I3dl2ReverbParam* param,
                                        s32 option)
     : fx::FxCpuI3dl2Reverb(owner, name, type, param, option), m_BufferSize(0), m_Buffer(nullptr) {
@@ -34,6 +38,7 @@ FxCpuI3dl2ReverbNX::FxCpuI3dl2ReverbNX(Manager* owner, const char* name, s32 typ
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Hands the settings `param` to the effect; `rate` scales how much of the sound goes into it. */
 void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     nn::atk::FxCpuI3dl2Reverb* aux = static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get());
     aux->m_Param.roomGain = fx::ScaleGain(param->roomGain, nn::atk::EffectI3dl2Reverb::RoomGainMin,
@@ -54,6 +59,7 @@ void FxCpuI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     static_cast<nn::atk::FxCpuI3dl2Reverb*>(m_Target->m_Aux.get())->ApplyParam();
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxCpuI3dl2ReverbNX::~FxCpuI3dl2ReverbNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -67,18 +73,21 @@ FxCpuI3dl2ReverbNX::~FxCpuI3dl2ReverbNX() {
     }
 }
 
+/** Switches the effect on if it is off. */
 void FxCpuI3dl2ReverbNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxCpuI3dl2ReverbNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxCpuI3dl2ReverbNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

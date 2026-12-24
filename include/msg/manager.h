@@ -33,6 +33,7 @@ struct UIStyleData {
 };
 static_assert(sizeof(UIStyleData) == 0x70, "UIStyleData layout");
 
+/** The message files of the game's language, the open message windows, and the settings both share. */
 class Manager {
 public:
     // Sets the window parameters to their defaults, hands LibMessageStudio the allocator and opens the
@@ -43,8 +44,7 @@ public:
     // by loadMapSlot.
     typedef std::pair<MessageFile*, s32> FileEntry;
 
-    // Deletes every open window, and releases the message files of the map's slot. Both are
-    // inlined into every caller (the scenes' destructors).
+    // Deletes every open window, and releases the message files of the map's slot.
     void deleteMessages();
     void releaseMapSlot();
 
@@ -61,14 +61,15 @@ public:
         }
         return AsU16(u" ");
     }
-    // Copies the text of `size` bytes into `out` (`outSize` bytes), without its tags; with `pageBreaks` a
-    // page break becomes two line feeds, with `kana` small kana are replaced.
+    // Copies the text of `size` bytes into `out` (`outSize` bytes) without its tags, and gives its length. With
+    // `pageBreaks` line feeds stay and a page break becomes two; with `kana` the text is written as it is sorted.
     size_t copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana);
     // Copies the text with this label into `out` as copyText does; the last argument is not read.
     // FAKE: noescape: tells the compiler that the function doesn't keep the pointer.
-    size_t copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana, bool unused);
-    // Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then lower- or upper-cases
-    // its letters ('IJ' as a pair in Dutch).
+    size_t copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks,
+                         bool kana, bool unused);
+    // Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then makes its first letter small
+    // or a capital; copyLabelCaseText does so for the text with a label.
     s32 copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, bool lower, bool upper);
     s32 copyLabelCaseText(u16* out, s32 outSize, const char* label, bool lower, bool upper);
     s32 copyLabelCaseText(char16_t* out, s32 outSize, const char* label, bool lower, bool upper) {
@@ -77,7 +78,7 @@ public:
     // The number of characters of the text with this label: line feeds and tags not counted, a ruby tag
     // counted as its base text.
     s32 getCharNum(const char* label);
-    // The "holder" attribute of the text with this label, or null.
+    // Who speaks the text with this label (its "holder" attribute), or null.
     const char* getHolder(const char* label);
     // Whether the top of `chr` is above the tail's border on screen (UI_PARAM_TOGE_CHECK_BORDER_Y, in pixels
     // of a 1080-line screen).
@@ -103,11 +104,11 @@ public:
     nn::util::Color4u8 getTextColor(const char* label);
     // The size in bytes of the text with this label.
     s32 getTextSize(const char* label);
-    // Loads the messages of the map's slot file.
+    // Loads the message files of a map (`fileName`: their names with commas) in place of the last map's.
     void loadMapSlot(const char* fileName);
     // Opens the message file with this name in `slot`.
     void loadFile(const char* name, s32 slot);
-    // The voice attribute of the message text with this label, or null.
+    // The sound the speaker of the text with this label talks with, or null.
     const char* getVoice(const char* label);
 
     // Updates the open windows, orders the depth of those that leave it to the manager by their targets'
@@ -182,16 +183,19 @@ static_assert(sizeof(Manager) == 0xf8, "Manager layout");
 static_assert(offsetof(Manager, m_DefaultPrintWait) == 0xac, "Manager layout");
 static_assert(offsetof(Manager, m_ArtViewPanSpeed) == 0xf4, "Manager layout");
 
+/** The one message manager. */
 extern Manager* g_Manager;
 
-/** The flags of a message label, kept as game flags named "GF_MSG_" + label: read and skipped. */
+/** Marks the text with this label as read (a game flag named "GF_MSG_" + label). */
 void SetReadFlag(const char* label);
 /**
  * Whether the text with this label may be skipped: its read flag was set since the last ClearSkipFlag (the
  * switch keeps the hashes of the flag names).
  */
 bool GetSkipFlag(const char* label);
+/** Whether the text with this label has been read. */
 bool GetReadFlag(const char* label);
+/** Makes the text with this label unread, or read but not to be skipped. */
 void ClearReadFlag(const char* label);
 void ClearSkipFlag(const char* label);
 

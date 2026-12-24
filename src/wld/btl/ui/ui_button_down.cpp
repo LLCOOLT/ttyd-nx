@@ -251,7 +251,12 @@ void UIButtonDown::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIButtonDown::setup() {
-    if (m_Base->isReady() && m_Plate->isReady() && m_Keys[0].m_Button->isReady() && m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() && m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() && m_Keys[3].m_Check->isReady() && m_Keys[4].m_Button->isReady() && m_Keys[4].m_Check->isReady() && m_Keys[5].m_Button->isReady() && m_Keys[5].m_Check->isReady() && m_Keys[6].m_Button->isReady() && m_Keys[6].m_Check->isReady()) {
+    if (m_Base->isReady() && m_Plate->isReady() && m_Keys[0].m_Button->isReady() &&
+        m_Keys[0].m_Check->isReady() && m_Keys[1].m_Button->isReady() && m_Keys[1].m_Check->isReady() &&
+        m_Keys[2].m_Button->isReady() && m_Keys[2].m_Check->isReady() && m_Keys[3].m_Button->isReady() &&
+        m_Keys[3].m_Check->isReady() && m_Keys[4].m_Button->isReady() && m_Keys[4].m_Check->isReady() &&
+        m_Keys[5].m_Button->isReady() && m_Keys[5].m_Check->isReady() && m_Keys[6].m_Button->isReady() &&
+        m_Keys[6].m_Check->isReady()) {
         m_Base->createLocator("Lct_Input");
         m_Base->createLocator("Lct_Jump_Tornado");
         m_Base->hide();

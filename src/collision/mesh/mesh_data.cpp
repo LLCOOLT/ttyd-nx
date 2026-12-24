@@ -1,3 +1,5 @@
+// collision::mesh::MeshData: a map's or an object's collision, read from its mesh file and its octree file.
+
 #include "collision/mesh/mesh_data.h"
 
 #include "fs/file.h"
@@ -28,6 +30,7 @@ MeshData::MeshData(const fs::File& mesh, const fs::File& tree)
     }
 }
 
+/** Has nothing to free but its members. */
 MeshData::~MeshData() {}
 
 /** A mesh named `name`, or after the mesh file when `name` is null; null when the mesh file is empty. */
@@ -73,6 +76,6 @@ struct ShapeObj;
 }  // namespace hit
 }  // namespace collision
 
-// Kept (possibly original): the game has a vector's destructor in this file that only a record of statics uses.
+// Kept (possibly original): the original has a vector's destructor in this file that only a record of statics uses.
 // Guess: the element type.
 template class std::__vector_base<collision::hit::ShapeObj*, std::allocator<collision::hit::ShapeObj*> >;

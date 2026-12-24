@@ -27,7 +27,7 @@ class Handle : public util::Handle<T> {
 public:
     Handle() {}
     explicit Handle(T* object) : util::Handle<T>(object) {}
-    explicit Handle(util::HandleData::NoInit fields) : util::Handle<T>(fields) {}
+    explicit Handle(util::HandleBase::NoInit fields) : util::Handle<T>(fields) {}
     Handle(T* object, typename util::Handle<T>::DeferredTag tag) : util::Handle<T>(object, tag) {}
     Handle(T* object, typename util::Handle<T>::SetTag tag) : util::Handle<T>(object, tag) {}
 
@@ -35,7 +35,7 @@ public:
     bool operator==(const Handle& h) const { return get() == h.get(); }
 
     /**
-     * The object, or null when the handle names none or its slot was reused. Every script native
+     * The object, or null when the handle names none or its slot was reused. Every script function
      * that takes a handle starts with this lookup.
      */
     T* get() const {
@@ -50,8 +50,8 @@ public:
     }
 
     /**
-     * The same as operator->, reading the serial number first (the order of the character
-     * natives that store through the object: chr::FixAnime, DisableChrPush, ...).
+     * The object, or null when its slot was reused, as operator->, reading the serial number first (the order of the
+     * character script functions that store through the object: chr::FixAnime, DisableChrPush, ...).
      */
     T* unchecked() const {
         u64 serial = this->m_Serial;

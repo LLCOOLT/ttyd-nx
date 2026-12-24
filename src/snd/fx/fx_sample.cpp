@@ -12,6 +12,7 @@
 namespace snd {
 namespace fx {
 
+/** A mono effect called `name`, with the toolkit's effect for `type` channels, switched on. */
 FxSample::FxSample(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxSample), 0x20)) nn::atk::FxSample());
@@ -24,6 +25,7 @@ FxSample::FxSample(Manager* owner, const char* name, s32 type, s32 option) : FxB
     m_Target->m_Aux->SetEffectBuffer(m_Work, m_WorkSize);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxSample::~FxSample() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -34,29 +36,34 @@ FxSample::~FxSample() {
     }
 }
 
+/** Gives the effect back to its manager. */
 void FxSample::Release() { FxBase::Release(); }
 
+/** Has no work once a frame. */
 void FxSample::Update() {}
 
+/** Switches the effect on if it is off. */
 void FxSample::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxSample::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxSample::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 /**
- * The mono effect `handle` names, or null when it names none, for the natives snd::effect::SetMonoEffectParam
+ * The mono effect `handle` names, or null when it names none, for the script functions snd::effect::SetMonoEffectParam
  * (src/script/snd/effect.cpp, which declares it).
  */
-// FAKE: in another file than its callers, so that it is inlined only at the link.
+// FAKE: in another file than its callers, so that their code is joined with it only at the last step of the build.
 FxSample* GetMonoEffect(Handle& handle) {
     Handle copy = handle;
     return copy.DynamicCast<FxSample>();
@@ -68,11 +75,13 @@ FxSample* GetMonoEffect(Handle& handle) {
 namespace nn {
 namespace atk {
 
+/** Makes the filter, switched off. */
 FxSample::FxSample() : m_Work(nullptr) {
     m_BiQuad.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     m_BiQuad->m_Coef->SetType(snd::coef::FILTER_TYPE_NONE);
 }
 
+/** Frees the filters. */
 FxSample::~FxSample() {
     m_BiQuad.reset(nullptr);
 }
@@ -130,6 +139,7 @@ void FxSample::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     }
 }
 
+/** Makes the filter and gives it the renderer's sample rate. */
 FxSample::BiQuad4::BiQuad4() {
     m_Coef.reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
     uint16_t rate = snd::g_Proxy->GetRendererSampleRate();

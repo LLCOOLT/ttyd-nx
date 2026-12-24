@@ -9,8 +9,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A simple limiter called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxSimpleLimiter::FxSimpleLimiter(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxSimpleLimiter::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -19,6 +24,7 @@ void FxSimpleLimiter::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Clears the level's history. The limiting starts with Start. */
 FxSimpleLimiter::FxSimpleLimiter() : m_IsActive(false) {
     for (int i = 0; i < HISTORY_COUNT; i++) {
         m_State.history[i] = 0.0f;
@@ -28,6 +34,7 @@ FxSimpleLimiter::FxSimpleLimiter() : m_IsActive(false) {
     m_State.reduction = 0;
 }
 
+/** Has nothing to free. */
 FxSimpleLimiter::~FxSimpleLimiter() {}
 
 /** The level of the history in decibels. */
@@ -149,9 +156,10 @@ void FxSimpleLimiter::UpdateSamples(int32_t* samples, const UpdateSamplesArg& ar
 /** The reduction in percent. */
 int FxSimpleLimiter::GetReduction() const { return m_State.reduction / 10; }
 
-/** Starts and stops the limiting; the level is measured either way. */
+/** Starts the limiting. The level is measured even without it. */
 void FxSimpleLimiter::Start() { m_IsActive = true; }
 
+/** Stops the limiting. */
 void FxSimpleLimiter::Stop() { m_IsActive = false; }
 
 }  // namespace atk

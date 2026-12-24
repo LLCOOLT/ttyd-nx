@@ -14,11 +14,8 @@
 
 namespace mov {
 
-// The output rate of the audio output.
-static const s32 OUTPUT_SAMPLE_RATE = 48000;
-
+/** Frees the buffer lists. */
 MovieAudioOutputHandler::~MovieAudioOutputHandler() {
-    // The members are destroyed in the order m_FilledChunks, m_FreeChunks, m_OutputBuffers.
 }
 
 /** Sets the handler up for `clock`, signalling `endEvent` at the end of the stream, and creates its thread. */
@@ -116,7 +113,7 @@ static inline void ReorderChannels(MovieAudioOutputHandler* self, void* dst, con
         return;
     }
     s32 layout = self->m_ChannelLayout;
-    if (channelCount < 3 || (layout == 4 && channelCount == 6)) {
+    if (channelCount < 3 || (layout == MovieAudioOutputHandler::CHANNEL_LAYOUT_KEEP && channelCount == 6)) {
         if (src != dst) {
             memcpy(dst, src, sampleCount * sizeof(s16));
         }
@@ -127,7 +124,7 @@ static inline void ReorderChannels(MovieAudioOutputHandler* self, void* dst, con
     s16 frame[MOVIE_AUDIO_CHANNEL_MAX];
     for (s32 i = 0; i < sampleCount; i += channelCount) {
         if (src != dst) {
-            if (layout == 5) {
+            if (layout == MovieAudioOutputHandler::CHANNEL_LAYOUT_MAP) {
                 for (s32 c = 0; c < channelCount; c++) {
                     s32 pos = i + self->m_ChannelMap[c];
                     out[pos] = in[i + c];
@@ -139,7 +136,7 @@ static inline void ReorderChannels(MovieAudioOutputHandler* self, void* dst, con
             }
         } else {
             memcpy(frame, &in[i], sizeof(frame));
-            if (layout == 5) {
+            if (layout == MovieAudioOutputHandler::CHANNEL_LAYOUT_MAP) {
                 for (s32 c = 0; c < channelCount; c++) {
                     s32 pos = i + self->m_ChannelMap[c];
                     out[pos] = frame[c];
@@ -356,7 +353,7 @@ MovieStatus MovieAudioOutputHandler::open(movie::Decoder* decoder, s32 sampleRat
     s32 chunkSize = (s32)((f32)sampleRate * 16.0 * 0.125 / 1000.0 * ms * (f32)channelCount) & ~0x3f;
     m_ChunkSize = capacity < chunkSize ? capacity : chunkSize;
     s32 count;
-    // FAKE: as above.
+    // FAKE: the branch weight only decides the order of the code.
     if (__builtin_expect_with_probability((flags & 1) != 0, 1, 0.6)) {
         count = 0x30;
         m_ChunkCount = 0x30;
@@ -450,7 +447,7 @@ static inline void ReleaseWorkBuffer(MovieAudioOutputHandler* self) {
     }
 }
 
-/** Moves the decoded audio into the chunks. */
+/** Copies the decoded audio into the free chunks and moves the full ones to the filled list. */
 void MovieAudioOutputHandler::processOutput() {
     nn::os::LockMutex(&m_Mutex);
     if (m_Decoder == nullptr || m_WorkBuffer == nullptr) {

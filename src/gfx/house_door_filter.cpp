@@ -51,9 +51,9 @@ void HouseDoorFilter::_writeStencilMask(CommandBuffer& buffer) {
     current.SetConstantBuffer(2, nn::gfx::ShaderStage_Pixel, address, sizeof(Camera::Uniform));
     buffer.current().SetBlendState(&this->ScreenSpaceObj::m_Blend);
     buffer.current().SetDepthStencilState(&m_MaskWrite);
-    // View 11 of the renderer is what drawPicked culls the elements against.
+    // drawPicked culls the elements against this view of the renderer.
     Manager* manager = m_Manager;
-    manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    manager->m_Renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
@@ -185,9 +185,9 @@ void HouseDoorFilter::calc() {
     }
 }
 
-/** EVENT_RESET ends the filter at once (without showing the map again). */
+/** EVENT_RESET_SCRIPT_SETTINGS ends the filter at once (without showing the map again). */
 bool HouseDoorFilter::onEvent(s32 event, const void* arg) {
-    if (event == EVENT_RESET) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_IsFading = false;
         m_UsesExtAlphaFade = false;
         m_Fade.m_Time = 0.0f;
@@ -204,7 +204,7 @@ bool HouseDoorFilter::onEvent(s32 event, const void* arg) {
         m_BakeFadeModel = nullptr;
         m_BakeFadeMaterials.clear();
     }
-    return event == EVENT_RESET;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 /** Bake-fades the materials of `model` whose shader has "use_bake_blend". */
@@ -360,10 +360,10 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
 
 /** Loads the shader "blend_capture" and makes the sampler, the constants and the stencil states. */
 HouseDoorFilter::HouseDoorFilter(Manager& manager)
-    : ScreenSpaceObj(manager, MakeStencilInitArg(3, false, 0, 7, 7, true)) {
+    : ScreenSpaceObj(manager, MakeStencilInitArg(util::BLEND_MODE_MULTIPLY, false, 0, 7, 7, true)) {
     m_Shader = std::make_shared<Shader>("housedoor", "blend_capture");
     m_Shader->selectProgram();
-    util::InitializeBlendState(&m_Blend, 1, 1, 0xf, false);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_ALPHA, 1, 0xf, false);
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
     });

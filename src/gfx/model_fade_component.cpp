@@ -55,7 +55,7 @@ void ModelFadeComponent::calcFade(f32 frameRate) {
     f32* constants = m_Constants.map<f32>();
     f32 value;
     s32 now = m_Model->m_FadeType;
-    if (now == 0) {
+    if (now == models::DefaultObj::FADE_NONE) {
         value = m_Model->m_DisplayType != models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE ? 1.0f : 0.0f;
     } else {
         if (m_Length > 1.1920929e-07f) {
@@ -63,7 +63,7 @@ void ModelFadeComponent::calcFade(f32 frameRate) {
         } else {
             value = 1.0f;
         }
-        if (now == 2) {
+        if (now == models::DefaultObj::FADE_OUT) {
             value = 1.0f - powf(1.0f - value, 2.2f);
         }
     }

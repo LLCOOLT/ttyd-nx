@@ -6,10 +6,12 @@
 namespace snd {
 namespace evt {
 
+/** A trigger set called `name` without data. */
 TriggerSet::TriggerSet(TriggerManager* manager, const char* name)
     : Name(name), HandlePtr(), m_Manager(manager), m_Link(), m_Data(nullptr), m_Released(false), m_Id(0),
       m_TriggerCount(0) {}
 
+/** Destroys the triggers of the set. */
 TriggerSet::~TriggerSet() {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         m_Manager->DestroyTrigger(m_Triggers[i]);
@@ -19,6 +21,7 @@ TriggerSet::~TriggerSet() {
 /** Nothing to do for a set. */
 void TriggerSet::Collect() {}
 
+/** Has no work of its own; the manager updates the triggers. */
 void TriggerSet::Update(f32 frames) {}
 
 /** Hands the set back to its manager. */
@@ -36,14 +39,15 @@ void TriggerSet::SetData(const data::TriggerSetData* data) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
         if (trigger != nullptr) {
             Handle self;
-            self.Invalidate();  // FAKE: match m_Index/m_Serial init order
+            // FAKE: Invalidate(), not clear(), which writes the two halves of the empty handle in the other order.
+            self.Invalidate();
             self.Set(this);
             trigger->SetTriggerSet(self);
         }
     }
 }
 
-/** Passed on to every trigger of the set. */
+/** Sets the number of every trigger of the set. */
 void TriggerSet::SetId(s32 id) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -53,6 +57,7 @@ void TriggerSet::SetId(s32 id) {
     }
 }
 
+/** Sets the voice that goes with every trigger of the set. */
 void TriggerSet::SetVoice(const Handle& voice) {
     if (m_Data == nullptr) {
         return;
@@ -65,6 +70,7 @@ void TriggerSet::SetVoice(const Handle& voice) {
     }
 }
 
+/** Sets the slot that goes with every trigger of the set. */
 void TriggerSet::SetSlot(const Handle& slot) {
     if (m_Data == nullptr) {
         return;
@@ -94,6 +100,7 @@ void TriggerSet::AttachActionSet(Handle& handle) {
     }
 }
 
+/** Moves every trigger of the set. */
 void TriggerSet::SetPos(f32 x, f32 y, f32 z) {
     fnd::Vec3 pos(x, y, z);
     for (s32 i = 0; i < m_TriggerCount; i++) {
@@ -104,6 +111,7 @@ void TriggerSet::SetPos(f32 x, f32 y, f32 z) {
     }
 }
 
+/** Moves every trigger of the set. */
 void TriggerSet::SetPos(const fnd::Vec3& pos) {
     for (s32 i = 0; i < m_TriggerCount; i++) {
         Trigger* trigger = m_Triggers[i].Get<Trigger>();
@@ -223,13 +231,14 @@ inline f32 ToRadians(f32 degrees) { return degrees * 3.1415927f / 180.0f; }
 
 }  // namespace
 
-/** The distance on the ground plane, in space, and between two vectors. */
+/** The distance between two points on the ground. */
 f32 Distance(f32 x0, f32 z0, f32 x1, f32 z1) {
     f32 dx = x1 - x0;
     f32 dz = z1 - z0;
     return sqrtf(dx * dx + dz * dz);
 }
 
+/** The distance between two points in space. */
 f32 Distance(f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1) {
     f32 dx = x1 - x0;
     f32 dy = y1 - y0;
@@ -254,12 +263,13 @@ f32 NormalizeAngle(f32 angle) {
     return angle;
 }
 
-/** The angle from the first point to the second. */
+/** The angle on the ground, in degrees, from the first point to the second. */
 f32 Angle(f32 x0, f32 z0, f32 x1, f32 z1) { return AngleOf(x1 - x0, z1 - z0); }
 
+/** The angle on the ground, in degrees, from `a` to `b`. */
 f32 Angle(const Vec3& a, const Vec3& b) { return Angle(a.x, a.z, b.x, b.z); }
 
-/** Moves (x, z) `distance` along `angle`; rotates (x, z) by `angle`. */
+/** Moves (x, z) by `distance` in the direction `angle`, in degrees. */
 void AddPolar(f32 distance, f32 angle, f32* x, f32* z) {
     f32 rad = ToRadians(angle);
     f32 sin = nn::util::SinEst(rad);

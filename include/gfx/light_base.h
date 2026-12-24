@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::LightBase and the lights deriving from it (AmbientLight, DirectionalLight, PointLight,
-// SpotLight), with the helpers of their unit. A light object is a handle: it keeps a weak reference to the
-// light's data, which the light group owns, and a pointer to that data for the setters. Only what other code
-// calls is declared so far.
+// gfx::LightBase and the lights deriving from it (AmbientLight, DirectionalLight, PointLight, SpotLight), the
+// data of a light and the groups that own them. A light object is a handle: it keeps a weak reference to the
+// light's data, which the light group owns, and a pointer to that data for the setters.
 
 #include "as/string.h"
 #include <cstring>
@@ -26,9 +25,8 @@ class LightBase;
 nn::util::Vector3fType CalcLightDirection(f32 azimuth, f32 altitude);
 
 /**
- * The data of one light (0x120 bytes): the point and spot lights a light group owns
- * (std::shared_ptr<gfx::LightInfo> in RTTI) and the renderer's own lights (OwnedLight). It is changed through
- * the LightBase handles and DefaultObj::forEachLight.
+ * The data of one light: the point and spot lights a light group owns and the renderer's own lights
+ * (OwnedLight). It is changed through the LightBase handles and DefaultObj::forEachLight.
  */
 struct alignas(16) LightInfo {
     /** The kinds of light (m_Type). */
@@ -125,6 +123,7 @@ typedef LightInfo LightData;
 // and the 0x60-byte records from 0x438). Unknown: the rest of its layout.
 class LightSetting;
 
+/** A handle on a light of a light group. */
 class LightBase {
 public:
     LightBase();
@@ -132,7 +131,7 @@ public:
     LightBase& operator=(const LightBase& other) = default;
     virtual ~LightBase();
 
-    /** The light still exists (the script's isValid). */
+    /** Whether the light still exists (the script's isValid). */
     bool isValid() const;
     /**
      * Places the light at the translation of `mtx` and points it along its row 2, keeping the matrix while
@@ -149,7 +148,7 @@ public:
         }
     }
 
-    /** The setters of a model's bone lights. */
+    /** Sets the light's colour. */
     void setColor(const nn::util::Vector3fType& color);
     void setRadius(f32 outer, f32 inner);
     void setInnerRadius(f32 radius);
@@ -172,12 +171,14 @@ static_assert(offsetof(LightBase, m_Light) == 0x18, "LightBase layout");
 /** The script type gfx::PointLight (0x20 bytes). */
 class PointLight : public LightBase {
 public:
-    /** Out of line with the destructor, so that the vtable stays local to its file. */
+    /**
+     * A handle to no light. The constructor and the destructor are defined in one source file, which keeps
+     * the vtable there.
+     */
     PointLight();
     PointLight(const PointLight& other);
-    // FAKE: the copy inline in the caller's file, for eft::EmitterLight's copies
-    // (the original inlines it there before LightBase's copy; the plain copy stays out of line for
-    // ModelLight and DefaultObj).
+    // FAKE: a second copy constructor, inline for eft::EmitterLight; the plain one is defined in a source
+    // file.
     struct InlineCopy {};
     PointLight(const PointLight& other, InlineCopy) : LightBase(other) {}
     PointLight& operator=(const PointLight& other) = default;
@@ -194,7 +195,7 @@ static_assert(sizeof(PointLight) == 0x20, "PointLight layout");
 /** The script type gfx::SpotLight (0x20 bytes). */
 class SpotLight : public LightBase {
 public:
-    /** Out of line with the destructor, so that the vtable stays local to its file. */
+    /** A handle to no light, as PointLight's. */
     SpotLight();
     SpotLight(const SpotLight& other);
     // FAKE: as PointLight's.
@@ -250,10 +251,10 @@ struct OwnedLight {
     std::shared_ptr<LightData> m_Owner;  // 0x20
 };
 
-/** The point and spot lights of one scene (std::shared_ptr<gfx::LightGroup> in RTTI). */
+/** The point and spot lights of one scene. */
 class LightGroup {
 public:
-    /** An empty group called `name`, at most 31 characters kept (Renderer::createLightGroup makes them). */
+    /** Makes an empty group called `name`, of which at most 31 characters are kept. */
     explicit LightGroup(const char* name);
     ~LightGroup();
 

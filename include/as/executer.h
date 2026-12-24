@@ -1,8 +1,8 @@
 #pragma once
 
 // A thread that runs one context at a time for the script manager (its thread is named
-// "AS_Executer"). Start-up makes three, one per core, at as::Manager 0x1348. The class name is
-// invented (NAME_PROVENANCE.md).
+// "AS_Executer"). Start-up makes three, one per core (as::Manager::m_Executers). The class name is
+// invented (docs/NAME_PROVENANCE.md).
 
 #include "mem/manager.h"
 #include "nn/os/os_LightEvent.h"

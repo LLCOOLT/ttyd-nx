@@ -1,8 +1,8 @@
 #pragma once
 
-// hid::BasePad (RTTI name): one controller's buttons, as the input manager keeps them (three of
-// them, 0x130 bytes apart, with the manager's own button masks in the first). A pad either reads
-// its own device or forwards to another pad. The member names are invented (NAME_PROVENANCE.md).
+// hid::BasePad (RTTI name): one controller's buttons and sticks. The input manager keeps three of them: the
+// controllers of the console and two debug pads. A pad either reads its own device or asks another pad. The
+// member names are invented (NAME_PROVENANCE.md).
 
 #include "types.h"
 
@@ -10,19 +10,28 @@ namespace hid {
 
 class JoyVibration;
 
+/** A controller: its buttons held, pressed, released and repeating, and its sticks. */
 class BasePad {
 public:
-    // The number of buttons in a mask (PAD_A to PAD_RS_RIGHT in script/game.h).
+    // The number of buttons in a mask (PAD_A to PAD_RS_RIGHT in hid/manager.h).
     static const s32 BUTTON_COUNT = 27;
     // Frames a button is held before it starts to repeat, and frames between two repeats.
     static const s32 REPEAT_DELAY = 20;
     static const s32 REPEAT_INTERVAL = 4;
 
     // Starts with no button held and nothing to forward to.
-    BasePad() : m_Hold(0), m_Repeat(), m_Trigger(0), m_Release(0), m_HoldFrames(), m_RepeatFrames(), m_Sticks(), m_Source(nullptr) {}
+    BasePad()
+        : m_Hold(0),
+          m_Repeat(),
+          m_Trigger(0),
+          m_Release(0),
+          m_HoldFrames(),
+          m_RepeatFrames(),
+          m_Sticks(),
+          m_Source(nullptr) {}
 
-    // FAKE: noescape tells the compiler that a pad only fills `hold` and doesn't keep its address; the original
-    // stores around the call in the order this gives.
+    // Reads the device: the buttons held into `hold` (PAD_*), the sticks into `sticks`.
+    // FAKE: noescape tells the compiler that a pad doesn't keep the address of `hold`.
     virtual void read(u32* hold __attribute__((noescape)), f32 (*sticks)[4]) = 0;
 
     // Reads the buttons and works out which were pressed, released and repeated since the last call.

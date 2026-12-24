@@ -80,7 +80,7 @@ Srt::Srt() {
     m_KeepMatrix = false;
     m_IsMatrixSet = false;
     m_Billboard = nullptr;
-    m_BillboardType = 0;
+    m_BillboardType = BILLBOARD_NONE;
     m_WorldMatrix = nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     m_IsIdentity = true;
 }
@@ -205,7 +205,7 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
         void apply() override {
             float32x4_t vec;
             switch (m_AxisOrder) {
-            case 0:
+            case AXIS_ORDER_XYZ:
                 MulRotate<0>(this, m_Vec[0]);
                 vec = m_Vec;
                 if (vec[1] != 0.0f) {
@@ -215,12 +215,12 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
                     vec = m_Vec;
                 }
                 goto rotate_z;
-            case 1:
+            case AXIS_ORDER_ZYX:
                 MulRotate<2>(this, m_Vec[2]);
                 MulRotate<1>(this, m_Vec[1]);
                 MulRotate<0>(this, m_Vec[0]);
                 break;
-            case 2:
+            case AXIS_ORDER_YXZ:
                 MulRotate<1>(this, m_Vec[1]);
                 vec = m_Vec;
                 if (vec[0] != 0.0f) {
@@ -230,7 +230,7 @@ SrtOrderRotateVec3* Srt::createSrtOrder_MulRotateVec3(s32 axisOrder, void* buffe
             rotate_z:
                 MulRotate<2>(this, vec[2]);
                 break;
-            case 3:
+            case AXIS_ORDER_ZXY:
                 MulRotate<2>(this, m_Vec[2]);
                 MulRotate<0>(this, m_Vec[0]);
                 MulRotate<1>(this, m_Vec[1]);
@@ -302,14 +302,14 @@ bool Srt::update() {
     for (SrtOrder& order : m_Orders) {
         order.apply();
     }
-    if (m_Billboard != nullptr && m_BillboardType != 0) {
+    if (m_Billboard != nullptr && m_BillboardType != BILLBOARD_NONE) {
         bool billboarded = false;
         const cam::Viewproj* camera = static_cast<const cam::Viewproj*>(m_Billboard);
-        if (m_BillboardType == 1) {
+        if (m_BillboardType == BILLBOARD_Y) {
             // Turn about Y only, towards the camera's view direction on the XZ plane.
             RotateRows(&m_WorldMatrix._m, m_WorldMatrix._m, m_WorldMatrix._m.val[3][2], BillboardY(camera));
             billboarded = true;
-        } else if (m_BillboardType == 2) {
+        } else if (m_BillboardType == BILLBOARD_CAMERA) {
             // Face the camera: the rotation of its inverse view before the orders' (the
             // translation is kept).
             RotateRows(&m_WorldMatrix._m, m_WorldMatrix._m, m_WorldMatrix._m.val[3][2], camera->m_InvViewMtx._m);

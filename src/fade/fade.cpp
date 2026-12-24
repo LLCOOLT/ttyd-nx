@@ -24,6 +24,7 @@
 
 namespace fade {
 
+// The depths the colour fades are drawn at (GetFillDepth).
 const f32 c_FillDepthField = 20.0f;
 const f32 c_FillDepthSystem = -40.0f;
 const f32 c_FillDepthCinema = -40.0f;
@@ -70,6 +71,7 @@ inline void Unlink(sys::proc::Proc* proc) {
 
 }  // namespace
 
+/** Starts the sub-process that draws the fade `data`: a colour or a model. */
 FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 msec,
                            math::Vec3 center)
     : Fade(ch, name), m_Sub(nullptr), m_SubName() {
@@ -85,8 +87,8 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
         gfx::SceneObj* scene = gfx::g_Manager->m_Renderer->find<gfx::SceneObj>(data->m_Scene);
         const char* file = data->m_File;
         const char* anim = data->m_Anim;
-        const char* param = data->m_Param;
-        bool flag = data->m_Flag;
+        const char* secondAnim = data->m_SecondAnim;
+        bool followsMario = data->m_FollowsMario;
         const char* subName = data->m_Name;
         u32 type = GetFadeType(data->m_Type);
         bool loadsAsync = data->m_LoadsAsync;
@@ -94,13 +96,12 @@ FadeStandard::FadeStandard(u32 ch, const char* name, const FadeData* data, s32 m
         modelCenter = center;
         m_SubName = std::string("FadeSubModel") + std::to_string(static_cast<s32>(ch));
         m_Sub = CreateChild<FadeSubModel>(m_SubName.c_str(), m_Priority - 1, scene, subName, file,
-                                          anim, param, type, ch, msec, flag, loadsAsync, modelCenter);
+                                          anim, secondAnim, type, ch, msec, followsMario, loadsAsync, modelCenter);
     }
 }
 
-/** Runs the fade with a copy of `center`. */
-// FAKE: the copy is passed by value, which gives it a place on the stack of its own in each branch of
-// runOrNext.
+/** Calls Manager::run with a copy of `center`. */
+// FAKE: passing the copy by value gives each of the two calls in runOrNext its own place on the stack for it.
 static inline void RunCopy(Manager* manager, u32 ch, const char* name, s32 msec, math::Vec3 center) {
     manager->run(ch, name, msec, center);
 }
@@ -118,6 +119,7 @@ void Manager::runOrNext(s32 ch, const char* name, s32 msec, math::Vec3 center) {
     }
 }
 
+/** The step of the system that runs once per frame; the fades run as processes, so it does nothing. */
 bool Manager::main() { return true; }
 
 /** Starts the "now loading" process, shown after `delay`, unless the next wait was marked to show none. */
@@ -147,15 +149,15 @@ static inline bool Restart(Fade* fade, const char* name, s32 msec, math::Vec3 ce
         if (strncmp(data->m_Name, "OFF_dokan", 9) == 0) {
             return false;
         }
-        const char* file = fade->getSub()->getParam2();
+        const char* file = fade->getSub()->getFileName();
         if (file == nullptr || strcmp(data->m_File, file) != 0) {
             return false;
         }
-        const char* scene = fade->getSub()->getName();
+        const char* scene = fade->getSub()->getSceneName();
         if (scene == nullptr || strcmp(data->m_Scene, scene) != 0) {
             return false;
         }
-    } else if (fade->getSub()->getParam2() != nullptr) {
+    } else if (fade->getSub()->getFileName() != nullptr) {
         return false;
     }
     fade->getSub()->start(data, msec, center);
@@ -166,7 +168,7 @@ static inline bool Restart(Fade* fade, const char* name, s32 msec, math::Vec3 ce
  * Runs the fade `name` (a FadeData entry) of `msec` on channel `ch` around `center`; a fade already running
  * there is restarted with it when it shows the same thing (the script's Run, Fadein and Fadeout).
  */
-// FAKE: noescape: the function doesn't keep the pointer, which clang can't see from here.
+// FAKE: noescape tells the compiler that the function does not keep the address of `center`.
 void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) const math::Vec3& center) {
     const FadeData* data = findData(name);
     if (m_Fades[ch] == nullptr || !Restart(m_Fades[ch], name, msec, center)) {
@@ -184,13 +186,13 @@ void Manager::run(u32 ch, const char* name, s32 msec, __attribute__((noescape)) 
     s32 in = strcmp(type, "FADE_IN");
     s32 loop = strcmp(type, "FADE_LOOP");
     Fade* fade = m_Fades[ch];
-    fade->m_IsWaiting = in != 0 ? FADE_TYPE_OUT : FADE_TYPE_IN;
+    fade->m_Type = in != 0 ? FADE_TYPE_OUT : FADE_TYPE_IN;
     if (loop == 0) {
-        fade->m_IsWaiting = FADE_TYPE_LOOP;
+        fade->m_Type = FADE_TYPE_LOOP;
     }
 }
 
-/** isBright for every channel (the script's isBright()). */
+/** Whether every channel leaves the screen uncovered (the script's isBright without a channel). */
 bool Manager::isBright() const {
     for (u32 ch = 0; ch < CHANNEL_COUNT; ch++) {
         if (!isBright(ch)) {
@@ -228,9 +230,9 @@ void Manager::setNextRun(s32 ch, const char* name, s32 msec) {
     }
 }
 
-/** Runs until the sub-process has ended, then takes the fade off its channel. */
+/** Runs until a fade in has ended, then takes it off its channel; other fades stay until they are replaced. */
 bool FadeStandard::exec() {
-    if (m_IsWaiting != 0) {
+    if (m_Type != FADE_TYPE_IN) {
         return true;
     }
     if (!isEnd()) {
@@ -265,27 +267,28 @@ f32 FadeStandard::getTime() {
     return m_Sub->getTime();
 }
 
-/** Ends the fade's sub-process early. */
+/** Ends the fade early by ending its sub-process. */
 void FadeStandard::skip() {
     if (isEnd()) {
         return;
     }
-    m_Sub->skip();
+    m_Sub->isLoop();
     sys::proc::g_Manager->kill(m_Sub, false, false);
     sys::proc::g_Manager->release(m_Sub);
 }
 
-/** Whether the sub-process can be skipped. */
-bool FadeStandard::isSkipping() {
+/** Whether a model fade still runs its first animation (the script's isLoop). */
+bool FadeStandard::isLoop() {
     if (isEnd()) {
         return false;
     }
-    return m_Sub->skip();
+    return m_Sub->isLoop();
 }
 
-/** Moves the middle of the fade. */
+/** Sets the point the fade runs around; no fade reads it. */
 void FadeStandard::setCenter(const f32* center) { m_Sub->setCenter(center); }
 
+/** Removes the model and releases its file. */
 NowLoading::~NowLoading() {
     if (m_Obj != nullptr) {
         m_Obj->destroy();
@@ -299,11 +302,12 @@ Fade::~Fade() {}
 
 FadeStandard::~FadeStandard() {}
 
+/** Removes the colour's object. */
 FadeSubColor::~FadeSubColor() { m_Obj->destroy(); }
 
 /** Blends the colour for the fade's time, and ends one frame after the last blend. */
 bool FadeSubColor::exec() {
-    nn::os::Tick elapsed = {sys::time::g_TimeManager->m_Timers[1].m_TotalTicks - m_StartTicks};
+    nn::os::Tick elapsed = {sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_TotalTicks - m_StartTicks};
     nn::TimeSpan span = nn::os::ConvertToTimeSpan(elapsed);
     s32 ms = span.GetMilliSeconds();
     f32 rate = 1.0f;
@@ -332,13 +336,13 @@ bool FadeSubColor::exec() {
 bool FadeSubColor::isEnd() { return m_IsEnd; }
 
 /** The name of the fade. */
-const char* FadeSubColor::getParam() { return m_Name; }
+const char* FadeSubColor::getFadeName() { return m_Name; }
 
 /** A colour fade has no model file. */
-const char* FadeSubColor::getParam2() { return nullptr; }
+const char* FadeSubColor::getFileName() { return nullptr; }
 
 /** The name of the scene the fade is drawn in. */
-const char* FadeSubColor::getName() { return m_Scene->m_Name; }
+const char* FadeSubColor::getSceneName() { return m_Scene->m_Name; }
 
 /** The fade's length in frames of 1/60 second. */
 f32 FadeSubColor::getTime() { return m_TimeMs / (1000.0f / 60.0f); }
@@ -348,7 +352,7 @@ void FadeSubColor::start(const FadeData* data, s32 msec, math::Vec3 center) {
     m_Name = data->m_Name;
     m_Type = GetFadeType(data->m_Type);
     setColor(data->m_Anim);
-    m_StartTicks = sys::time::g_TimeManager->m_Timers[1].m_TotalTicks;
+    m_StartTicks = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_TotalTicks;
     m_TimeMs = msec;
     m_Frame = 0;
     m_IsEnd = false;
@@ -358,8 +362,8 @@ void FadeSubColor::start(const FadeData* data, s32 msec, math::Vec3 center) {
 /** Marks the fade as ended. */
 void FadeSubColor::finish() { m_IsEnd = true; }
 
-/** A colour fade can't be skipped. */
-bool FadeSubColor::skip() { return false; }
+/** Never: a colour fade has no animation. */
+bool FadeSubColor::isLoop() { return false; }
 
 /** A colour fade has no middle. */
 void FadeSubColor::setCenter(const f32* center) {}
@@ -377,13 +381,13 @@ void FadeSubColor::kill() {
 bool FadeSubModel::isEnd() { return m_IsEnd; }
 
 /** The name of the fade. */
-const char* FadeSubModel::getParam() { return m_Name; }
+const char* FadeSubModel::getFadeName() { return m_Name; }
 
 /** The name of the fade's model file. */
-const char* FadeSubModel::getParam2() { return m_FileName; }
+const char* FadeSubModel::getFileName() { return m_FileName; }
 
 /** The name of the scene the fade is drawn in. */
-const char* FadeSubModel::getName() { return m_Scene->m_Name; }
+const char* FadeSubModel::getSceneName() { return m_Scene->m_Name; }
 
 /** The length of the model's animation in frames, 0 without one or once the fade has ended. */
 f32 FadeSubModel::getTime() {
@@ -403,25 +407,28 @@ f32 FadeSubModel::getTime() {
 /** Marks the fade as ended. */
 void FadeSubModel::finish() { m_IsEnd = true; }
 
-/** Whether the fade can be skipped: a fade in never, a fade out once. */
-bool FadeSubModel::skip() {
+/**
+ * Whether the fade still runs its first animation: a loop always, a fade out until that has ended, a fade in
+ * never.
+ */
+bool FadeSubModel::isLoop() {
     if (m_Type == FADE_TYPE_IN) {
         return false;
     }
-    if (m_Type == FADE_TYPE_OUT && m_IsSkipped) {
+    if (m_Type == FADE_TYPE_OUT && m_IsFirstAnimEnded) {
         return false;
     }
     return true;
 }
 
-/** Moves the middle of the fade's picture. */
+/** Keeps `center`, which nothing reads, unless the model is still loading. */
 void FadeSubModel::setCenter(const f32* center) {
     if (!prepareModel()) {
         return;
     }
     // The script hands over a Vec3 (script/fade.cpp).
     m_Center = *reinterpret_cast<const math::Vec3*>(center);
-    m_IsCenterSet = true;
+    reserved_85 = true;
 }
 
 /** Hides the model, now or as soon as it is made. */
@@ -433,13 +440,12 @@ void FadeSubModel::kill() {
     }
 }
 
-
 /** Where GetMarioScreenPos puts a point the camera cannot project: off-screen. */
 static const math::Vec3 c_OffScreenPos(1920.0f, 1080.0f, 1.0f);
 
 namespace {
 
-/** The shared zero and unit y vectors of the fades. */
+/** The shared zero vector. */
 inline const math::Vec3& ZeroVec3() {
     static const math::Vec3 s_Zero(nn::util::Vector3f::ConstantZero);
     return s_Zero;
@@ -488,7 +494,7 @@ inline void SetModelTranslate(gfx::models::DefaultObj* model, f32 x, f32 y, f32 
     translate->setZ(z);
 }
 
-/** A moved model has its locators recomputed. */
+/** Has the locators of `model` recomputed if it was moved. */
 inline void MarkLocatorChanged(gfx::models::DefaultObj* model) {
     if (!model->m_LocatorChanged && model->m_Srt->m_IsDirty) {
         model->m_LocatorChanged = true;
@@ -518,11 +524,12 @@ inline void SetClipDepth(gfx::SceneObjOrthoClipZ* scene, f32 max, f32 min) {
     scene->m_ClipDepthMin = min;
 }
 
-/** `scene` draws the models `modelScene` collects. */
+/** Has `scene` draw the models that `modelScene` collects. */
 inline void SetModelScene(gfx::SceneObjOrthoClipZ* scene, gfx::SceneObj* modelScene) {
     scene->m_ModelScene = modelScene;
 }
 
+/** Opens the fade data and creates the fade camera and scenes, then starts the field channel's first fade. */
 Manager::Manager()
     : m_Fades(), m_Scene(nullptr), m_SceneNear(nullptr), m_ShadowReceiver(nullptr), m_Camera(nullptr),
       m_NextRunName(), m_DataFile(nullptr), m_NowLoading(nullptr), m_NoNowLoading(false) {
@@ -574,8 +581,8 @@ Manager::Manager()
     m_Scene = scene;
     scene->m_Camera = m_Camera;
     scene->m_FrameBuffer = std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SceneFrameBuffer);
-    m_Scene->m_CollectMask = 0x3ff;
-    m_Scene->m_Pass = 10;
+    m_Scene->m_CollectMask = gfx::element::COLLECT_ALL;
+    m_Scene->m_Pass = gfx::COLLECT_TYPE_UNSORTED;
     SetDepthTest(m_Scene, false);
     SetSharedTarget(m_Scene, true, false);
     SetClipDepth(m_Scene, 100.0f, -300.0f);
@@ -587,8 +594,8 @@ Manager::Manager()
     m_SceneNear = sceneNear;
     sceneNear->m_Camera = m_Camera;
     sceneNear->m_FrameBuffer = std::shared_ptr<gfx::FrameBuffer>(gfx::g_Manager->m_SceneFrameBuffer);
-    m_SceneNear->m_CollectMask = 0x3ff;
-    m_SceneNear->m_Pass = 10;
+    m_SceneNear->m_CollectMask = gfx::element::COLLECT_ALL;
+    m_SceneNear->m_Pass = gfx::COLLECT_TYPE_UNSORTED;
     SetDepthTest(m_SceneNear, false);
     SetSharedTarget(m_SceneNear, true, false);
     SetClipDepth(m_SceneNear, 200.0f, 100.0f);
@@ -623,7 +630,7 @@ Manager::Manager()
     }
 }
 
-/** Shows the loading-screen model once its file is loaded. */
+/** Creates the model once its file is loaded, and shows it when the delay has run out. */
 bool NowLoading::exec() {
     if (!m_IsShown && m_File->isFlag(fs::File::FLAG_READY)) {
         gfx::models::DefaultObj::CreateArg arg;
@@ -654,8 +661,9 @@ bool NowLoading::exec() {
     return true;
 }
 
+/** Removes the model, its sounds and its file, and undoes what the fade changed in the renderer. */
 FadeSubModel::~FadeSubModel() {
-    if (m_SoundSignal != nullptr) {
+    if (m_SoundTarget != nullptr) {
         if (m_Sound.isValid()) {
             strcpy(m_SoundSignalName, m_Sound.Get<snd::SoundSignal>()->m_AddName);
             snd::g_Manager->ReleaseSoundSignal(m_Sound);
@@ -666,8 +674,8 @@ FadeSubModel::~FadeSubModel() {
             m_Sound2 = snd::Handle();
         }
         if (!m_Sound.isValid() && !m_Sound2.isValid()) {
-            SoundSignalTarget* target = m_SoundSignal;
-            m_SoundSignal = nullptr;
+            SoundSignalTarget* target = m_SoundTarget;
+            m_SoundTarget = nullptr;
             delete target;
         }
     }
@@ -689,12 +697,12 @@ FadeSubModel::~FadeSubModel() {
     if (gfx::SceneObjOffscreen* offscreen = gfxManager->m_Renderer->find<gfx::SceneObjOffscreen>("offScreenScene")) {
         offscreen->m_OverwritesParams = false;
     }
-    SoundSignalTarget* target = m_SoundSignal;
-    m_SoundSignal = nullptr;
+    SoundSignalTarget* target = m_SoundTarget;
+    m_SoundTarget = nullptr;
     delete target;
 }
 
-/** Moves the fade's model and ends the fade with its animation. */
+/** Keeps the model in its place, and ends the fade with the model's animation. */
 bool FadeSubModel::exec() {
     if (!prepareModel()) {
         return true;
@@ -713,7 +721,7 @@ bool FadeSubModel::exec() {
                 capture->m_HoldsCapture = false;
             }
             if (m_Type == FADE_TYPE_OUT) {
-                m_IsSkipped = true;
+                m_IsFirstAnimEnded = true;
                 return true;
             }
             return false;
@@ -726,14 +734,14 @@ bool FadeSubModel::exec() {
             (anim->m_FrameCtrl->m_PlayPolicy == nn::g3d::PlayPolicy_Onetime &&
              anim->m_FrameCtrl->m_EndFrame <= anim->m_FrameCtrl->m_Frame)) {
             m_IsEnd = true;
-            if (m_Type == FADE_TYPE_OUT && m_Param != nullptr) {
-                if (!m_IsSkipped) {
+            if (m_Type == FADE_TYPE_OUT && m_SecondAnim != nullptr) {
+                if (!m_IsFirstAnimEnded) {
                     // A fade out with a second animation plays it once the first ends.
-                    model->m_AnimSet->play(m_Param, 0, 0);
+                    model->m_AnimSet->play(m_SecondAnim, 0, 0);
                     if (m_Sound.isValid()) {
-                        snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundSignal, m_Param, 0);
+                        snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundTarget, m_SecondAnim, 0);
                     }
-                    m_IsSkipped = true;
+                    m_IsFirstAnimEnded = true;
                 }
                 return true;
             }
@@ -743,18 +751,20 @@ bool FadeSubModel::exec() {
     return true;
 }
 
-/** Starts the model fade `data` around `center`. */
+/**
+ * Starts the model over as the fade `data`, its animation stretched to `msec` milliseconds unless that is 0.
+ */
 void FadeSubModel::start(const FadeData* data, s32 msec, math::Vec3 center) {
     m_TimeMs = msec;
     m_Name = data->m_Name;
     m_Type = GetFadeType(data->m_Type);
     m_Anim = data->m_Anim;
-    m_Param = data->m_Param;
+    m_SecondAnim = data->m_SecondAnim;
     m_IsEnd = false;
-    m_State = 0;
-    m_Flag = data->m_Flag;
+    reserved_bc = 0;
+    m_FollowsMario = data->m_FollowsMario;
     m_Center = center;
-    if (!m_Flag) {
+    if (!m_FollowsMario) {
         gfx::models::DefaultObj* model = m_Model;
         SetModelTranslate(model, 0.0f, 0.0f, 0.0f);
         MarkLocatorChanged(model);
@@ -774,7 +784,7 @@ void FadeSubModel::start(const FadeData* data, s32 msec, math::Vec3 center) {
     }
     m_Model->m_AnimSet->play(m_Anim, 0, 0);
     if (m_Sound.isValid()) {
-        snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundSignal, m_Anim, 0);
+        snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundTarget, m_Anim, 0);
     }
     // The animation is stretched over the fade's length.
     if (m_TimeMs != 0) {
@@ -803,6 +813,7 @@ void FadeSubModel::initModel() {
         model->m_HideFlags |= gfx::RenderObj::HIDE_BY_SCRIPT;
         m_IsKilled = false;
     }
+    // The pipe fades ("dokan") show a picture of the screen, which the model's vertex animation moves.
     if (strncmp(m_Name, "OFF_dokan", 9) == 0) {
         gfx::OffscreenComponent* offscreen = gfx::FindComponent<gfx::OffscreenComponent>(model);
         gfx::VatComponent* vat = gfx::FindComponent<gfx::VatComponent>(model);
@@ -846,8 +857,8 @@ void FadeSubModel::initModel() {
             }
         }
     } else {
-        if (m_SoundSignal == nullptr) {
-            m_SoundSignal = new SoundSignalTarget(model);
+        if (m_SoundTarget == nullptr) {
+            m_SoundTarget = new SoundSignalTarget(model);
         }
         if (!m_Sound.isValid()) {
             m_Sound = snd::g_Manager->CreateSoundSignal(sys::proc::Proc::m_Name, 8, 1);
@@ -856,7 +867,7 @@ void FadeSubModel::initModel() {
         updateModel();
         m_Model->m_AnimSet->play(m_Anim, 0, 0);
         if (m_Sound.isValid()) {
-            snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundSignal, m_Anim, 0);
+            snd::SoundSignal::StartAnime(m_Sound.Get<snd::SoundSignal>(), m_SoundTarget, m_Anim, 0);
         }
         if (m_TimeMs > 0) {
             if (gfx::anim::Anim* anim = m_Model->m_AnimSet->m_Anims[0].get()) {
@@ -873,17 +884,17 @@ void FadeSubModel::initModel() {
     }
 }
 
-/** Places the model: at its depth, or over Mario for a fade that follows him. */
+/** Places the model at its depth, or over Mario for a fade that follows him. */
 void FadeSubModel::updateModel() {
     gfx::models::DefaultObj* model;
-    if (!m_Flag) {
-        // The curtain fades sit at their own depths; the others at 0.
+    if (!m_FollowsMario) {
+        // The curtain fades ("maku") sit at their own depths; the others at 0.
         if (strcmp(m_Name, "OFF_d_maku_down") == 0) {
             model = m_Model;
             SetModelTranslate(model, 0.0f, 0.0f, 80.0f);
         } else if (strcmp(m_Name, "OFF_d_maku_up") != 0 && strncmp(m_Name, "OFF_d_maku", 10) == 0) {
             model = m_Model;
-            if (m_Channel < 2) {
+            if (m_Channel < CH_Cinema) {
                 SetModelTranslate(model, 0.0f, 0.0f, 160.0f);
             } else {
                 SetModelTranslate(model, 0.0f, 0.0f, -40.0f);

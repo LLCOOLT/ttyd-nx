@@ -51,7 +51,7 @@ void ModelManager::update() {
         return;
     }
     for (chr::Chr& chr : m_ChrList) {
-        chr.updateVisibility();
+        chr.update();
     }
     drawDebugName();
     drawDebugState();
@@ -72,7 +72,7 @@ void ModelManager::updateBefore() {
         ++it;
         chr::Chr& chr = *current;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
-            chr.attach();
+            chr.remove();
         }
     }
 }
@@ -99,10 +99,10 @@ ModelHandle ModelManager::entry(const char* name, const char* file) {
     return ModelHandle(model);
 }
 
-/** The character as a battle model, or null when it is none (chr::KindCast, written another way). */
+/** The character as a battle model, or null when it is none (what chr::KindCast does). */
 static inline Model* CastToModel(chr::Chr* chr) {
     if (chr != nullptr) {
-        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
         const chr::ChrType* target = Model::GetStaticType();
         if (type == target) {
             return static_cast<Model*>(chr);

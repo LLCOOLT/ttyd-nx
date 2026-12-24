@@ -4,7 +4,7 @@
 // display string buffer from a cursor position. Only what the message windows use is declared;
 // the layout past the cursor and the font is not known, and the size (0x68) is taken from the
 // copies the message windows make of a writer. The names of the print brackets are invented
-// (NAME_PROVENANCE.md).
+// (docs/NAME_PROVENANCE.md).
 
 #include <stddef.h>
 
@@ -69,7 +69,7 @@ public:
     float GetCursorX() const { return m_CursorX; }
     float GetCursorY() const { return m_CursorY; }
 
-    /** The setters msg::SetTextStyle uses (their SDK names are not known; NAME_PROVENANCE.md). */
+    /** The setters msg::SetTextStyle uses (their SDK names are not known; docs/NAME_PROVENANCE.md). */
     void SetTextColor(nn::util::Color4u8 color) {
         m_TextColors[0] = color;
         m_TextColors[1] = color;

@@ -10,11 +10,12 @@
 
 namespace gfx {
 
+/** Fades a model between two levels of detail. */
 class LodChangeComponent : public ModelComponent {
 public:
     // The size of each constant buffer's draw binding.
     static const size_t CONSTANTS_SIZE = 0x10;
-    // The component's key (DefaultObj::resolveShaderType looks it up for display type 12).
+    // Its key in ModelObj::m_Components.
     static const u16 KIND = 0x1d;
 
     /** What both constant buffers hold: the fade and its complement, and 1 in the second buffer. */

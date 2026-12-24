@@ -174,7 +174,7 @@ void ZakogunExtMain3() {
             zako.timer = zako.timerMax = RandInt(29) + 60.0f;
             zako.state = ZAKO3_STATE_ENTER_RUN;
             SetPose(zako, ZAKO_POSE_RUN, 10, 1);
-            // fallthrough
+            // fall through
         case ZAKO3_STATE_ENTER_RUN:
             MoveLine(zako, zako.home, true);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
@@ -222,7 +222,7 @@ void ZakogunExtMain3() {
             zako.state = ZAKO3_STATE_GATHER_WAIT;
             zako.timer = (f32)(s32)zako.target.get_y();
         }
-            // fallthrough
+            // fall through
         case ZAKO3_STATE_GATHER_WAIT:
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
             if (zako.timer <= 0.0f) {
@@ -281,7 +281,7 @@ void ZakogunExtMain3() {
                 snd::se::Play("", "SE_BTL_GDNN_LargeCrowd_BigBall_Divide", snd::Fade(0.0f), 0.0f, 1.0f);
                 zakogun_work->fallReturnSe = true;
             }
-            // fallthrough
+            // fall through
         case ZAKO3_STATE_SCATTER_JUMP:
             MoveLeap(zako);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
@@ -296,7 +296,7 @@ void ZakogunExtMain3() {
             zako.timer = zako.timerMax = RandInt(29) + 30.0f;
             zako.state = ZAKO3_STATE_RETURN_RUN;
             SetPose(zako, ZAKO_POSE_RUN, 10, 1);
-            // fallthrough
+            // fall through
         case ZAKO3_STATE_RETURN_RUN:
             MoveLine(zako, zako.home, false);
             zako.timer -= pouch::g_PouchData->fieldTimeStep;
@@ -310,7 +310,7 @@ void ZakogunExtMain3() {
             zako.rot.y = 0.0f;
             zako.timer = RandInt(4) + 48.0f;
             zako.state = ZAKO3_STATE_DEAD_SPIN;
-            // fallthrough
+            // fall through
         case ZAKO3_STATE_DEAD_SPIN: {
             // Spins in the last 48 frames, and for the part of this step that lies in them.
             f32 timer = zako.timer;
@@ -434,7 +434,7 @@ s32 ZakogunAttack32(bool isFirstCall) {
         zakogun_work->ballSe = snd::se::PlayPos(name, GetSoundSignalName(unit, name).c_str(), x, y, z,
                                                 snd::Fade(0.0f), 0.0f, 1.0f);
     }
-        // fallthrough
+        // fall through
     case ZAKO_BALL_STATE_BACK_UP:
         work = zakogun_work;
         {

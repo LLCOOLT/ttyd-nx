@@ -1,3 +1,5 @@
+// sys::fiber: functions that run a piece each frame on a stack of their own (a fiber), and their manager.
+
 #include "sys/fiber/fiber.h"
 
 #include "mem/manager.h"
@@ -15,11 +17,13 @@ nn::os::FiberType* FiberMain(void* argument) {
 
 }  // namespace
 
+/** Makes a fiber with a stack of its own that will run `function`. */
 Fiber::Fiber(const Function& function) : m_Fiber(), m_Stack(), m_Function(function), m_IsAlive(true) {
     m_Stack.reset(static_cast<u8*>(mem::g_Manager->Alloc(STACK_SIZE, STACK_ALIGNMENT, 0)));
     nn::os::InitializeFiber(&m_Fiber, FiberMain, this, m_Stack.get(), STACK_SIZE, 0);
 }
 
+/** Frees the fiber and its stack. */
 Fiber::~Fiber() {
     nn::os::FinalizeFiber(&m_Fiber);
     m_Stack.reset();

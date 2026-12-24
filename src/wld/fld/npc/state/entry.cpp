@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Entry::Entry(const char* name, s32 id) : State(name, id) {}
+Entry::Entry(const char* name, s32 id) : NpcState(name, id) {}
 
 /** An NPC that asks for it is stopped by the map while it enters. */
 void Entry::enter(Npc* npc) {

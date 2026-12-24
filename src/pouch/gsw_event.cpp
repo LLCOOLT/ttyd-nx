@@ -1,5 +1,4 @@
-// The unit of pouch::GswEvent (include/pouch/gsw_event.h), which also defines the pouch copy the
-// script's pouch::Push takes; its static initializer constructs it.
+// The copy of the pouch that the script's pouch::Push takes. pouch::GswEvent's functions are in script.cpp.
 
 #include "pouch/gsw_event.h"
 #include "pouch/pouch.h"
@@ -10,7 +9,6 @@ namespace pouch {
 inline PouchData::PouchData() : followingParty(0), exParty(0), followerPartyId(0) {
     statusBlinkTime = 60;
 }
-
 
 PouchData g_PushedPouch;
 

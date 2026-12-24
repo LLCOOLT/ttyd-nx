@@ -7,7 +7,7 @@ namespace fld {
 namespace gmap {
 namespace state {
 
-Prepare::Prepare(const char* name, GmapStateId id) : State(name, id) {}
+Prepare::Prepare(const char* name, GmapStateId id) : GmapState(name, id) {}
 
 void Prepare::postCollision(Gmap* gmap) {}
 

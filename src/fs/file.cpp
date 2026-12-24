@@ -1,3 +1,5 @@
+// fs::File: loading a file, from the ROM or from its copy on the RAM disk, compressed or not.
+
 #include "fs/file.h"
 
 #include <stddef.h>
@@ -16,6 +18,7 @@
 
 namespace fs {
 
+/** The path of the file `name` and its place in the cache, which is named after its CRC-32. */
 FilePath::FilePath(const char* name, bool absolute) {
     m_Hash = crc32(0, name, strlen(name));
     if (name == nullptr) {
@@ -34,8 +37,7 @@ FilePath::FilePath(const char* name, bool absolute) {
     snprintf(m_CachePath, LENGTH, "cache:/%08zx", m_Hash);
 }
 
-
-/** zstd's allocation callbacks: its work memory comes from heap 1. */
+/** zstd's allocation function: its work memory comes from heap 1. */
 static void* ZstdAlloc(void*, size_t size) { return mem::g_Manager->Alloc(size, 0x10, 1); }
 
 /** zstd's free function. */
@@ -45,7 +47,10 @@ static void ZstdFree(void*, void* address) {
     }
 }
 
-/** Reads the data, on a loading thread. */
+/**
+ * Reads the data, on a loading thread: from the copy on the RAM disk when there is one, else from the ROM. A compressed
+ * file goes to the decode threads (_uncompZst).
+ */
 void File::_loadingTask() {
     std::shared_lock<nn::os::ReaderWriterLock> cacheLock(m_Manager->m_CacheLock);
     if (isFlag(FLAG_READY)) {
@@ -114,7 +119,10 @@ done:
     }
 }
 
-/** Reads a zstd file in chunks and waits until the decode threads have filled m_Data. */
+/**
+ * Reads a zstd file in chunks and waits until a decode thread has filled m_Data. A file from the ROM is written to the
+ * RAM disk meanwhile, still compressed.
+ */
 void File::_uncompZst(nn::fs::FileHandle& handle) {
     size_t alignment = m_Manager->getAlignment(m_Path.getName());
     u8 header[ZSTD_FRAMEHEADERSIZE_MAX];
@@ -177,7 +185,7 @@ void File::_uncompZst(nn::fs::FileHandle& handle) {
 
     bool enabled = m_Manager->m_CacheEnabled;
     bool mounted = m_Manager->m_CacheMounted;
-    // FAKE: __builtin_unpredictable: main tests the two flags with one branch.
+    // FAKE: __builtin_unpredictable, a hint without effect on the result, which has both flags tested at once.
     if (__builtin_unpredictable(mounted && enabled) && !isFlag(FLAG_CACHED) && cacheResult.IsSuccess()) {
         cacheResult = nn::fs::FlushFile(cacheHandle);
         nn::fs::CloseFile(cacheHandle);
@@ -233,11 +241,12 @@ void File::_reserveCache(s64 size) {
 /** Finishes the file on the main thread once it is loaded. */
 void File::_setupTask() { onFlag(FLAG_READY); }
 
+/** Frees the data. */
 File::~File() { m_Data.reset(); }
 
 }  // namespace fs
 
-// Kept (possibly original): an explicit instantiation: the game has a copy of this function for File::_loadingTask
+// Kept (possibly original): an explicit instantiation: the original has a copy of this function for File::_loadingTask
 // and the first cache write of CacheFile::_loadingTask.
 template std::list<fs::CacheEntry>::reference std::list<fs::CacheEntry>::emplace_back<fs::CacheEntry::Info&>(
     fs::CacheEntry::Info&);

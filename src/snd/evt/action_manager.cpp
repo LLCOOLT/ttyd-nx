@@ -21,6 +21,7 @@ namespace evt {
 
 ActionManager* ActionManager::s_Instance;
 
+/** Frees the pools. */
 ActionManager::~ActionManager() {
     m_ActionPool.m_List.Destroy();
     m_ActionPool.m_Initialized = false;
@@ -35,9 +36,10 @@ ActionManager* ActionManager::Create(snd::Manager* owner) {
     return manager;
 }
 
+/** Has nothing to set up. */
 void ActionManager::Initialize() {}
 
-/** Destroys a set or all of them. */
+/** Gives a set back to its pool. */
 void ActionManager::DestroyActionSet(ActionSet* set) {
     m_Mutex.Lock();
     m_ActionSets.Erase(set);
@@ -45,7 +47,7 @@ void ActionManager::DestroyActionSet(ActionSet* set) {
     m_ActionSetPool.Free(set);
 }
 
-/** Destroys an action or all of them. */
+/** Gives an action back to its pool. */
 void ActionManager::DestroyAction(Action* action) {
     m_Mutex.Lock();
     m_Actions.Erase(action);
@@ -53,10 +55,7 @@ void ActionManager::DestroyAction(Action* action) {
     m_ActionPool.Free(action);
 }
 
-/**
- * Releases the actions and sets whose release was requested and updates the rest; passes the
- * time on.
- */
+/** Destroys the actions and sets whose release was asked for and updates the rest. */
 void ActionManager::Update() {
     m_Mutex.Lock();
     for (ActionSet* set = m_ActionSets.Front(); set != nullptr;) {
@@ -90,6 +89,7 @@ void ActionManager::Update() {
     }
 }
 
+/** Passes `ms` milliseconds on to every action and set. */
 void ActionManager::UpdateTime(f32 ms) {
     for (Action* action = m_Actions.Front(); action != nullptr;) {
         Action* next = action->m_Link.next;
@@ -103,9 +103,10 @@ void ActionManager::UpdateTime(f32 ms) {
     }
 }
 
-/** Makes an action from the data called `name` or from `data`. */
+/** Makes the action called `name` in the sound data. */
 Handle ActionManager::CreateAction(const char* name) { return CreateAction(data::GetActionData(name)); }
 
+/** Makes an action from `data`. An empty handle without data or when the pool is full. */
 Handle ActionManager::CreateAction(const data::ActionData* data) {
     if (data != nullptr && !m_ActionPool.m_List.IsFull()) {
         // The same as the pool's Create.
@@ -134,6 +135,7 @@ Handle ActionManager::CreateAction(const data::ActionData* data) {
     return Handle();
 }
 
+/** Destroys the action behind a handle, if it still exists. */
 void ActionManager::DestroyAction(const Handle& action) {
     HandlePtr* ptr = const_cast<Handle&>(action).GetPtr();
     if (ptr != nullptr) {
@@ -150,11 +152,15 @@ void ActionManager::DestroyAllActions() {
     }
 }
 
-/** Makes the set `name` from the data called `data_name` or from `data`, and tells the triggers. */
+/** Makes the set of actions called `data_name` in the sound data; it gets the name `name`. */
 Handle ActionManager::CreateActionSet(const char* data_name, const char* name) {
     return CreateActionSet(data::GetActionSetData(data_name), name);
 }
 
+/**
+ * Makes a set of actions from `data`, and offers its actions to every trigger. An empty handle
+ * without data.
+ */
 Handle ActionManager::CreateActionSet(const data::ActionSetData* data, const char* name) {
     if (data == nullptr) {
         return Handle();
@@ -170,6 +176,7 @@ Handle ActionManager::CreateActionSet(const data::ActionSetData* data, const cha
     return handle;
 }
 
+/** Destroys the set behind a handle, if it still exists. */
 void ActionManager::DestroyActionSet(const Handle& set) {
     HandlePtr* ptr = const_cast<Handle&>(set).GetPtr();
     if (ptr != nullptr) {
@@ -213,11 +220,14 @@ void ActionManager::ResetExecuted() {
     }
 }
 
+/** Destroys an action that asked for it. */
 void ActionManager::ReleaseAction(Action* action) { DestroyAction(action); }
 
+/** Destroys a set that asked for it. */
 void ActionManager::ReleaseActionSet(ActionSet* set) { DestroyActionSet(set); }
 
-// FAKE: noinline: CreateAction calls it.
+/** An action called `name` without data. */
+// FAKE: noinline: the original has it as a function of its own, called from CreateAction.
 __attribute__((noinline)) Action::Action(ActionManager* manager, const char* name)
     : Name(name), m_Manager(manager), m_Data(nullptr), m_ReleaseRequested(false), m_Tag(0), m_Executed(false), m_Pos() {}
 

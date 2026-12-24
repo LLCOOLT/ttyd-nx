@@ -21,7 +21,8 @@ static hid::JoyVibration::Player* CreatePlayer(hid::JoyVibration::Motor* motor) 
     return player;
 }
 
-TargetVibration::TargetVibration(Manager* owner, s32 npad) : TargetVibrationBase(owner, npad) {
+/** The two motors of controller `npad`, at rest. */
+TargetVibration::TargetVibration(Manager* owner, s32 npad) : target::Vibration(owner, npad) {
     m_LeftPlayer = nullptr;
     m_RightPlayer = nullptr;
     m_IsMuted = false;
@@ -40,6 +41,7 @@ TargetVibration::TargetVibration(Manager* owner, s32 npad) : TargetVibrationBase
     m_RightPlayer->m_Player.SetModulationTo(&m_RightPlayer->m_Owner->m_Mixer, m_Modulation);
 }
 
+/** Destroys the players of both motors. */
 TargetVibration::~TargetVibration() {
     if (m_LeftPlayer != nullptr) {
         m_LeftPlayer->destroy();
@@ -87,7 +89,7 @@ void TargetVibration::SetLoop(bool loop) {
     m_RightPlayer->m_Player.SetLoop(loop);
 }
 
-/** From the start: both motors, the left one, the right one. */
+/** Plays both vibrations from their start. */
 void TargetVibration::Play() {
     auto& left = m_LeftPlayer->m_Player;
     left.SetCurrentPosition(0);
@@ -119,16 +121,19 @@ bool TargetVibration::IsPlaying() {
     return m_RightPlayer->m_Player.IsPlaying();
 }
 
-/** A paused or muted vibration sends no amplitude. */
+/** Mutes the vibration: it plays on without being felt. */
 void TargetVibration::Mute() { m_IsMuted = true; }
 
+/** Takes the mute back. */
 void TargetVibration::Unmute() { m_IsMuted = false; }
 
+/** Pauses the vibration: its strength is 0. */
 void TargetVibration::Pause() { m_IsPaused = true; }
 
+/** Takes the pause back. */
 void TargetVibration::Resume() { m_IsPaused = false; }
 
-/** Both stop both players. */
+/** Stops both vibrations. */
 void TargetVibration::Stop() {
     m_LeftPlayer->m_Player.Stop();
     m_RightPlayer->m_Player.Stop();
@@ -140,7 +145,7 @@ void TargetVibration::Cancel() {
     m_RightPlayer->m_Player.Stop();
 }
 
-/** Moves both players to `position`, or each to its own. */
+/** Moves both vibrations to `position`. */
 void TargetVibration::SetCurrentPosition(s32 position) {
     m_LeftPlayer->m_Player.SetCurrentPosition(position);
     m_RightPlayer->m_Player.SetCurrentPosition(position);

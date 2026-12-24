@@ -28,7 +28,7 @@ public:
     }
     explicit Color4u8(const Color4f& value);
 
-    /** Script constructors and destructor (asCALL_CDECL_OBJLAST). */
+    /** The constructors and the destructor that the scripts call. */
     static void Construct(Color4u8* self);
     static void Construct(u8 red, u8 green, u8 blue, u8 alpha, Color4u8* self);
     static void Construct(const Color4f& value, Color4u8* self);
@@ -86,7 +86,7 @@ public:
     Color4f CorrectGamma(f32 gamma) const;
     Color4f ToSrgb() const;
     Color4f ToLinear() const;
-    /** Every channel clamped to [0, 1], or to [min, max]. */
+    /** Limits the four parts to 0 to 1, or to `min` to `max`. */
     void Clamp();
     void Clamp(f32 min, f32 max);
     bool IsTransparent() const;

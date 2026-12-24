@@ -30,7 +30,7 @@ public:
     // Run order within the list, lowest first.
     u16 m_Priority;
     u16 m_Group;
-    // Frames run so far (a 16-bit counter: exec() increments it with a halfword add).
+    // Frames run so far; wraps around after 65,535.
     u16 m_FrameCount;
     // Cleared with m_FrameCount when the process is allocated; nothing else reads it.
     u16 m_Reserved;
@@ -73,9 +73,8 @@ public:
 typedef nn::util::IntrusiveList<Proc, nn::util::IntrusiveListBaseNodeTraits<Proc> > ProcList;
 
 /**
- * The process manager: two run lists of processes.
  * The process manager: owns every Proc, keeps them in a tree and in two run lists, and runs them
- * once a frame. New processes become children (or siblings) of m_Current.
+ * once a frame. New processes become children or siblings of the process m_Current.
  */
 class Manager {
 public:

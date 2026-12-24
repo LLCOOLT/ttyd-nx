@@ -47,11 +47,20 @@ public:
 
 class COcTree {
 public:
-    // m_Dimension and m_NodeCount are only cleared by `new CTreeWiiU()`, which clears the whole object first.
+    /** The axes that the tree divides (m_Dimension). */
+    enum Dimension {
+        DIMENSION_XZ = 0,
+        DIMENSION_XY = 1,
+        DIMENSION_ZY = 2,
+        // All three: an octree.
+        DIMENSION_XYZ = 3,
+    };
+
+    // The other fields are cleared by `new CTreeWiiU()`, which clears the whole object first.
     COcTree() : m_IsOctree(1), m_Depth(0), m_Range(10000.0f), reserved_1c(0), m_Root(nullptr) {}
 
     u32 m_IsOctree;  // 8 children per node, otherwise 4
-    u32 m_Dimension;
+    u32 m_Dimension;  // a Dimension
     u32 m_Depth;
     u32 m_NodeCount;
     f32 m_Range;
@@ -128,6 +137,6 @@ public:
     /** Fills the face lists of `node` and its children. */
     static void ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount);
 
-    u8* m_Work = nullptr;  // no constructor of its own, so `new CTreeWiiU()` zeroes the tree
+    u8* m_Work = nullptr;
 };
 static_assert(sizeof(CTreeWiiU::FileNode) == 0x1c, "CTreeWiiU::FileNode layout");

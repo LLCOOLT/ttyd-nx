@@ -91,6 +91,11 @@ public:
 static_assert(sizeof(CaptureParamTable) == 0x110, "CaptureParamTable layout");
 static_assert(offsetof(CaptureParamTable, m_Names) == 0xe0, "CaptureParamTable layout");
 
+/**
+ * The scene of models drawn off screen and then laid over the picture with their drop shadow and an outline,
+ * as the ui::model::Offscreen* script functions ask for. What it draws can be blended with a capture of the
+ * screen.
+ */
 class SceneObjOffscreen : public SceneObj, private UtilMixin {
 public:
     /** The "offscreen_scene" parameters. */
@@ -151,8 +156,7 @@ public:
     s32 m_CameraIndex;               // 0x700: the camera of m_Cameras the scene draws with
     Camera* m_Cameras[CAMERA_COUNT];  // 0x708
     u8 pad_718[0x720 - 0x718];
-    // Set to zero by the constructor and never read.
-    math::Vec3 pad_720;
+    math::Vec3 reserved_720;  // 0x720
     std::unique_ptr<CaptureParamTable> m_CaptureParamTable;  // 0x730
     u8 pad_738[0x740 - 0x738];
     // The parameters in effect: from m_Params, and from m_AppliedParams, each with the drop shadow object's.

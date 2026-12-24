@@ -136,7 +136,7 @@ void WaterDown::postCollision(Player* player) {
         // Landed on the bottom.
         player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
-        player->updateDispModel(false);
+        player->playLanding(false);
         switch (player->getKoopa2DLevel()) {
         case 0:
             player->playSE("SE_KPA_Landing_Small_Water", 1.0f, 0.0f);
@@ -176,7 +176,7 @@ void WaterDown::postCollision(Player* player) {
     }
 }
 
-WaterDown::WaterDown(const char* name, s32 id) : State(name, id) {}
+WaterDown::WaterDown(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

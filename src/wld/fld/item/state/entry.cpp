@@ -10,7 +10,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-Entry::Entry(const char* name, s32 id) : State(name, id) {}
+Entry::Entry(const char* name, s32 id) : ItemState(name, id) {}
 
 /** The item appears and jumps out of its block. */
 void Entry::enter(Item* item) {

@@ -145,7 +145,7 @@ inline s32 CompareLogEvent(const as::string& name) {
     return event->CompareNo(name.c_str());
 }
 
-/** Makes the log's button for page `page`, titled by the message `label` (GC winLogAddMenu). */
+/** Makes the log's button for page `page`, titled by the message `label` (winLogAddMenu on the GameCube). */
 inline void AddLogText(WinWork* wp, s32 page, const char* label, s32 enabled) {
     WinLogText& text = wp->logTexts[page];
     std::string name = "";
@@ -167,19 +167,22 @@ void winLogListMake(WinWork* wp) {
     wp->logCursor = 0;
     wp->logTextCount = 0;
     bool food = winLogFoodEnabled(wp);
-    AddLogText(wp, 0, "msg_menu_kiroku_map", true);
+    AddLogText(wp, WIN_LOG_PAGE_MAP, "msg_menu_kiroku_map", true);
     // The pages open as the prologue's events pass.
-    AddLogText(wp, WIN_LOG_PAGE_STONE, "msg_menu_kiroku_stone", static_cast<u32>(CompareLogEvent(as::string("STG0_16"))) < 2);
-    AddLogText(wp, 1, "msg_menu_kiroku_mono", static_cast<u32>(CompareLogEvent(as::string("STG0_07"))) < 2);
-    AddLogText(wp, WIN_LOG_PAGE_BADGE, "msg_menu_kiroku_badge", static_cast<u32>(CompareLogEvent(as::string("STG0_17"))) < 2);
+    AddLogText(wp, WIN_LOG_PAGE_STONE, "msg_menu_kiroku_stone",
+               static_cast<u32>(CompareLogEvent(as::string("STG0_16"))) < 2);
+    AddLogText(wp, WIN_LOG_PAGE_ENEMY, "msg_menu_kiroku_mono",
+               static_cast<u32>(CompareLogEvent(as::string("STG0_07"))) < 2);
+    AddLogText(wp, WIN_LOG_PAGE_BADGE, "msg_menu_kiroku_badge",
+               static_cast<u32>(CompareLogEvent(as::string("STG0_17"))) < 2);
     AddLogText(wp, WIN_LOG_PAGE_FOOD, "msg_menu_kiroku_ryori", food);
     AddLogText(wp, WIN_LOG_PAGE_MEMO, "msg_menu_kiroku_memo",
                pouch::g_Switch->getGswf("GSWF_IRI_1ST") || pouch::g_Switch->getGswf("GSWF_EVT_URANAISI_FIRST"));
     AddLogText(wp, WIN_LOG_PAGE_ART, "msg_menu_kiroku_artgallery", true);
     AddLogText(wp, WIN_LOG_PAGE_SOUND, "msg_menu_kiroku_soundgallery", true);
     // The map page opens on its map; the star stone, enemy and memo pages set themselves up.
-    wp->logMapPlateState = 0;
-    wp->logMapState = 0;
+    wp->logMapPlateState = WIN_LOG_MAP_PLATE_OUT;
+    wp->logMapState = WIN_LOG_MAP_STATE_MOVE;
     wp->logMapOpen = true;
     wp->logMapScroll = wld::fld::item::SetupZeroPos();
     wp->logMapZoomFrom = wld::fld::item::SetupZeroPos();
@@ -244,7 +247,7 @@ void winLogInit(WinWork* wp) {
         button.setText("Txt_Btn", label.c_str());
         button.setText("Txt_Btn_Sdw", label.c_str());
         const char* newAnim = "Info_New_Off";
-        if (static_cast<s32>(i) == 6) {
+        if (static_cast<s32>(i) == WIN_LOG_PAGE_ART) {
             for (s32 ch = 0; ch < 10; ch++) {
                 s32 chapter = winGetChapter();
                 s32 galleryChapter = winGetGalleryChapter();
@@ -255,7 +258,7 @@ void winLogInit(WinWork* wp) {
                     break;
                 }
             }
-        } else if (static_cast<s32>(i) == 7) {
+        } else if (static_cast<s32>(i) == WIN_LOG_PAGE_SOUND) {
             for (s32 ch = 0; ch < 10; ch++) {
                 s32 chapter = winGetChapter();
                 s32 galleryChapter = winGetGalleryChapter();
@@ -274,17 +277,17 @@ void winLogInit(WinWork* wp) {
     Explain* explain = g_Manager->m_Explain;
     explain->m_InRequested = true;
     explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-    explain->m_Ending = true;
+    explain->m_HeldByMenu = true;
     explain->m_Shown = true;
     winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
 }
 
-/** One frame of the map page: its cursor (state 0) or its zoom (state 1). */
+/** One frame of the map page: moves its cursor, or zooms the map in or out. */
 inline s32 winLogMapPageMain(WinWork* wp) {
     s32 mapState = wp->logMapState;
-    if (mapState == 0) {
+    if (mapState == WIN_LOG_MAP_STATE_MOVE) {
         return winLogMapMain(wp);
-    } else if (mapState == 1) {
+    } else if (mapState == WIN_LOG_MAP_STATE_ZOOM) {
         winLogMapZoomMain(wp);
     }
     return 0;
@@ -306,7 +309,7 @@ s32 winLogMain(WinWork* wp) {
         // Choosing a page.
         s32 cursor = wp->logCursor;
         g_WinWork.flags &= ~WIN_CURSOR_HIDDEN;
-        if (g_WinWork.sheets[0].timer == 100) {
+        if (g_WinWork.sheets[0].state == WIN_SHEET_STATE_SHOWN) {
             u32 trigger = wp->trigger;
             if ((trigger & WIN_KEY_B) != 0) {
                 return -2;
@@ -320,6 +323,7 @@ s32 winLogMain(WinWork* wp) {
             if ((trigger & WIN_KEY_CLOSE) != 0) {
                 return -2;
             }
+            // The last argument is the same direction's bit in `repeat`: pressed just now.
             u32 stick = wp->stickRepeat;
             if ((stick & WIN_KEY_STICK_RIGHT) != 0) {
                 winLogCursorMove(wp, 1, 0, (wp->repeat >> 19) & 1);
@@ -463,7 +467,7 @@ s32 winLogMain(WinWork* wp) {
                 winExplainSet(wp, 0, wp->logTexts[wp->logCursor].text.c_str(), "", "", -1);
                 winLogPagesHide(wp);
                 wp->logState = WIN_LOG_STATE_PAGES;
-                if (wp->logCursor == 0) {
+                if (wp->logCursor == WIN_LOG_PAGE_MAP) {
                     winLogMapExit(wp);
                 }
             }
@@ -474,7 +478,7 @@ s32 winLogMain(WinWork* wp) {
     return 0;
 }
 
-/** Scrolls and turns what moves on the log's open page. */
+/** Scrolls the lists of the log's open page and turns its crystal stars; winRootMain calls it every frame. */
 void winLogMain2(WinWork* wp) {
     switch (wp->logCursor) {
     case WIN_LOG_PAGE_STONE: {
@@ -621,7 +625,7 @@ void winBadgeInit(WinWork* wp) {
     if (badges > 0) {
         explain->m_InRequested = true;
         explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-        explain->m_Ending = true;
+        explain->m_HeldByMenu = true;
         explain->m_Shown = true;
     } else {
         explain->out(1);
@@ -716,7 +720,7 @@ inline void ClearNewBadge(pouch::PouchData* pouch, s32 index) {
 }
 
 /** Takes off the badge at place `index` of the pouch. */
-// FAKE: called through a member pointer with another return type, which keeps it a function call at the link.
+// FAKE: called through a member pointer with another return type, so that it is not inlined.
 inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
     auto fn = reinterpret_cast<s32 (pouch::PouchData::*)(s32)>(&pouch::PouchData::unequipBadgeIndex);
     s32 removed = (pouch->*fn)(index);
@@ -724,7 +728,7 @@ inline void UnequipBadgeIndex(pouch::PouchData* pouch, s32 index) {
 }
 
 /** Whether Mario wears the W Emblem. */
-// FAKE: called through a member pointer with another return type, which keeps it a function call at the link.
+// FAKE: called through a member pointer with another return type, so that it is not inlined.
 inline bool IsWEmblemEquipped(pouch::PouchData* pouch) {
     auto fn = reinterpret_cast<s32 (pouch::PouchData::*)()>(&pouch::PouchData::isWEmblemEquipped);
     return ((pouch->*fn)() & 1) != 0;
@@ -764,7 +768,7 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
     pouch::PouchData* pouch = pouch::g_PouchData;
     s32 index = list ? 1 : 0;
     s32 count = list ? wp->badgeEntryCount : CountHaveBadges();
-    if (g_WinWork.sheets[0].timer == 100 &&
+    if (g_WinWork.sheets[0].state == WIN_SHEET_STATE_SHOWN &&
         (g_WinModel.m_ItemWindow.m_Parts.empty() ||
          g_WinModel.m_ItemWindow.m_Model->m_Obj->m_AnimSet->m_Anims[0].get() == nullptr ||
          g_WinModel.m_ItemWindow.m_Model->m_Obj->m_AnimSet->m_Anims[0]->isEnd())) {
@@ -896,7 +900,7 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
 
         u32 stickRepeat = wp->stickRepeat;
         if ((stickRepeat & (WIN_KEY_STICK_UP | WIN_KEY_PAD_LEFT)) != 0) {
-            u32 wrapMask = (stickRepeat & WIN_KEY_PAD_LEFT) != 0 ? 0x10 : 0x10000;
+            u32 wrapMask = (stickRepeat & WIN_KEY_PAD_LEFT) != 0 ? WIN_KEY_PAD_LEFT : WIN_KEY_STICK_UP;
             s32 step = (stickRepeat & WIN_KEY_PAD_LEFT) != 0 ? -5 : -1;
             bool wrap = (wp->repeat & wrapMask) != 0;
             if (count > 0) {
@@ -921,7 +925,7 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 }
             }
         } else if ((stickRepeat & (WIN_KEY_STICK_DOWN | WIN_KEY_PAD_RIGHT)) != 0) {
-            u32 wrapMask = (stickRepeat & WIN_KEY_PAD_RIGHT) != 0 ? 0x20 : 0x20000;
+            u32 wrapMask = (stickRepeat & WIN_KEY_PAD_RIGHT) != 0 ? WIN_KEY_PAD_RIGHT : WIN_KEY_STICK_DOWN;
             s32 step = (stickRepeat & WIN_KEY_PAD_RIGHT) != 0 ? 5 : 1;
             bool wrap = (wp->repeat & wrapMask) != 0;
             if (count > 0) {
@@ -946,12 +950,12 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 }
             }
         } else if ((trigger & WIN_KEY_X) != 0) {
-            s32 kind = 2;
+            s32 kind = WIN_SORT_KIND_BADGE;
             if (list) {
                 if (wp->badgeEntryCount < 1) {
                     goto update_cursor;
                 }
-                kind = 3;
+                kind = WIN_SORT_KIND_BADGE_LIST;
             }
             winSortEntry(wp, kind, -310.0f, 150.0f);
             wp->sortReturnState = wp->badgeState;
@@ -963,8 +967,8 @@ s32 winBadgeListMain(WinWork* wp, bool list) {
                 wp->badgeState = WIN_BADGE_STATE_WINDOW;
                 wp->badgeTop[1] = 0;
                 wp->badgeScroll[1] = wp->badgeScrollTo[1] = 0.0f;
-                wp->sortTypes[3] = wp->sortTypes[2];
-                wp->sortUsed[3] = wp->sortUsed[2];
+                wp->sortTypes[WIN_SORT_KIND_BADGE_LIST] = wp->sortTypes[WIN_SORT_KIND_BADGE];
+                wp->sortUsed[WIN_SORT_KIND_BADGE_LIST] = wp->sortUsed[WIN_SORT_KIND_BADGE];
                 if (Layer* window = g_Manager->findBind("Wdw_Badge")) {
                     math::Vec3 pos = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Pos_Wdw", nullptr);
                     winItemWindowOpen(wp, pos);
@@ -1152,7 +1156,7 @@ void winBadgeDisp(s32 camera, WinWork* wp, s32 sheet) {
     f32 firstY = pos.get_y();
     math::Vec3 second = winGetLocatorPos(wp, WIN_MENU_BADGE, "Lct_Badge01", nullptr);
     f32 rowHeight = firstY - second.get_y();
-    // FAKE: the zero offset is written into `second`, for the original's stack layout.
+    // FAKE: the zero offset is written into `second`: a variable of its own would take another place on the stack.
     static_cast<nn::util::Vector3f&>(second) = math::Vec3Static::Zero();
     winBadgeListDisp(wp, false, second, rowHeight);
     // The worn badges' window spaces its rows by its own locators (zero for a missing one).
@@ -1202,7 +1206,7 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
     }
     // The worn badges' window draws its rows only while it is open.
     s32 shown = 0;
-    if (wp->badgeState == WIN_BADGE_STATE_WINDOW + 10 || wp->badgeState == WIN_BADGE_STATE_WINDOW ||
+    if (wp->badgeState == WIN_BADGE_STATE_WINDOW_OUT || wp->badgeState == WIN_BADGE_STATE_WINDOW ||
         (wp->badgeState == WIN_BADGE_STATE_SORT && wp->sortReturnState == WIN_BADGE_STATE_WINDOW)) {
         if (g_Manager->findBind("Wdw_Badge") != nullptr) {
             shown = count;
@@ -1252,7 +1256,10 @@ void winBadgeListDisp(WinWork* wp, bool list, const math::Vec3& offset, f32 rowH
             disabled = !worn && GetItemDataAt(id)->needBp > pouch::g_PouchData->unallocatedBp;
         }
         // One call for both lists.
-        winBadgeUnitSet(wp, i, math::Vec3(offset.get_x(), scroll + (offset.get_y() - static_cast<f32>(i) * rowHeight), offset.get_z()), id, list, GetItemDataAt(id)->needBp, worn, disabled, i == wp->badgeCursor[list], isNew);
+        winBadgeUnitSet(wp, i,
+                        math::Vec3(offset.get_x(), scroll + (offset.get_y() - static_cast<f32>(i) * rowHeight),
+                                   offset.get_z()),
+                        id, list, GetItemDataAt(id)->needBp, worn, disabled, i == wp->badgeCursor[list], isNew);
     }
 }
 

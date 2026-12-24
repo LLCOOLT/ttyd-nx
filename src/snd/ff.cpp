@@ -29,8 +29,10 @@ inline void StartVoice(FF* ff, const char* flag_name, f32 fade) {
 
 }  // namespace
 
+/** No fanfare yet. */
 FF::FF() : m_Active(false), m_NoCtrlBGM(false), m_MuteBGM(false), m_SilentBGM(false) {}
 
+/** Stops the fanfare and restores the music at once. */
 FF::~FF() {
     Stop(0.0f);
 }
@@ -95,10 +97,7 @@ void FF::CheckStop() {
     m_SilentBGM = false;
 }
 
-/**
- * Play the fanfare of flag `flag_name`; the variants also mute the music, silence it to `rate`,
- * or leave it alone.
- */
+/** Plays the fanfare `flag_name`; the music fades down to a fifth of its volume meanwhile. */
 void FF::Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     Voice* voice = m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {
@@ -163,6 +162,7 @@ void FF::PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
  */
 void FF::OnPlay(Voice* voice, const char* flag_name) {}
 
+/** Nothing plays yet; Initialize makes the players. */
 Game::Game()
     : m_BGM(nullptr), m_EnvBGM(nullptr), m_Wind(nullptr), m_FF(nullptr), m_Env(nullptr), m_GroupCtrl(nullptr),
       reserved_38(nullptr), reserved_40(nullptr), m_Initialized(false), m_FinalMix(), m_FinalMixFilter(),
@@ -179,12 +179,12 @@ Game::Game()
 
 namespace ff {
 
-/** The library's FF: set, created, destroyed. */
+/** Puts `ff` in the place of the library's fanfare player. */
 void SetInstance(FF* ff) {
     s_Instance = ff;
 }
 
-/** The library's Env: created, destroyed. */
+/** Makes the library's fanfare player. */
 FF* Create() {
     s_Instance = new FF();
     return s_Instance;
@@ -196,7 +196,7 @@ void Destroy() {
     s_Instance = nullptr;
 }
 
-/** Fanfares (snd::FF). */
+/** Plays the fanfare `flag_name`; the music fades down to a fifth of its volume meanwhile. */
 void Play(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->Play(flag_name, fade, dly, vol);
 }
@@ -216,6 +216,7 @@ void PlayNoCtrlBGM(const char* flag_name, f32 fade, f32 dly, f32 vol) {
     s_Instance->PlayNoCtrlBGM(flag_name, fade, dly, vol);
 }
 
+/** Stops the fanfare over `fade` milliseconds and gives the music back. */
 void Stop(f32 fade) {
     s_Instance->Stop(fade);
 }
@@ -229,6 +230,7 @@ bool IsActive() {
     return voice->IsActive();
 }
 
+/** Sets the volume of the fanfare. */
 void SetVolume(f32 vol, f32 fade) {
     Voice* voice = s_Instance->m_Voice.Get<Voice>();
     if (voice != nullptr && voice->IsActive()) {

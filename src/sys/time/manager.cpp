@@ -46,6 +46,7 @@ void Timer::Update() {
     m_DeltaTicks = ticks;
 }
 
+/** Sets up the root timer and the four under it. */
 Manager::Manager()
     : m_DeltaTick(0),
       m_LastTick(0),
@@ -59,6 +60,7 @@ Manager::Manager()
       },
       m_MaxFrameStep(4) {}
 
+/** Has nothing to free. */
 Manager::~Manager() {}
 
 namespace {
@@ -118,7 +120,7 @@ void Manager::Update() {
     // The field clocks stand still while the status window is opening.
     const ui::hud::WinWork& win = ui::hud::g_WinWork;
     if ((win.flags & ui::hud::WIN_HIDDEN) != 0 ||
-        (!(win.openTimer != 0 && win.openTimer < 200) && !win.openRequested)) {
+        (!(win.openStep != 0 && win.openStep < 200) && !win.openRequested)) {
         pouch->fieldTime += ticks;
         if (!pouch->inBattle) {
             pouch->fieldTimeNoBattle += ticks;

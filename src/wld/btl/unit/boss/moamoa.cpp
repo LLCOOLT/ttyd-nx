@@ -188,10 +188,7 @@ static inline bool IsLimbThere(const UnitWork& work) {
     }
 }
 
-/**
- * Whether the unit `elem` belongs to is still there (the same test the other way round: a value
- * of an unknown type counts as gone, Same as there).
- */
+/** Whether the unit `elem` belongs to is still there. A value of an unknown type counts as gone, Same as there. */
 static inline bool IsOwnerThere(const ExtMoamoa& elem) {
     const UnitWork& owner = *elem.owner;
     switch (owner.m_Type) {
@@ -210,7 +207,7 @@ static inline bool IsOwnerThere(const ExtMoamoa& elem) {
     }
 }
 
-/** Whether the unit work `work` names a unit (the test of IsOwnerThere). */
+/** Whether the unit work `work` names a unit. A value of an unknown type counts as none, Same as one. */
 static inline bool IsThere(const UnitWork& work) {
     switch (work.m_Type) {
     case UNITWORK_STRING:
@@ -739,7 +736,7 @@ void MoamoaOn(s32 unitId) {
         obj->m_Components.emplace(gfx::PeraShadowComponent::KIND, component);
         component->m_Model = obj;
         component->m_CastShadow = true;
-        component->m_Kind = 2;
+        component->m_Kind = gfx::PeraShadowComponent::CASTER_SCRIPT;
         component->m_FitsCircle = false;
         component->m_Channel = 1;
         component->m_CastsAfterReflection = false;

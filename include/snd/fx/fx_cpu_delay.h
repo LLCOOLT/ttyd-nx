@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::fx::FxCpuDelay: the delay computed on the CPU (class name from RTTI); snd::target::FxCpuDelayNX is its back-end version.
+// snd::fx::FxCpuDelay: the delay computed on the CPU (class name from RTTI); snd::target::FxCpuDelayNX is its
+// back-end version.
 
 #include "snd/fx/fx_base.h"
 #include "snd/fx/fx_delay.h"

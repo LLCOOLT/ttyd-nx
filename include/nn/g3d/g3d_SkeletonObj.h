@@ -66,8 +66,8 @@ public:
     /** The user data called `name`, or null. */
     const class ResUserData* FindUserData(const char* name) const;
     /**
-     * The same lookup written out, as main inlines it into some callers: no check of the data array
-     * (name invented).
+     * The same lookup for the callers that have it in place in the original, without a check of the data array (name
+     * invented).
      */
     const class ResUserData* FindUserDataInline(const char* name) const;
     const char* GetName() const { return m_pName->chars; }

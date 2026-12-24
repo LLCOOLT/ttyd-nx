@@ -5,21 +5,18 @@
 namespace wld {
 namespace item {
 
-// 0x710055b3e8
-void ItemBase::updateChildren() {
+void ItemBase::updateModel() {
     if (m_UpdateEnabled) {
-        Chr::updateChildren();
+        Chr::updateModel();
     }
 }
 
-// 0x710055b3f8
 void ItemBase::updateMove() {
     if (m_UpdateEnabled) {
         Chr::updateMove();
     }
 }
 
-// 0x710055b408
 void ItemBase::updateHit() {
     if (m_UpdateEnabled) {
         Chr::updateHit();

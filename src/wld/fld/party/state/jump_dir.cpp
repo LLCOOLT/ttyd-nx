@@ -17,7 +17,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-JumpDir::JumpDir(const char* name, s32 id) : State(name, id) {}
+JumpDir::JumpDir(const char* name, s32 id) : PartyState(name, id) {}
 
 void JumpDir::exit(Party* party) {}
 
@@ -51,7 +51,7 @@ void JumpDir::enter(Party* party) {
 
 /** Falls straight ahead once the jump has passed its top. */
 void JumpDir::update(Party* party) {
-    if (!party->isDrawn() && party->m_Following &&
+    if (!party->isGrounded() && party->m_Following &&
         (party->m_Data == nullptr || !party->m_Data->floating) &&
         party->m_Jump.falling) {
         party->changeState(STATE_FALL_DIR);
@@ -71,7 +71,7 @@ void JumpDir::postCollision(Party* party) {
     f32 dz = x * sin - z * cos;
     party->m_Position.set_x(party->m_Position.get_x() + dx);
     party->m_Position.set_z(party->m_Position.get_z() + dz);
-    if (party->isDrawn()) {
+    if (party->isGrounded()) {
         party->changeState(STATE_STAY);
     }
 }

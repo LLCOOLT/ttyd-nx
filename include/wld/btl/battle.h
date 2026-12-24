@@ -63,12 +63,31 @@ const u32 BATTLE_FLAG_TIME_UP = 0x2000000;
 const u32 BATTLE_FLAG_RESTART_TARGET_SELECT = 0x1000;
 // The BattleWork::m_BattleFlags bit that GuardOn and GuardOff set and clear.
 const u32 BATTLE_FLAG_GUARD = 4;
-// BattleWork::m_BattleFlags2 bits the btl::disp natives set and test (no script constants):
-// the status effect display (OnStatusEffect sets both), the pinch danger display (set while it
-// is off) and DispFlagNoGfxSubParam.
-const u32 BATTLE_FLAG2_STATUS_EFFECT = 3;
+// BattleWork::m_BattleFlags2 (no script constants; names invented).
+// The status icons over the units are shown, and the act waits for them; the two are switched together as
+// BATTLE_FLAG2_STATUS_EFFECT (OnStatusEffect).
+const u32 BATTLEFLAG2_STATUS_DISP = 0x1;
+const u32 BATTLEFLAG2_STATUS_WAIT = 0x2;
+const u32 BATTLE_FLAG2_STATUS_EFFECT = BATTLEFLAG2_STATUS_DISP | BATTLEFLAG2_STATUS_WAIT;
+// The star points collected in the battle are shown.
+const u32 BATTLEFLAG2_STAR_POINT_DISP = 0x4;
+// The act is over and its last messages run.
+const u32 BATTLEFLAG2_ACT_END = 0x8;
+// Shows the status icons, and the items the units hold, for one frame whatever else is set (DispMain clears
+// them).
+const u32 BATTLEFLAG2_FORCE_STATUS_ICONS = 0x10000;
+const u32 BATTLEFLAG2_FORCE_ITEM_ICONS = 0x20000;
+// DispFlagNoGfxSubParam.
 const u32 BATTLE_FLAG2_NO_GFX_SUB_PARAM = 0x40000;
+// The warnings that Mario or the partner is low on HP are off.
 const u32 BATTLE_FLAG2_NO_PINCH_DANGER = 0x80000;
+
+// The charm that Merlee's magic works in a battle (PouchData::majinaiUsed; BattleWork::m_MajinaiDone once it
+// has shown): more attack, more defense, more star points, more coins; 0 for none.
+const u8 MAJINAI_POWER_UP = 1;
+const u8 MAJINAI_DEFENCE_UP = 2;
+const u8 MAJINAI_EXP_UP = 3;
+const u8 MAJINAI_COIN_UP = 4;
 
 /** An entry of BattleWork::m_PhaseMoveTable: a unit and the key it is sorted by. */
 struct PhaseMoveEntry {
@@ -92,22 +111,39 @@ static_assert(offsetof(BattleAlliance, m_Defeated) == 0x8, "BattleAlliance layou
 const u32 BATTLE_LOSS_ALL_UNITS = 0x1;
 const u32 BATTLE_LOSS_LEADERS = 0x2;
 
-// BattleSetData::m_Flags.
+// BattleSetData::m_Flags, from the battle's data. The names are invented, but for BOSS,
+// USE_ITEM_OFFSET_POSITION and OBJECT_FALL_TUB_UNDEFAULT, which follow the script natives that test them. No
+// running away, and the stage closes behind the player.
+const u32 BATTLESET_FLAG_NO_ESCAPE = 0x10;
+// The chances of Merlee's charms are the ones of an event battle (the *_RATE_EVENT parameters).
+const u32 BATTLESET_FLAG_MAJINAI_EVENT_RATE = 0x20;
+// The story goes on after a defeat: no game over, and Mario keeps 1 HP.
+const u32 BATTLESET_FLAG_LOSS_ALLOWED = 0x40;
+// The battle gives 100% more coins.
+const u32 BATTLESET_FLAG_COIN_UP = 0x100;
 // The statue and the meteorite do not fall (_object_fall_lots_type).
 const u32 BATTLESET_FLAG_OBJECT_FALL_NO_BIG = 0x200;
 const u32 BATTLESET_FLAG_USE_ITEM_OFFSET_POSITION = 0x400;
-// The stage's seats start still instead of held at the start of their opening (StageWork::init;
-// name invented).
-const u32 BATTLESET_FLAG_SEAT_STILL = 0x400000;
 const u32 BATTLESET_FLAG_OBJECT_FALL_TUB_UNDEFAULT = 0x800;
-// The operation menu's escape and partner change are off (CommandWork::makeOperationTable;
-// names invented).
-const u32 BATTLESET_FLAG_NO_ESCAPE = 0x10;
-const u32 BATTLESET_FLAG_NO_CHANGE_PARTY = 0x4000000;
-// The ring's jump and hammer are off (CommandWork::makeActClassTable; names invented).
+// Luigi does not come to the audience.
+const u32 BATTLESET_FLAG_NO_LUIGI = 0x1000;
+// The background is set up at once, as after a first strike, and does not come in.
+const u32 BATTLESET_FLAG_BACKGROUND_NO_ENTRY = 0x2000;
+// Mario and the partner do not come in: they start hidden off the stage.
+const u32 BATTLESET_FLAG_PLAYER_NO_ENTRY = 0x100000;
+// The enemies do not hold the items the set gives them.
+const u32 BATTLESET_FLAG_NO_POSSESSION_ITEM = 0x200000;
+// The stage's seats start still instead of held at the start of their opening (StageWork::init).
+const u32 BATTLESET_FLAG_SEAT_STILL = 0x400000;
+// The ring's jump and hammer are off (CommandWork::makeActClassTable).
 const u32 BATTLESET_FLAG_NO_JUMP = 0x1000000;
 const u32 BATTLESET_FLAG_NO_HAMMER = 0x2000000;
+// No partner change in the operation menu (CommandWork::makeOperationTable).
+const u32 BATTLESET_FLAG_NO_CHANGE_PARTY = 0x4000000;
+// 0x10000000 is fld::npc::NPC_ENCOUNT_NO_FIRST_STRIKE_SKIP (wld/fld/npc/npc.h).
 const u32 BATTLESET_FLAG_BOSS = 0x20000000;
+// The lesson of the action command master.
+const u32 BATTLESET_FLAG_AC_MASTER = 0x40000000;
 
 // A map object a battle set places (BgSetAttackData::m_Mobjs): a stage object's fixed data.
 using BgSetMobj = StageObjectFixData;
@@ -179,11 +215,11 @@ struct BattleSetGroup {
     // The group's units; the first one's kind gives the escape rate (btl::_get_escape_rate).
     const BattleSetUnit* m_Units;  // 0x28
     u8 pad_30[0x38 - 0x30];
-    // The weights of what the battle drops (DecideBattleRewards): an item a party member had
-    // (m_PartyItemWeight), one the group's units hold (m_HeldItemWeight), or nothing. The two
+    // The weights of what the battle drops (DecideBattleRewards): an item an enemy holds
+    // (m_HeldItemWeight), one from the enemies' drop tables (m_RandomItemWeight), or nothing. The two
     // item weights are 0 before "STG0_16" and grow with each equipped ITEM_BADGE_ITEM_DERU.
-    s32 m_PartyItemWeight;  // 0x38
-    s32 m_HeldItemWeight;   // 0x3c
+    s32 m_HeldItemWeight;  // 0x38
+    s32 m_RandomItemWeight;   // 0x3c
     s32 m_NoItemWeight;     // 0x40
     u8 pad_44[0x48 - 0x44];
     // The names of the coin drop tables (BattleCoinDropRate, in "wld::btl::data::s_Data") for
@@ -222,7 +258,15 @@ struct BattlePartyKeep {
 };
 static_assert(sizeof(BattlePartyKeep) == 0x94, "BattlePartyKeep layout");
 static_assert(offsetof(BattlePartyKeep, m_StatusFlags) == 0x8c, "BattlePartyKeep layout");
-// The number of party numbers TransPartyId gives (0 to 6).
+// The battle's own numbers of the partners (TransPartyId; the index of BattleWork::m_PartyKeep). Their order
+// is not that of the pouch's pouch::PARTY_*.
+const s32 BATTLE_PARTY_CHRISTINE = 0;
+const s32 BATTLE_PARTY_NOKOTAROU = 1;
+const s32 BATTLE_PARTY_YOSHI = 2;
+const s32 BATTLE_PARTY_CLAUDA = 3;
+const s32 BATTLE_PARTY_VIVIAN = 4;
+const s32 BATTLE_PARTY_BARREL = 5;
+const s32 BATTLE_PARTY_CHUCHURINA = 6;
 const s32 PARTY_KEEP_MAX = 7;
 
 // FieldBattleInfo is in wld/btl/battle_set_data.h.
@@ -276,7 +320,9 @@ const u32 BATTLE_BADGE_PIKKYORO_B = 1 << 10;
 const u32 BATTLE_BADGE_PIKKYORO_G = 1 << 11;
 const u32 BATTLE_BADGE_PIKKYORO_P = 1 << 12;
 
-/** The work of the battle that runs (g_BattleWork): its sequence, its units and its other works and managers. */
+/**
+ * The work of the battle that runs (g_BattleWork): its sequence, its units and its other works and managers.
+ */
 class BattleWork {
 public:
     /** The unit with index `id`, or null. */
@@ -369,8 +415,8 @@ public:
     s32 m_ShownExp;    // 0x550
     f32 m_ExpCountTime;  // 0x554
     // The steps of the sequence's levels (GameCube TTYD's seq*Value): the set-up, the first
-    // strike, the turn (0x3000000..), the phase (BTLSEQ_PHASE_*), a unit's move in the phase
-    // (BTLSEQ_MOVE_*), its act (BTLSEQ_ACT_*) and the end (0x7000000..).
+    // strike, the turn (BTLSEQ_TURN_*), the phase (BTLSEQ_PHASE_*), a unit's move in the phase
+    // (BTLSEQ_MOVE_*), its act (BTLSEQ_ACT_*) and the end (BTLSEQ_END_*).
     s32 m_SeqInit;      // 0x558
     s32 m_SeqFirstAct;  // 0x55c
     s32 m_SeqTurn;      // 0x560
@@ -437,8 +483,8 @@ public:
     s32 m_FailedCountAC;
     // How often Mario took burn damage at the start of a turn (BSE_TurnFirstProcessEffectMain).
     s32 m_MarioFireDamageCount;  // 0x1da8
-    // The same for the partner (BtlActRec_JudgeTurnRuleKeep reads the two for the conditions
-    // 0x3f and 0x40, so they may count more than burns).
+    // How often the partner did. BtlActRec_JudgeTurnRuleKeep reads the two for the conditions
+    // BATTLERULETYPE_MARIO_DONT_ATTACK_AT_TURN and _PARTY_, so they may count more than burns.
     s32 m_PartyFireDamageCount;  // 0x1dac
     // The units whose data event runs after the reactions of an attack (btl::unit
     // AfterReactionEntry); a unit is entered once, free entries have m_UnitId -1.
@@ -547,8 +593,8 @@ void Initialize();
 void Update();
 void Finalize();
 /**
- * Takes every unit but Mario and the partners off the screen, by its "lvup_delete" event or at once, and hides
- * the stage's body (the native _disable_enemy_unit_disp).
+ * Takes every unit but Mario and the partners off the screen, by its "lvup_delete" event or at once, and
+ * hides the stage's body (the native _disable_enemy_unit_disp).
  */
 void DisableEnemyUnitDisp();
 /** Sets up the battle's units from the battle set (Btl_UnitSetup). */
@@ -568,19 +614,33 @@ extern util::FastAllocLite<unit::UNITPARTS, 0> g_PartsPool;
  */
 s32 BattleTransID(as::Context* context, s64 id);
 
+// The stage sets (PouchData::batStageSet), named after their sounds ("_Gymnasium" and so on). The stage grows
+// with Mario's rank.
+const s32 STAGE_SET_GYMNASIUM = 0;
+const s32 STAGE_SET_SMALL_THEATER = 1;
+const s32 STAGE_SET_LARGE_THEATER = 2;
+const s32 STAGE_SET_OPERA_HOUSE = 3;
+
 /** Moves `pos` by `distance` on the XZ plane in direction `angle` (degrees, 0 along -Z, 90 along +X). */
 void MovePos(f32 distance, f32 angle, math::Vec3& pos);
 
 /** Moves `*x` and `*z` by `distance` in direction `angle` (degrees, as MovePos). */
 void MovePos(f32 distance, f32 angle, f32* x, f32* z);
 
+// The last two curves of IntplSub.
+const s32 INTPLSUB_SIN_ACCEL = 13;  // the curve of math::MOVE_TYPE_SIN_ACCEL
+const s32 INTPLSUB_SIN_DECEL = 14;  // the curve of math::MOVE_TYPE_SIN_DECEL
+
 /**
- * The value between `start` and `end` at frame `cur` of `steps` for interpolation `mode` (0 linear, 1-3 ease
- * in, 4-6 ease out, 7, 8 and 10 wobbling, 11-14 trigonometric; `end` once the frames are over).
+ * The value between `start` and `end` at frame `cur` of `steps` along the curve `mode`; `end` once the frames
+ * are over. The curves 0 to 12 are those of math::MOVE_TYPE_* (without MOVE_TYPE_BURURUN_DECEL); the last two
+ * are INTPLSUB_SIN_ACCEL and INTPLSUB_SIN_DECEL.
  */
 f32 IntplSub(s32 mode, f32 start, f32 end, s32 cur, s32 steps);
 
-/** The pose of `type` in a part's pose table among its first STATUS_NORMAL entries, or its STATUS_NORMAL pose. */
+/**
+ * The pose of `type` in a part's pose table among its first STATUS_NORMAL entries, or its STATUS_NORMAL pose.
+ */
 const char* SearchPoseTable(const data::BATTLEPOSE* table, s32 type);
 
 /** The display's frame: every unit's, the rainbow colour's, the audience's, then the camera's. */
@@ -597,7 +657,7 @@ void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* time
 s32 TransPartyId(const std::string& kind);
 
 /** The units of a first strike: the one striking and the one struck. */
-// FAKE: noescape: the original's callers end with a tail call (inferred at link time).
+// FAKE: noescape: tells the compiler that the function does not keep the two addresses.
 void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
                         unit::BTLUNIT** __attribute__((noescape)) target);
 
@@ -606,14 +666,16 @@ namespace unit {
 void RunRecoverHpEvent(BTLUNIT* unit, s32 amount);
 void RunRecoverFpEvent(BTLUNIT* unit, s32 amount);
 /**
- * The sound `name` with the unit's size ("_Big", "_Small") and m_SoundSignalAddName added, when the sound data
- * has it.
+ * The sound `name` with the unit's size ("_Big", "_Small") and m_SoundSignalAddName added, when the sound
+ * data has it.
  */
 std::string GetSoundSignalName(BTLUNIT* unit, const char* name);
 }  // namespace unit
 
 namespace sac {
-/** Creates the crystal star item `star` at (x, y, z) at `scale`, with its rising sparkles unless `noEffect`. */
+/**
+ * Creates the crystal star item `star` at (x, y, z) at `scale`, with its rising sparkles unless `noEffect`.
+ */
 item::ItemHandle CreateStarModel(f32 x, f32 y, f32 z, f32 scale, s32 star, bool noEffect);
 }  // namespace sac
 
@@ -640,8 +702,8 @@ struct CounterWork {
     bool m_Freeze = false;          // 0x05
     bool m_HoldFast = false;        // 0x06
     bool m_ReturnPostage = false;   // 0x07
-    s32 m_Type = 0;                 // 0x08: 0x2d to 0x3a
-    s32 m_Result = 0;               // 0x0c: m_Type + 0x100
+    s32 m_Type = 0;                 // 0x08: BTL_CODE_COUNTERDMG_*
+    s32 m_Result = 0;               // 0x0c: m_Type with BTL_CODE_FLAG_LASTATTACK
     s32 m_Count = 0;                // 0x10
     s32 m_HitEvent = 0;             // 0x14
     bool m_PrinceMash = false;      // 0x18: Prince Mush's counter
@@ -650,12 +712,17 @@ static_assert(sizeof(CounterWork) == 0x1c, "CounterWork layout");
 static_assert(offsetof(CounterWork, m_HoldFast) == 0x6, "CounterWork layout");
 static_assert(offsetof(CounterWork, m_PrinceMash) == 0x18, "CounterWork layout");
 
+// The patterns of a damage that weapon::ATTACKPATTERN_* does not have (names invented).
+const u32 DAMAGE_PATTERN_HEAL_NUMBER = 28;  // the numbers and sounds of a recovery show the loss
+const u32 DAMAGE_PATTERN_NO_EVENT = 29;     // the target does not react (no damage event)
+const u32 DAMAGE_PATTERN_STATUS = 30;       // poison's damage: no ice sound on a frozen target
+
 /** The damage of the GameCube release's battle_damage.c (see src/wld/btl/battle_damage.cpp). */
 void BattleDamageDirect(s32 attackerId, unit::BTLUNIT* target, unit::UNITPARTS* part, s32 damage, s32 fpDamage,
-                        s32 fpLost, u32 result, u32 pattern, s32 unused, u32 soundKind, bool canWake, s32 sourceId,
+                        s32 statusResult, u32 result, u32 pattern, s32 unused, u32 soundKind, bool canWake, s32 sourceId,
                         u32 soundFlags);
 void BattleDamageSound(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part, s32 damage,
-                       s32 fpDamage, s32 fpLost, u32 result, u32 pattern, u32 soundKind, u32 soundFlags);
+                       s32 fpDamage, s32 statusResult, u32 result, u32 pattern, u32 soundKind, u32 soundFlags);
 void CheckDamageCodeEmergencyRevival(unit::BTLUNIT* unit, u32* flags);
 u32 BattleSetStatusDamageFromWeapon(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::UNITPARTS* part,
                                     data::WEAPON* weapon, u32 flags);
@@ -671,8 +738,8 @@ s32 BattleCalculateDamage(unit::BTLUNIT* attacker, unit::BTLUNIT* target, unit::
                           u32* result, u32 flags);
 
 /**
- * Judge the Glitz Pit's battle condition from the action record: at the start of each turn and when the battle
- * ends.
+ * Judge the Glitz Pit's battle condition from the action record: at the start of each turn and when the
+ * battle ends.
  */
 void BtlActRec_JudgeTurnRuleKeep();
 void BtlActRec_JudgeRuleKeep();

@@ -10,7 +10,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-Jump::Jump(const char* name, s32 id) : State(name, id) {}
+Jump::Jump(const char* name, s32 id) : PartyState(name, id) {}
 
 void Jump::exit(Party* party) {}
 
@@ -48,36 +48,36 @@ void Jump::enter(Party* party) {
         party->playSE(party->m_JumpSELabel, 1.0f, 0.0f);
     }
     switch (party->m_PartyMemberType) {
-    case 1:
-    case 14:
+    case pouch::PARTY_CHRISTINE:
+    case EXPARTY_CHRISTINE:
         party->playSE("SE_KURS_Jump", 1.0f, 0.0f);
         break;
-    case 2:
+    case pouch::PARTY_NOKOTARO:
         party->playSE("SE_NOKT_Jump", 1.0f, 0.0f);
         break;
-    case 3:
-    case 16:
+    case pouch::PARTY_BARREL:
+    case EXPARTY_BARREL:
         party->playSE("SE_BOMB_Jump", 1.0f, 0.0f);
         break;
-    case 4:
+    case pouch::PARTY_YOSHI:
         party->playSE("SE_YOSB_Jump", 1.0f, 0.0f);
         break;
-    case 5:
+    case pouch::PARTY_CLOUD:
         party->playSE("SE_CLDA_Jump", 1.0f, 0.0f);
         break;
-    case 6:
+    case pouch::PARTY_VIVIAN:
         party->playSE("SE_VVA_Jump", 1.0f, 0.0f);
         break;
-    case 7:
+    case pouch::PARTY_CHUCHULINA:
         party->playSE("SE_TYUR_Jump", 1.0f, 0.0f);
         break;
-    case 10:
+    case EXPARTY_MARCO:
         party->playSE("SE_MRK_Jump", 1.0f, 0.0f);
         break;
-    case 11:
+    case EXPARTY_GUIDE:
         party->playSE("SE_PNIG_Jump", 1.0f, 0.0f);
         break;
-    case 12:
+    case EXPARTY_FRANKLI:
         party->playSE("SE_KURF_Jump", 1.0f, 0.0f);
         break;
     default:
@@ -87,7 +87,7 @@ void Jump::enter(Party* party) {
 
 /** Falls once the jump has passed its top. */
 void Jump::update(Party* party) {
-    if (!party->isDrawn() && party->m_Following &&
+    if (!party->isGrounded() && party->m_Following &&
         (party->m_Data == nullptr || !party->m_Data->floating) &&
         party->m_Jump.falling) {
         party->changeState(STATE_FALL);
@@ -95,8 +95,9 @@ void Jump::update(Party* party) {
     ApplyMoonAnimeSpeed(party);
 }
 
+/** On the ground again it stands; only a partner called "P_KPAO" plays the landing first. */
 void Jump::postCollision(Party* party) {
-    if (!party->isDrawn()) {
+    if (!party->isGrounded()) {
         return;
     }
     party->changeState(std::strcmp(party->m_Name, "P_KPAO") == 0 ? STATE_LANDING : STATE_STAY);

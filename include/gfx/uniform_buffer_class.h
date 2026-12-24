@@ -43,6 +43,7 @@ public:
 static_assert(sizeof(UniformBufferBase) == 0xa0, "UniformBufferBase layout");
 static_assert(offsetof(UniformBufferBase, m_Buffers) == 0x10, "UniformBufferBase layout");
 
+/** A constant buffer kept twice, so that one is written while the GPU reads the other. */
 class UniformBuffer : public UniformBufferBase {
 public:
     /** Finalizes the buffers that were initialized. */
@@ -50,14 +51,17 @@ public:
 
     /** Gives both buffers `size` bytes of `memory`, as constant buffers. */
     void initialize(GpuMemory* memory, size_t size);
-    /** The same with the buffers' GPU access flags. */
+    /** Makes the buffers with `size` bytes of `memory` each, for the GPU accesses `gpuAccessFlags`. */
     void initialize(GpuMemory* memory, size_t size, s32 gpuAccessFlags);
     /**
      * Gives both buffers `size` bytes of the pools of `pools`, as constant buffers (the models' components
      * take theirs from the model's pools).
      */
     void initialize(MemoryPoolSet* pools, size_t size);
-    /** The same with the buffers' GPU access flags (the shapes' sample-count buffers use 0x802). */
+    /**
+     * Makes the buffers with `size` bytes of the pools of `pools` each, for the GPU accesses `gpuAccessFlags`
+     * (the shapes' sample-count buffers ask for writing and queries).
+     */
     void initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessFlags);
 
     /** Fills both buffers with a default T. */
@@ -98,13 +102,11 @@ public:
     void getGpuAddress(nn::gfx::GpuAddress* address) const { m_Buffers[m_Current].m_Buffer.GetGpuAddress(address); }
 
     /**
-     * Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages, `size` bytes
-     * (src/gfx/uniform_buffer.cpp). Defined in another file so that its address local does not stop the
-     * caller's closing tail call.
+     * Binds the buffer written last as constant buffer `slot` of the vertex and pixel stages, `size` bytes.
      */
     void bindVertexPixel(CommandBuffer& buffer, s32 slot, size_t size) const;
 
-    /** The same, returned (src/gfx/uniform_buffer.cpp). */
+    /** The GPU address of the buffer written last. */
     nn::gfx::GpuAddress gpuAddress() const;
 };
 

@@ -58,7 +58,6 @@ inline s32 CompareKindReverse(s16 a, s16 b) {
     return -(GetItemData(a)->kindOrder > GetItemData(b)->kindOrder);
 }
 
-
 /** Moves the layout of menu `menu` to the place of sheet `index` of the stack, at depth `z`, once it is built. */
 inline void SetMenuPos(s32 menu, const WinWork* wp, s32 index, f32 z) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
@@ -78,6 +77,7 @@ inline void SetMenuPos(s32 menu, f32 x, f32 y, f32 z) {
     }
 }
 
+/** Moves the layout of menu `menu` to the place of `sheet`, at depth `z`, once it is built. */
 inline void SetMenuPos(s32 menu, const WinSheet& sheet, f32 z) {
     if (static_cast<u32>(menu) < WIN_MENU_COUNT && !g_WinModel.m_Menus[menu].m_Parts.empty() &&
         g_WinModel.m_Menus[menu].m_Model != nullptr) {

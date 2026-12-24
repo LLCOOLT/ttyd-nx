@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::filters::SilhouetteResolver: draws the silhouettes collected in "full_r8g8b8a8" over the
-// screen in one colour (wld::GfxObj::m_SilhouetteResolver; the SetSilhouetteResolverVisibility native shows
-// and hides it). Its code opens the unit of the HUD's status bar. Member names are invented.
+// gfx::filters::SilhouetteResolver: draws the silhouettes collected in "full_r8g8b8a8" over the screen in one
+// colour (wld::GfxObj::m_SilhouetteResolver; the scripts' SetSilhouetteResolverVisibility shows and hides
+// it). Member names are invented.
 
 #include <stddef.h>
 #include <memory>
@@ -18,10 +18,10 @@ class ColorBuffer;
 
 namespace filters {
 
+/** Draws the collected silhouettes over the screen in one colour. */
 class SilhouetteResolver : public ScreenSpaceObj {
 public:
     // The event that hides the resolver (onEvent).
-    static const s32 EVENT_HIDE = 1;
 
     /** The constants: the colour in linear light and its opacity. */
     struct Constants {
@@ -35,7 +35,7 @@ public:
     void calc() override;
     /** Clears the silhouette target once, then draws it over the current target. */
     void draw(CommandBuffer& buffer) override;
-    /** EVENT_HIDE sets the first hide flag. */
+    /** Renderer::EVENT_RESET_SCRIPT_SETTINGS hides the pass, as if a script had. */
     bool onEvent(s32 event, const void* arg) override;
 
     ColorBuffer* m_Target;           // 0x618: "full_r8g8b8a8"

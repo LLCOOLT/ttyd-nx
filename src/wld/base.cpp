@@ -1,5 +1,5 @@
 // The large crowd (the GameCube release's ext driver, extdrv.c): many poses of a few characters, each
-// character one gfx::models::ExtObj drawn as instances. The natives reach it through wld::fld::nannpc
+// character one gfx::models::ExtObj drawn as instances. The script functions reach it through wld::fld::nannpc
 // (SetupWithCount, ReleaseWithCount); its frame is wld::base::extMain.
 
 #include <atomic>
@@ -22,6 +22,7 @@
 #include "math/matrix.h"
 #include "mem/manager.h"
 #include "pouch/pouch.h"
+#include "script/ext_pose.h"
 #include "sys/system.h"
 #include "wld/btl/unit/model.h"
 #include "wld/cam/manager.h"
@@ -67,7 +68,7 @@ void SetupWithCount(s32 count, const Entry* entries, void (*init)(), void (*main
         }
         bool repeat = false;
         for (s32 j = 0; j < i; j++) {
-            // Written out: through IsSameEntry the test becomes a bool merged into `repeat`.
+            // The test of IsSameEntry, written out as in the original.
             if (strcmp(entries[i].chr, entries[j].chr) == 0 && strcmp(entries[i].anime, entries[j].anime) == 0 &&
                 entries[i].frame == entries[j].frame) {
                 repeat = true;
@@ -210,6 +211,7 @@ f32 GetEntryAnimeFrame(s32 index) {
     return anime->m_FrameCtrl->m_Frame;
 }
 
+/** Starts the animation of the crowd's character `index` again from its first frame. */
 void ResetEntryAnime(s32 index) {
     gfx::ModelAnim* anime = GetEntryAnime(GetMassWork(), index);
     if (anime != nullptr && anime->m_FrameCtrl != nullptr) {
@@ -222,6 +224,7 @@ static inline void SetPlayAnime(gfx::models::ExtObj::InstanceSet* set, bool play
     set->m_PlayAnime = play;
 }
 
+/** Has the crowd's character `index`, and those that share its animation, play it or stand still. */
 void SetEntryAnimePlay(s32 index, bool play) {
     MassWork& work = GetMassWork();
     SetPlayAnime(&GetEntryModel(work, index)->m_InstanceSets[work.entrySets[index]], play);
@@ -402,7 +405,7 @@ void extMain() {
                     continue;
                 }
                 const auto& info = camInfo;
-                if (pose->flags & 2) {
+                if (pose->flags & EXTPOSE_FLAG_Pera) {
                     bool keep = !pose->fixPeraDir && pose->fixPeraDirChanged;
                     bool both = pose->fixPeraDir && pose->fixPeraDirChanged;
                     bool turning = pose->fixPeraDir && !pose->fixPeraDirChanged;
@@ -476,7 +479,7 @@ void extMain() {
                         if (rel > 90.0f && rel <= 270.0f) {
                             pose->mtx = math::Mtx43::MakeScale(math::Vec3(1.0f, 1.0f, -1.0f)) * pose->mtx;
                         }
-                    } else if (pose->flags & 8) {
+                    } else if (pose->flags & EXTPOSE_FLAG_DirectMtx) {
                         pose->mtx = pose->mtx * math::Mtx43::MakeTranslation(pose->pos);
                     } else {
                         pose->mtx = math::Mtx43::MakeTranslation(pose->pos);
@@ -506,8 +509,8 @@ void extMain() {
                     worker->m_Start.signal();
                 }
             } else {
-                // FAKE: keeps the empty-pool path a block of its own after the loop, so the
-                // jump-threaded call block lands after the loop and falls into the call.
+                // FAKE: an empty asm, so that the case of a pool without workers keeps a place of its own after the
+                // loop, as in the original.
                 FAKE_VALUE(pc);
             }
         }
@@ -532,7 +535,7 @@ void extMain() {
         model->m_InstanceCount++;
         instance.m_Mtx = pose->mtx;
         instance.m_Set = set;
-        instance.m_Visible = (pose->flags & 1) != 0;
+        instance.m_Visible = (pose->flags & EXTPOSE_FLAG_DispOn) != 0;
         cur = work;
         if (cur->disp == false) { instance.m_Visible = false; }
         instance.m_Alpha = pose->alpha;

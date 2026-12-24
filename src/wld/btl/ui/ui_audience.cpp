@@ -17,7 +17,7 @@ UIAudience::~UIAudience() {}
 
 /** Loads the window that counts the audience. */
 void UIAudience::entry() {
-    m_State = 0;
+    m_State = UI_STATE_NONE;
     m_WindowVisible = false;
     m_Work = 0;
     m_Offset = math::Vec3::Zero();
@@ -41,7 +41,7 @@ void UIAudience::update() {
     if (!m_Ready) {
         setup();
     }
-    if (m_State != 1) {
+    if (m_State != UI_STATE_READY) {
         return;
     }
     // The count shown moves a tenth of the way to the audience's each frame, at least 0.1.
@@ -71,7 +71,7 @@ void UIAudience::update() {
 /** Draws the window with the size of the audience. It stays hidden until Mario has his first Crystal Star. */
 void UIAudience::draw() {
     UIBase::draw();
-    if (m_State != 1) {
+    if (m_State != UI_STATE_READY) {
         return;
     }
     // Without a crystal star there is no star power and no audience window.
@@ -122,7 +122,7 @@ void UIAudience::setup() {
         m_Glow->changeAnime("Command_Layout_Wdw_Audience_Out", 0, 0, 0.0f);
         m_Glow->changeAnime("Command_Layout_Audience_Glow_Off", 1, 0, 0.0f);
         m_Glow->setAnimeFrame(999.0f, 0);
-        m_State = 1;
+        m_State = UI_STATE_READY;
         m_Ready = true;
     }
 }
@@ -131,7 +131,6 @@ void UIAudience::setup() {
 const UIType* UIAudience::getType() {
     return GetStaticType();
 }
-
 
 }  // namespace ui
 }  // namespace btl

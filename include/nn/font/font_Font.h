@@ -60,8 +60,8 @@ public:
     virtual bool GetGlyph(Glyph* glyph, uint32_t c) const;  // slot 18 (+0x90)
     virtual bool HasGlyph(uint32_t c) const;          // slot 19 (+0x98)
     /**
-     * Two queries the base answers with HasGlyph (slots 20/21, +0xa0/+0xa8; SDK names unknown).
-     * Emitted with font::_ResFont's vtable; PairFont overrides 21.
+     * Two questions that a plain font answers like HasGlyph; PairFont has an answer of its own to the second.
+     * Unknown: their names in the SDK (the numbers are their places among the virtual functions).
      */
     virtual bool Slot20(uint32_t c) const { return HasGlyph(c); }
     virtual bool Slot21(uint32_t c) const { return HasGlyph(c); }
@@ -103,9 +103,8 @@ public:
     /** The character drawn for those neither font has. */
     void SetAlternateChar(uint32_t code) override;
     /**
-     * Whether either font has the character (PairFont's override of vtable slot 21, Font::Slot21).
-     * Declared plain, under its own name, so that the vtable is not changed and the call stays
-     * direct; the code is a uint32_t, zero-extended by the caller as in main.
+     * Whether either font has the character: PairFont's version of Font::Slot21, under a name of its own for callers
+     * that know the font's type.
      */
     bool Slot21Direct(uint32_t code) const;
 

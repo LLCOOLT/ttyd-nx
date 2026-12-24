@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::lct: locators, transforms bound to a bone of a model, and the manager that keeps a model's
-// locators (RTTI gfx::lct::Locator, gfx::lct::Manager::WorldCallback). Member names are invented.
+// gfx::lct: locators, transforms bound to a bone of a model, and the manager that keeps a model's locators.
+// Member names are invented.
 
 #include <algorithm>
 #include "gfx/srt.h"
@@ -17,30 +17,27 @@ namespace lct {
 
 class Manager;
 
-/**
- * A transform that follows a bone of the manager's model, or overrides it. The list node is the first base
- * (the constructor sets its self links before the Srt is built), while Srt, being dynamic, is still the
- * primary base at offset 0 and the node sits at 0x78.
- */
+/** A transform that follows a bone of the manager's model, or overrides it. */
 class Locator : public nn::util::IntrusiveListBaseNode<Locator>, public Srt {
 public:
-    /** A locator on bone `boneIndex` of the manager's model. */
+    /** Makes a locator on bone `boneIndex` of the manager's model. */
     Locator(Manager* manager, s32 boneIndex);
     ~Locator() override;
 
     /**
      * Before the skeleton is calculated: saves the bone's local transform and replaces it by the locator's
-     * (or hides the bone), once per calculation (DefaultObj::calcAnim).
+     * (or hides the bone), once per calculation.
      */
     void applyToBone();
     /**
-     * After it: reads back the bone's positions, restores the saved local transform and, with m_KeepsBounds,
-     * keeps the bone's shape bounds.
+     * After the skeleton is calculated: reads back the bone's positions, restores the saved local transform
+     * and, with m_KeepsBounds, keeps the bone's shape bounds.
      */
     void updateFromBone();
     /** The box around the bounding boxes of the bone's shape. */
     void getShapeBounds(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const;
-    // FAKE: the same, for TextPane::draw, which the original inlines it into at the link.
+    /** The box around the bounding boxes of the bone's shape, for TextPane::draw. */
+    // FAKE: an invented function, a copy of getShapeBounds that is inlined there.
     void getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const;
 
     Manager* m_Manager;  // 0x88
@@ -59,7 +56,7 @@ public:
     u8 pad_c8[0xd0 - 0xc8];
     // The bone's world position, kept up to date by the model's calc.
     nn::util::Vector3f m_WorldPos;  // 0xd0
-    // The same in the space of the bone's parent (its local transform).
+    // The position in the space of the bone's parent (its local transform).
     nn::util::Vector3fType m_LocalPos;  // 0xe0
     bool m_IsVisible;          // 0xf0: ui::model::Show and Hide with a node set it
     // Cleared to hide the bone without the locator's own visibility.
@@ -102,12 +99,12 @@ public:
         Manager* m_Manager;  // 0x08
     };
 
-    /** The locators of `model`, whose skeleton is `skeleton`. */
+    /** Makes an empty list of locators for `model`, whose skeleton is `skeleton`. */
     Manager(ModelObj* model, const nn::g3d::SkeletonObj* skeleton)
         : m_Model(model), m_Skeleton(skeleton), m_Callback(this) {}
     /**
-     * The same, taking the skeleton of the model's g3d model (defined with DefaultObj's constructor, which
-     * inlines it).
+     * Makes an empty list of locators for `model`, with the skeleton of its g3d model (defined with
+     * DefaultObj's constructor).
      */
     explicit Manager(ModelObj* model);
     /** Releases every locator's references until each is deleted. */
@@ -135,7 +132,10 @@ public:
     Locator* find(s32 boneIndex);
     /** Whether bone `boneIndex` is shown (and, with `recursive`, every bone above it). */
     bool isBoneVisible(s32 boneIndex, bool recursive);
-    /** The world matrix of bone `boneIndex` in the space of its parent bone, in `out`; `out`. */
+    /**
+     * Works out the world matrix of bone `boneIndex` in the space of its parent bone into `out` and returns
+     * `out`.
+     */
     nn::util::MatrixRowMajor4x3fType* getBoneLocalMatrix(nn::util::MatrixRowMajor4x3fType* out,
                                                          s32 boneIndex) const;
 

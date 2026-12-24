@@ -82,8 +82,7 @@ f32 CalcDir(f32 x, f32 z) {
 }
 
 /** Direction from (ax, az) to (bx, bz), in [0, 360). */
-// FAKE: noinline: main calls it out of line at all 56 callers; without it ThinLTO imports
-// and inlines AngleABf(f32 x4) (68 IR insts) across TUs.
+// FAKE: noinline: the original has it as a function of its own, called from everywhere.
 __attribute__((noinline)) f32 AngleABf(f32 ax, f32 az, f32 bx, f32 bz) {
     return CalcDir(bx - ax, bz - az);
 }
@@ -137,7 +136,9 @@ using math::Vec3;
 
 /** Natives of the vector versions, whose bodies live in another file. */
 static f32 AngleABf(const Vec3& va, const Vec3& vb) { return math::AngleABf(va, vb); }
+/** math::MoveDir for the script. */
 static void MoveDir(f32& x, f32& z, f32 spd, f32 dir) { math::MoveDir(x, z, spd, dir); }
+/** math::MoveDir for the script. */
 static void MoveDir(Vec3& pos, f32 spd, f32 dir) { math::MoveDir(pos, spd, dir); }
 
 /**
@@ -145,12 +146,15 @@ static void MoveDir(Vec3& pos, f32 spd, f32 dir) { math::MoveDir(pos, spd, dir);
  * (asCALL_CDECL_OBJLAST: the object comes last).
  */
 static void ConstructHitCapsuleShape(HitCapsuleShape* self) { new (self) HitCapsuleShape(); }
+/** The script constructor of a sphere. */
 static void ConstructHitCapsuleShapeSphere(Vec3 pos, f32 r, HitCapsuleShape* self) {
     new (self) HitCapsuleShape(pos, r);
 }
+/** The script constructor of a capsule from `pos1` to `pos2`. */
 static void ConstructHitCapsuleShapeCapsule(Vec3 pos1, Vec3 pos2, f32 r, HitCapsuleShape* self) {
     new (self) HitCapsuleShape(pos1, pos2, r);
 }
+/** The script destructor. */
 static void DestructHitCapsuleShape(HitCapsuleShape* self) { self->~HitCapsuleShape(); }
 
 /**

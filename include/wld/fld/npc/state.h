@@ -1,7 +1,7 @@
 #pragma once
 
 // The states of an NPC's state machine (RTTI wld::fld::npc::state::*, each derived from
-// wld::base::State<wld::fld::npc::Npc>). The state manager's constructor creates them.
+// wld::fld::npc::NpcState, a wld::base::State<wld::fld::npc::Npc>). The state manager's constructor creates them.
 
 #include "types.h"
 #include "wld/base/state.h"
@@ -10,10 +10,18 @@
 namespace wld {
 namespace fld {
 namespace npc {
+/**
+ * What the states of an NPC derive from (RTTI wld::fld::npc::NpcState; it has no vtable of its own).
+ */
+class NpcState : public base::State<Npc> {
+public:
+    NpcState(const char* name, s32 id) : State(name, id) {}
+};
+
 namespace state {
 
 /** Mario is in the NPC's way: it waits. */
-class Block : public base::State<Npc> {
+class Block : public NpcState {
 public:
     Block(const char* name, s32 id);
     void update(Npc* npc) override;  // empty
@@ -23,7 +31,7 @@ public:
 };
 
 /** Something hurt the NPC: its damage script runs. */
-class Damage : public base::State<Npc> {
+class Damage : public NpcState {
 public:
     Damage(const char* name, s32 id);
     void postCollision(Npc* npc) override;  // empty
@@ -33,7 +41,7 @@ public:
 };
 
 /** A defeated NPC, hidden. */
-class Dead : public base::State<Npc> {
+class Dead : public NpcState {
 public:
     Dead(const char* name, s32 id);
     void postCollision(Npc* npc) override;  // empty
@@ -43,7 +51,7 @@ public:
 };
 
 /** The placed NPC starts its init script. */
-class DisposPrepare : public base::State<Npc> {
+class DisposPrepare : public NpcState {
 public:
     DisposPrepare(const char* name, s32 id);
     void enter(Npc* npc) override;  // empty
@@ -52,7 +60,7 @@ public:
 };
 
 /** A battle ended without a winner. */
-class Draw : public base::State<Npc> {
+class Draw : public NpcState {
 public:
     Draw(const char* name, s32 id);
     void postCollision(Npc* npc) override;  // empty
@@ -62,7 +70,7 @@ public:
 };
 
 /** A battle starts. */
-class Encount : public base::State<Npc> {
+class Encount : public NpcState {
 public:
     Encount(const char* name, s32 id);
     void update(Npc* npc) override;  // empty
@@ -72,7 +80,7 @@ public:
 };
 
 /** The NPC comes into the field. */
-class Entry : public base::State<Npc> {
+class Entry : public NpcState {
 public:
     Entry(const char* name, s32 id);
     void enter(Npc* npc) override;
@@ -82,7 +90,7 @@ public:
 };
 
 /** The NPC is about to come into the field. */
-class EntryWait : public base::State<Npc> {
+class EntryWait : public NpcState {
 public:
     EntryWait(const char* name, s32 id);
     void enter(Npc* npc) override;  // empty
@@ -92,7 +100,7 @@ public:
 };
 
 /** Mario ran away from the battle. */
-class Escaped : public base::State<Npc> {
+class Escaped : public NpcState {
 public:
     Escaped(const char* name, s32 id);
     void postCollision(Npc* npc) override;  // empty
@@ -102,7 +110,7 @@ public:
 };
 
 /** An event controls the NPC. */
-class Event : public base::State<Npc> {
+class Event : public NpcState {
 public:
     Event(const char* name, s32 id);
     void exit(Npc* npc) override;  // empty
@@ -112,7 +120,7 @@ public:
 };
 
 /** The NPC goes on during an event, until Mario can move again. */
-class EventWait : public base::State<Npc> {
+class EventWait : public NpcState {
 public:
     EventWait(const char* name, s32 id);
     void exit(Npc* npc) override;  // empty
@@ -127,7 +135,7 @@ static_assert(sizeof(EventWait) == 0x58, "EventWait layout");
 static_assert(offsetof(EventWait, m_Count) == 0x50, "EventWait layout");
 
 /** The NPC leaves the field, mostly as defeated. */
-class Exit : public base::State<Npc> {
+class Exit : public NpcState {
 public:
     /** `actionType` is the action the exit runs (the attack exits pass their own). */
     Exit(const char* name, s32 id, s32 actionType = ACTION_TYPE_EXIT);
@@ -159,7 +167,7 @@ public:
 };
 
 /** The NPC falls. */
-class Fall : public base::State<Npc> {
+class Fall : public NpcState {
 public:
     Fall(const char* name, s32 id);
     void enter(Npc* npc) override;  // empty
@@ -174,7 +182,7 @@ static_assert(sizeof(Fall) == 0x58, "Fall layout");
 static_assert(offsetof(Fall, m_Angle) == 0x50, "Fall layout");
 
 /** The enemy has seen Mario and chases him. */
-class FindPlayer : public base::State<Npc> {
+class FindPlayer : public NpcState {
 public:
     FindPlayer(const char* name, s32 id);
     void exit(Npc* npc) override;
@@ -184,7 +192,7 @@ public:
 };
 
 /** The enemy has lost Mario. */
-class LostPlayer : public base::State<Npc> {
+class LostPlayer : public NpcState {
 public:
     LostPlayer(const char* name, s32 id);
     void exit(Npc* npc) override;
@@ -194,7 +202,7 @@ public:
 };
 
 /** The NPC's normal life: its main script. */
-class Normal : public base::State<Npc> {
+class Normal : public NpcState {
 public:
     Normal(const char* name, s32 id);
     void update(Npc* npc) override;
@@ -204,7 +212,7 @@ public:
 };
 
 /** The NPC is paused. */
-class Pause : public base::State<Npc> {
+class Pause : public NpcState {
 public:
     Pause(const char* name, s32 id);
     void update(Npc* npc) override;  // empty
@@ -214,7 +222,7 @@ public:
 };
 
 /** Waits for the init script. */
-class Prepare : public base::State<Npc> {
+class Prepare : public NpcState {
 public:
     Prepare(const char* name, s32 id);
     void enter(Npc* npc) override;  // empty
@@ -224,7 +232,7 @@ public:
 };
 
 /** Mario is in the NPC's range: its range script runs. */
-class RangeAction : public base::State<Npc> {
+class RangeAction : public NpcState {
 public:
     RangeAction(const char* name, s32 id);
     void enter(Npc* npc) override;
@@ -239,7 +247,7 @@ static_assert(sizeof(RangeAction) == 0x58, "RangeAction layout");
 static_assert(offsetof(RangeAction, m_Count) == 0x50, "RangeAction layout");
 
 /** Something hit the NPC: its reaction script runs. */
-class Reaction : public base::State<Npc> {
+class Reaction : public NpcState {
 public:
     Reaction(const char* name, s32 id);
     void exit(Npc* npc) override;
@@ -249,7 +257,7 @@ public:
 };
 
 /** Flurrie's wind blows the NPC. */
-class ReactionWind : public base::State<Npc> {
+class ReactionWind : public NpcState {
 public:
     ReactionWind(const char* name, s32 id);
     void enter(Npc* npc) override;  // empty
@@ -259,7 +267,7 @@ public:
 };
 
 /** The enemy goes back to its place. */
-class Return : public base::State<Npc> {
+class Return : public NpcState {
 public:
     Return(const char* name, s32 id);
     void enter(Npc* npc) override;
@@ -269,7 +277,7 @@ public:
 };
 
 /** Mario can talk to the NPC. */
-class Talkable : public base::State<Npc> {
+class Talkable : public NpcState {
 public:
     Talkable(const char* name, s32 id);
     void enter(Npc* npc) override;
@@ -279,7 +287,7 @@ public:
 };
 
 /** Mario talks to the NPC. */
-class Talking : public base::State<Npc> {
+class Talking : public NpcState {
 public:
     Talking(const char* name, s32 id);
     void postCollision(Npc* npc) override;  // empty
@@ -289,7 +297,7 @@ public:
 };
 
 /** The NPC is over: it is removed once its scripts and its battle have ended. */
-class Zombie : public base::State<Npc> {
+class Zombie : public NpcState {
 public:
     Zombie(const char* name, s32 id);
     void postCollision(Npc* npc) override;  // empty

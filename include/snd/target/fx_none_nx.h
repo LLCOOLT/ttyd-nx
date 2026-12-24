@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxNoneNX: the pass-through effect in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of the sound library.
+// snd::target::FxNoneNX: the empty effect in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of
+// the sound library.
 
 #include "snd/fx/fx_none.h"
 

@@ -34,8 +34,7 @@
 // CheckCTree's area hits store points with.
 template class util::type_traits::SpecialFunctionsTemplate<collision::shape::Point>;
 
-
-// Kept (possibly original): the same for the mesh hits' tuples: the game has a copy of every member.
+// Kept (possibly original): the same for the mesh hits' tuples: the original has a copy of every member.
 template class util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit, collision::result::ResultHitPlace>;
 template void* util::DynamicTuple::DynamicTupleCore<collision::result::ResultMeshHit,
                                                     collision::result::ResultHitPlace>::Find<0>(const std::type_info&);
@@ -61,6 +60,7 @@ const std::string& HitInfo::getMeshName() const {
     return *name;
 }
 
+/** The area hit in the contact's result, or null when it holds another kind of result or none. */
 template <>
 const ResultAreaHit* HitContact::GetResult<ResultAreaHit>() const {
     if (m_Result == nullptr) {
@@ -69,7 +69,7 @@ const ResultAreaHit* HitContact::GetResult<ResultAreaHit>() const {
     return static_cast<const ResultAreaHit*>(m_Result->Get(typeid(ResultAreaHit)));
 }
 
-/** ResultAreaHit::m_Type, or HIT_TYPE_MESH / HIT_TYPE_SHAPE. */
+/** The kind of thing touched (HIT_TYPE_*): an area's own type, a mesh, or a shape when there is no result. */
 s32 HitInfo::getType() const {
     const ResultAreaHit* area = GetResult<ResultAreaHit>();
     if (area != nullptr) {
@@ -97,7 +97,7 @@ const std::string& HitContact::getName() const {
     return s_Empty;
 }
 
-/** The name of what `contact` hit: a part of the scene's mesh or a mesh of the model. */
+/** The name of what `contact` hit: a part of the scene's mesh or a mesh of the model; null for neither. */
 static inline const char* GetContactName(const CCollisionScene* scene, const walker::HitContactData& contact) {
     if (static_cast<u16>(contact.m_Mesh) == 0xffff) {
         return scene->GetFacePartName(contact.m_Face);
@@ -120,6 +120,7 @@ static bool HoldsMeshData(object::ObjRoot* obj, const std::shared_ptr<mesh::Mesh
     return held == data;
 }
 
+/** Tests against the mesh `meshData`. */
 CheckCTree::CheckCTree(const std::shared_ptr<mesh::MeshData>& meshData) : m_MeshData(meshData) {}
 
 /**
@@ -201,7 +202,7 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const HitContactList&
     }
 }
 
-/** Files the mesh hit of one contact under `place`. */
+/** Enters the mesh hit of the one contact, with the place `place`. */
 void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitContactData& contact, HitPlace place,
                                        std::vector<result::ResultPair>& results) const {
     HitContactList contacts;
@@ -210,7 +211,11 @@ void CheckCTree::searchAndEntryMeshHit(wld::chr::Chr* chr, const walker::HitCont
     searchAndEntryMeshHit(chr, contacts, [place](const walker::HitContactData&) { return place; }, results);
 }
 
-/** Looks for the water surface under `chr` and fills its surface fields. */
+/**
+ * Looks for a water surface between Mario's feet and his head (higher for the giant Bowser and for some paper
+ * states) and fills his surface fields: whether he is in it or on it, how deep, its material and its motion. With
+ * `react` he falls into deep water, an abyss or lava.
+ */
 void CheckCTree::_checkWaterSurface(wld::chr::Chr* chr, bool react) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     wld::chr::HitObj* hitObj = chr->m_HitObj;
@@ -305,7 +310,7 @@ static inline void AddFloor(wld::chr::ContactList<wld::chr::MapContact>& floors,
     mc.normal = contact.normal;
 }
 
-/** The body of HitObj::setPos. */
+/** Puts the walker at `p` and forgets what it touched, as HitObj::setPos does. */
 // FAKE: a copy of wld::chr::HitObj::setPos, so that it is inlined here although setPos is noinline.
 static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
     hitObj->pos = p;
@@ -323,7 +328,11 @@ static inline void ResetHitObj(wld::chr::HitObj* hitObj, math::Vec3 p) {
     hitObj->groundContact.reset();
 }
 
-/** The map hits of `chr`. */
+/**
+ * Moves Mario from where his walker stands to his new position against the map, and enters what he stands on, runs
+ * into and bumps his head on in `results`. The debug flag m_NoPlayerMapHit and a switched-off shape only put the
+ * walker at his position.
+ */
 void CheckCTree::_checkMap(wld::chr::Chr* chr, std::vector<result::ResultPair>& results) const {
     wld::fld::player::Player* player = wld::chr::DynamicCast<wld::fld::player::Player>(chr);
     u64 exclude = chr->getCollisionMask();

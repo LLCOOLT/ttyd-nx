@@ -56,7 +56,7 @@ const char* const s_FootstepSuffixLow[] = {
     "_AudienceLargeTheater",
     "_AudienceOperaHouse",
 };
-/** The same on the stage. */
+/** The endings of the footsteps' sounds by the stage's size, on the stage. */
 const char* const s_FootstepSuffixHigh[] = {
     "_Gymnasium",
     "_SmallTheater",
@@ -83,7 +83,7 @@ void SetBlendColor(Model* model, const math::Vec3& color) {
     }
 }
 
-void Model::updateVisibility() {
+void Model::update() {
     m_ForceDir = false;
     if (m_Ridden) {
         // A model ridden by another turns at once while the field camera forces its paper
@@ -93,7 +93,7 @@ void Model::updateVisibility() {
         m_ForceDir = true;
         updateRide();
     }
-    Chr::updateVisibility();
+    Chr::update();
     m_StateManager.update();
     // The bones that are animated give their world positions to m_BoneWorldPos.
     math::Vec3* positions = *m_BoneWorldPos;
@@ -238,7 +238,7 @@ void Model::setup() {
         chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->())->addComponent<gfx::TessellationComponent>()->setup(
             chr::ForEachModelGetObj(m_ModelLoads.m_Model.operator->()));
     }
-    if (m_ModelLoads.m_ModelKind == 1) {
+    if (m_ModelLoads.m_ModelKind == chr::ModelCtrl::KIND_PAPER) {
         s32 count = m_ModelLoads.m_Model.get()->m_Objs.size();
         for (s32 i = 0; i < count; i++) {
             // FAKE: the handle's getter as a function of another file, inlined only when the program is linked: the
@@ -257,7 +257,7 @@ void Model::setup() {
             chr::EnablePeraShadow(this, shadow);
         }
     }
-    if (m_ModelLoads.m_ModelKind == 1) {
+    if (m_ModelLoads.m_ModelKind == chr::ModelCtrl::KIND_PAPER) {
         chr::SetupAfterReflection(this, "npc", 3, 0x80, 0);
     } else {
         chr::SetupAfterReflection(this, "other", 5, 0, 0);
@@ -349,7 +349,7 @@ void Model::setDetailTexture(const char* material, const char* texture) {
     gfx::util::SetDetailTexture(obj, std::string(material), std::string(texture));
 }
 
-void* Model::getDefaultParam() {
+void* Model::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 

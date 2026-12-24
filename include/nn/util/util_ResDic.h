@@ -76,7 +76,7 @@ private:
         int charIndex = refBit >> 3;
         if (static_cast<size_t>(charIndex) < key.length()) {
             int bitIndex = refBit & 7;
-            // FAKE: the signed char matches main's ldrsb; bits 0-7 are the same either way.
+            // FAKE: the character is read as a signed one; the bit is the same either way.
             return (static_cast<signed char>(key[key.length() - charIndex - 1]) >> bitIndex) & 1;
         }
         return 0;

@@ -196,6 +196,7 @@ static_assert(sizeof(View) == 0xf0, "View layout");
 /** The screen shakes (0x90 bytes): four channels. */
 class Shake {
 public:
+    /** The kind of a shake. */
     enum Type {
         TYPE_DEFAULT = 0,
         TYPE_WIND = 2,
@@ -210,6 +211,7 @@ public:
     /** Steps the channels by `step` frames and works out m_Offset. */
     void calc(f32 step);
 
+    /** One shake of the view: its kind, its length and its size. */
     struct Channel {
         s32 m_Type;
         // Frames left; -1 when the channel is stopped.
@@ -232,6 +234,7 @@ public:
 };
 static_assert(sizeof(Shake) == 0x90, "Shake layout");
 
+/** A view and a projection with their matrices: the base of gfx::Camera and of the field camera's states. */
 class Viewproj {
 public:
     Viewproj();

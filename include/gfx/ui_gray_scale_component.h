@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Draws a model in grey, as a whole or by material. */
 class UiGrayScaleComponent : public ModelComponent {
 public:
     // Its key in the model's components (the pause menu's units look it up).

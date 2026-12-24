@@ -15,6 +15,7 @@ namespace gfx {
 
 class Camera;
 
+/** A shadow whose casters are gathered in a box; the game never creates one. */
 class CastBoxShadowObj : public RenderObj {
 public:
     /** One cascade of the shadow (0x220 bytes). */

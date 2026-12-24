@@ -59,7 +59,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: as above.
+    // FAKE: __builtin_annotation has no effect; it keeps the order of the multiplications.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), vreinterpretq_f32_u64(r2Ranked));
@@ -114,8 +114,9 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
 namespace {
 
 /**
- * What sendEvent passes with event 13: the texture slot to bind, as a float (TileBasedObj::drawEx sends 12),
- * and the command buffer (the scenes' event 12 has the buffer at the same place).
+ * What sendEvent passes with EVENT_BIND_LIGHT_COOKIE: the texture slot to bind, as a number (12 from
+ * TileBasedObj::drawEx), and the command buffer. It is a SceneDrawEvent of which only these two members are
+ * read.
  */
 struct TextureSlotEvent {
     f32 m_Slot;
@@ -633,7 +634,8 @@ void EnvObj::apply() {
     constants->m_HighLuminanceIntensity = m_HighLuminanceIntensity;
     f32 level = m_HighLuminanceIntensity != 0.0f ? m_HighLuminanceBufferLevel / 255.0f : 0.0f;
     constants->m_HighLuminanceLevel = level;
-    FAKE_BARRIER();  // FAKE: no effect; it keeps the tests around it apart
+    // FAKE: FAKE_BARRIER has no effect; it keeps the tests around it apart.
+    FAKE_BARRIER();
     constants->m_HighLuminanceInvRange = level >= 1.0f ? 1.0f : 1.0f / (1.0f - level);
     constants->m_HighLuminanceInvLevel = level != 0.0f ? 1.0f / level : 1.0f;
     constants->m_DynamicShadowForDiffIbl = m_DynamicShadowForDiffIbl;
@@ -684,25 +686,25 @@ bool EnvObj::destroy() {
 }
 
 /**
- * Event 8 looks the IBL textures up again, 9 clears them, 13 binds the light cookie at the slot the event
- * names.
+ * EVENT_TO_TARGET looks the IBL textures up again, EVENT_STARTUP clears them, and EVENT_BIND_LIGHT_COOKIE
+ * binds the light cookie at the slot the event names.
  */
 bool EnvObj::onEvent(s32 event, const void* arg) {
     bool ret = false;
     switch (event) {
-    case 9:
+    case Renderer::EVENT_STARTUP:
         setIblTexture("", 0);
         setIblTexture("", 1);
         setIblTexture("", 2);
         ret = true;
         break;
-    case 8:
+    case Renderer::EVENT_TO_TARGET:
         setIblTexture(m_IblNames[0].c_str(), 0);
         setIblTexture(m_IblNames[1].c_str(), 1);
         setIblTexture(m_IblNames[2].c_str(), 2);
         ret = true;
         break;
-    case 13: {
+    case Renderer::EVENT_BIND_LIGHT_COOKIE: {
         const TextureSlotEvent* bind = static_cast<const TextureSlotEvent*>(arg);
         s32 slot = static_cast<s32>(bind->m_Slot);
         const nn::gfx::DescriptorSlot& tex = m_LightCookieSlot;

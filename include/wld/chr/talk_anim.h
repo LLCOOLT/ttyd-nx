@@ -1,7 +1,7 @@
 #pragma once
 
 // How a character's talk animation is driven (the object at Chr + 0xef0, 0x38 bytes, made by the
-// `chr::SetupTalk*` natives and deleted by `SetupTalkNone`; the class name is not known).
+// `chr::SetupTalk*` script functions and deleted by `SetupTalkNone`; the class name is not known).
 
 #include <string>
 
@@ -28,17 +28,28 @@ public:
     void cancel(Chr* chr);
     /**
      * One frame of `step` frames: the fades of the alpha types and the change back to the loop animation once
-     * the talk animation ends (Npc::updateVisibility).
+     * the talk animation ends (Npc::update).
      */
     void update(f32 step, Chr* chr);
     /** The fade-in part of update. */
     void fadeIn(f32 step, Chr* chr);
 
+    // Values of m_State.
+    enum {
+        STATE_NONE = 0,    // before startLoop
+        STATE_CHANGE = 1,  // the loop animation waits for the talk animation's end or fades in
+        STATE_LOOP = 2,    // the loop animation has taken over
+    };
+    // Values of m_FadeState.
+    enum {
+        FADE_NONE = 0,
+        FADE_IN = 1,    // the talk animation fades in (start)
+        FADE_DONE = 2,
+    };
+
     s32 m_Type = TYPE_WAIT;  // 0x0
-    // 0 before startLoop, 1 while the loop animation waits or fades, 2 once it has taken over.
-    s32 m_State;             // 0x4
-    // 1 while the talk animation fades in (start), 2 once it has.
-    s32 m_FadeState;         // 0x8
+    s32 m_State;             // 0x4: STATE_*
+    s32 m_FadeState;         // 0x8: FADE_*
     u8 pad_c[0x10 - 0xc];
     std::string m_Anime;     // 0x10
     f32 m_Frame;             // 0x28

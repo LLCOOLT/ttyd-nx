@@ -111,7 +111,7 @@ GrassModel::GrassModel(Manager& manager, SceneObj* scene, const models::DefaultO
     {
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = "Pool_GrassModel";
-        memoryArg.m_PoolProperty = 0x22;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         memoryArg.m_Size = 0x6000;
         Manager* gfxManager = m_Manager;
         memory = new GpuMemory(gfxManager, memoryArg);
@@ -398,7 +398,8 @@ static void BindShapeParams(CommandBuffer& buffer, models::ShapeDraw* draw) {
 void DrawGrassShape(GrassModel* model, CommandBuffer& buffer, s32 count, s32 shapeIndex) {
     u32 kind = model->m_Shapes[shapeIndex]->m_DrawPass;
     // The shapes that belong only to shadow passes are left out.
-    if ((kind >= 2 && kind <= 7) || kind == 9 || kind == 10 || kind == 11) {
+    if ((kind >= Shape::DRAW_PASS_STENCIL_ELLIPSE && kind <= Shape::DRAW_PASS_SUN_POINT_SHADOW) ||
+        kind == Shape::DRAW_PASS_SHADOWS || kind == Shape::DRAW_PASS_SHADOW_10 || kind == Shape::DRAW_PASS_SHADOW_11) {
         return;
     }
     const nn::g3d::ResShape* res = model->m_G3dModel.GetShape(shapeIndex)->GetResource();
@@ -474,22 +475,21 @@ void GrassModel::drawShapes(CommandBuffer& buffer, s32 count) {
         if (visible[i] == 0 || m_G3dModel.GetShape(i)->GetResource()->GetVtxSkinCount() == 0) {
             continue;
         }
-        // The material's cull mode is 0 for none, 1 for front and 2 for back faces; only the
-        // two-sided case has its own rasterizer here, every other mode is drawn back-culled.
+        // Only a two-sided material has a rasterizer of its own; every other cull mode draws the front faces.
         const models::ModelMaterial* cullMaterial =
             m_Materials[m_G3dModel.GetShape(i)->GetResource()->GetMaterialIndex()];
-        bool isCulled = cullMaterial->m_CullMode != 0;
+        bool isCulled = cullMaterial->m_CullMode != models::ModelMaterial::CULL_NONE;
         buffer.current().SetRasterizerState(isCulled ? &m_CullRasterizer : &m_NoCullRasterizer);
 
-        if (pass == 0) {
+        if (pass == GobjManager::DRAW_PASS_SCENE) {
             DrawGrassShape(this, buffer, count, i);
-        } else if (pass == 1) {
-            // The shadow pass draws the shapes of kinds 1, 7, 8 and 9.
+        } else if (pass == GobjManager::DRAW_PASS_SHADOW) {
+            // The shadow pass draws the shapes that cast the sun's shadow.
             switch (m_Shapes[i]->m_DrawPass) {
-            case 1:
-            case 7:
-            case 8:
-            case 9:
+            case Shape::DRAW_PASS_SCENE_AND_SUN_SPOT:
+            case Shape::DRAW_PASS_SUN_POINT_SHADOW:
+            case Shape::DRAW_PASS_SCENE_AND_SHADOWS:
+            case Shape::DRAW_PASS_SHADOWS:
                 break;
             default:
                 continue;

@@ -356,12 +356,12 @@ inline void UNITPARTS::clear() {
 
 /** Empties `handle` before its constructor runs, which then stores nothing more. */
 // FAKE: the original clears m_ScriptRes's serial before the two empty strings declared ahead of it.
-inline util::HandleData::NoInit ClearHandleFields(util::HandleData& handle) {
+inline util::HandleBase::NoInit ClearHandleFields(util::HandleBase& handle) {
     handle.m_Serial = 0;
     handle.m_Index = util::HANDLE_INDEX_NONE;
     handle.m_Type = util::HANDLE_TYPE_NONE;
     handle.m_Object = nullptr;
-    return util::HandleData::NoInit();
+    return util::HandleBase::NoInit();
 }
 
 /** Inlined into BattleUnitEntry. */
@@ -1422,7 +1422,7 @@ void UNITPARTS::setMoveTargetPosition(f32 x, f32 y, f32 z) {
     }
 }
 
-/** The part's place: its own when it is independent, else from its unit's place and its offset. Name invented. */
+/** The part's place: its own when it is independent, else from its unit's place and its offset. */
 // FAKE: a copy of UNITPARTS::getPosition as a plain function, for the status effects: they call it for a part that
 // may be null, and the compiler drops that case for a member function. See docs/FAKES.md.
 void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z) {
@@ -1444,7 +1444,7 @@ void LoadPartsPosition(UNITPARTS* parts, f32* x, f32* y, f32* z) {
     *z = uz + oz;
 }
 
-/** See btlunit.h. Name invented. */
+
 // FAKE: in this file, away from its only caller (ZakogunExtMain3, the X-Naut horde's third formation), so that it is
 // inlined there only when the program is linked. The original has no function of its own for it.
 void LoadDispOffset(const BTLUNIT* unit, f32* x, f32* y, f32* z) {
@@ -2251,8 +2251,9 @@ void BTLUNIT::unequipItem(u32 flags, const char* item) {
     reviseHpFp(false);
 }
 
-/** The HP each HP Plus badge (ITEM_BADGE_HEART_FUERU) and the FP each FP Plus (ITEM_BADGE_FLOWER_FUERU) adds. */
+/** The HP each HP Plus badge (ITEM_BADGE_HEART_FUERU) adds. */
 static inline s32 GetHeartFueruValue() { return static_cast<s32>(data::GetParamData("HEART_FUERU_VALUE", 0)->m_Value); }
+/** The FP each FP Plus badge (ITEM_BADGE_FLOWER_FUERU) adds. */
 static inline s32 GetFlowerFueruValue() { return static_cast<s32>(data::GetParamData("FLOWER_FUERU_VALUE", 0)->m_Value); }
 
 void BTLUNIT::reviseHpFp(bool fromPouch) {
@@ -2327,7 +2328,7 @@ static const char* const s_UnitLandSuffixLow[] = {
     "_AudienceLargeTheater",
     "_AudienceOperaHouse",
 };
-/** The same on the stage. */
+/** The endings of a unit's landing sounds by the stage's size, on the stage. */
 static const char* const s_UnitLandSuffixHigh[] = {
     "_Gymnasium",
     "_SmallTheater",
@@ -2548,8 +2549,8 @@ as::ContextHandle RunEvent(res::ResScript* script, const char* name, u32 id, con
     return context;
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** Takes every status off the unit, with the glow of a charge on its models. */
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void BTLUNIT::clearAllStatus() {
     memset(&m_Status, 0, sizeof(m_Status));
     for (s32 i = 0; i < UNIT_PARTS_MAX; i++) {
@@ -2687,11 +2688,11 @@ bool BattleUnitDelete(BTLUNIT* unit, bool stopScript) {
         }
         // The models go back to the model manager.
         if (Model* model = parts->m_Model.get()) {
-            model->attach();
+            model->remove();
         }
         for (s32 i = 0; i < PARTS_BLUR_MAX; i++) {
             if (Model* model = parts->m_BlurModels[i].get()) {
-                model->attach();
+                model->remove();
             }
         }
         parts->~UNITPARTS();
@@ -2905,7 +2906,7 @@ static inline BTLUNIT* getGuardKouraImpl(s32 id, bool isNone, s32* outIndex) {
     return koura;
 }
 
-// FAKE: noinline: the original calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) BTLUNIT* BTLUNIT::getGuardKoura() {
     s32 id = m_Id;
     // FAKE: the annotation hides the value, so that the test of `id` does not change the search.
@@ -3163,7 +3164,7 @@ void UNITPARTS::soundSignalMain() {
         if (turn != 0) {
             add.append("_Big");
         } else {
-            // FAKE: as above.
+            // FAKE: hides the status, so that the compiler does not make a version of getStatus for it.
             m_Unit->getStatus(__builtin_annotation(STATUS_SMALL, "fake"), &turn, &power);
             if (turn != 0) {
                 add.append("_Small");
@@ -3345,7 +3346,7 @@ void ReleaseSubScript() {
     }
 }
 
-/** As LoadSubScript, written a little differently: the release takes its handle by value. */
+/** Loads the item script `dir`/`name`, releasing the last one. */
 void LoadItemScript(const char* dir, const char* name) {
     char path[0x100];
     if (g_ItemScript.get() != nullptr) {
@@ -3457,7 +3458,7 @@ namespace {
 const s32 AC_LEVEL_NUM = 7;
 const s32 AC_LEVEL_NORMAL = 3;
 
-/** IsRunningEvent. */
+/** Whether the event script behind `handle` runs, as IsRunningEvent tells. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool IsRunningEventInline(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
@@ -3466,14 +3467,14 @@ __attribute__((always_inline)) inline bool IsRunningEventInline(const as::Contex
            context->m_State == as::Context::STATE_RUNNING;
 }
 
-/** Whether `context`, known to be registered, runs. */
+/** Whether the script `context`, which still exists, runs. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool IsContextRunning(as::Context* context) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
 /** A copy of `handle` with its pointer looked up again. */
-// FAKE: always_inline.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline as::ContextHandle CopyHandle(const as::ContextHandle& handle) {
     as::ContextHandle copy;
     copy.m_Serial = handle.m_Serial;
@@ -3496,12 +3497,12 @@ __attribute__((always_inline)) inline bool IsWindowClosed(const f32& guard, cons
 }
 
 /** Whether `key` was pressed this frame and may start its guard. */
-// FAKE: always_inline.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool IsGuardPress(bool enabled, u32 key) {
     return (g_BtlPads[0].m_Trigger[0] & key) && enabled;
 }
 
-/** The same, written another way: for the test of the damage event. */
+/** Whether the event script behind `handle` still runs (IsContextRunning, for the test of the damage event). */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool IsEventActive(const as::ContextHandle& handle) {
     as::Context* context = handle.get();
@@ -3514,14 +3515,14 @@ __attribute__((always_inline)) inline bool IsEventActive(const as::ContextHandle
     return false;
 }
 
-/** The same, written another way: for the guard key, which is tested after the counter key. */
+/** Whether a guard may start: neither the time of a guard nor of a counter runs (asked after the counter key's test). */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool IsWindowOpenable(const f32& guard, const f32& counter) {
     return !(counter > 0.0f) && guard <= 0.0f;
 }
 
-/** UIMessage::isOpen. */
-// FAKE: always_inline.
+/** Whether one of the message window's explanations is open, as in UIMessage::isOpen. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline bool IsMessageOpenInline(const ui::UIMessage* message) {
     for (s32 i = 0; i < ui::MESSAGE_EXPLAIN_MAX; i++) {
         if (message->m_Explains[i].m_State != ui::UIMessage::EXPLAIN_STATE_CLOSED) {
@@ -3929,19 +3930,19 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
     if (!ac->m_GuardLectureMode && weapon->m_CounterAllowed != 0) {
         if (ac->m_AutoSuccessCount > 0) {
             ac->m_AutoSuccessCount--;
-            result = AC_DEFENCE_COUNTER;
+            result = ac::DFACRESULT_COUNTER;
             goto done;
         }
         if (!(window->m_CounterTime <= 0.0f)) {
-            result = AC_DEFENCE_COUNTER;
+            result = ac::DFACRESULT_COUNTER;
             goto done;
         }
         // A press in the counter window's frames that missed it is a mash.
         s32 frames = frameTable[level];
         if (frames > 0 && CountCounterKeys(g_BattleWork->m_AC, frames) > 0) {
-            result = AC_DEFENCE_MASHED;
+            result = ac::DFACRESULT_FAILED_EARLY;
         } else {
-            result = AC_DEFENCE_NO_PRESS;
+            result = ac::DFACRESULT_FAILED_LATE;
         }
         ac->m_ResultACDefence = result;
     }
@@ -3950,9 +3951,9 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
     }
     if (ac->m_AutoSuccessCount > 0) {
         ac->m_AutoSuccessCount--;
-        result = AC_DEFENCE_GUARD;
+        result = ac::DFACRESULT_SUCCESS;
     } else if (!(window->m_GuardTime <= 0.0f)) {
-        result = AC_DEFENCE_GUARD;
+        result = ac::DFACRESULT_SUCCESS;
     } else {
         // FAKE: the last key of the last frame is counted after the three cases, as in the original.
         const s32 lastFrame = AC_GUARD_KEY_HISTORY_MAX - 1;
@@ -3975,9 +3976,9 @@ s32 BattleActionCommandCheckDefence(ACWork* ac, unit::BTLUNIT* unit, data::WEAPO
         count = static_cast<s32>(last & 1) + count;
         // FAKE: the annotation keeps the tests for more than one key and for one apart, as in the original.
         if (count > 1) {
-            result = AC_DEFENCE_MASHED;
+            result = ac::DFACRESULT_FAILED_EARLY;
         } else {
-            result = __builtin_annotation(count, "fake") == 1 ? AC_DEFENCE_MASHED : AC_DEFENCE_NO_PRESS;
+            result = __builtin_annotation(count, "fake") == 1 ? ac::DFACRESULT_FAILED_EARLY : ac::DFACRESULT_FAILED_LATE;
         }
     }
 done:
@@ -4008,39 +4009,40 @@ void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit) {
 }
 
 /**
- * The guard result of a unit whose press came too early: AC_DEFENCE_MASHED (the mash time
- * starting again) while one of its windows is kept shut, else AC_DEFENCE_NO_PRESS.
+ * The guard result of a unit whose press came too early: ac::DFACRESULT_FAILED_EARLY (the mash time
+ * starting again) while one of its windows is kept shut, else ac::DFACRESULT_FAILED_LATE.
  */
 static inline void ResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) {
-    ac->m_ResultACDefence = AC_DEFENCE_NO_PRESS;
+    ac->m_ResultACDefence = ac::DFACRESULT_FAILED_LATE;
     if (unit->m_KindId == UNITKIND_MARIO) {
         if (ac->m_MarioGuardMashTime > 0.0f) {
-            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_ResultACDefence = ac::DFACRESULT_FAILED_EARLY;
             ac->m_MarioGuardMashTime = 1.0f;
         }
         if (ac->m_MarioCounterMashTime > 0.0f) {
-            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_ResultACDefence = ac::DFACRESULT_FAILED_EARLY;
             ac->m_MarioCounterMashTime = 1.0f;
         }
     } else if (unit->m_KindId == UNITKIND_PARTY) {
         if (ac->m_PartyGuardMashTime > 0.0f) {
-            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_ResultACDefence = ac::DFACRESULT_FAILED_EARLY;
             ac->m_PartyGuardMashTime = 1.0f;
         }
         if (ac->m_PartyCounterMashTime > 0.0f) {
-            ac->m_ResultACDefence = AC_DEFENCE_MASHED;
+            ac->m_ResultACDefence = ac::DFACRESULT_FAILED_EARLY;
             ac->m_PartyCounterMashTime = 1.0f;
         }
     }
 }
 
 void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit) {
-    if (ac->m_ResultACDefence == AC_DEFENCE_GUARD || ac->m_ResultACDefence == AC_DEFENCE_COUNTER) {
+    if (ac->m_ResultACDefence == ac::DFACRESULT_SUCCESS || ac->m_ResultACDefence == ac::DFACRESULT_COUNTER) {
         return;
     }
     ResetGuardResult(ac, unit);
 }
 
+/** Judges a guard whose press came too early (ResetGuardResult, for the other files). */
 void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit) { ResetGuardResult(ac, unit); }
 
 }  // namespace btl

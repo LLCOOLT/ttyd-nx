@@ -154,7 +154,8 @@ void LasStarPlaneComponent::initialize(models::DefaultObj* model) {
 
     // Samples the materials' emission at every frame of the animation.
     s32 endFrame = anim->m_FrameCtrl != nullptr ? static_cast<s32>(anim->m_FrameCtrl->m_EndFrame) : 0;
-    FAKE_VALUE(endFrame);  // FAKE: no effect; it decides how endFrame + 1 is computed below
+    // FAKE: FAKE_VALUE has no effect; it decides how endFrame + 1 is computed below.
+    FAKE_VALUE(endFrame);
     m_FrameCount = endFrame + 1;
     for (s32 frame = 0; frame < m_FrameCount; frame++) {
         if (anim->m_FrameCtrl != nullptr) {

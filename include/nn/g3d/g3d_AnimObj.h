@@ -71,9 +71,8 @@ static_assert(sizeof(AnimContext) == 0x18, "AnimContext layout");
 static_assert(offsetof(AnimContext, m_LastFrame) == 0x10, "AnimContext layout");
 
 /**
- * The base of all animation objects (no vtable in main): the frame controller, the evaluation
- * cache, the result and the work memory. Its constructor is inlined into the array new of each
- * derived object.
+ * The base of all animation objects: the frame controller, the evaluation cache, the result and the work memory. Its
+ * virtual functions are not in the game.
  */
 class AnimObj {
 public:

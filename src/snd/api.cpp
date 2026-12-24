@@ -14,56 +14,69 @@ namespace snd {
 
 namespace se {
 
-VoiceHandle Play(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode, u32 flags,
-                 s32 id) {
-    PlayParam param(fade, dly, vol, mode, flags, id);
+/**
+ * Plays the sound `name` after `dly` milliseconds, at the volume `vol`. `flag_name` names the data
+ * to use under a badge or a moon. It starts `skipTime` milliseconds into the sound and is heard by the
+ * listener `listenerIndex`; `flags` is only kept, and always the default.
+ */
+VoiceHandle Play(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 skipTime,
+                 u32 flags, s32 listenerIndex) {
+    PlayParam param(fade, dly, vol, skipTime, flags, listenerIndex);
+    return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, Handle(), param, Handle());
+}
+
+/** Plays the sound `name` at `actor`. The other parameters are as for Play without an actor. */
+VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, Fade fade, f32 dly, f32 vol,
+                 s32 skipTime, u32 flags, s32 listenerIndex) {
+    PlayParam param(fade, dly, vol, skipTime, flags, listenerIndex);
+    return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, actor, param, Handle());
+}
+
+/** Plays the sound `name` at a place. The other parameters are as for Play. */
+VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
+                    f32 vol, s32 skipTime, u32 flags, s32 listenerIndex) {
+    PlayParam param(fade, dly, vol, skipTime, flags, listenerIndex);
+    return Manager::s_Instance->PlayVoicePos(Handle(), x, y, z, name, flag_name, nullptr, param);
+}
+
+/**
+ * Loads the sound `name` so that Start can start it without a delay. The parameters are as for
+ * Play.
+ */
+VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 skipTime,
+                    u32 flags, s32 listenerIndex) {
+    PlayParam param(fade, dly, vol, skipTime, flags, listenerIndex);
+    param.m_Prepare = true;
     return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, Handle(), param, Handle());
 }
 
 /**
- * Sound effects. Prepare loads the voice `name` with the replace flag `flag_name` for a later
- * Start; Play starts it at once; the Pos variants place it. The last three parameters go into the
- * play parameters unchanged; every caller passes the defaults. The variant for an actor.
+ * Loads the sound `name` at a place so that Start can start it without a delay. The parameters are
+ * as for Play.
  */
-VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, Fade fade, f32 dly, f32 vol,
-                 s32 mode, u32 flags, s32 id) {
-    PlayParam param(fade, dly, vol, mode, flags, id);
-    return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, actor, param, Handle());
-}
-
-VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
-                    f32 vol, s32 mode, u32 flags, s32 id) {
-    PlayParam param(fade, dly, vol, mode, flags, id);
-    return Manager::s_Instance->PlayVoicePos(Handle(), x, y, z, name, flag_name, nullptr, param);
-}
-
-VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode,
-                    u32 flags, s32 id) {
-    PlayParam param(fade, dly, vol, mode, flags, id);
-    param.m_Prepare = true;
-    return Manager::s_Instance->PlayVoice(Handle(), name, flag_name, nullptr, Handle(), param, Handle());
-}
-
 VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
-                       f32 vol, s32 mode, u32 flags, s32 id) {
-    // FAKE: an empty asm that only chooses registers.
+                       f32 vol, s32 skipTime, u32 flags, s32 listenerIndex) {
+    // FAKE: an empty asm that stands between two steps; it does nothing.
     FAKE_BARRIER();
-    PlayParam param(fade, dly, vol, mode, flags, id);
+    PlayParam param(fade, dly, vol, skipTime, flags, listenerIndex);
     param.m_Prepare = true;
     return Manager::s_Instance->PlayVoicePos(Handle(), x, y, z, name, flag_name, nullptr, param);
 }
 
-/** The variant with the position as a vector. */
+/** Plays the sound `name` at `pos`. The other parameters are as for Play. */
 VoiceHandle PlayPos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly, f32 vol,
-                    s32 mode, u32 flags, s32 id) {
-    PlayParam param(fade, dly, vol, mode, flags, id);
+                    s32 skipTime, u32 flags, s32 listenerIndex) {
+    PlayParam param(fade, dly, vol, skipTime, flags, listenerIndex);
     return Manager::s_Instance->PlayVoicePos(Handle(), name, flag_name, pos, nullptr, param);
 }
 
-/** The variant with the position as a vector. */
+/**
+ * Loads the sound `name` at `pos` so that Start can start it without a delay. The parameters are
+ * as for Play.
+ */
 VoiceHandle PreparePos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly,
-                       f32 vol, s32 mode, u32 flags, s32 id) {
-    PlayParam param(fade, dly, vol, mode, flags, id);
+                       f32 vol, s32 skipTime, u32 flags, s32 listenerIndex) {
+    PlayParam param(fade, dly, vol, skipTime, flags, listenerIndex);
     param.m_Prepare = true;
     return Manager::s_Instance->PlayVoicePos(Handle(), name, flag_name, pos, nullptr, param);
 }
@@ -76,35 +89,40 @@ void Stop(const char* name, Fade fade) {
     }
 }
 
+/** Starts a sound that Prepare has loaded. */
 void Start(Handle& handle) {
     if (handle.isValid()) {
         handle.Get<Voice>()->Start();
     }
 }
 
+/** Lets a sound fade out. */
 void Stop(Handle& handle, Fade fade) {
     if (handle.isValid()) {
         Manager::s_Instance->StopVoice(handle, fade, Handle(handle.Get<Voice>()->m_Actor.GetPtr()), false);
     }
 }
 
-/** Stops without the voice's release phase. */
+/** Lets a sound fade out in the time of `fade`, without the release its data asks for. */
 void StopNoRelease(Handle& handle, Fade fade) {
     if (handle.isValid()) {
         Manager::s_Instance->StopVoice(handle, fade, Handle(handle.Get<Voice>()->m_Actor.GetPtr()), true);
     }
 }
 
+/** Ends a sound at once. */
 void Kill(Handle& handle) {
     if (handle.isValid()) {
         Manager::s_Instance->KillVoice(handle, Handle(handle.Get<Voice>()->m_Actor.GetPtr()));
     }
 }
 
+/** Lets every sound effect fade out. */
 void StopAll(Fade fade) {
     Manager::s_Instance->StopAllSE(fade);
 }
 
+/** Whether a sound still plays. */
 bool IsActive(Handle& handle) {
     if (handle.isValid()) {
         return Manager::s_Instance->IsActiveVoice(handle);
@@ -112,22 +130,26 @@ bool IsActive(Handle& handle) {
     return false;
 }
 
+/** Ends every sound effect at once. */
 void KillAll() {
     Manager::s_Instance->KillAllSE();
 }
 
+/** Turns a sound down to `rate` of its volume. */
 void Silent(Handle& handle, f32 rate, Fade fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->Silent(rate, fade);
     }
 }
 
+/** Sets the volume of a sound. */
 void SetVolume(Handle& handle, f32 vol, Fade fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetVolume(vol, fade);
     }
 }
 
+/** The volume of a sound, 0 once it is gone. */
 f32 GetVolume(Handle& handle) {
     if (handle.isValid()) {
         return static_cast<Param*>(handle.Get<Voice>())->GetVolume();
@@ -135,31 +157,35 @@ f32 GetVolume(Handle& handle) {
     return 0.0f;
 }
 
-/** The second volume stage. */
+/** Sets the second volume stage of a sound, which is multiplied with the first. */
 void SetVolumeEx(Handle& handle, f32 vol, f32 fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetVolumeEx(vol, fade);
     }
 }
 
+/** Changes the pitch of a sound. */
 void SetPitch(Handle& handle, f32 pitch, Fade fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetPitch(pitch, fade);
     }
 }
 
+/** Moves a sound between left and right. */
 void SetPan(Handle& handle, f32 pan, f32 fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetPan(pan, fade);
     }
 }
 
+/** Moves a sound between front and rear. */
 void SetSpan(Handle& handle, f32 pan, f32 fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetSpan(pan, fade);
     }
 }
 
+/** Mutes a sound over `fade` milliseconds; it plays on unheard. */
 void Mute(Handle& handle, f32 fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->Mute(fade, false);
@@ -173,6 +199,7 @@ void ResumeMute(Handle& handle, f32 fade) {
     }
 }
 
+/** Pauses a sound over `fade` milliseconds. */
 void Pause(Handle& handle, f32 fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->Pause(fade, false);
@@ -186,18 +213,21 @@ void ResumePause(Handle& handle, f32 fade) {
     }
 }
 
+/** Sets the strength of a sound's extra (biquad) filter. */
 void SetBiquad(Handle& handle, f32 pow, f32 fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetBiquad(pow, fade);
     }
 }
 
+/** Sets the strength of a sound's low-pass filter. */
 void SetLpf(Handle& handle, f32 pow, f32 fade) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetLpf(pow, fade);
     }
 }
 
+/** Whether a sound has loaded far enough to start. */
 bool IsPrepared(Handle& handle) {
     if (handle.isValid()) {
         return handle.Get<Voice>()->IsPrepared();
@@ -205,24 +235,28 @@ bool IsPrepared(Handle& handle) {
     return false;
 }
 
+/** Moves a sound to a place. */
 void SetPos(Handle& handle, const fnd::Vec3& pos) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetPos(pos);
     }
 }
 
+/** Moves a sound to a place. */
 void SetPos(Handle& handle, f32 x, f32 y, f32 z) {
     if (handle.isValid()) {
         handle.Get<Voice>()->SetPos(x, y, z);
     }
 }
 
+/** The place of a sound; `pos` stays as it is once the sound is gone. */
 void GetPos(Handle& handle, fnd::Vec3& pos) {
     if (handle.isValid()) {
         pos = handle.Get<Voice>()->GetPos();
     }
 }
 
+/** How many milliseconds a sound has played, 0 once it is gone. */
 f32 GetPlayTime(Handle& handle) {
     if (handle.isValid()) {
         return handle.Get<Voice>()->GetPlayTime(0);
@@ -232,18 +266,13 @@ f32 GetPlayTime(Handle& handle) {
 
 }  // namespace se
 
-/**
- * The listener in use (Manager::m_ListenerIndex): released from and held to its position, placed,
- * turned to `angle` degrees, its angle and both at once; SwitchListener uses the other one.
- */
+/** Lets the listener hear again after HoldListener. */
 void ResumeListener() { Manager::s_Instance->EnableListener(-1); }
 
+/** Switches the listener off: nothing with a position is heard. */
 void HoldListener() { Manager::s_Instance->DisableListener(-1); }
 
-/**
- * The listener: its position (its direction is SetListenerAngle above); switches to the other of
- * the two listeners; the surround of the vibration.
- */
+/** Puts the listener at a place. */
 void SetListenerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerPos(x, y, z, -1); }
 
 /** Turns the listener to face `angle` degrees. */
@@ -260,11 +289,12 @@ f32 GetListenerAngle() {
     return fnd::Angle(0.0f, 0.0f, listener->m_Front.x, listener->m_Front.z);
 }
 
-/** The position of the listener. */
+/** The position of the listener. The handle is not used. */
 fnd::Vec3 GetListenerPos(Handle& handle) {
     return Manager::s_Instance->GetListenerHandle(-1).Get<Listener>()->GetPos();
 }
 
+/** Puts the listener at a place and turns it to face `angle` degrees. */
 void SetListener(f32 x, f32 y, f32 z, f32 angle) {
     Manager::s_Instance->SetListenerPos(x, y, z, -1);
     f32 frontX = 0.0f;
@@ -273,16 +303,18 @@ void SetListener(f32 x, f32 y, f32 z, f32 angle) {
     Manager::s_Instance->SetListenerFront(frontX, 0.0f, frontZ, -1);
 }
 
-/** Where the player is, the centre of the surround set-up and the set-up itself. */
+/** Tells the sound library where the player is. */
 void SetPlayerPos(f32 x, f32 y, f32 z) { Manager::s_Instance->SetListenerOffset(x, y, z); }
 
+/** Switches to the other of the two listeners. */
 void SwitchListener() { Manager::s_Instance->m_ListenerIndex = Manager::s_Instance->m_ListenerIndex == 0; }
 
-/** Handles to the voice and the mixer slot called `name`. */
+/** A handle to the voice called `name`. */
 VoiceHandle GetVoiceHandle(const char* name) {
     return Manager::s_Instance->GetVoiceHandle(name);
 }
 
+/** A handle to the mixer slot called `name`. */
 SlotHandle GetSlotHandle(const char* name) {
     return Manager::s_Instance->GetSlotHandle(name);
 }
@@ -296,10 +328,7 @@ inline void ApplyVolume(Slot* slot, f32 vol, f32 fade) { slot->SetVolume(vol, Fa
 
 }  // namespace
 
-/**
- * The mixer slot `name`: volume (three stages), silencing, mute, pause, filters and the aux send,
- * each over `fade` milliseconds.
- */
+/** Sets the volume of the slot `name` over `fade` milliseconds. */
 void SetVolume(const char* name, f32 vol, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -307,6 +336,7 @@ void SetVolume(const char* name, f32 vol, f32 fade) {
     }
 }
 
+/** Sets the second volume of the slot `name` over `fade` milliseconds. */
 void SetVolumeEx(const char* name, f32 vol, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -322,6 +352,7 @@ void SetVolumeExEx(const char* name, f32 vol, f32 fade) {
     }
 }
 
+/** The volume of the slot `name`, 0 if there is no such slot. */
 f32 GetVolume(const char* name) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -348,6 +379,7 @@ f32 GetVolumeExEx(const char* name) {
     return 0.0f;
 }
 
+/** Turns every sound in the slot `name` down to `rate` of its volume. */
 void Silent(const char* name, f32 rate, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -355,6 +387,7 @@ void Silent(const char* name, f32 rate, f32 fade) {
     }
 }
 
+/** Mutes the slot `name` over `fade` milliseconds; its sounds play on unheard. */
 void Mute(const char* name, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -370,6 +403,7 @@ void ResumeMute(const char* name, f32 fade) {
     }
 }
 
+/** Pauses the slot `name` over `fade` milliseconds. */
 void Pause(const char* name, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -393,7 +427,7 @@ void SetLPF(const char* name, f32 lpf, f32 fade) {
     }
 }
 
-/** The second low-pass stage and the low-pass value; no native calls them. */
+/** Changes the second low-pass setting of the slot `name`. No script function calls it. */
 void SetLPFEx(const char* name, f32 lpf, f32 fade) {
     SlotHandle slot = Manager::s_Instance->GetSlotHandle(name);
     if (slot.isValid()) {
@@ -426,27 +460,29 @@ void SetSendAuxA(const char* name, f32 send, f32 fade) {
     }
 }
 
+/** Sets the volume of every slot but the master. */
 void SetVolumeAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolume(vol, fade); }
 
-/**
- * The second and third volume stages of every slot but the master's. The second and third volume
- * stages of every slot.
- */
+/** Sets the second volume of every slot but the master. */
 void SetVolumeExAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolumeEx(vol, fade); }
 
+/** Sets the third volume of every slot but the master. */
 void SetVolumeExExAll(f32 vol, f32 fade) { Manager::s_Instance->SetSlotVolumeExEx(vol, fade); }
 
+/** Sets the low-pass filter of every slot but the master. */
 void SetLPFAll(f32 lpf, f32 fade) { Manager::s_Instance->SetSlotLpf(lpf, fade); }
 
+/** Sets what every slot but the master sends to the first effect bus. */
 void SetSendAuxAAll(f32 send, f32 fade) { Manager::s_Instance->SetSlotSendAuxA(send, fade); }
 
 }  // namespace slot
 
-/** A handle to the actor `name`; gives one back. */
+/** A handle to the actor called `name`, which is made if there is none. */
 ActorHandle GetActorHandle(const char* name, s32 index) {
     return Manager::s_Instance->GetActorHandle(name, 0, index);
 }
 
+/** Lets go of an actor. It goes once its sounds have ended. */
 void ReleaseActor(Handle& actor) {
     if (actor.isValid()) {
         Manager::s_Instance->ReleaseActor(actor, false);
@@ -455,7 +491,7 @@ void ReleaseActor(Handle& actor) {
 
 namespace effect {
 
-/** Switches the bus set-up to the one named `id`; the natives pass `mode` 1. */
+/** Switches the effects to the set called `id`. The script functions pass `mode` 1. */
 void Change(const char* id, s32 mode) {
     Manager::s_Instance->m_Effect->Change(mode, id);
 }
@@ -472,14 +508,14 @@ void SetEnvLevel(f32 level) { Manager::s_Instance->m_Effect->m_MasterSendAuxA = 
 
 namespace bus {
 
-/** Switches the bus set-up to the one named `id`; the natives pass `mode` 1. */
+/** Switches the effect buses to the set called `id`. The script functions pass `mode` 1. */
 void Change(const char* id, s32 mode) {
     Manager::s_Instance->m_Bus->Change(mode, id);
 }
 
 }  // namespace bus
 
-/** The define data as numbers, 0 if there is none. */
+/** The value of the constant `name` of the sound data, 0 if there is none. */
 f32 GetDefineFloat(const char* name) {
     const data::DefineData* data = data::GetDefineData(name);
     if (data != nullptr) {
@@ -503,13 +539,15 @@ void SetSurroundCenter(f32 x, f32 y, f32 z, f32 angle) {
     Manager::s_Instance->SetSurroundCenter(center, -1);
 }
 
+/** Sets how the vibrations fade with the distance. */
 void SetSurround(const data::SurroundData* data) { Manager::s_Instance->SetDummySurround(*data); }
 
-/** The sound triggers and sound actions. */
+/** Makes the set of sound triggers called `name` in the sound data. */
 Handle CreateSoundTrigger(const char* name) {
     return Manager::s_Instance->m_TriggerManager->CreateTriggerSet(name, nullptr);
 }
 
+/** Destroys a set of sound triggers. */
 void DestroySoundTrigger(Handle& handle) { Manager::s_Instance->m_TriggerManager->DestroyTriggerSet(handle); }
 
 /** Passes the string `str` to the sound trigger `trigger`. */
@@ -520,24 +558,28 @@ void SoundTriggerSetString(Handle& handle, const char* str) {
     }
 }
 
+/** Makes the set of sound actions called `name` in the sound data. */
 Handle CreateSoundAction(const char* name) { return Manager::s_Instance->m_ActionManager->CreateActionSet(name, nullptr); }
 
+/** Destroys a set of sound actions. */
 void DestroySoundAction(Handle& handle) { Manager::s_Instance->m_ActionManager->DestroyActionSet(handle); }
 
+/** Moves what every sound action has changed back over `fade` milliseconds. */
 void StopAllSoundAction(f32 fade) { Manager::s_Instance->m_ActionManager->ResetParams(fade); }
 
 namespace evt {
 
-/** Sets and reads the event flag `flag_name`. */
+/** Sets the event flag `flag_name`. */
 void SetEventValue(const char* flag_name, s32 val) {
     snd::Manager::s_Instance->m_EvtManager->SetEventValue(flag_name, val);
 }
 
+/** The value of the event flag `flag_name`. */
 s32 GetEventValue(const char* flag_name) {
     return snd::Manager::s_Instance->m_EvtManager->GetEventValue(flag_name);
 }
 
-/** Starts the event `event`; the handle names its script. */
+/** Starts the event `event`. The handle names its script. */
 EventHandle Run(const char* event) {
     return snd::Manager::s_Instance->m_EvtManager->Run(event);
 }

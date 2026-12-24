@@ -17,7 +17,7 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
-// FAKE: a second, kept user of GetDefaultExitFunc's switch table (as in link_door.cpp).
+// FAKE: a second, kept user of the table of GetDefaultExitFunc (as in link_door.cpp).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
 
 /** Enters the case that sends the player down the pipe. */
@@ -35,14 +35,15 @@ void LinkDokan::entry(LinkNode* link) {
     static cases::Check_Dokan s_Check;
     data.m_Check = &s_Check;
     data.m_Param = static_cast<cases::any_unique&&>(any);
-    data.m_Flags = 0x20;
+    data.m_Flags = cases::Obj::FLG_LOCK;
     data.m_Name = link->nameOrNull();
     data.m_Locate = link->locateOrNull();
     data.m_Func = link->getExitFunc();
-    // The hit place: 2 for a sideways pipe, 0 for the others.
-    data.m_Type = strcmp(param->m_Kind, "土管：横") == 0 ? 2 : 0;
+    // Mario walks into a sideways pipe and stands on the others.
+    data.m_Type = strcmp(param->m_Kind, "土管：横") == 0 ? collision::hit::HIT_PLACE_FRONT : collision::hit::HIT_PLACE_FOOT;
     as::ScriptHandle script = gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
-    // FAKE: dead store of the cached pointer before the assignment.
+    // FAKE: the assignment below sets this pointer again; without this store the compiler shortens the
+    // assignment.
     data.m_Script.m_Ptr = script.m_Ptr;
     data.m_Script = script;
     data.m_Callback = ExitByCase;

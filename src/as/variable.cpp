@@ -1,4 +1,4 @@
-// as::Variable: the members the script and other units call out of line.
+// as::Variable: reading a script value as another type, and access to the value itself for the scripts to change.
 
 #include "as/variable.h"
 
@@ -7,8 +7,10 @@
 
 namespace as {
 
+/** Frees the value. */
 Variable::~Variable() { clear(); }
 
+/** A whole number. */
 Variable::Variable(s32 value) {
     m_Value.pointer = nullptr;
     m_Type = TYPE_INT;
@@ -29,7 +31,7 @@ s32 Variable::getInt() const {
     return m_Value.i;
 }
 
-/** The value as an unsigned number, as getInt. */
+/** The value as an unsigned whole number; a string, an `any` or a handle is not converted. */
 u32 Variable::getHex() const {
     if (m_Type == TYPE_INT) {
         return static_cast<u32>(m_Value.i);
@@ -43,7 +45,7 @@ u32 Variable::getHex() const {
     return m_Value.hex;
 }
 
-/** The value as a number with a fraction. */
+/** The value as a float; a string, an `any` or a handle is not converted. */
 f32 Variable::getFloat() const {
     if (m_Type == TYPE_INT) {
         return static_cast<f32>(m_Value.i);
@@ -62,7 +64,7 @@ string& Variable::getString() const {
     return *m_Value.str;
 }
 
-/** The value as true or false. */
+/** The value as a bool: whether a number is not 0; a string, an `any` or a handle is not converted. */
 bool Variable::getBool() const {
     if (m_Type == TYPE_INT) {
         return m_Value.i != 0;
@@ -82,13 +84,13 @@ CScriptAny& Variable::getAny() const {
 }
 
 /** A new handle to the context a TYPE_HANDLE value names (null if it is gone). */
-// FAKE: noinline: the game calls it, for example in Variable::setVariable.
+// FAKE: noinline: the original calls it, for example in Variable::setVariable.
 __attribute__((noinline)) ContextHandle Variable::getHandle() const {
     return ContextHandle(m_Value.handle.get());
 }
 
 /**
- * The value as a reference of the given type, for the script to read and write (the global lw_*
+ * Makes the variable an int and gives a reference to it, for the script to read and write (the global lw_*
  * natives). An owned string or `any` is freed first; any other value keeps its bits.
  */
 s32& Variable::refInt() {
@@ -97,14 +99,14 @@ s32& Variable::refInt() {
     return m_Value.i;
 }
 
-/** The float itself, to change it. Only for a TYPE_FLOAT variable. */
+/** Makes the variable a float and gives access to it. */
 f32& Variable::refFloat() {
     clear();
     m_Type = TYPE_FLOAT;
     return m_Value.f;
 }
 
-/** An owned string, made empty if the value was not one. */
+/** The owned string, for the script to change; a value of another type becomes an empty string. */
 string& Variable::refString() {
     if (m_Type != TYPE_STRING) {
         if (m_Type == TYPE_ANY) {
@@ -122,14 +124,14 @@ string& Variable::refString() {
     return *m_Value.str;
 }
 
-/** The bool itself, to change it. Only for a TYPE_BOOL variable. */
+/** Makes the variable a bool and gives access to it. */
 bool& Variable::refBool() {
     clear();
     m_Type = TYPE_BOOL;
     return m_Value.boolean;
 }
 
-/** The pointer itself, to change it. Only for a TYPE_POINTER variable. */
+/** Makes the variable a pointer and gives access to it. */
 void*& Variable::refPointer() {
     clear();
     m_Type = TYPE_POINTER;
@@ -167,7 +169,7 @@ bool Variable::isAny() const {
 }
 
 /** Holds a copy of `any`. */
-// FAKE: noinline: the game calls it, for example in Variable::setVariable.
+// FAKE: noinline: the original calls it, for example in Variable::setVariable.
 __attribute__((noinline)) void Variable::setAny(const CScriptAny& any) {
     *refAny() = any;
 }

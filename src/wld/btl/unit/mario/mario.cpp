@@ -45,7 +45,7 @@ static void CloseMonosiriView() {
 }
 
 /**
- * One step of the Tattle window (the native _dictionary, called every frame), by the step in the unit work
+ * One step of the Tattle window (the script function _dictionary, called every frame), by the step in the unit work
  * MARIO_WORK_DICTIONARY of the unit `id`. The window shows the kind of the unit `targetId`; the part is not used.
  */
 void MarioDictionary(u32 id, u32 targetId, u32 targetPartsId) {

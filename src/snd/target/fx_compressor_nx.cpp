@@ -10,6 +10,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's compressor for `type` channels, gives it its memory and the settings `param`
+ * and switches it on.
+ */
 FxCompressorNX::FxCompressorNX(Manager* owner, const char* name, s32 type, const fx::CompressorParam* param) : fx::FxCompressor(owner, name, type) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Effect.reset(new (snd::Alloc(sizeof(nn::atk::EffectCompressor), 0x20)) nn::atk::EffectCompressor());
@@ -29,6 +33,7 @@ FxCompressorNX::FxCompressorNX(Manager* owner, const char* name, s32 type, const
     static_cast<nn::atk::EffectCompressor*>(m_Target->m_Effect.get())->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxCompressorNX::~FxCompressorNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -39,6 +44,7 @@ FxCompressorNX::~FxCompressorNX() {
     }
 }
 
+/** Hands the settings `param` to the effect; `rate` scales how much of the sound goes into it. */
 void FxCompressorNX::SetParam(f32 rate, const fx::CompressorParam* param) {
     static_cast<nn::atk::EffectCompressor*>(m_Target->m_Effect.get())
         ->SetAttackTime(nn::TimeSpan::FromMilliSeconds(param->attackTime));
@@ -51,18 +57,21 @@ void FxCompressorNX::SetParam(f32 rate, const fx::CompressorParam* param) {
         ->SetMakeupGainEnabled(param->makeupGainEnabled);
 }
 
+/** Switches the effect on if it is off. */
 void FxCompressorNX::Enable() {
     if (!static_cast<nn::atk::EffectCompressor*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectCompressor*>(m_Target->m_Effect.get())->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxCompressorNX::Disable() {
     if (static_cast<nn::atk::EffectCompressor*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectCompressor*>(m_Target->m_Effect.get())->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxCompressorNX::IsRemovable() { return m_Target->m_Effect.get()->IsRemovable(); }
 
 }  // namespace target

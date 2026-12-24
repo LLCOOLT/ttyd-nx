@@ -7,9 +7,11 @@
 
 namespace fs {
 
+/** A texture file called `name` that has not been read. */
 BntxFile::BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory)
     : GfxFile(manager, name, memory) {}
 
+/** Takes the textures out of the graphics manager. */
 BntxFile::~BntxFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {
         nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(getData());

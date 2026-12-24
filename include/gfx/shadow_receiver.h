@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::ShadowReceiver (RTTI: `gfx::ShadowReceiver : gfx::ScreenSpaceObj, private gfx::UtilMixin`): applies
-// the shadows to the scene with the "receive_shadow"/"receive_shadows" shader, one variation per combination
-// of its eleven options. The parameter names come from the property set ("receiveShadow");
-// `_writeDisableSunShadowMask` from a lambda's RTTI; the other member names are invented.
+// gfx::ShadowReceiver: applies the shadows to the scene with the "receive_shadow"/"receive_shadows" shader,
+// one variation per combination of its eleven options. The parameter names come from the property set
+// ("receiveShadow"); the other member names are invented.
 
 #include <stddef.h>
 #include <memory>
@@ -24,6 +23,7 @@ class Camera;
 class ColorBuffer;
 class SceneObj;
 
+/** Applies the shadows to the lit scene. */
 class ShadowReceiver : public ScreenSpaceObj, private UtilMixin {
 public:
     // The shader options, one bit each of the variation index (in this order).
@@ -49,16 +49,16 @@ public:
     void calc() override;
     void draw(CommandBuffer& buffer) override;
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;
-    /** Empty. */
+    /** Nothing to collect. */
     void prepareDraw() override;
     void drawPost(CommandBuffer& buffer) override;
-    /** Event 10 marks the next draw as the one after the reflection. */
+    /** EVENT_AFTER_REFLECTION_SHADOW marks the next draw as the one after the reflection. */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "receiveShadow" parameters. Three of them are the renderer's. */
+    /** Exchanges the "receiveShadow" parameters with `archive`. Three of them are the renderer's. */
     void exchangeParams(ParamArchive& archive) override;
     /**
-     * Draws the receivers' shadows; draw passes -1 and false, drawMain its task index and false, the
-     * after-reflection copy -1 and true.
+     * Draws the shadows onto the scene, or onto what is behind a reflection when `afterReflection`.
+     * `taskIndex` is the worker task that draws, -1 without one.
      */
     void drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterReflection);
     /** Loads the variation for the lights and settings in use. */
@@ -95,7 +95,7 @@ public:
     bool m_UsesPointLight[2];                           // 0x8a8d: by the light's slot
     bool m_UsesSpotLight[2];                            // 0x8a8f
     bool m_UsesDisableSunShadowMask;          // 0x8a91
-    bool m_IsAfterReflection;                 // 0x8a92: set by event 10, cleared by calc
+    bool m_IsAfterReflection;                 // 0x8a92: set by EVENT_AFTER_REFLECTION_SHADOW, cleared by calc
     s32 m_SunShadowDarkness;                  // 0x8a94
     s32 m_PointLightShadowDarkness;           // 0x8a98
     f32 m_OmniShadowBias;                     // 0x8a9c
@@ -106,8 +106,7 @@ public:
     bool m_ScalesNormalOffset;                // 0x8aa6
     f32 m_NormalOffsetScale[2];               // 0x8aa8
     f32 m_NormalOffsetBias;                   // 0x8ab0
-    // Unknown. calc loads m_NormalOffsetBias as 8 bytes (`ldr d`, the vector widened over these 4), so the
-    // object's data runs past 0x8ab4 (operator new is given 0x8ac0).
+    // Unknown: whether the object has a member here.
     u8 pad_8ab4[0x8ab8 - 0x8ab4];
 };
 static_assert(sizeof(ShadowReceiver) == 0x8ac0, "ShadowReceiver layout");

@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::Srt, a transform whose world matrix is rebuilt from a list of orders (set a translation,
-// multiply by a matrix, follow a model bone, ...), and the orders. Class names come from the RTTI
-// (the order classes local to Srt's factory functions included).
+// gfx::Srt, a transform whose world matrix is rebuilt from a list of orders (set a translation, multiply by a
+// matrix, follow a model bone, ...), and the orders.
 
 #include <arm_neon.h>
 
@@ -16,7 +15,10 @@ namespace gfx {
 class ModelObj;
 class Srt;
 
-/** Keeps every transform dirty after a set world matrix (a debug switch). */
+/**
+ * Keeps every transform dirty after a set world matrix (a debug switch). Kept (possibly original): the hidden
+ * visibility decides how the other files reach it.
+ */
 // Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
 extern __attribute__((visibility("hidden"))) bool g_SrtAlwaysDirty;
 
@@ -52,7 +54,7 @@ public:
     /** Leaves the vector to the order's own constructor, which sets it after its name. */
     explicit SrtOrderVec3(Srt* owner) : SrtOrder(owner) {}
 
-    /** Set one component; the owner is marked dirty only when the value changes. */
+    /** Sets x; the owner is marked dirty only when the value changes. */
     void setX(f32 x) {
         if (m_Vec[0] != x) {
             m_Vec[0] = x;
@@ -104,6 +106,13 @@ class SrtOrderRotateVec3 : public SrtOrderVec3 {
 public:
     SrtOrderRotateVec3(Srt* owner, s32 axisOrder) : SrtOrderVec3(owner), m_AxisOrder(axisOrder) {}
 
+    /** The order of the axes the rotation is applied about, the first one first. */
+    enum AxisOrder {
+        AXIS_ORDER_XYZ = 0,
+        AXIS_ORDER_ZYX = 1,
+        AXIS_ORDER_YXZ = 2,
+        AXIS_ORDER_ZXY = 3,
+    };
     s32 m_AxisOrder;  // 0x50
     u8 pad_54[0x60 - 0x54];
 };
@@ -132,13 +141,10 @@ public:
 static_assert(sizeof(SrtOrderMtx43) == 0x80, "SrtOrderMtx43 layout");
 static_assert(offsetof(SrtOrderMtx43, m_Mtx) == 0x40, "SrtOrderMtx43 layout");
 
-/**
- * An order that follows a bone of a model object. Only eft::SrtBind derives from it; its construction puts a
- * wld::chr::ChrHandle at 0x70, so this class ends there.
- */
+/** An order that follows a bone of a model object. Only eft::SrtBind derives from it. */
 class SrtOrderModelObjBind : public SrtOrder {
 public:
-    /** Inlined where eft::Srt builds its bind order. The rest is set by the derived class's constructor. */
+    /** Follows nothing yet: the derived class's constructor sets the rest. */
     explicit SrtOrderModelObjBind(Srt* owner) : SrtOrder(owner) { m_BindFlags = 7; }
     ~SrtOrderModelObjBind() override;
 
@@ -160,16 +166,17 @@ typedef nn::util::IntrusiveList<SrtOrder, nn::util::IntrusiveListBaseNodeTraits<
 /** A transform: a world matrix rebuilt from its orders. */
 class Srt {
 public:
-    /** Inlined into the derived classes' constructors (eft::EffectEmitter's). */
-    // FAKE: out of line in src/gfx/srt.cpp (LTO inlines it): inline in the header, it gives
-    // wld::base::Srt's unit an available_externally copy of the vtable, which then loses dso_local
-    // and ~Srt reaches it through the GOT instead of directly.
+    /** A transform without orders, the identity. */
+    // FAKE: defined in src/gfx/srt.cpp and not here, so that it is only inlined at the link.
     Srt();
     virtual ~Srt();
     /** Rebuilds the world matrix if an order changed; true when it did. */
     virtual bool update();
 
-    /** Factories: each order is appended to the list. With a buffer, the order is built in it. */
+    /**
+     * Adds a step that sets the position to a vector. Each createSrtOrder_ function adds its order to the end
+     * of the list; with a buffer, the order is built in it.
+     */
     SrtOrderVec3* createSrtOrder_SetTranslateVec3();
     SrtOrderVec3* createSrtOrder_MulTranslateVec3(void* buffer);
     SrtOrder* createSrtOrder_MulTranslateVec3Inverse(const SrtOrderVec3* translate);
@@ -195,8 +202,8 @@ public:
     }
 
     /**
-     * Billboard the transform towards `camera` (null for none), with billboard type `type`; the matrix is
-     * rebuilt only when they change.
+     * Turns the transform towards `camera` (null for none), in the way m_BillboardType says; the matrix is
+     * rebuilt only when it changes.
      */
     void setBillboard(const void* camera) {
         if (m_Billboard != camera) {
@@ -204,6 +211,13 @@ public:
             m_IsDirty = true;
         }
     }
+    /** m_BillboardType values. */
+    enum BillboardType : s32 {
+        BILLBOARD_NONE = 0,
+        BILLBOARD_Y = 1,       // turns about the y axis only
+        BILLBOARD_CAMERA = 2,  // faces the camera
+    };
+    /** Sets how the transform turns towards the camera of setBillboard. */
     void setBillboardType(s32 type) {
         if (m_BillboardType != type) {
             m_BillboardType = type;
@@ -216,9 +230,7 @@ public:
         float32x4_t r1 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[1]));
         float32x4_t r2 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[2]));
         float32x4_t r3 = vld1q_f32(reinterpret_cast<const float*>(&m_WorldMatrix._m.val[3]));
-        // FAKE: the assumption (a 4x3 matrix keeps w at 0) sits between the row loads and the lane tests, so
-        // the link's VectorCombine keeps row 0 as one q load (ldr q; mov s, v.s[i]) instead of three scalar
-        // loads, as the original does in update() and setWorldMatrix().
+        // FAKE: __builtin_assume makes no code (a 4x3 matrix keeps w at 0); it decides how the rows are read.
         __builtin_assume(r0[3] == 0.0f);
         bool z2 = r2[2] == 1.0f;
         bool y2 = r2[1] == 0.0f;
@@ -236,7 +248,7 @@ public:
     bool m_IsIdentity;   // 0x63
     u8 pad_64[0x68 - 0x64];
     const void* m_Billboard;  // 0x68
-    s32 m_BillboardType;      // 0x70
+    s32 m_BillboardType;      // 0x70: a BillboardType
     u8 pad_74[0x78 - 0x74];
 };
 static_assert(sizeof(Srt) == 0x80, "Srt layout");

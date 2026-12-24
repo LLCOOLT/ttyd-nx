@@ -11,6 +11,9 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's spectrum meter for `type` channels, gives it its memory and switches it on.
+ */
 FxSpectrumNX::FxSpectrumNX(Manager* owner, const char* name, s32 type, s32 option)
     : fx::FxSpectrum(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -25,6 +28,7 @@ FxSpectrumNX::FxSpectrumNX(Manager* owner, const char* name, s32 type, s32 optio
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxSpectrumNX::~FxSpectrumNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -35,6 +39,7 @@ FxSpectrumNX::~FxSpectrumNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxSpectrumNX::Update() {}
 
 /** Takes the user effect's samples, analyses them and measures the bands. */
@@ -53,20 +58,24 @@ void FxSpectrumNX::UpdateTime(f32 time) {
     }
 }
 
+/** Switches the effect on if it is off. */
 void FxSpectrumNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxSpectrumNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxSpectrumNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
+/** Copies the level of every band. */
 void FxSpectrumNX::GetLevels(s32* levels) { std::memcpy(levels, m_Levels, BAND_COUNT * sizeof(s32)); }
 
 }  // namespace target

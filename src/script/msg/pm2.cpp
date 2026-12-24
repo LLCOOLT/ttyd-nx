@@ -45,8 +45,8 @@ namespace pm2 {
 // The script function a Print*Callback message calls when it closes.
 std::string g_CallbackFunc = "";
 // Where the balloon's tail points (TogeSetPos, TogeNoneSetPos2D).
-__attribute__((used)) math::Vec3 g_TogePos;  // FAKE: `used` keeps its stores (see
-// KEEP_STORES)
+// FAKE: `used` keeps its stores (see KEEP_STORES).
+__attribute__((used)) math::Vec3 g_TogePos;
 // The voice the next message speaks with (SetVoice).
 std::string g_Voice = "";
 // The sound a selection window plays when it closes (SettingSelectCloseSE).
@@ -96,7 +96,7 @@ KEEP_STORES static u8 s_SelectCancelPlusMinus;
 KEEP_STORES static u32 s_TogeFlags;
 // Where the next message window goes (IndexSet*: one of the fixed positions).
 KEEP_STORES static s32 s_Index;
-// The coins and Monte (star points) a selection window shows by each choice. Separate variables, as
+// The coins and casino medals (Monte) a selection window shows by each choice. Separate variables, as
 // the game stores each on its own.
 KEEP_STORES static s32 s_SelectCoin0, s_SelectCoin1, s_SelectCoin2, s_SelectCoin3, s_SelectCoin4,
     s_SelectCoin5, s_SelectCoin6, s_SelectCoin7;
@@ -106,7 +106,7 @@ KEEP_STORES static s32 s_SelectMonte0, s_SelectMonte1, s_SelectMonte2, s_SelectM
 namespace msg {
 namespace pm2 {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 MSGCB_TYPE_START = 0;
 const s32 MSGCB_TYPE_END = 1;
 const s32 MSGCB_TYPE_BEFOREKEY = 2;
@@ -407,12 +407,15 @@ static inline __attribute__((always_inline)) void PrintField(const as::string& m
     EndPrint(closed);
 }
 
-/** The same; calls the script function `callbackFunc` as the message closes. */
+/** Shows the message `msg` and waits until it closes; it then calls the script function `callbackFunc`. */
 static void PrintCallback(const as::string& msg, const as::string& callbackFunc) {
     PrintField(msg, &callbackFunc, false, wld::chr::ChrHandle(), nullptr, nullptr);
 }
 
-/** The same with values put into the text. */
+/**
+ * Shows the message `msg` with values put into its text and waits until it closes; it then calls the script
+ * function `callbackFunc`.
+ */
 static void PrintCallbackInsert(const as::string& msg, const as::string& callbackFunc, s32 num, as::Variable insertFirst,
                                 as::Variable insertSecond, as::Variable insertThird, as::Variable insertFourth) {
     s32& toge = as::Context::current()->m_NativeWork2.refInt();
@@ -478,13 +481,16 @@ static void Print(wld::chr::ChrHandle handle, const as::string& msg) {
     EndPrint(closed);
 }
 
-/** The same with the motions for talking and for waiting. */
+/**
+ * Shows the message `msg` as spoken by a character, with the motions `talk` and `stay` for talking and for
+ * waiting.
+ */
 static void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& talk,
                   const as::string& stay) {
     PrintField(msg, nullptr, true, handle, &talk, &stay);
 }
 
-/** The same; calls the script function `callbackFunc` as the message closes. */
+/** Shows the message `msg` as spoken by a character; calls the script function `callbackFunc` as it closes. */
 static void Print(wld::chr::ChrHandle handle, const as::string& msg, const as::string& callbackFunc) {
     PrintField(msg, &callbackFunc, true, handle, nullptr, nullptr);
 }
@@ -494,13 +500,16 @@ static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string&
     Print(wld::chr::ChrHandle(handle), msg);
 }
 
-/** The same with the motions for talking and for waiting. */
+/**
+ * Shows the message `msg` as spoken by the player, with the motions `talk` and `stay` for talking and for
+ * waiting.
+ */
 static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg, const as::string& talk,
                         const as::string& stay) {
     Print(wld::chr::ChrHandle(handle), msg, talk, stay);
 }
 
-/** The same; calls the script function `callbackFunc` as the message closes. */
+/** Shows the message `msg` as spoken by the player; calls the script function `callbackFunc` as it closes. */
 static void PrintPlayer(wld::fld::player::PlayerHandle handle, const as::string& msg,
                         const as::string& callbackFunc) {
     Print(wld::chr::ChrHandle(handle), msg, callbackFunc);
@@ -620,8 +629,8 @@ static void PrintAddInsert(const as::string& msg, s32 num, as::Variable insertFi
 }
 
 /**
- * Gives a selection window the settings the SettingSelect* natives made: the coins and star points each
- * time, the cursor, cancel and close sound on the first call.
+ * Gives a selection window the settings the SettingSelect* natives made: the coins and casino medals
+ * each time, the cursor, cancel and close sound on the first call.
  */
 // FAKE: always_inline: the game has this helper inlined in all Select* callers.
 static inline __attribute__((always_inline)) void TakeSelectSettings(msg::pm2::WindowParam& param) {
@@ -726,7 +735,7 @@ static s32 Select(const as::string& msg) {
     return SelectFilter(msg, true, true, true, true, true, true, true, true);
 }
 
-/** The same with the window at `pos`. */
+/** Lets the player choose one of the answers of `msg`, with the window at `pos`, and gives its index. */
 static s32 Select(const as::string& msg, const math::Vec3& pos) {
     s32 result;
     s32& window = as::Context::current()->m_InheritWork[1].refInt();
@@ -748,7 +757,7 @@ static s32 Select(const as::string& msg, const math::Vec3& pos) {
     return EndSelect(chosen, result);
 }
 
-/** The same with values put into the text. */
+/** Lets the player choose one of the answers of `msg`, with values put into the text, and gives its index. */
 static s32 SelectInsert(const as::string& msg, s32 num, as::Variable insertFirst, as::Variable insertSecond, as::Variable insertThird,
                         as::Variable insertFourth) {
     s32 result;
@@ -915,7 +924,7 @@ static void PrintParty(const as::string& msg) {
     PrintParty(msg, "会話", "静止");
 }
 
-/** The same; calls the script function `callbackFunc` as the message closes. */
+/** Shows the message `msg` as spoken by the partner; calls the script function `callbackFunc` as it closes. */
 static void PrintPartyCallback(const as::string& msg, const as::string& callbackFunc) {
     PrintPartner(msg, &callbackFunc, false, nullptr, nullptr);
 }
@@ -947,7 +956,7 @@ static void PrintAddPartyAuto(const as::string& msg) {
     PrintAdd(PartyMessage(msg, suffix));
 }
 
-/** PrintParty with the partner's own version of the message `msg`. */
+/** Shows the partner's own version of the message `msg`: its label ends in the partner's suffix. */
 static void PrintPartyAuto(const as::string& msg, const as::string& talk, const as::string& stay) {
     const char* text = msg.c_str();
     s32 party = pouch::g_PouchData->followingParty;
@@ -956,7 +965,7 @@ static void PrintPartyAuto(const as::string& msg, const as::string& talk, const 
     PrintParty(as::string(s_PartyMessage), talk, stay);
 }
 
-/** The same with the usual motions. */
+/** Shows the partner's own version of the message `msg`, with his usual motions. */
 static void PrintPartyAuto(const as::string& msg) {
     PrintPartyAuto(msg, "会話", "静止");
 }
@@ -966,12 +975,18 @@ static void PrintExParty(const as::string& msg) {
     PrintPartner(msg, nullptr, true, nullptr, nullptr);
 }
 
-/** The same with the motions for talking and for waiting. */
+/**
+ * Shows the message `msg` as spoken by the extra partner, with the motions `talk` and `stay` for talking and
+ * for waiting.
+ */
 static void PrintExParty(const as::string& msg, const as::string& talk, const as::string& stay) {
     PrintPartner(msg, nullptr, true, &talk, &stay);
 }
 
-/** The same; calls the script function `callbackFunc` as the message closes. */
+/**
+ * Shows the message `msg` as spoken by the extra partner; calls the script function `callbackFunc` as it
+ * closes.
+ */
 static void PrintExPartyCallback(const as::string& msg, const as::string& callbackFunc) {
     PrintPartner(msg, &callbackFunc, true, nullptr, nullptr);
 }
@@ -1338,7 +1353,10 @@ static inline s32& RefBattleIndex(as::Variable& indexVar, as::Variable& windowVa
     return indexVar.m_Value.i;
 }
 
-/** The same for the frame count of the PrintBattle that waits: `frameVar` becomes a float (as refFloat). */
+/**
+ * The frame count of a PrintBattle that waits: `frameVar` becomes a float (as refFloat), and the speaker index
+ * and the window's work are taken again just before its type is set.
+ */
 // FAKE: as RefBattleIndex, with refFloat.
 static inline f32& RefBattleFrame(as::Variable& frameVar, as::Variable& windowVar, s32 index, s64& idx, s32*& window) {
     frameVar.clear();
@@ -1500,7 +1518,9 @@ static void PrintBattle(s32 id, const as::string& msg, f32 waitFrame) {
     PrintBattleCore<false, false, true>(index, label, false, waitFrame);
 }
 
-/** The same with the unit's motions blended into each other. */
+/**
+ * Shows the message `msg` as spoken by the battle unit `id`, with the unit's motions blended into each other.
+ */
 static void PrintBattleAutoBlend(s32 id, const as::string& msg, bool isFirst) {
     s32 index = wld::btl::BattleTransID(as::Context::current(), id);
     const char* label = msg.c_str();

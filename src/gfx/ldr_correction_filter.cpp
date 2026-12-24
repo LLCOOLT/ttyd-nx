@@ -9,6 +9,7 @@
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/texture.h"
+#include "gfx/util/state.h"
 
 namespace gfx {
 
@@ -20,13 +21,13 @@ static_assert(offsetof(LdrCorrectionFilter, m_GradationPos) == 0x708, "");
 namespace {
 
 /**
- * What calc tells the render objects (event 7; the layout of the renderer's events, see SceneObj::drawMain).
+ * What calc tells the render objects (Renderer::EVENT_LDR_CORRECTION; laid out as a SceneDrawEvent).
  */
 struct LdrCorrectionEvent {
     f32 m_Enable = 0.0f;    // 0x00: 1 while the correction is on
     f32 m_Strength = 0.0f;  // 0x04
     f32 pad_08[8] = {};
-    s32 m_Type = 2;         // 0x28
+    s32 m_ParamCount = 2;  // 0x28
     CommandBuffer* m_Buffer = nullptr;  // 0x30
     std::string m_Name;     // 0x38
 
@@ -72,7 +73,7 @@ inline void SetViewportRect(Manager* manager, CommandBuffer& buffer, const math:
 }
 
 LdrCorrectionFilter::LdrCorrectionFilter(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)) {
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_ALPHA)) {
     m_PreHud = m_Manager->findColorBuffer("pre_hud");
     m_CorrectShader = std::make_shared<Shader>("filter", "correct");
     m_CorrectShader->selectProgram();
@@ -88,7 +89,7 @@ LdrCorrectionFilter::~LdrCorrectionFilter() {
 
 /**
  * Follows the screen size, works out m_Strength from m_Level, writes it to the constants and tells the render
- * objects (event 7).
+ * objects (EVENT_LDR_CORRECTION).
  */
 void LdrCorrectionFilter::calc() {
     s32 width = g_Manager->m_Width;
@@ -106,7 +107,7 @@ void LdrCorrectionFilter::calc() {
     }
     // FAKE: the event is copied from a temporary, which dies before the event is sent.
     LdrCorrectionEvent event = LdrCorrectionEvent().setEnable(m_Enable).setStrength(m_Strength);
-    m_Manager->m_Renderer->sendEvent(7, &event);
+    m_Manager->m_Renderer->sendEvent(Renderer::EVENT_LDR_CORRECTION, &event);
 }
 
 /**

@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Binds the constants of gfx::Env2dObj to chosen shapes of a model. */
 class Env2dComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

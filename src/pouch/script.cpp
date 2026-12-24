@@ -1,6 +1,7 @@
-// The pouch script natives and pouch::GswEvent (script type sw::GswEvent).
+// pouch::GswEvent (script type sw::GswEvent): the story's progress, and the table of the story's events.
 
-// FAKE: the switch makes the name searches of snd/fnd/string.h pass their hash by address, as the game's do here.
+// FAKE: the switch makes the name searches of snd/fnd/string_find.h pass their hash by address, as the original's do
+// here.
 #define SND_FND_STRING_FIND_HASH_ESCAPES
 
 #include <stdio.h>
@@ -107,13 +108,13 @@ void GswEvent::set_v(const as::string& v) { SetGswEvent(v.c_str()); }
 /** Moves the story on to the event with the number `no`. */
 void GswEvent::set_no(s32 no) { SetGswEvent(s_GswEventNames[std::max(no, 0)].c_str()); }
 
-/** Sets the story event without the work SetGswEvent does on a change. */
+/** Sets the story event, even back to an earlier one. */
 void GswEvent::set_v_direct(const as::string& v) {
     const char* name = v.c_str();
     strcpy(g_PouchData->gswEvent, name);
 }
 
-/** Sets the story event by its number, without the work SetGswEvent does on a change. */
+/** Sets the story event by its number, even back to an earlier one. */
 void GswEvent::set_no_direct(s32 no) {
     const char* name = s_GswEventNames[std::max(no, 0)].c_str();
     strcpy(g_PouchData->gswEvent, name);

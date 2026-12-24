@@ -41,11 +41,13 @@ static void ResetDrawCache(Manager* manager) {
     renderer->m_DrawCaches[renderer->m_Manager->getDrawThreadIndex()] = {};
 }
 
-/** Sets the render type of the off-screen components of `models` to `type`, leaving those of type 1. */
+/**
+ * Sets the render type of the off-screen components of `models` to `type`, but for RENDER_TYPE_CAPTURE ones.
+ */
 static void SetOffscreenRenderType(const std::vector<ModelObj*>& models, s32 type) {
     for (ModelObj* model : models) {
         OffscreenComponent* component = FindComponent<OffscreenComponent>(model);
-        if (component != nullptr && component->m_RenderType != 1) {
+        if (component != nullptr && component->m_RenderType != OffscreenComponent::RENDER_TYPE_CAPTURE) {
             component->m_RenderType = type;
         }
     }
@@ -156,14 +158,15 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
         util::Collect(models, m_Elements.get(), COLLECT_TYPE_DEFAULT, true);
         s32 maskCount = m_Elements->pickup(
             element::MakeFilter([](const element::Element* e) {
-                bool opaque = (e->m_CollectType & 0x3ff) != 0 && static_cast<u32>(e->m_RenderCategory) <= 0x2a &&
-                              ((0x631083e8015ULL >> e->m_RenderCategory) & 1) != 0;
+                bool opaque = (e->m_CollectType & element::COLLECT_ALL) != 0 &&
+                              static_cast<u32>(e->m_RenderCategory) <= RENDER_CATEGORY_DRAWN_WITH_SCENE_LAST &&
+                              ((RENDER_CATEGORIES_DRAWN_WITH_SCENE >> e->m_RenderCategory) & 1) != 0;
                 const OffscreenComponent* owner = e->m_Owner.get<OffscreenComponent>();
                 if (owner == nullptr) {
                     return false;
                 }
                 s32 renderType = owner->m_RenderType;
-                return opaque && renderType == 0;
+                return opaque && renderType == OffscreenComponent::RENDER_TYPE_ALL;
             }),
             element::MakeCompare(
                 [](const element::Element* a, const element::Element* b) { return a->m_Depth > b->m_Depth; }));
@@ -196,9 +199,9 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
                 BindCamera(buffer, camera);
                 ResetDrawCache(m_Manager);
                 buffer.current().SetDepthStencilState(&m_StencilWrite);
-                SetOffscreenRenderType(maskModels, 2);
+                SetOffscreenRenderType(maskModels, OffscreenComponent::RENDER_TYPE_MASK);
                 m_Elements->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_OFFSCREEN_SHADOW);
-                SetOffscreenRenderType(maskModels, 0);
+                SetOffscreenRenderType(maskModels, OffscreenComponent::RENDER_TYPE_ALL);
                 nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
                 std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
             }
@@ -222,9 +225,9 @@ void MaskedOffscreenRenderer::draw(CommandBuffer& buffer) {
         ResetDrawCache(m_Manager);
         buffer.current().SetDepthStencilState(&m_StencilClear);
         BindCamera(buffer, camera);
-        SetOffscreenRenderType(clearScene->m_Models, 2);
+        SetOffscreenRenderType(clearScene->m_Models, OffscreenComponent::RENDER_TYPE_MASK);
         m_Elements->drawPicked(buffer, element::KEEP_DEPTH_STENCIL, MODEL_SHADER_OFFSCREEN_SHADOW);
-        SetOffscreenRenderType(clearScene->m_Models, 0);
+        SetOffscreenRenderType(clearScene->m_Models, OffscreenComponent::RENDER_TYPE_ALL);
         std::shared_ptr<FrameBuffer>(m_Manager->m_GBuffer)->setRenderTargets(buffer);
     }
 }
@@ -246,7 +249,7 @@ void MaskedOffscreenRenderer::calc() {
         if (camera != nullptr) {
             auto* view = camera->m_View;
             element::Manager* elements = m_Elements.get();
-            elements->m_ViewMode = 1;
+            elements->m_ViewMode = element::Manager::VIEW_MODE_EYE;
             elements->m_Eye = view->m_Eye;
         }
     }

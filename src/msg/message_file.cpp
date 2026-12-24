@@ -1,6 +1,8 @@
-// msg::ProjectFile and msg::MessageFile: the message files of the file system.
+// msg::ProjectFile and msg::MessageFile: the loaded message files; and msg::Manager, which looks texts up in them and
+// keeps the open message windows.
 
 #include "msg/message_file.h"
+#include "msg/tag.h"
 
 #include <algorithm>
 #include <vector>
@@ -19,6 +21,7 @@
 #include "util/split.h"
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
+#include "nn/settings/settings_Language.h"
 #include "wld/res/res.h"
 #include "fs/memory.h"
 #include "script/field.h"
@@ -115,11 +118,7 @@ void Manager::update() {
     }
 }
 
-/** Deletes all messages. */
-/*
- * Defined after update: its lambdas are numbered in file order, and the names of update's sort instantiations
- * hold their numbers.
- */
+/** Deletes all open message windows. */
 void Manager::deleteMessages() {
     while (!m_Messages.empty()) {
         Message& message = m_Messages.back();
@@ -150,7 +149,7 @@ nn::util::Color4u8 Manager::getTextColor(const char* label) {
     nn::util::Color4u8 color;
     s32 index = LMS_GetStyleBaseColorIndex(project, style);
     if (index >= 0) {
-        // FAKE: the LMS colour goes straight into the result.
+        // FAKE: the result's memory is used as the library's colour, as the original does.
         LMS_GetColor(project, index, reinterpret_cast<LMS_Color*>(&color));
     } else {
         color = nn::util::Color4u8::ConstantWhite;
@@ -184,7 +183,7 @@ const UIStyleData* Manager::getStyleData(const char* label) {
         if (elf->m_File != nullptr) {
             data = static_cast<const UIStyleData*>(elf->getSymbol("wld::fld::data::s_UIStyleData"));
             if (data != nullptr && data->name != nullptr) {
-                // FAKE: the offset in bytes, hidden from the compiler: the original steps an offset, not a pointer.
+                // FAKE: a loop over the table that does nothing, written with a byte offset as in the original.
                 s64 off = sizeof(UIStyleData);
                 const char* name;
                 do {
@@ -206,11 +205,8 @@ void* LmsMalloc(size_t size) { return ::operator new(size); }
 /** Frees memory that LmsMalloc gave. */
 void LmsFree(void* ptr) { ::operator delete(ptr); }
 
-/**
- * The size of the text with this label in the first ready file that has it, or of a space. The copies of a
- * label's text have it in place; the other callers call getTextSize.
- */
-// FAKE: always_inline, so that it is inlined at every use, as in the original.
+/** The size in bytes of the text with this label in the first ready file that has it, or `missing`. */
+// FAKE: always_inline: the original has it inlined at each use.
 static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector<Manager::FileEntry>& files,
                                                               const char* label, s32 missing) {
     for (const Manager::FileEntry& entry : files) {
@@ -225,13 +221,13 @@ static inline __attribute__((always_inline)) s32 LabelTextSize(const std::vector
     return missing;
 }
 
-/** The size in bytes of the text called `label`. */
-// FAKE: noinline: the original calls it as a function, and clang would inline it.
+/** The size in bytes of the text called `label`; of a space when no file has it. */
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) s32 Manager::getTextSize(const char* label) {
     return LabelTextSize(m_Files, label, sizeof(char16_t));
 }
 
-/** Loads the messages of the map's slot file. */
+/** Loads the message files of a map, whose names `fileName` lists with commas, in place of the last map's. */
 void Manager::loadMapSlot(const char* fileName) {
     releaseMapSlot();
     std::vector<std::string> names;
@@ -241,30 +237,40 @@ void Manager::loadMapSlot(const char* fileName) {
     }
 }
 
-/** Copies the text called `label` to `out`. `unused` is not read. */
-// FAKE: noinline: the original calls it as a function, and clang would inline it.
-__attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)) u16* out, size_t outSize, const char* label, bool pageBreaks, bool kana,
-                              bool unused) {
+/** Copies the text called `label` into `out` as copyText does. `unused` is not read. */
+// FAKE: noinline: the original calls it as a function.
+__attribute__((noinline)) size_t Manager::copyLabelText(__attribute__((noescape)) u16* out, size_t outSize,
+                                                        const char* label, bool pageBreaks, bool kana, bool unused) {
     const u16* text = getText(label);
     return copyText(out, outSize, text, LabelTextSize(m_Files, label, sizeof(char16_t)), pageBreaks, kana);
 }
 
 namespace {
 
-/**
- * The directory of each language under contents:/msg, by sys::g_Language (the first is used for languages out
- * of range).
- */
+/** A language (nn::settings::Language) and the folder of its message files under contents:/msg. */
 struct LanguageDir {
     s32 language;
     const char* name;
 };
+/** The folder of each language, in the order of sys::g_Language; the first is used for any other language. */
 const LanguageDir s_LanguageDirs[17] = {
-    {0, "JPja"},        {1, "US_English_Final"}, {2, "EU_French"},  {3, "EU_German"},
-    {4, "EU_Italian"},  {5, "EU_Spanish"},       {6, "CNzh"},       {7, "KRko"},
-    {8, "EU_Dutch"},    {9, "EU_English"},       {10, "EU_English"}, {11, "TWzh"},
-    {12, "EU_English"}, {13, "US_French"},       {14, "US_Spanish"}, {15, "CNzh"},
-    {16, "TWzh"},
+    {nn::settings::Language_Japanese, "JPja"},
+    {nn::settings::Language_AmericanEnglish, "US_English_Final"},
+    {nn::settings::Language_French, "EU_French"},
+    {nn::settings::Language_German, "EU_German"},
+    {nn::settings::Language_Italian, "EU_Italian"},
+    {nn::settings::Language_Spanish, "EU_Spanish"},
+    {nn::settings::Language_Chinese, "CNzh"},
+    {nn::settings::Language_Korean, "KRko"},
+    {nn::settings::Language_Dutch, "EU_Dutch"},
+    {nn::settings::Language_Portuguese, "EU_English"},
+    {nn::settings::Language_Russian, "EU_English"},
+    {nn::settings::Language_Taiwanese, "TWzh"},
+    {nn::settings::Language_BritishEnglish, "EU_English"},
+    {nn::settings::Language_CanadianFrench, "US_French"},
+    {nn::settings::Language_LatinAmericanSpanish, "US_Spanish"},
+    {nn::settings::Language_SimplifiedChinese, "CNzh"},
+    {nn::settings::Language_TraditionalChinese, "TWzh"},
 };
 
 /** The folder of the message files in the game's language. */
@@ -279,7 +285,7 @@ const char* GetLanguageDir() {
 
 /** The attributes of a text in the ATR1 block (the record size is the block's second word). */
 struct TextAttr {
-    u32 sortIndex[3];  // 0x00: for most languages, for languages 11 and 16, for 6 and 15
+    u32 sortIndex[3];  // 0x00: for most languages, for traditional and for simplified Chinese
     u8 holder;         // 0x0c: an item of the "holder" list
 };
 
@@ -318,15 +324,21 @@ Manager::Manager() {
     char path[0x100];
     snprintf(path, sizeof(path), "contents:/msg/%s/msg.msbp", GetLanguageDir());
     m_Project = fs::g_Manager->openNow<ProjectFile>(path, &fs::g_Memory);
-    static const char* const s_Files[] = {"glossary", "global", "hint", "hint_enemy", "item", "mail", "luigi", "ui", "kpa", "las", "epilogue", "field_tutorial", "shop", "gor_shop", "tik_shop", "hint_npc", "hint_party", "peach", "stage_global", "gallery", "article_plural"};
+    static const char* const s_Files[] = {
+        "glossary", "global", "hint", "hint_enemy", "item", "mail", "luigi", "ui", "kpa", "las", "epilogue",
+        "field_tutorial", "shop", "gor_shop", "tik_shop", "hint_npc", "hint_party", "peach", "stage_global",
+        "gallery", "article_plural",
+    };
     for (const char* name : s_Files) {
         loadFile(name, 0);
     }
-    // The text step of the languages that print faster.
+    // The letters a frame prints: fewer in the languages whose letters say more.
     static const struct {
         s32 language;
         f32 step;
-    } s_LanguageSteps[] = {{0, 1.5f}, {6, 1.5f}, {7, 1.5f}};
+    } s_LanguageSteps[] = {{nn::settings::Language_Japanese, 1.5f},
+                         {nn::settings::Language_Chinese, 1.5f},
+                         {nn::settings::Language_Korean, 1.5f}};
     f32 step = 2.0f;
     for (s32 i = 0; i < 3; i++) {
         if (s_LanguageSteps[i].language == sys::g_Language) {
@@ -337,7 +349,7 @@ Manager::Manager() {
     m_DefaultStep = step;
 }
 
-/** Opens the message file with this name in `slot`. */
+/** Opens the message file `name` of the game's language, if there is one, in `slot` (0, or 1 for the map's files). */
 void Manager::loadFile(const char* name, s32 slot) {
     char path[0x100];
     snprintf(path, sizeof(path), "contents:/msg/%s/%s.msbt", GetLanguageDir(), name);
@@ -348,7 +360,7 @@ void Manager::loadFile(const char* name, s32 slot) {
     m_Files.push_back(std::make_pair(file, slot));
 }
 
-/** Copies the text with this label as copyCaseText does; 0 without a label. */
+/** Copies the text with this label into `out` as copyCaseText does, and gives its length; 0 without a label. */
 s32 Manager::copyLabelCaseText(u16* out, s32 outSize, const char* label, bool lower, bool upper) {
     if (label == nullptr) {
         return 0;
@@ -364,7 +376,7 @@ namespace {
  * changes together.
  */
 void ChangeFirstCase(u16* text, s32 count, bool toLower) {
-    bool dutch = sys::g_Language == 8;
+    bool dutch = sys::g_Language == nn::settings::Language_Dutch;
     for (s32 i = 0; i < count; i++) {
         u16 c = text[i];
         if (c == LMS_CHAR_TAG) {
@@ -400,8 +412,8 @@ void ChangeFirstCase(u16* text, s32 count, bool toLower) {
 }  // namespace
 
 /**
- * Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then lower- or upper-cases its
- * letters ('IJ' as a pair in Dutch).
+ * Copies the text of `size` bytes into `out` (`outSize` bytes) with its tags, then makes its first letter small
+ * (`lower`) or a capital (`upper`). Gives the number of units copied.
  */
 s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, bool lower, bool upper) {
     s32 outUnits = outSize >> 1;
@@ -443,7 +455,7 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
             }
         }
     }
-    // FAKE: a branch weight just under even keeps the language's address from being formed above the two tests.
+    // FAKE: a branch weight, for the order of the original's code.
     if (__builtin_expect_with_probability(lower && outSize > 1, true, 0.45)) {
         ChangeFirstCase(out, outUnits, true);
     }
@@ -453,7 +465,7 @@ s32 Manager::copyCaseText(u16* out, s32 outSize, const u16* text, size_t size, b
     return count;
 }
 
-/** The sort reading of a letter: the characters that sort as it and its one- or two-unit reading. */
+/** A letter of the sort order: the characters that sort as it, and what is written for them (one or two units). */
 struct SortReading {
     const char16_t* chars;
     const char16_t* reading;
@@ -553,8 +565,9 @@ static void PutSortReading(u16*& dst, const SortReading* table, u16 c) {
 }
 
 /**
- * Copies the text of `size` bytes into `out` (`outSize` bytes), without its tags; with `pageBreaks` a page
- * break becomes two line feeds, with `kana` small kana are replaced.
+ * Copies the text of `size` bytes into `out` (`outSize` bytes) without its tags, and gives its length in units. With
+ * `pageBreaks` the line feeds stay and a page break becomes two of them, else both are left out. With `kana` the text
+ * is written as it is sorted: hiragana as katakana, full-width and accented letters as plain small ones.
  */
 size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size, bool pageBreaks, bool kana) {
     size_t outUnits = outSize / 2 - 1;
@@ -578,8 +591,8 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
             u16 type = src[2];
             src += 3;
             size_t skip = *src / 2;
-            // A page break (group 0, type 4) becomes two line feeds.
-            bool pageBreak = group == 0 && type == 4;
+            // A page break becomes two line feeds.
+            bool pageBreak = group == TAG_GROUP_SYSTEM && type == TAG_PAGE_BREAK;
             bool written = pageBreaks && pageBreak;
             if (written) {
                 *dst++ = u'\n';
@@ -593,19 +606,19 @@ size_t Manager::copyText(u16* out, size_t outSize, const u16* text, size_t size,
             break;
         default:
             if (kana) {
-                // The sort reading: hiragana become katakana, the full-width letters ASCII,
-                // the small tsu the tsu, and the other characters their reading from the
-                // tables.
                 u16 key = c;
-                if (c == 0x3063 || c == 0x30c3) {
-                    key = 0x30c4;
-                } else if (static_cast<u16>(c - 0x3041) < 0x56) {
+                if (c == u'\u3063' || c == u'\u30c3') {
+                    // The small tsu, hiragana or katakana, sorts as the katakana tsu.
+                    key = u'\u30c4';
+                } else if (static_cast<u16>(c - u'\u3041') < 0x56) {
+                    // Hiragana become katakana.
                     *dst++ = c + 0x60;
                     break;
-                } else if (static_cast<u16>(c - 0xff21) < 26) {
+                } else if (static_cast<u16>(c - u'\uff21') < 26) {
+                    // Full-width capitals and small letters become ASCII ones (the 16-bit sum wraps round).
                     *dst++ = c + 0x120;
                     break;
-                } else if (static_cast<u16>(c - 0xff41) < 26) {
+                } else if (static_cast<u16>(c - u'\uff41') < 26) {
                     *dst++ = c + 0x120;
                     break;
                 }
@@ -652,12 +665,12 @@ s32 Manager::getCharNum(const char* label) {
         case u'\n':
             break;
         case LMS_CHAR_TAG: {
-            // A ruby tag (group 0, type 0) counts as its base text.
+            // A ruby tag counts as its base text.
             const u16* params = text + 3;
             size_t size = *params / 2;
             u16 group = text[1];
             u16 type = text[2];
-            bool ruby = group == 0 && type == 0;
+            bool ruby = group == TAG_GROUP_SYSTEM && type == TAG_RUBY;
             if (ruby) {
                 count += text[5] / 2;
             }
@@ -684,6 +697,7 @@ struct VoiceEntry {
     const char* dataName;  // the name in the partner or NPC table
 };
 
+/** The voices, by speaker. */
 const VoiceEntry s_VoiceTable[20] = {
     {"read", "SE_SYS_MSG_Letter", nullptr},
     {"Dossun", "SE_SYS_MSG_DSN", nullptr},
@@ -695,13 +709,13 @@ const VoiceEntry s_VoiceTable[20] = {
     {"Majin_Ship", "SE_SYS_MSG_PMJ_Box_Ship", nullptr},
     {"Mail_Peach", "SE_SYS_MSG_Mail", nullptr},
     {"Poster", "SE_SYS_MSG_TEST", nullptr},
-    {"Christine", nullptr, "\xE3\x82\xAF\xE3\x83\xAA\xE3\x82\xB9\xE3\x83\x81\xE3\x83\xBC\xE3\x83\x8C"},
-    {"Nokotaro", nullptr, "\xE3\x83\x8E\xE3\x82\xB3\xE3\x82\xBF\xE3\x83\xAD\xE3\x82\xA6"},
-    {"Cloud", nullptr, "\xE3\x82\xAF\xE3\x83\xA9\xE3\x82\xA6\xE3\x83\x80"},
-    {"Yoshi", nullptr, "\xE3\x83\x81\xE3\x83\x93\xE3\x83\xA8\xE3\x83\x83\xE3\x82\xB7\xE3\x83\xBC"},
-    {"Vivian", nullptr, "\xE3\x83\x93\xE3\x83\x93\xE3\x82\xA2\xE3\x83\xB3"},
-    {"Barrel", nullptr, "\xE3\x83\x90\xE3\x83\xAC\xE3\x83\xAB"},
-    {"Chuchulina", nullptr, "\xE3\x83\x81\xE3\x83\xA5\xE3\x83\x81\xE3\x83\xA5\xE3\x83\xAA\xE3\x83\xBC\xE3\x83\x8A"},
+    {"Christine", nullptr, "クリスチーヌ"},
+    {"Nokotaro", nullptr, "ノコタロウ"},
+    {"Cloud", nullptr, "クラウダ"},
+    {"Yoshi", nullptr, "チビヨッシー"},
+    {"Vivian", nullptr, "ビビアン"},
+    {"Barrel", nullptr, "バレル"},
+    {"Chuchulina", nullptr, "チュチュリーナ"},
     {"Koopa", "SE_SYS_MSG_KPA", nullptr},
     {"Peach", "SE_SYS_MSG_PCH", nullptr},
     {"System_Aji", "SE_SYS_MSG_System_aji", nullptr},
@@ -710,7 +724,7 @@ const VoiceEntry s_VoiceTable[20] = {
 }  // namespace
 
 /** Who speaks the text called `label` (its "holder" attribute), or null. */
-// FAKE: noinline: PrintPartyHelp (script/msg.cpp) calls it as a function in the original and would inline it.
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
@@ -720,7 +734,7 @@ __attribute__((noinline)) const char* Manager::getHolder(const char* label) {
 }
 
 /** The sound the speaker of the text called `label` talks with, or null. */
-// FAKE: noinline: the original calls it as a function, and clang would inline it.
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     const TextAttr* attr = FindTextAttr(m_Files, label);
     if (attr == nullptr) {
@@ -733,7 +747,7 @@ __attribute__((noinline)) const char* Manager::getVoice(const char* label) {
     s64 i = 0;
     for (; i < 20; i++) {
         if (strcmp(holder, s_VoiceTable[i].holder) == 0) {
-            // FAKE: keeps `i` as a single index into s_VoiceTable after the unrolled strcmp loop.
+            // FAKE: keeps one use of the index below for all rounds of the loop, as in the original.
             FAKE_VALUE(i);
             goto found;
         }
@@ -759,7 +773,7 @@ found:
 }
 
 /** The text's place in a sorted list for the game's language, 0 when no file has the text. */
-// FAKE: noinline: the original calls it as a function, and clang would inline it.
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
     s32 language = sys::g_Language;
     u32 result = 0;
@@ -778,12 +792,12 @@ __attribute__((noinline)) u32 Manager::getSortIndex(const char* label) {
         }
         const TextAttr* attr = AttrOfText(msg, index);
         switch (language) {
-        case 6:
-        case 15:
+        case nn::settings::Language_Chinese:
+        case nn::settings::Language_SimplifiedChinese:
             result = attr->sortIndex[2];
             break;
-        case 11:
-        case 16:
+        case nn::settings::Language_Taiwanese:
+        case nn::settings::Language_TraditionalChinese:
             result = attr->sortIndex[1];
             break;
         default:

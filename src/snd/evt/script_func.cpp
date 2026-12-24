@@ -159,9 +159,10 @@ void ScriptFuncLoop::SetCount(s32 arg) {
     m_Count = m_Script->GetVar(arg);
 }
 
-/** The two operands. */
+/** Sets the left operand. */
 void ScriptFuncIf::SetLhs(s32 lhs) { m_Lhs = lhs; }
 
+/** Sets the right operand. */
 void ScriptFuncIf::SetRhs(s32 rhs) { m_Rhs = rhs; }
 
 /** Jumps back to the start of the loop until it has run the given number of times. */
@@ -193,7 +194,12 @@ void ScriptFuncIf::SetOp(const char* op) {
     }
 }
 
-/** As in the game, ">=" opens the block whatever the result, and ">" and "<" never do. */
+/**
+ * Runs its block if the comparison is true. The end of the block comes back here, and the mark left by PushLoop says
+ * that it has run.
+ */
+// BUG: ">" and "<" leave no mark, so their block runs again as long as the comparison is true; ">=" leaves one even
+// when it does not run its block.
 ScriptFuncBase::Result ScriptFuncIf::Execute(bool first) {
     if (first && m_Script->PopLoop()) {
         return RESULT_NEXT;

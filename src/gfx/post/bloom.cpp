@@ -293,11 +293,11 @@ void Bloom::draw(CommandBuffer& buffer) {
 }
 
 /**
- * Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event
+ * Resizes the blur targets when the screen size changes (EVENT_RESIZE, with the new size). True for that event
  * only.
  */
 bool Bloom::onEvent(s32 event, const void* arg) {
-    if (event == 0) {
+    if (event == Renderer::EVENT_RESIZE) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
         s32 screenWidth = size->x;
         s32 screenHeight = size->y;
@@ -308,7 +308,7 @@ bool Bloom::onEvent(s32 event, const void* arg) {
             m_BlurWorkTargets[i].resize(width, height);
         }
     }
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 /** Writes the frame's constants: the bloom's settings and the blur steps of the four sizes. */
@@ -469,9 +469,9 @@ Bloom::Bloom(Manager& manager)
             info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_CopyBlend, 0xb, 1, 0xf, false);
-    util::InitializeBlendState(&m_BloomBlend, 2, 1, 0xf, false);
-    util::InitializeBlendState(&m_MaskBlend, 5, 1, 0xf, false);
+    util::InitializeBlendState(&m_CopyBlend, util::BLEND_MODE_MAX_COLOR, 1, 0xf, false);
+    util::InitializeBlendState(&m_BloomBlend, util::BLEND_MODE_ADD, 1, 0xf, false);
+    util::InitializeBlendState(&m_MaskBlend, util::BLEND_MODE_SET_BITS, 1, 0xf, false);
     m_PointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
     m_Quality = QUALITY_CHEAP;

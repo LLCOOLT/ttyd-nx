@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::gfx fences, semaphores and the swap chain from the NintendoSDK (NVN build, statically linked
-// into main). Only what gfx::Manager::draw and main use is here; the sizes are the strides of the
+// into the game). Only what gfx::Manager::draw and gfx::Manager::main use is here; the sizes are the strides of the
 // manager's arrays of them.
 
 #include "nn/gfx/gfx_Variation.h"

@@ -47,7 +47,7 @@
 namespace ui {
 namespace hud {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 GOR2EKI = 0;
 const s32 EKI2PIK = 1;
 const s32 PIK2EKI = 2;
@@ -187,7 +187,7 @@ static bool WinCheck() {
     if (ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) {
         return false;
     }
-    if (ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) {
+    if (ui::hud::g_WinWork.openStep != 0 && ui::hud::g_WinWork.openStep < 200) {
         return true;
     }
     return ui::hud::g_WinWork.openRequested;
@@ -436,7 +436,7 @@ static void StatusItemOff_yuu() {
 static void ExplainSetItem(const as::string& itemId) {
     const wld::fld::item::ItemData* item = wld::fld::data::GetItemData(itemId.c_str());
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
-    if (!explain->m_Ending) {
+    if (!explain->m_HeldByMenu) {
         s32 kind = item->kind;
         bool badge = kind >= wld::fld::item::ITEM_KIND_BADGE_JUMP && kind <= wld::fld::item::ITEM_KIND_BADGE_OTHER;
         explain->m_NeedBp = badge ? item->needBp : -1;
@@ -453,7 +453,7 @@ static void ExplainIn() {
     ui::hud::Explain* explain = ui::g_Manager->m_Explain;
     explain->m_InRequested = true;
     explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-    explain->m_Ending = false;
+    explain->m_HeldByMenu = false;
     explain->m_Shown = true;
     as::Context::current()->done();
 }
@@ -476,7 +476,7 @@ static void SkipOn() {
     as::Context::current()->done();
 }
 
-/** Hides that the scene can be skipped. */
+/** Hides the sign that says the scene can be skipped. */
 static void SkipOff() {
     ui::g_Manager->m_Skip->m_Layer.hide();
     as::Context::current()->done();
@@ -514,13 +514,13 @@ static void DestroySkip() {
 
 /** Shows the notice of new mail as a scene needs it. */
 static void StartDemoIncomingMail() {
-    ui::g_Manager->m_MailNotice->m_DemoMode = 1;
+    ui::g_Manager->m_MailNotice->m_DemoMode = ui::hud::INCOMING_DEMO_HOLD;
     as::Context::current()->done();
 }
 
 /** Ends StartDemoIncomingMail. */
 static void EndDemoIncomingMail() {
-    ui::g_Manager->m_MailNotice->m_DemoMode = 0;
+    ui::g_Manager->m_MailNotice->m_DemoMode = ui::hud::INCOMING_DEMO_NONE;
     as::Context::current()->done();
 }
 
@@ -537,7 +537,7 @@ static void OpenCaption() {
     as::Context::current()->done();
 }
 
-/** The same for a scene. */
+/** Shows the caption with the name of the place during a scene. */
 static void OpenCaptionEvent() {
     ui::g_Manager->m_Caption->open(1, 0, true);
     as::Context::current()->done();
@@ -553,7 +553,7 @@ static void SetCaption(const as::string& msgLabel, const as::string& stayMsgLabe
     as::Context::current()->done();
 }
 
-/** The same with one text for both. */
+/** Sets the text of the caption; the same one stays. */
 static void SetCaption(const as::string& msgLabel, bool overwrite, bool openRequest) {
     ui::hud::Caption* caption = ui::g_Manager->m_Caption;
     const char* msg = msgLabel.c_str();
@@ -842,7 +842,7 @@ static void Create(u64& work, const as::string& modelID, bool priority) {
     WaitModel(work);
 }
 
-/** The same, giving the model back. */
+/** Loads a model, waits for it and gives it back. */
 static u64 Create(const as::string& modelID, bool priority) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
@@ -872,8 +872,7 @@ static void CreateToEarlyScene(u64& work, const as::string& modelID) {
 static void CreateToMonitorScene(u64& work, const as::string& modelID) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::Model* model = NewModel();
-        // The monitor's scene (its member still has another name).
-        SetupModel(model, modelID, [] { return static_cast<gfx::SceneObj*>(g_Wld->m_GfxObj->m_MapObj); });
+        SetupModel(model, modelID, [] { return static_cast<gfx::SceneObj*>(g_Wld->m_GfxObj->m_MonitorScene); });
         as::Context::current()->m_NativeWork.refPointer() = model;
     }
     WaitModel(work);
@@ -1805,7 +1804,7 @@ static void OffscreenClip(u64& work, math::Vec3 pos, math::Vec3 scale, bool isCa
     as::Context::current()->done();
 }
 
-/** The same with the two corners of the box. */
+/** Draws only what is in the box between the corners `aabbMin` and `aabbMax`. */
 static void OffscreenClip_AABB(u64& work, math::Vec3 aabbMax, math::Vec3 aabbMin, bool isCalcEveryTime) {
     gfx::OffscreenComponent* part = gfx::FindComponent<gfx::OffscreenComponent>(GetObj(work));
     if (part == nullptr) {

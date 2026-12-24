@@ -2,8 +2,8 @@
 
 // ui::hud::Item (RTTI): the base of every HUD element the HUD manager runs (Caption, Telop, Selector,
 // SelectWindow, ...). The manager keeps its items on an intrusive list (RTTI
-// nn::util::IntrusiveListBaseNode<ui::hud::Item, ui::hud::Item> at 0x8). Its code is in src/ui/hud/status_bar.cpp, the
-// constructor is inlined into every derived one. The virtual slots' names are invented (NAME_PROVENANCE.md).
+// nn::util::IntrusiveListBaseNode<ui::hud::Item, ui::hud::Item> at 0x8). Its code is in src/ui/hud/status_bar.cpp. The
+// virtual functions' names are invented (NAME_PROVENANCE.md).
 
 #include <arm_neon.h>
 

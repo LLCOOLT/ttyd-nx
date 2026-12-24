@@ -26,7 +26,8 @@
 namespace ui {
 namespace hud {
 
-Keyboard::Keyboard(Manager* manager) : Item(manager), m_Node(nullptr), m_Type(0), m_Finished(false), m_Waited(false) {
+Keyboard::Keyboard(Manager* manager)
+    : Item(manager), m_Node(nullptr), m_Type(KEYBOARD_TYPE_KEY_LOCKED), m_Finished(false), m_Waited(false) {
     m_Node = g_SceneNodes->addNode("Keyboard");
     m_Window.setup("Wdw_Common", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
     m_KeyboardLayer.setup("Wdw_Keyboard", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, true);
@@ -104,10 +105,10 @@ std::string Keyboard::getInputWord() {
 
 namespace {
 
-/** Draws `model` in the off-screen pass the name entry renders to. */
+/** Has the layout drawn in the pass of the off-screen picture (0x80) that the name entry shows. */
 inline void SetOffScreen(Layer& layer) {
     layer.m_Model->m_Obj->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
-    layer.m_Model->m_Obj->m_RenderPass = 0x80;
+    layer.m_Model->m_Obj->m_RenderPass = gfx::models::DefaultObj::RENDER_PASS_CAPTURE_UI;
 }
 
 /** Plays an animation of one key, with the sound that belongs to it. */
@@ -126,12 +127,6 @@ __attribute__((always_inline)) inline void PlayKeyAnim(KeyModel* key, const std:
     layer.m_Model->m_Obj->m_AnimSet->play(animName, channel, 0);
 }
 
-/** Actual directions corresponding to bits 0x1, 0x2, 0x4, 0x8 in m_Next / m_DecisionNext / m_EdgeDirs. */
-const u32 KBD_DIR_LEFT = 0x1;
-const u32 KBD_DIR_RIGHT = 0x2;
-const u32 KBD_DIR_UP = 0x4;
-const u32 KBD_DIR_DOWN = 0x8;
-
 /** The position of a layout's locator, the origin without one. */
 inline const nn::util::Vector3f& LocatorPos(gfx::lct::Locator* locator) {
     return locator != nullptr ? static_cast<const nn::util::Vector3f&>(locator->m_WorldPos)
@@ -141,13 +136,13 @@ inline const nn::util::Vector3f& LocatorPos(gfx::lct::Locator* locator) {
 /** The key `key` leads to in direction `dir`, or null for no direction. */
 inline KeyModel** NextKey(KeyModel* key, u32 dir) {
     switch (dir) {
-    case KEY_DIR_UP:
-        return &key->m_Next[0];
-    case KEY_DIR_DOWN:
-        return &key->m_Next[1];
     case KEY_DIR_LEFT:
-        return &key->m_Next[2];
+        return &key->m_Next[0];
     case KEY_DIR_RIGHT:
+        return &key->m_Next[1];
+    case KEY_DIR_UP:
+        return &key->m_Next[2];
+    case KEY_DIR_DOWN:
         return &key->m_Next[3];
     }
     return nullptr;
@@ -177,7 +172,8 @@ void Keyboard::setupToOffScreen() {
     if (m_KeyboardLayer.isLoaded()) {
         m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_DisplayType =
             gfx::models::DefaultObj::DISPLAY_TYPE_LAYER;
-        m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_RenderPass = 0x80;
+        m_KeyboardLayer.getPartModel("Lct_Btn_Decision")->m_Obj->m_RenderPass =
+            gfx::models::DefaultObj::RENDER_PASS_CAPTURE_UI;
     }
     if (m_Cursor.isLoaded()) {
         SetOffScreen(m_Cursor);
@@ -215,7 +211,7 @@ bool Keyboard::prepare() {
     return true;
 }
 
-/** Step 0: makes a key for every character of the message "Keyboard_Btn_Word". */
+/** Makes a key for every character of the message "Keyboard_Btn_Word". */
 void Keyboard::setupKeys() {
     const u16* text = msg::g_Manager->getText("Keyboard_Btn_Word");
     s32 remaining = msg::g_Manager->getTextSize("Keyboard_Btn_Word") / 2;
@@ -228,14 +224,14 @@ void Keyboard::setupKeys() {
             reader.Set(text);
             for (;;) {
                 s32 c = reader.Next();
-                if (c == 0xe) {
+                if (c == LMS_CHAR_TAG) {
                     reader.Next();
                     reader.Next();
                     u32 tagSize = reader.Next();
                     for (u32 n = tagSize / 2; n != 0; n--) {
                         reader.Next();
                     }
-                } else if (c == 0xf) {
+                } else if (c == LMS_CHAR_TAG_END) {
                     reader.Next();
                     reader.Next();
                 } else {
@@ -271,21 +267,22 @@ void Keyboard::setupKeys() {
         text = next;
         remaining -= len;
     }
-    u16 defaultChar = 0x70;
+    // The letter stolen in chapter 4: p, or a character of the name in question in the languages without it.
+    u16 defaultChar = u'p';
     switch (sys::g_Language) {
     case nn::settings::Language_Japanese:
-        defaultChar = 0x30f3;
+        defaultChar = 0x30f3;  // katakana n
         break;
     case nn::settings::Language_Chinese:
     case nn::settings::Language_SimplifiedChinese:
-        defaultChar = 0x84dd;
+        defaultChar = 0x84dd;  // blue
         break;
     case nn::settings::Language_Korean:
-        defaultChar = 0xd3a0;
+        defaultChar = 0xd3a0;  // pel
         break;
     case nn::settings::Language_Taiwanese:
     case nn::settings::Language_TraditionalChinese:
-        defaultChar = 0x85cd;
+        defaultChar = 0x85cd;  // blue
         break;
     default:
         break;
@@ -299,9 +296,9 @@ void Keyboard::setupKeys() {
     m_State++;
 }
 
-/** Step 2: places the keys, plays their first animation and links each to its neighbours. */
+/** Places the keys, plays their first animation and links each to its neighbours. */
 void Keyboard::setupLayout() {
-    if (m_Type == 2) {
+    if (m_Type == KEYBOARD_TYPE_OTHER) {
         m_KeyboardLayer.setText("Txt_Title", "msg_nameent_4");
         m_KeyboardLayer.setText("Txt_Confirmation", "msg_nameent_ok_01");
     } else {
@@ -337,10 +334,10 @@ void Keyboard::setupLayout() {
                                         stepY * static_cast<f32>(row), 0.0f) -
                              math::Vec3(base1);
             m_KeyboardLayer.attach("Lct_Btn_Word_1_1", &key->m_Layer, pos);
-            if (m_Type == 0 && key->m_IsDefault) {
+            if (m_Type == KEYBOARD_TYPE_KEY_LOCKED && key->m_IsDefault) {
                 key->playAnim("Unit_Keyboard_Lock");
             }
-            if (m_Type == 1) {
+            if (m_Type == KEYBOARD_TYPE_KEY_REGAINED) {
                 if (key->m_IsDefault) {
                     PlayKeyAnim(key, "Unit_Keyboard_Type_Regain", 1);
                 } else {
@@ -360,7 +357,7 @@ void Keyboard::setupLayout() {
         s32 lastRow = static_cast<s32>(m_KeyModels.back()->m_Row);
         for (u64 i = 0; m_KeyModels.size() > i; i++) {
             KeyModel* key = m_KeyModels[i];
-            if (m_Type == 0 && key->m_IsDefault) {
+            if (m_Type == KEYBOARD_TYPE_KEY_LOCKED && key->m_IsDefault) {
                 continue;
             }
             s32 col = static_cast<s32>(key->m_Column);
@@ -368,10 +365,10 @@ void Keyboard::setupLayout() {
             KeyModel* down = nullptr;
             KeyModel* right = nullptr;
             // FAKE: `offset` always equals `k`: the original keeps two counters in this loop.
-        u64 offset = 0;
+            u64 offset = 0;
             for (u64 k = 0; k < m_KeyModels.size(); k++, offset++) {
                 KeyModel* other = m_KeyModels[static_cast<u32>(i + 1 + offset) % m_KeyModels.size()];
-                if (m_Type == 0 && other->m_IsDefault) {
+                if (m_Type == KEYBOARD_TYPE_KEY_LOCKED && other->m_IsDefault) {
                     continue;
                 }
                 s32 otherCol = static_cast<s32>(other->m_Column);
@@ -402,7 +399,7 @@ void Keyboard::setupLayout() {
         KeyModel* decDown = nullptr;
         for (; i < m_KeyModels.size(); i++) {
             KeyModel* key = m_KeyModels[i];
-            if (m_Type == 0 && key->m_IsDefault) {
+            if (m_Type == KEYBOARD_TYPE_KEY_LOCKED && key->m_IsDefault) {
                 continue;
             }
             s32 col = static_cast<s32>(key->m_Column);
@@ -411,7 +408,7 @@ void Keyboard::setupLayout() {
                 KeyModel* left = key->m_Next[0];
                 s32 leftCol = static_cast<s32>(left->m_Column);
                 if (leftCol >= col) {
-                    key->m_EdgeDirs |= KBD_DIR_LEFT;
+                    key->m_EdgeDirs |= KEY_DIR_LEFT;
                     if (decLeft == nullptr) {
                         decLeft = left;
                         bestLeftCol = leftCol;
@@ -423,7 +420,7 @@ void Keyboard::setupLayout() {
                 KeyModel* right = key->m_Next[1];
                 s32 rightCol = static_cast<s32>(right->m_Column);
                 if (rightCol <= col) {
-                    key->m_EdgeDirs |= KBD_DIR_RIGHT;
+                    key->m_EdgeDirs |= KEY_DIR_RIGHT;
                     if (decRight == nullptr) {
                         decRight = right;
                         bestRightCol = rightCol;
@@ -438,7 +435,7 @@ void Keyboard::setupLayout() {
                 KeyModel* up = key->m_Next[2];
                 s32 upRow = static_cast<s32>(up->m_Row);
                 if (upRow >= row) {
-                    key->m_EdgeDirs |= KBD_DIR_UP;
+                    key->m_EdgeDirs |= KEY_DIR_UP;
                     if (decUp == nullptr) {
                         decUp = up;
                         bestUpRow = upRow;
@@ -450,7 +447,7 @@ void Keyboard::setupLayout() {
                 KeyModel* down = key->m_Next[3];
                 s32 downRow = static_cast<s32>(down->m_Row);
                 if (downRow <= row) {
-                    key->m_EdgeDirs |= KBD_DIR_DOWN;
+                    key->m_EdgeDirs |= KEY_DIR_DOWN;
                     if (decDown == nullptr) {
                         decDown = down;
                         bestDownRow = downRow;
@@ -473,20 +470,20 @@ void Keyboard::setupLayout() {
 /** Runs the step m_State is at. */
 void Keyboard::updateStep() {
     switch (m_State) {
-    case 0:
+    case KEYBOARD_STATE_MAKE_KEYS:
         setupKeys();
         break;
-    case 1:
+    case KEYBOARD_STATE_LOAD:
         if (!prepare()) {
             break;
         }
         m_State++;
         break;
-    case 2:
+    case KEYBOARD_STATE_LAYOUT:
         setupLayout();
         break;
-    case 3: {
-        m_State = 4;
+    case KEYBOARD_STATE_START: {
+        m_State = KEYBOARD_STATE_INPUT;
         // The finger cursor points at the key under the cursor.
         gfx::lct::Locator* locator = m_CursorKey->m_Layer.findLocator("Lct_C_");
         if (m_Cursor.m_Model != nullptr) {
@@ -494,7 +491,7 @@ void Keyboard::updateStep() {
         }
         break;
     }
-    case 4: {
+    case KEYBOARD_STATE_INPUT: {
         if (IsAnimPlaying(m_KeyboardLayer, 1) || !m_Waited) {
             break;
         }
@@ -512,38 +509,38 @@ void Keyboard::updateStep() {
                 if (decisionDir == dir) {
                     // On through the edge, to the key past the one it left.
                     switch (dir) {
-                    case KEY_DIR_UP:
+                    case KEY_DIR_LEFT:
                         m_CursorKey = m_CursorKey->m_Next[0];
                         break;
-                    case KEY_DIR_DOWN:
+                    case KEY_DIR_RIGHT:
                         m_CursorKey = m_CursorKey->m_Next[1];
                         break;
-                    case KEY_DIR_LEFT:
+                    case KEY_DIR_UP:
                         m_CursorKey = m_CursorKey->m_Next[2];
                         break;
-                    case KEY_DIR_RIGHT:
+                    case KEY_DIR_DOWN:
                         m_CursorKey = m_CursorKey->m_Next[3];
                         break;
                     }
                     m_CursorKey->playAnim("Unit_Keyboard_Select");
-                } else if ((decisionDir | dir) == (KEY_DIR_LEFT | KEY_DIR_RIGHT) ||
-                           (decisionDir | dir) == (KEY_DIR_UP | KEY_DIR_DOWN)) {
+                } else if ((decisionDir | dir) == (KEY_DIR_UP | KEY_DIR_DOWN) ||
+                           (decisionDir | dir) == (KEY_DIR_LEFT | KEY_DIR_RIGHT)) {
                     // Back the way it came: the key it left.
                     m_CursorKey->playAnim("Unit_Keyboard_Select");
                 } else {
                     // Sideways: to the key the button leads to that way, staying when there is none.
                     KeyModel* key = nullptr;
                     switch (dir) {
-                    case KEY_DIR_UP:
+                    case KEY_DIR_LEFT:
                         key = m_DecisionNext[0];
                         break;
-                    case KEY_DIR_DOWN:
+                    case KEY_DIR_RIGHT:
                         key = m_DecisionNext[1];
                         break;
-                    case KEY_DIR_LEFT:
+                    case KEY_DIR_UP:
                         key = m_DecisionNext[2];
                         break;
-                    case KEY_DIR_RIGHT:
+                    case KEY_DIR_DOWN:
                         key = m_DecisionNext[3];
                         break;
                     }
@@ -574,19 +571,19 @@ void Keyboard::updateStep() {
         u32 trigger = hid::g_Manager->m_PadTrigger;
         if ((trigger & (hid::PAD_RIGHT | hid::PAD_LS_RIGHT)) ||
             (hid::g_Manager->m_PadRepeat & (hid::PAD_RIGHT | hid::PAD_LS_RIGHT))) {
-            moveCursor(KBD_DIR_RIGHT);
+            moveCursor(KEY_DIR_RIGHT);
         } else if ((trigger & (hid::PAD_LEFT | hid::PAD_LS_LEFT)) ||
                    (hid::g_Manager->m_PadRepeat & hid::PAD_LEFT) ||
                    (hid::g_Manager->m_PadRepeat & hid::PAD_LS_LEFT)) {
-            moveCursor(KBD_DIR_LEFT);
+            moveCursor(KEY_DIR_LEFT);
         } else if ((trigger & (hid::PAD_DOWN | hid::PAD_LS_DOWN)) ||
                    (hid::g_Manager->m_PadRepeat & hid::PAD_DOWN) ||
                    (hid::g_Manager->m_PadRepeat & hid::PAD_LS_DOWN)) {
-            moveCursor(KBD_DIR_DOWN);
+            moveCursor(KEY_DIR_DOWN);
         } else if ((trigger & (hid::PAD_UP | hid::PAD_LS_UP)) ||
                    (hid::g_Manager->m_PadRepeat & hid::PAD_UP) ||
                    (hid::g_Manager->m_PadRepeat & hid::PAD_LS_UP)) {
-            moveCursor(KBD_DIR_UP);
+            moveCursor(KEY_DIR_UP);
         } else if (trigger & hid::PAD_A) {
             if (m_DecisionDir != 0) {
                 m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Push", 0, true, false,
@@ -597,8 +594,7 @@ void Keyboard::updateStep() {
                 if (UI* ui = m_KeyboardLayer.findUI("Txt_InputSentence")) {
                     msg::TextWriter* writer = ui->m_TextPane.get()->m_Writer.get();
                     u16 space = u' ';
-                    // The original has three lambdas between moveCursor and KeyModel::setup's (by their numbers);
-                    // which code they hold is a guess.
+                    // Guess: which code the three lambdas here hold; the original has three.
                     auto countTrailing = [this] {
                         s32 count = 0;
                         for (KeyModel* key : m_Keys) {
@@ -654,12 +650,12 @@ void Keyboard::updateStep() {
                     locator->m_IsEnabled = true;
                 }
                 locator->m_IsVisible = false;
-                m_State = 5;
+                m_State = KEYBOARD_STATE_CONFIRM;
                 break;
             }
             PlayKeyAnim(m_CursorKey, "Unit_Keyboard_Push", 0);
             if (m_InputPos >= 7) {
-                m_DecisionDir = KBD_DIR_LEFT | KBD_DIR_RIGHT | KBD_DIR_UP | KBD_DIR_DOWN;
+                m_DecisionDir = KEY_DIR_LEFT | KEY_DIR_RIGHT | KEY_DIR_UP | KEY_DIR_DOWN;
                 moved = true;
                 m_KeyboardLayer.playPartAnim("Lct_Btn_Decision", "Btn_Common_Keyboard_Select", 0, true, false,
                                              false);
@@ -692,17 +688,20 @@ void Keyboard::updateStep() {
                 m_Keys.at(m_InputPos) = nullptr;
                 snd::se::Play("", "SE_SYS_Keyboard_Delete", snd::Fade(0.0f), 0.0f, 1.0f);
             } else {
-                snd::se::Play("", m_InputPos < 1 ? "SE_SYS_Keyboard_Back_Cancel" : "SE_SYS_Keyboard_Back", snd::Fade(0.0f), 0.0f, 1.0f);
+                snd::se::Play("", m_InputPos < 1 ? "SE_SYS_Keyboard_Back_Cancel" : "SE_SYS_Keyboard_Back",
+                              snd::Fade(0.0f), 0.0f, 1.0f);
             }
             m_InputPos = m_InputPos > 0 ? m_InputPos - 1 : 0;
         } else if (trigger & hid::PAD_L) {
             s32 nextPos = prevInputPos > 0 ? prevInputPos - 1 : 0;
             m_InputPos = nextPos;
-            snd::se::Play("", prevInputPos == nextPos ? "SE_SYS_Keyboard_Back_Cancel" : "SE_SYS_Keyboard_Back", snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::Play("", prevInputPos == nextPos ? "SE_SYS_Keyboard_Back_Cancel" : "SE_SYS_Keyboard_Back",
+                          snd::Fade(0.0f), 0.0f, 1.0f);
         } else if (trigger & hid::PAD_R) {
             s32 nextPos = prevInputPos >= 7 ? 7 : prevInputPos + 1;
             m_InputPos = nextPos;
-            snd::se::Play("", prevInputPos == nextPos ? "SE_SYS_Keyboard_Back_Cancel" : "SE_SYS_Keyboard_Back", snd::Fade(0.0f), 0.0f, 1.0f);
+            snd::se::Play("", prevInputPos == nextPos ? "SE_SYS_Keyboard_Back_Cancel" : "SE_SYS_Keyboard_Back",
+                          snd::Fade(0.0f), 0.0f, 1.0f);
         }
         if (moved) {
             math::Vec3 pos = LocatorPos(m_CursorKey->m_Layer.findLocator("Lct_C_"));
@@ -722,7 +721,7 @@ void Keyboard::updateStep() {
         }
         break;
     }
-    case 5: {
+    case KEYBOARD_STATE_CONFIRM: {
         if (IsAnimPlaying(m_KeyboardLayer, 1)) {
             break;
         }
@@ -745,13 +744,13 @@ void Keyboard::updateStep() {
                 }
                 locator->m_IsVisible = true;
             }
-            m_State = 4;
+            m_State = KEYBOARD_STATE_INPUT;
         }
         break;
     }
-    case 6:
+    case KEYBOARD_STATE_FINISH:
         m_Finished = true;
-        m_State = 7;
+        m_State = KEYBOARD_STATE_END;
         break;
     default:
         break;
@@ -760,9 +759,7 @@ void Keyboard::updateStep() {
 
 namespace {
 
-/**
- * Prints `length` units of `text` on the text locator `node` of `layer`'s model, from the writer's origin.
- */
+/** Prints the character of `key` on the text locator `node` of `layer`'s model. */
 inline void PrintKeyText(Layer* layer, const char* node, const KeyModel* key) {
     UI* ui = layer->findUI(node);
     if (ui == nullptr) {

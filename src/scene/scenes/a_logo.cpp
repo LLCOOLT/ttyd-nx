@@ -1,3 +1,6 @@
+// scene::scenes::A_Logo: shows the Nintendo and the Intelligent Systems logo while the common data loads, then goes on
+// to the title or to its demo.
+
 #include "scene/scenes/a_logo.h"
 
 #include <algorithm>
@@ -73,8 +76,7 @@ gfx::models::DefaultObj* CreateLogo(gfx::models::DefaultObj::CreateArg& arg, gfx
  * is still building.
  */
 inline bool EndThreadBuild() {
-    // Kept (possibly original): __builtin_expect: the skip step then calls the fade functions and the other steps
-    // have copies of them.
+    // Kept (possibly original): __builtin_expect: a hint that the build is mostly still running here.
     if (__builtin_expect(as::g_Manager->m_ThreadBuild, 1)) {
         if (__builtin_expect(as::g_Manager->m_Building, 1)) {
             return false;
@@ -84,10 +86,11 @@ inline bool EndThreadBuild() {
     return true;
 }
 
-/** The frame step and the clock of the game timer. */
+/** The length of this frame in the game's time, in frames. */
 inline f32 FrameRate() {
     return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
 }
+/** The game's time so far, in system ticks. */
 inline s64 TotalTicks() {
     return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_TotalTicks;
 }
@@ -134,8 +137,8 @@ A_Logo::A_Logo(Manager* manager)
         std::shared_ptr<gfx::FrameBuffer> frameBuffer = gfx::g_Manager->m_SceneFrameBuffer;
         scene->m_FrameBuffer = frameBuffer;
     }
-    m_Scene->m_CollectMask = 0x3ff;
-    m_Scene->m_Pass = 10;
+    m_Scene->m_CollectMask = gfx::element::COLLECT_ALL;
+    m_Scene->m_Pass = gfx::COLLECT_TYPE_UNSORTED;
     gfx::element::Manager* elementManager = m_Scene->m_ElementManager.get();
     elementManager->m_DepthTest = false;
     for (s32 i = 0; i < 3; i++) {
@@ -162,7 +165,10 @@ Scene* A_Logo::Create(Manager* manager, const char* name) {
     return sys::proc::g_Manager->CreateChild<A_Logo>(name, 0x32, manager);
 }
 
-/** Steps the logos. */
+/**
+ * Shows one logo after the other and loads the common data between them, then waits for it and for the sounds. Once a
+ * game has been saved, a button skips to the title.
+ */
 bool A_Logo::exec() {
     // Once the save system's tasks are idle, preload the first map's files: the title demo's
     // when the save's event is not the start ("STG0_00").
@@ -312,6 +318,7 @@ bool A_Logo::exec() {
     return false;
 }
 
+/** Frees the logos and their files. */
 A_Logo::~A_Logo() {
     for (s32 i = 0; i < LOGO_COUNT; i++) {
         if (m_Logos[i] != nullptr) {

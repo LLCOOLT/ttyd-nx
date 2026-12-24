@@ -37,6 +37,7 @@ void UnregisterTextureView(nn::gfx::DescriptorSlot* slot, const nn::gfx::TTextur
 
 }  // namespace
 
+/** Gives the textures' slots back and takes the font apart. */
 BitmapFontFile::~BitmapFontFile() {
     if (getData() != nullptr && isFlag(fs::File::FLAG_REGISTERED)) {
         nn::gfx::TDevice<nn::gfx::DefaultApi>* device = gfx::g_Manager->getDevice();
@@ -65,14 +66,15 @@ bool BitmapFontFile::_needsSetup() { return true; }
 /** Sets the baseline of the font. */
 void BitmapFontFile::setBaselinePos(s32 value) { m_Font.m_BaselinePos = value; }
 
+/** The font in the file. */
 nn::font::Font* BitmapFontFile::getFont() { return &m_Font; }
 
-/** Fills in the glyph of the character `code`. */
-void BitmapFontFile::getGlyph(s32 code, void* glyph, void* info) {
-    static_cast<nn::font::ResFont*>(getFont())->GetGlyphInfo(code, glyph, info);
+/** Limits the font to `count` ranges of characters, from `first[i]` to `last[i]`. */
+void BitmapFontFile::setCodeRange(s32 count, void* first, void* last) {
+    static_cast<nn::font::ResFont*>(getFont())->SetCharacterCodeRange(count, first, last);
 }
 
-/** A bitmap font has every character at hand. */
+/** Nothing to prepare: a bitmap font has the pictures of all its characters. */
 void BitmapFontFile::registerText(const char* text, s32 length) {}
 
 /** The baseline that was set, or the font's own. */

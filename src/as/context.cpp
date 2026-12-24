@@ -1,4 +1,5 @@
-// The script manager (as::Manager), its handle table entries (as::HandlePtr) and its globals.
+// The script manager (as::Manager): it loads and builds the scripts, runs their contexts every frame and registers
+// the script API with the AngelScript engine.
 
 #include "as/context.h"
 
@@ -64,13 +65,14 @@ static void MessageCallback(const asSMessageInfo* msg) {
     }
 }
 
+/** Shuts AngelScript down. */
 Manager::~Manager() {
     finalize();
     g_ManagerExists = false;
 }
 
 /** The loaded script named `name`; an empty handle when there is none. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) ScriptHandle Manager::findScript(const char* name) {
     if (name != nullptr && name[0] != '\0') {
         m_ScriptMutex.Lock();
@@ -86,7 +88,7 @@ __attribute__((noinline)) ScriptHandle Manager::findScript(const char* name) {
 }
 
 /** The loaded script whose file is `path`. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) ScriptHandle Manager::findScriptByPath(const char* path) {
     if (path != nullptr && path[0] != '\0') {
         m_ScriptMutex.Lock();
@@ -111,7 +113,7 @@ void Manager::setGlobalSearch(const ScriptHandle& script, bool global) {
     setGlobalSearch(script.get(), global);
 }
 
-/** The same for `script` itself; scripts not marked with m_SearchChanged are left alone. */
+/** Lets the scripts find or not find the names of `script`. Only scripts marked with m_SearchChanged are changed. */
 void Manager::setGlobalSearch(Script* script, bool global) {
     if (script == nullptr || !script->m_SearchChanged) {
         return;
@@ -146,7 +148,7 @@ inline void Manager::waitForBuilds() {
     }
 }
 
-/** AngelScript's configuration groups, used once no script is being built. */
+/** Starts the group of registrations `name` in the script engine, once no script is being built. */
 void Manager::beginConfigGroup(const char* name) {
     waitForBuilds();
     m_EngineMutex.Lock();
@@ -253,9 +255,7 @@ end:
     return result;
 }
 
-/**
- * One frame of the scripts: runs every running context, then the late ones and the clean-up.
- */
+/** One frame of the scripts on the calling thread: loads what is ready and runs every context but the late ones. */
 void Manager::update() {
     g_FrameBuildCount = 0;
     m_ScriptMutex.Lock();
@@ -304,7 +304,7 @@ void Manager::update() {
  * Manager::dispatch with the addresses of the three executers taken before the loop: hands `context` to one that
  * runs nothing; false if all are busy.
  */
-// FAKE: the addresses are taken up front only to choose their registers.
+// FAKE: a copy that takes the addresses as arguments, so that they are computed only once, before the loop.
 static inline bool DispatchTo(Executer** e0, Executer** e1, Executer** e2, Context* context) {
     Executer** slots[EXECUTER_COUNT] = {e0, e1, e2};
     for (s32 i = EXECUTER_COUNT - 1; i >= 0; i--) {
@@ -320,7 +320,10 @@ static inline bool DispatchTo(Executer** e0, Executer** e1, Executer** e2, Conte
 static inline bool IsExecutingIn(Executer** e0, Executer** e1, Executer** e2) {
     return (*e0)->m_Context != nullptr || (*e1)->m_Context != nullptr || (*e2)->m_Context != nullptr;
 }
-/** The same frame with the contexts flagged FLAG_MULTI_THREAD handed to the executer threads. */
+/**
+ * The frame task of the scripts ("g_AS->main"): as update, with the contexts flagged FLAG_MULTI_THREAD handed to the
+ * executer threads, and a step of the garbage collection at the end.
+ */
 void Manager::updateThreaded() {
     g_FrameBuildCount = 0;
     g_UpdateCount++;
@@ -405,7 +408,10 @@ void Manager::updateThreaded() {
     m_ScriptMutex.Unlock();
 }
 
-/** The late pass of the frame: runs the contexts with FLAG_LATE that have not run yet. */
+/**
+ * The late pass of the frame on the calling thread: runs the contexts with FLAG_LATE that have not run yet, then
+ * frees the ended contexts and the scripts nothing uses.
+ */
 void Manager::updateEnd() {
     for (s32 i = 0; i < PRIORITY_COUNT; i++) {
         m_ScriptMutex.Lock();
@@ -704,10 +710,7 @@ void Manager::destroyScript(Script* script) {
     m_ScriptMutex.Unlock();
 }
 
-/**
- * Runs the context `handle` names if it is running, then the contexts that took over from one that
- * ended; the other forms also read the function's return value.
- */
+/** Runs the context `handle` names if it is running, then the contexts that took over from one that ended. */
 void Manager::executeContext(const ContextHandle& handle) {
     Context* context = handle.operator->();
     if (context->m_State == Context::STATE_RUNNING) {
@@ -723,7 +726,7 @@ ContextHandle Manager::findContext(const char* name) {
             m_ScriptMutex.Lock();
             for (Context* context = m_ContextLists[i]; context != nullptr;
                  context = context->m_Next) {
-                // FAKE: only chooses the register of `name`; no code.
+                // FAKE: an empty asm without effect, which marks `name` as changed in the loop.
                 FAKE_VALUE(name);
                 if (context->m_HandleIndex != HandlePtr::INVALID_INDEX &&
                     g_HandleTable[context->m_HandleIndex].ptr == context &&
@@ -740,9 +743,8 @@ ContextHandle Manager::findContext(const char* name) {
 }
 
 /**
- * Stops a running context, it and the contexts it started, or only the contexts it started. `runExit`
- * lets the context's exit function run if it has one. Stopping a context also stops the contexts it
- * started with run_brother, and hands the ones it started with run to its own parent.
+ * Stops a running context. `runExit` lets the context's exit function run if it has one. The contexts it started with
+ * run_brother stop too; those it started with run go on, with its own parent as theirs.
  */
 void Manager::stopContext(const ContextHandle& handle, bool runExit) {
     Context* context = handle.get();
@@ -792,8 +794,8 @@ void Manager::stopContext(const ContextHandle& handle, bool runExit) {
 }
 
 /**
- * The function `decl` of `script`, looked up first in `caller` (the script of the context that asks)
- * when it is given.
+ * The function `decl` of `script`, looked up first in `caller` (the script of the context that asks) when it is
+ * given, and at last in the scripts it imports, unless `global` is set. Null when there is none.
  */
 asIScriptFunction* Manager::findFunction(Script* script, const char* decl, Script* caller,
                                          bool global) {
@@ -838,7 +840,9 @@ asIScriptFunction* Manager::findFunction(Script* script, const char* decl, Scrip
 static void PrintError(std::string) {}
 
 /**
- * Makes a context for the function `decl` of `script`, or of a script every other one can search. The
+ * Makes a context named `name` (its address is appended) for the function `decl` of `script`, or of a script every
+ * other one can search, and puts it in the list `priority`. `runCtrl` says which run control bits hold it; bit 0 of
+ * `flags` makes it a late context (FLAG_LATE), and bit 1 keeps it on the main thread (no FLAG_MULTI_THREAD). The
  * handle is empty when there is no such function.
  */
 ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
@@ -888,7 +892,8 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
             slot = owner->m_HandleIndex;
             if (slot != HandlePtr::INVALID_INDEX) {
                 entry = g_HandleTable + slot;
-                FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
+                // FAKE: the entry pointer stays a value of its own (see above).
+                FAKE_VALUE(entry);
                 if (entry->ptr == owner) {
                     goto found;
                 }
@@ -899,7 +904,8 @@ ContextHandle Manager::createContext(const char* name, const ScriptHandle& scrip
         goto done;
     found: {
         u64 offset = slot * sizeof(HandleEntry);
-        FAKE_VALUE(offset);  // FAKE: both serial reads share one offset (see above)
+        // FAKE: both serial reads share one offset (see above).
+        FAKE_VALUE(offset);
         const u64* serial =
             reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
         u64 value = *serial;
@@ -951,7 +957,7 @@ static inline Context* GetWithSerial(const ContextHandle& handle, u64 serial) {
     return entry.serial == serial ? context : nullptr;
 }
 
-/** The exit function runs with the characters and the work of the context. */
+/** Gives the exit function's context `handle` the characters and the work variables of `context`. */
 static inline void InheritExitWork(ContextHandle& handle, Context* context) {
     Context* exit = handle.operator->();
     exit->m_Gmap = context->m_Gmap;
@@ -969,7 +975,7 @@ static inline void InheritExitWork(ContextHandle& handle, Context* context) {
     }
 }
 
-/** Runs the function exit() set for `context`. */
+/** Runs the function exit() set for `context` to its end, in a context of its own. */
 void Manager::runExitFunction(Context* context) {
     if (!(context->m_Flags & Context::FLAG_EXIT)) {
         return;
@@ -979,8 +985,8 @@ void Manager::runExitFunction(Context* context) {
     // FAKE: a compare without effect: it passes the handle's address on, so that the handle is read again later.
     (void)(handle == handle);
     InheritExitWork(handle, context);
-    u64 serial = handle.m_Serial;  // FAKE: the serial is read once for two lookups (see
-    // GetWithSerial)
+    // FAKE: the serial is read once for two lookups (see GetWithSerial).
+    u64 serial = handle.m_Serial;
     for (u32 i = 0; i < sizeof(context->m_ExitData); i++) {
         GetWithSerial(handle, serial)->m_ExitData[i] = context->m_ExitData[i];
     }
@@ -1035,10 +1041,7 @@ void Manager::stopContextTree(const ContextHandle& handle, bool runExit) {
     }
 }
 
-/**
- * Stops every context that runs a function of `script`, and those of every script, or of every script
- * that is not m_Persistent.
- */
+/** Stops every context that runs a function of `script`. With `runExit` their exit functions still run. */
 void Manager::stopScript(const ScriptHandle& script, bool runExit) {
     Script* target = script.get();
     if (target == nullptr) {
@@ -1057,7 +1060,7 @@ void Manager::stopScript(const ScriptHandle& script, bool runExit) {
     }
 }
 
-/** Stops the contexts of every script; the persistent scripts only with `all`. */
+/** Stops the contexts of every script, those of the persistent scripts only with `all`. */
 void Manager::stopScripts(bool all) {
     m_ScriptMutex.Lock();
     for (Script* script = m_Scripts; script != nullptr; script = script->m_Next) {
@@ -1089,7 +1092,7 @@ void Manager::stopChildren(const ContextHandle& handle, bool runExit) {
     }
 }
 
-/** Runs the contexts flagged FLAG_INHERITED. */
+/** Runs the contexts flagged FLAG_INHERITED, until a round finds none. */
 void Manager::executeInherited() {
     bool executed = false;
     for (s32 i = 0; i < PRIORITY_COUNT; i++) {
@@ -1110,6 +1113,7 @@ void Manager::executeInherited() {
     }
 }
 
+/** Runs the scripts of `manager` on the processor core `core`. */
 Executer::Executer(Manager* manager, s32 core) {
     m_Manager = manager;
     m_Core = core;
@@ -1360,7 +1364,7 @@ void Manager::initialize() {
  * ("g_AS->postMain").
  */
 void Manager::postMain() {
-    // FAKE: takes the mutex's address before those of the three executers, which only chooses registers.
+    // FAKE: takes the mutex's address before those of the three executers, which only fixes the order of the additions.
     nn::os::Mutex* mutex =
         reinterpret_cast<nn::os::Mutex*>(__builtin_annotation(reinterpret_cast<u64>(&m_ScriptMutex), "fake"));
     Executer** slot2 = &m_Executers[2];
@@ -1606,7 +1610,6 @@ done:
 
 #undef FIND_METHOD
 
-
 /**
  * Frees `ptr` to `heap`; null is ignored. The manager comes in as an argument, so it is loaded before
  * the null test.
@@ -1685,7 +1688,11 @@ static inline void LoadImport(Manager* manager, Script* script, s32 i, const cha
     Assign(script->m_Imports[i], manager->loadPrecompiledScript(path, script->m_Persistent, script->m_GlobalSearch));
 }
 
-/** The two steps of buildScript. */
+/**
+ * The first step of buildScript: compiles the script's source or loads its byte code into a module of the engine,
+ * after the scripts it imports, and binds the imports of every script that is built. False when it fails or an import
+ * is not ready.
+ */
 bool Manager::compileScript(Script* script) {
     if (script == nullptr || !script->isLoaded()) {
         return false;
@@ -1811,7 +1818,8 @@ static inline __attribute__((always_inline)) void SetScript(Context* context, Sc
         slot = owner->m_HandleIndex;
         if (slot != HandlePtr::INVALID_INDEX) {
             entry = g_HandleTable + slot;
-            FAKE_VALUE(entry);  // FAKE: the entry pointer stays a value of its own (see above)
+            // FAKE: the entry pointer stays a value of its own (see above).
+            FAKE_VALUE(entry);
             if (entry->ptr == owner) {
                 goto found;
             }
@@ -1822,7 +1830,8 @@ static inline __attribute__((always_inline)) void SetScript(Context* context, Sc
     goto done;
 found: {
     u64 offset = slot * sizeof(HandleEntry);
-    FAKE_VALUE(offset);  // FAKE: both serial reads share one offset (see above)
+    // FAKE: both serial reads share one offset (see above).
+    FAKE_VALUE(offset);
     const u64* serial =
         reinterpret_cast<const u64*>(reinterpret_cast<const char*>(g_HandleTable) + offset);
     u64 value = *serial;
@@ -1837,10 +1846,10 @@ done:
 }
 
 /**
- * The context in a free slot of the pool, named `name` and in list `priority`, for `owner`; null
- * when the script has no module. `serial` appends the context's address to the name.
+ * Sets up the new context `context` for the script `owner`: its name `name` (with the context's address appended when
+ * `serial` is set), its AngelScript context and its list `priority`. False when the script has no module.
  */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 inline __attribute__((always_inline)) bool Manager::newContext(Context* context, const ContextHandle& handle,
                                                               const char* name, Script* owner, s32 priority,
                                                               bool serial) {
@@ -1859,7 +1868,7 @@ inline __attribute__((always_inline)) bool Manager::newContext(Context* context,
 }
 
 /** Prepares `context` to run `func` (on `object` for a method) and adds it to its list. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 inline __attribute__((always_inline)) ContextHandle Manager::startContext(Context* context,
                                                                       const ContextHandle& handle,
                                                                       asIScriptFunction* func, void* object,
@@ -1893,8 +1902,8 @@ inline __attribute__((always_inline)) ContextHandle Manager::startContext(Contex
 }
 
 /**
- * The same as the first form, but the context is named `name` as it is (no serial number is appended)
- * and a context of that name is looked up first.
+ * The same as createContext, but the context is named `name` as it is (its address is not appended), and nothing is
+ * made when a context of that name runs already.
  */
 ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& script,
                                           const char* decl, s32 priority, s32 runCtrl, u64 flags) {
@@ -1905,7 +1914,7 @@ ContextHandle Manager::createNamedContext(const char* name, const ScriptHandle& 
     asIScriptFunction* func = findFunction(owner, decl, nullptr, false);
     if (func == nullptr) {
         m_ScriptMutex.Lock();
-        // FAKE: an empty asm that only chooses registers.
+        // FAKE: an empty asm without effect: `decl` only has to exist here.
         FAKE_USE_VOLATILE(decl);
         for (Script* other = m_Scripts; other != nullptr; other = other->m_Next) {
             if (other->m_GlobalSearch &&
@@ -1936,10 +1945,10 @@ found_func:
 }
 
 /**
- * Starts a context running `decl` of `script` (named `name`) in list `priority`, with run control `runCtrl` and
- * CREATE_* flags.
+ * createContext for a function that is known already: `func`, whose declaration is `decl`. With a null `func` it is
+ * looked up by `decl`.
  */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) ContextHandle Manager::createContext(const char* name, const ScriptHandle& script, const char* decl,
                                      asIScriptFunction* func, s32 priority, s32 runCtrl, u64 flags) {
     if (func == nullptr) {
@@ -1988,8 +1997,8 @@ __attribute__((noinline)) ContextHandle Manager::createContext(const char* name,
 }
 
 /**
- * createContext for the method `decl` of the class `type` in namespace `ns`, and the same that first
- * looks for a context named `name`. `object` is passed on but not read here.
+ * createContext for the method `decl` of the script class `type` in namespace `ns`, run on `object`; every script is
+ * searched when `script` doesn't have it.
  */
 ContextHandle Manager::createMethodContext(const char* name, const ScriptHandle& script,
                                            void* object, const char* ns, const char* type,
@@ -2068,7 +2077,7 @@ found:
 }
 
 /** One more use of a loaded script, and one more of its imports with its first. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline void AddUse(const ScriptHandle& script) {
     script.lookup()->m_BuildState++;
     if (script.lookup()->m_BuildState == 1) {
@@ -2098,7 +2107,7 @@ static inline Script* CreateScript(Manager* manager) {
  * Sets up the new script `script` named `name` for the file `path`, with its as::File (not loaded
  * yet).
  */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline void InitScript(Script* script, const char* name,
                                                               const char* path, bool persistent) {
     if (name == nullptr) {
@@ -2125,7 +2134,7 @@ __attribute__((always_inline)) static inline void InitScript(Script* script, con
 }
 
 /** Adds a new, empty script named `name` to the manager's list and returns its handle. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* manager, const char* name,
                                                                   const char* path, bool persistent) {
     Script* script = CreateScript(manager);
@@ -2135,7 +2144,7 @@ __attribute__((always_inline)) static inline ScriptHandle NewScript(Manager* man
 }
 
 /** Puts `script` at the end of the list, with its first use. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline void AddScript(Manager* manager, Script* script) {
     script->m_BuildState++;
     manager->m_ScriptMutex.Lock();
@@ -2148,8 +2157,8 @@ __attribute__((always_inline)) static inline void AddScript(Manager* manager, Sc
     manager->m_ScriptMutex.Unlock();
 }
 
-/** Frees a script whose file did not load. */
-// FAKE: always_inline: the game has a copy at every use.
+/** Frees a new script whose file did not load. */
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void Manager::freeScript(Script* script) {
     script->finalize();
     script->~Script();
@@ -2172,7 +2181,10 @@ static inline const ScriptFileHeader* ReadScriptHeader(Manager* manager, Script*
     return header;
 }
 
-/** Loads a precompiled script file and the scripts it imports at once. */
+/**
+ * The script of the precompiled file `path`: the loaded one, or a new one whose file and imports are loaded before it
+ * returns. Empty when another script has the name already or the file is missing.
+ */
 ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, bool globalSearch) {
     std::string fileName(GetScriptName(path).c_str());
     const char* name = fileName.c_str();
@@ -2233,8 +2245,8 @@ ScriptHandle Manager::loadPrecompiledScript(const char* path, bool persistent, b
 }
 
 /**
- * The script of the file `path`, loaded if it is not yet; `persistent` and `globalSearch` are the new
- * script's m_Persistent and m_GlobalSearch.
+ * The script of the precompiled file `path`; when it is not loaded yet, its file is loaded on the loading thread.
+ * `persistent` and `globalSearch` are the new script's m_Persistent and m_GlobalSearch.
  */
 ScriptHandle Manager::loadScriptFile(const char* path, bool persistent, bool globalSearch) {
     std::string fileName(GetScriptName(path).c_str());
@@ -2273,8 +2285,8 @@ ScriptHandle Manager::loadScriptFile(const char* path, bool persistent, bool glo
 }
 
 /**
- * The script named `path`: a ".bin" path goes to loadScriptFile, any other is looked up by name first.
- * openScriptNow loads the file before it returns.
+ * The script of the file `path`, loaded on the loading thread when it is not loaded yet. A ".bin" file is precompiled
+ * code (loadScriptFile), any other a source script.
  */
 ScriptHandle Manager::openScript(const char* path, bool persistent, bool globalSearch) {
     if (strstr(path, ".bin") != nullptr) {
@@ -2315,10 +2327,7 @@ ScriptHandle Manager::openScript(const char* path, bool persistent, bool globalS
     return ScriptHandle(handle.lookup());
 }
 
-/**
- * Loads the script file `path` at once, or gives the loaded one of the same name; a `.bin` file is
- * loaded as precompiled code.
- */
+/** The same as openScript, but the file is loaded before it returns; empty when the file is missing. */
 ScriptHandle Manager::openScriptNow(const char* path, bool persistent, bool globalSearch) {
     if (strstr(path, ".bin") != nullptr) {
         return loadPrecompiledScript(path, persistent, globalSearch);
@@ -2374,6 +2383,7 @@ int MemoryStream::Write(const void* ptr, asUINT size) {
     return 0;
 }
 
+/** Has nothing to free. */
 MemoryStream::~MemoryStream() {}
 
 }  // namespace as

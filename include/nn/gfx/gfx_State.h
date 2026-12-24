@@ -130,7 +130,7 @@ enum ChannelMask {
 };
 
 /**
- * One render target's blending (its name is in main's lambda RTTI); only the alpha blending is
+ * One render target's blending (the name is the original one); only the alpha blending is
  * mapped.
  */
 class BlendTargetStateInfo {
@@ -391,12 +391,15 @@ private:
 };
 
 enum GpuAccess {
+    GpuAccess_Read = 1 << 0,
+    GpuAccess_Write = 1 << 1,
     GpuAccess_VertexBuffer = 1 << 2,
     GpuAccess_IndexBuffer = 1 << 3,
     GpuAccess_ConstantBuffer = 1 << 4,
     GpuAccess_Texture = 1 << 5,
-    GpuAccess_Write = 1 << 1,
+    GpuAccess_UnorderedAccessBuffer = 1 << 6,
     GpuAccess_ColorBuffer = 1 << 7,
+    GpuAccess_DepthStencil = 1 << 8,
     GpuAccess_QueryBuffer = 1 << 11,
 };
 

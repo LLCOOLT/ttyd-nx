@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::ModelComponent: an optional behaviour of a model (RTTI: about 50 gfx::*Component classes derive from
-// it, each with a five-slot vtable). The model keeps its components in a map and creates them on demand.
-// Slots 2-4 are empty in the base; their names describe how the overrides use them.
+// gfx::ModelComponent: an optional behaviour of a model, the base of about 50 gfx::*Component classes. The
+// model keeps its components in a map and creates them on demand. The virtual functions are empty in the
+// base; their names describe how the overrides use them.
 
 #include <arm_neon.h>
 #include <functional>
@@ -30,25 +30,23 @@ class Locator;
 class Shader;
 class ModelObj;
 
+/** An optional behaviour of a model; the model creates its components when they are asked for. */
 class ModelComponent {
 public:
     virtual ~ModelComponent() {}
-    /** Per-frame update of the model's materials (slot 2, no arguments). */
+    /** Updates the component, and the model's materials, once a frame. */
     virtual void calc() {}
     /**
-     * DefaultObj::drawElement calls slots 3 and 4 around the draw of shape `shapeIndex`, passing the shader
-     * type it resolved for the shape (DefaultObj::resolveShaderType; 0 for the material's default) and the
-     * CollectType of the pass being drawn (its `type`, in the ModelShaderType slot of the signature;
-     * AuroraFilmComponent tests it against 9). Before the draw: binds the component's states and shader
-     * parameters.
+     * Binds the component's states and shader parameters before shape `shapeIndex` is drawn. `shaderType` is
+     * the shader DefaultObj::resolveShaderType picked for the shape (MODEL_SHADER_BASE for the material's
+     * own); `collectType` is the CollectType of the pass being drawn, though its type says otherwise.
      */
     virtual void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
-    /** After the draw. */
+    /** Undoes after the draw what beginShape bound and others must not see. */
     virtual void endShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {}
 };
 
-// Components without members of their own: the destructors are empty.
-
+/** Shows another texture in place of the albedo of a model's materials. */
 class ReplaceAlbedoComponent : public ModelComponent {
 public:
     // The key MonitorScene::update looks the component up by.
@@ -56,12 +54,9 @@ public:
 
     ~ReplaceAlbedoComponent() override;
 
-    /**
-     * Binds `texture` to the "_a0" (albedo) samplers of shape m_ShapeIndex's material (wld::GfxObj's virtual
-     * scenes).
-     */
+    /** Binds `texture` to the "_a0" (albedo) samplers of shape m_ShapeIndex's material. */
     void setTexture(const nn::g3d::TextureRef& texture);
-    /** Binds m_Original back (EndVirtualScene). */
+    /** Binds m_Original back. */
     void restoreTexture();
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
@@ -129,6 +124,7 @@ static_assert(sizeof(SparklyCoatingComponent) == 0x30, "SparklyCoatingComponent 
 static_assert(offsetof(SparklyCoatingComponent, m_Model) == 0x8, "SparklyCoatingComponent layout");
 static_assert(offsetof(SparklyCoatingComponent, m_GradEnd) == 0x20, "SparklyCoatingComponent layout");
 
+/** Tells the shapes of the model's highlight coating where the highlight starts (key 0x16). */
 class HighlightCoatingComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.
@@ -152,6 +148,7 @@ static_assert(sizeof(HighlightCoatingComponent) == 0x20, "HighlightCoatingCompon
 static_assert(offsetof(HighlightCoatingComponent, m_Model) == 0x8, "HighlightCoatingComponent layout");
 static_assert(offsetof(HighlightCoatingComponent, m_BasePos) == 0x10, "HighlightCoatingComponent layout");
 
+/** Moves the point the light probes are taken at along with a locator of the model (key 0x18). */
 class ProbeTranslateComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x18;
@@ -174,6 +171,7 @@ static_assert(sizeof(ProbeTranslateComponent) == 0x18, "ProbeTranslateComponent 
 static_assert(offsetof(ProbeTranslateComponent, m_Model) == 0x8, "ProbeTranslateComponent layout");
 static_assert(offsetof(ProbeTranslateComponent, m_Locator) == 0x10, "ProbeTranslateComponent layout");
 
+/** The pulsing light of a model for a set time: a cosine over the first clip parameter of its shapes. */
 class StarEffectComponent : public ModelComponent {
 public:
     // m_State values.
@@ -183,8 +181,8 @@ public:
 
     ~StarEffectComponent() override;
     /**
-     * Advances the effect and writes its cosine pulse to the first clip parameter of every shape; at the end
-     * stops. Member names are invented.
+     * Advances the effect and writes its cosine pulse to the first clip parameter of every shape; stops it at
+     * the end.
      */
     void calc() override;
 
@@ -201,10 +199,7 @@ static_assert(sizeof(StarEffectComponent) == 0x28, "StarEffectComponent layout")
 static_assert(offsetof(StarEffectComponent, m_Model) == 0x8, "StarEffectComponent layout");
 static_assert(offsetof(StarEffectComponent, m_IsOff) == 0x25, "StarEffectComponent layout");
 
-/**
- * The extra emission of a model's colour (key 0x27; RTTI gfx::ExtraEmissionComponent). The member names
- * follow chr::SetExEmissionParam.
- */
+/** The extra emission of a model's colour (key 0x27). The member names follow chr::SetExEmissionParam. */
 class ExtraEmissionComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x27;
@@ -226,9 +221,17 @@ static_assert(sizeof(ExtraEmissionComponent) == 0x20, "ExtraEmissionComponent la
 static_assert(offsetof(ExtraEmissionComponent, m_Model) == 0x8, "ExtraEmissionComponent layout");
 static_assert(offsetof(ExtraEmissionComponent, m_ColorBlend) == 0x18, "ExtraEmissionComponent layout");
 
+/** The shadow a paper character casts along the light (key 0x33); gfx::PeraObjShadow draws it. */
 class PeraShadowComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x33;
+
+    /** Who casts the shadow (the names are invented); it decides when and how finely the shadow is drawn. */
+    enum CasterKind {
+        CASTER_MAIN = 0,    // the player, the party and the battle units
+        CASTER_NPC = 1,     // drawn only while PeraObjShadow::m_LimitBreakMode is set
+        CASTER_SCRIPT = 2,  // chr::EnablePeraShadow, and the crowd of moamoa.cpp
+    };
 
     ~PeraShadowComponent() override;
     void calc() override;
@@ -254,7 +257,10 @@ public:
                         nn::util::MatrixRowMajor4x4fType* outProj,
                         const nn::util::MatrixRowMajor4x4fType& lightRotation, const nn::util::Vector3fType& lightDir,
                         f32 offset, f32 depth, f32 rayLength);
-    /** The same, fitted to the box between `corner0` and `corner1` (written in part). */
+    /**
+     * The view and projection of the model's shadow along the light, fitted to the box between `corner0` and
+     * `corner1` in place of the shapes' own.
+     */
     bool calcShadowMtxsFromBounds(f32 offset, f32 depth, nn::util::MatrixRowMajor4x3fType* outView,
                                   nn::util::MatrixRowMajor4x4fType* outProj,
                                   const nn::util::Vector3fType& corner0, const nn::util::Vector3fType& corner1,
@@ -266,10 +272,7 @@ public:
 
     models::DefaultObj* m_Model = nullptr;  // 0x08
     u8 pad_10[0x50 - 0x10];
-    // The kind of model: 0 the party, the player and the battle units, 1 the NPCs, whose shadows
-    // PeraObjShadow draws only in the limit break mode, 2 from chr::EnablePeraShadow. Not set by the
-    // constructor.
-    u32 m_Kind;            // 0x50
+    u32 m_Kind;            // 0x50: a CasterKind; not set by the constructor
     bool m_CastShadow = true;  // 0x54 (chr::SetCastPeraShadowEnable)
     u8 pad_55[0x58 - 0x55];
     // The size (2 x the half sizes, in light-space world units) of the last shadow projection, and the world
@@ -279,9 +282,9 @@ public:
     nn::util::Vector3fType m_ShadowCenter = {};  // 0x60
     s32 m_Channel = 0;      // 0x70 (chr::SetChannelPeraShadow; chr::EnablePeraShadow sets 1)
     // The box is fitted as a square of 0.8 x the farthest light-plane corner distance when every casting
-    // shape is rigid; PeraObjShadow sets it for a component of m_Kind 1.
+    // shape is rigid; PeraObjShadow sets it for the NPCs.
     bool m_FitsCircle = true;  // 0x74
-    // Counted by PeraObjShadow::calc with the casters that have a shadow volume (use unknown).
+    // Counted by PeraObjShadow::calc with the casters that have a shadow volume (Unknown: what for).
     bool m_CastsAfterReflection = false;     // 0x75: true from chr::EnablePeraShadow
     // With the channel's enableDarknessFade, PeraObjShadow::_drawCore picks the darkness-fade
     // variant of the receive program for this caster (chr::EnablePeraShadow's argument).
@@ -289,7 +292,6 @@ public:
     // The far plane is pulled in to where the line along world X at height `rayLength`
     // (PeraObjShadow's channel thresholdCutY) crosses the box.
     bool m_ClipsToRay = false;  // 0x77
-    // Both inlined constructors allocate 0x80 bytes; nothing is known to use the tail.
     u8 pad_78[0x80 - 0x78];
 };
 static_assert(sizeof(PeraShadowComponent) == 0x80, "PeraShadowComponent layout");
@@ -329,7 +331,7 @@ public:
     ~ModelFadeComponent() override;
     /** Takes the model and gives the constants their buffers, zeroed. */
     void attach(models::DefaultObj* model);
-    /** Binds the fade's constants for the draws with variant 0xb or 0xc. */
+    /** Binds the fade's constants for the draws of a fading model (MODEL_SHADER_MODEL_FADE and _GI). */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
     models::DefaultObj* m_Model;  // 0x08
@@ -343,7 +345,7 @@ public:
 
     /**
      * Steps the fade by `frameRate` frames, runs the callbacks at its ends and writes the constants and the
-     * shapes' flags (called by the models' update).
+     * shapes' flags.
      */
     void calcFade(f32 frameRate);
 };
@@ -352,13 +354,16 @@ static_assert(offsetof(ModelFadeComponent, m_Time) == 0x140, "ModelFadeComponent
 static_assert(offsetof(ModelFadeComponent, m_ShowsOriginalOpacity) == 0x148, "ModelFadeComponent layout");
 
 /**
- * The settings of a model's reflection drawn after the scene (RTTI gfx::AfterReflectionCore, the object
- * AfterReflectionComponent shares with its copies). Members named after the chr and btl::unit natives that
- * set them.
+ * The settings of a model's reflection drawn after the scene, which an AfterReflectionComponent shares with
+ * its copies. The members are named after the chr and btl::unit script functions that set them.
  */
 struct AfterReflectionCore {
-    /** What the reflection is drawn through. */
+    /**
+     * What the reflection is drawn through: chr::SetupAfterReflection casts the model's
+     * gfx::CombineAlbedoComponent to it. Only the members the reflections use have names.
+     */
     struct Link {
+        /** What the components of one model share: the image of the character and where it stands. */
         struct Target {
             u8 pad_0[0x1a];
             bool m_SsrImageShading;  // 0x1a: follows the renderer's "after_ref" switch
@@ -386,20 +391,26 @@ struct AfterReflectionCore {
     /** What AfterReflectionComponent::attach makes a setting from (chr::SetupAfterReflection). */
     struct InitArg {
         Link* m_Link;        // 0x00
-        bool m_Flag;         // 0x08
+        bool m_HasHeight;    // 0x08
         std::string_view m_Kind;  // 0x10: "player", "npc", "item" or another
-        s32 m_Flags;              // 0x20
-        f32 m_Priority;           // 0x24
+        s32 m_Order;              // 0x20
+        f32 m_Height;             // 0x24
     };
 
-    /** User-provided, so that make_shared does not zero the object first (m_Priority is left to attach). */
+    /**
+     * Leaves m_Height unset, which attach fills. Written out, so that make_shared does not clear the object
+     * first.
+     */
     AfterReflectionCore() {}
 
     Link* m_Link = nullptr;      // 0x00
-    bool m_Flag = false;         // 0x08
+    // The rays that may hit the image are as long as the character is high (m_Height).
+    bool m_HasHeight = false;    // 0x08
     std::string m_Kind;          // 0x10: picks the renderer's category switch
-    s32 m_Flags = 0;             // 0x28
-    f32 m_Priority;              // 0x2c: set by attach, not by the constructor
+    // The order of the reflections, smallest first; the negative ones come before the "SSR_Image" shapes.
+    s32 m_Order = 0;             // 0x28
+    // 0 or less: the height comes from the image. Set by attach, not by the constructor.
+    f32 m_Height;                // 0x2c
     bool m_Enable = false;       // 0x30
     bool m_IgnoreCategoryFlag = false;  // 0x31
     bool m_Hidden = false;       // 0x32: set by calc
@@ -413,8 +424,8 @@ static_assert(sizeof(AfterReflectionCore::Link::Target) == 0x168, "AfterReflecti
 static_assert(offsetof(AfterReflectionCore::Link::Target, m_Enable) == 0x164,
               "AfterReflectionCore::Link::Target layout");
 static_assert(sizeof(AfterReflectionCore::InitArg) == 0x28, "AfterReflectionCore::InitArg layout");
-static_assert(offsetof(AfterReflectionCore::InitArg, m_Priority) == 0x24, "AfterReflectionCore::InitArg layout");
-/** The name the natives' code uses. */
+static_assert(offsetof(AfterReflectionCore::InitArg, m_Height) == 0x24, "AfterReflectionCore::InitArg layout");
+/** Another name for the settings, used by the code of the script functions. */
 using AfterReflectionSetting = AfterReflectionCore;
 
 /** The model's reflection drawn after the scene (key 0x38). */
@@ -422,8 +433,8 @@ class AfterReflectionComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x38;
 
-    // FAKE: out of line, so that the vtable keeps its direct references in the destructors
-    // (the original has it inline; LTO inlines this one into DefaultObj::_createComponents).
+    // FAKE: defined in src/gfx/after_reflection_component.cpp and not here, so that it is only inlined at the
+    // link.
     AfterReflectionComponent();
     ~AfterReflectionComponent() override;
     /** Decides whether the reflection shows this frame. */
@@ -437,8 +448,9 @@ public:
     bool isShapeDrawn(s32 shapeIndex) const;
     /** Whether the reflection is on and its category is drawn. */
     bool isEnabled() const;
-    // FAKE: out-of-line so per-TU -O3 keeps std::sort comparators opaque until ThinLTO inlines it.
-    s32 getFlags() const;
+    /** The place of the reflection in the order they are tested in (AfterReflectionSetting::m_Order). */
+    // FAKE: defined in a source file and not here, so that it is only inlined at the link.
+    s32 getOrder() const;
 
     std::shared_ptr<AfterReflectionSetting> m_Setting;  // 0x08
     std::vector<s32> m_Shapes;           // 0x18 (chr::AddAfterReflectionShape)
@@ -457,8 +469,8 @@ static_assert(offsetof(AfterReflectionComponent, m_Link) == 0x50, "AfterReflecti
 class OverWriteColorComponent : public ModelComponent {
 public:
     /**
-     * How the colour is drawn (RTTI gfx::OverWriteColorComponent::BlendType: the model's draw element points
-     * to the value). The names of the values are invented.
+     * How the colour is drawn; the model's draw element points to the value. The names of the values are
+     * invented.
      */
     enum BlendType : s32 {
         BLEND_TYPE_FILTER = 0,  // with MODEL_SHADER_FILTER only
@@ -478,8 +490,8 @@ public:
     /** Writes the colour to the constants. */
     void calc() override;
     /**
-     * Binds the constants for the colour's draw: blend type 0 draws with variant 0x18, 1 with 0x19, the
-     * others with every variant.
+     * Binds the constants for the colour's draw: BLEND_TYPE_FILTER is drawn with MODEL_SHADER_FILTER,
+     * BLEND_TYPE_FILTER_BLEND_EX with MODEL_SHADER_FILTER_BLEND_EX and BLEND_TYPE_OPAQUE with every shader.
      */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
@@ -507,7 +519,7 @@ public:
     ~EventFilterComponent() override;
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
 
-    /** Nothing to set up (DefaultObj::getComponent). */
+    /** Nothing to set up. */
     void attach(models::DefaultObj* model) {}
 
     s32 m_LayerId = 0;  // 0x08
@@ -518,11 +530,7 @@ static_assert(offsetof(EventFilterComponent, m_LayerId) == 0x8, "EventFilterComp
 // Key 0x25 (chr::EntryVirtualScene, ui::model::SetTargetMonitorID) is gfx::VirtualRenderComponent, in
 // gfx/virtual_render_component.h.
 
-/**
- * The reflection map of a model's shapes (key 0x23 as chr::SetEnableReflectionMap looks it up; RTTI
- * gfx::ReflectionMapComponent). (Also declared through gfx/reflection_map_component.h, which includes this
- * header.)
- */
+/** The reflection map of a model's shapes (key 0x23). */
 class ReflectionMapComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x23;
@@ -537,6 +545,14 @@ public:
     static const u32 TARGET_SSR_STOP = 0x8;
     static const u32 TARGET_SSR_END = 0x10;
     static const u32 TARGET_SSR_IMAGE = 0x20;
+    // The sides of the shape that show the map (Face=Back, Both).
+    static const s32 FACE_FRONT = 0;
+    static const s32 FACE_BACK = 1;
+    static const s32 FACE_BOTH = 2;
+    // The rays that may hit the shape (Range=Short, NoFade).
+    static const s32 RANGE_DEFAULT = 0;
+    static const s32 RANGE_SHORT = 1;
+    static const s32 RANGE_NO_FADE = 2;
     // The options (m_Options).
     static const u32 OPTION_BAKE_SHADOW = 0x1;
     static const u32 OPTION_DYNAMIC_SHADOW = 0x2;
@@ -549,8 +565,8 @@ public:
         s32 m_Type = 0;           // 0x04: TYPE_*
         u32 m_Targets = 0;        // 0x08: TARGET_*
         u32 m_Options = 0;        // 0x0c: OPTION_*
-        s32 m_Face = 0;           // 0x10: Front 0, Back 1, Both 2
-        s32 m_Range = 0;          // 0x14: 0, Short 1, NoFade 2
+        s32 m_Face = FACE_FRONT;  // 0x10: FACE_*
+        s32 m_Range = RANGE_DEFAULT;  // 0x14: RANGE_*
         s32 m_CaptureBone = -1;   // 0x18: TYPE_CUBE: the sibling bone called "...CapturePoint...", or -1
         s32 m_ParentBone = -1;    // 0x1c: TYPE_CUBE: the parent of the shape's bone
         s32 m_SamplerIndex = -1;  // 0x20: TYPE_PLANE: the material's "_a0" sampler, or -1
@@ -583,9 +599,8 @@ static_assert(offsetof(ReflectionMapComponent::Shape, m_Range) == 0x14, "Reflect
 static_assert(offsetof(ReflectionMapComponent::Shape, m_IsCulled) == 0x70, "ReflectionMapComponent::Shape layout");
 
 /**
- * The component of a model shown as a monitor, with its filter (key 0x26; RTTI gfx::MonitorComponent). The
- * members follow the chr::SetMonitorId and *MonitorFilter* script functions; the shaders are
- * "forward"/"monitor" with the material's options.
+ * A shape of a model shown as a monitor, with its filter (key 0x26). The members follow the chr::SetMonitorId
+ * and *MonitorFilter* script functions; the shaders are "forward"/"monitor" with the material's options.
  */
 class MonitorComponent : public ModelComponent {
 public:
@@ -602,7 +617,7 @@ public:
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     /**
      * Binds the component to shape `shapeIndex` of `model` and creates its shaders from the options of the
-     * shape's material (DefaultObj::_createComponents).
+     * shape's material.
      */
     void initialize(models::DefaultObj* model, s32 shapeIndex);
 
@@ -628,12 +643,25 @@ static_assert(offsetof(MonitorComponent, m_Model) == 0xe8, "MonitorComponent lay
 static_assert(offsetof(MonitorComponent, m_MonitorId) == 0x114, "MonitorComponent layout");
 
 /**
- * The component that renders a model into a texture (key 0x28; RTTI gfx::OffscreenComponent). The member
- * names follow the ui::model::Offscreen* natives.
+ * Renders a model into a texture (key 0x28). The member names follow the ui::model::Offscreen* script
+ * functions.
  */
 class OffscreenComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x28;
+
+    /** What of the model is drawn (m_RenderType, which scripts set). */
+    enum RenderType {
+        RENDER_TYPE_ALL = 0,      // the model with its own shaders
+        RENDER_TYPE_CAPTURE = 1,  // only what shows a captured picture, with the shaders for its options
+        RENDER_TYPE_MASK = 2,     // the model as a mask (MaskedOffscreenRenderer)
+    };
+    /** Which depth test replaces the model's own (m_DepthCompType, which scripts set). */
+    enum DepthCompType {
+        DEPTH_COMP_TYPE_OWN = 0,
+        DEPTH_COMP_TYPE_TEST = 1,    // m_DepthTest
+        DEPTH_COMP_TYPE_ALWAYS = 2,  // m_DepthAlways
+    };
 
     /** Sets the draw states of m_RenderType. */
     OffscreenComponent();
@@ -658,14 +686,15 @@ public:
     void updateClip();
     /**
      * Binds capture `captureIndex` (the one before the frame when `isBeforeTex`) to the shapes of node
-     * `node`, and shows or hides them. Both names are from their lambdas' types.
+     * `node`, and shows or hides them.
      */
     void bindCaptureTex(const std::string& node, s32 captureIndex, bool isBeforeTex) {
         forEachNodeShape(node, [this, captureIndex, isBeforeTex](s32 shapeIndex) {
             m_ShapeCaptures[shapeIndex].m_CaptureIndex[!isBeforeTex] = captureIndex;
         });
     }
-    // Kept (possibly original): hidden visibility keeps the inlined lambda's __func vtable PC-relative across units.
+    // Kept (possibly original): the hidden visibility decides how the other files reach it.
+    /** Shows or hides the captures of the shapes of node `node`. */
     __attribute__((visibility("hidden"))) void setVisible(const std::string& node, bool isVisible) {
         forEachNodeShape(node, [this, isVisible](s32 shapeIndex) {
             m_ShapeCaptures[shapeIndex].m_Visible = isVisible;
@@ -693,9 +722,7 @@ public:
     };
 
     UniformBuffer m_Constants;  // 0x08
-    // FAKE: each Vec2 in an anonymous union: the original's constructor leaves them unset until its body
-    // assigns them
-    // (no zeroing stores up front, as Vec2's constructor would give).
+    // FAKE: each Vec2 is in an anonymous union, so that it is not cleared before the constructor sets it.
     union { math::Vec2 m_UvScale; };     // 0xa8
     union { math::Vec2 m_ModelScale; };  // 0xb0
     f32 m_ModelScaleZ;        // 0xb8
@@ -712,16 +739,16 @@ public:
     // resource.
     ModelObj* m_TargetModel;  // 0x100
     std::vector<ShapeCapture> m_ShapeCaptures;  // 0x108: one per shape
-    nn::gfx::BlendState m_AlphaBlend;           // 0x120: mode 0, alpha channel only
+    nn::gfx::BlendState m_AlphaBlend;           // 0x120: BLEND_MODE_OPAQUE, alpha channel only
     nn::gfx::BlendState m_FrameBufferBlend;     // 0x148: mode 1 (m_BlendToFrameBuffer)
-    nn::gfx::DepthStencilState m_DepthTest;     // 0x170: m_DepthCompType 1
-    nn::gfx::DepthStencilState m_DepthAlways;   // 0x18c: m_DepthCompType 2
+    nn::gfx::DepthStencilState m_DepthTest;     // 0x170: for DEPTH_COMP_TYPE_TEST
+    nn::gfx::DepthStencilState m_DepthAlways;   // 0x18c: for DEPTH_COMP_TYPE_ALWAYS
     s32 m_RenderType;     // 0x1a8
     s32 m_DepthCompType;  // 0x1ac
     // "ui"/"offscreen_overwrite_alpha": overWriteAlpha 0, then overWriteAlpha 1 with types 0-3.
     static const s32 SHADER_COUNT = SharpenShaders::SHADER_COUNT;
     SharpenShaders m_Shaders;  // 0x1b0
-    // FAKE: the union drops Vec2's clearing from the constructor, as for m_UvScale.
+    // FAKE: a union, as for m_UvScale.
     union { math::Vec2 m_SettingSize; };    // 0x200
     union { math::Vec2 m_SettingCenter; };  // 0x208: 960 x 540 once the size is set
     // The blend rate of the capture taken before (index 0) and after (index 1) the frame.
@@ -732,6 +759,7 @@ public:
     s32 m_BlendPixelPattern;       // 0x21c
     s32 m_NonBlendPixelAlphaType;  // 0x220
     u8 pad_224[0x230 - 0x224];
+    /** The box a model is cut off at. */
     struct Clip {
         nn::util::Vector3f m_Pos;    // the centre of the clip box
         nn::util::Vector3f m_Scale;  // its size

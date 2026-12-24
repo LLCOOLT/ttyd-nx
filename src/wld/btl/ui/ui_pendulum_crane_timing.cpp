@@ -69,7 +69,6 @@ void UIPendulumCraneTiming::draw() {
                 m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                 m_Button->changeAnime("AC_Parts_Key_Glow", 5, 0, 0.0f);
             } else {
-                // The button goes down while the gauge is in either of its two marks.
                 f32 frame = m_Gauge->getAnimeFrame(1);
                 if ((frame >= 45.0f && frame <= 55.0f) || (frame >= 145.0f && frame <= 155.0f)) {
                     m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
@@ -77,7 +76,7 @@ void UIPendulumCraneTiming::draw() {
                     m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                 }
             }
-            if (ac->m_Result == AC_RESULT_MISS || ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_FAILED || ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
             }
         }

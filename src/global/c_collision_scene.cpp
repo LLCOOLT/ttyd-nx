@@ -6,6 +6,7 @@
 #include <cmath>
 #include <vector>
 
+/** Frees the parts, the records of the faces and the grid of the meshes. */
 CCollisionScene::~CCollisionScene() {
     m_Parts.Free();
     delete[] m_FaceInfo;
@@ -54,15 +55,15 @@ void CCollisionScene::CreateFaceLists(u32 dimension) {
 /** Calls HitCapsuleTriangle. */
 // FAKE: it stands in this file so that it is inlined into CFaceHitQuery::HitCapsule only at the link.
 bool TestCapsuleTriangle(f32 radius, f32 height, __attribute__((noescape)) CapsuleTriangleHit* hit,
-                         const nn::util::Vector3fType* velocity, const nn::util::Vector3fType* a,
+                         const nn::util::Vector3fType* foot, const nn::util::Vector3fType* a,
                          const nn::util::Vector3fType* b, const nn::util::Vector3fType* c,
                          const nn::util::Vector3fType* normal, const nn::util::Vector3fType* up) {
-    return HitCapsuleTriangle(radius, height, hit, velocity, a, b, c, normal, up);
+    return HitCapsuleTriangle(radius, height, hit, foot, a, b, c, normal, up);
 }
 
 /** The index of the shape `name` in each list (this data's shapes only), or -1. */
 // FAKE: the four lookups below stand in this file so that they are inlined into SetDisableMeshCollision only at
-// the link; the game has no copies of them.
+// the link; the original has no copies of them.
 s32 CBShapeData::FindAabb(const char* name) const {
     for (u32 i = 0; i < m_Aabbs.m_Count; i++) {
         if (strcmp(m_NamePool + m_NameOffsets[i], name) == 0) {

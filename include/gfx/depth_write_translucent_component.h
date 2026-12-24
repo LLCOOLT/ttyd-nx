@@ -9,6 +9,7 @@
 
 namespace gfx {
 
+/** Has a translucent model write its depth. */
 class DepthWriteTranslucentComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x37;

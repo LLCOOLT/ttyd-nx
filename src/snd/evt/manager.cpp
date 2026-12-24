@@ -20,8 +20,8 @@ namespace evt {
 
 namespace {
 
-/** A handle to `ptr`, made by storing the index before the serial. */
-// FAKE: Handle(ptr) stores the serial first.
+/** A handle to `ptr`. */
+// FAKE: in place of Handle(ptr), which writes the two halves of the empty handle in the other order.
 template <typename H>
 inline H HandleTo(const HandlePtr* ptr) {
     H handle;
@@ -34,6 +34,7 @@ inline H HandleTo(const HandlePtr* ptr) {
 
 Manager* Manager::s_Instance;
 
+/** Frees the pools. */
 Manager::~Manager() {
     m_EventPool.m_List.Destroy();
     m_EventPool.m_Initialized = false;
@@ -43,19 +44,20 @@ Manager::~Manager() {
     m_ScriptPool.m_Initialized = false;
 }
 
-/** Makes the library's event manager; reads it; does nothing more. */
+/** Makes the library's event manager. */
 Manager* Manager::Create(snd::Manager* owner) {
     Manager* manager = new (Alloc(sizeof(Manager), ALLOC_ALIGNMENT)) Manager(owner);
     s_Instance = manager;
     return manager;
 }
 
+/** The library's event manager. */
 Manager* Manager::GetInstance() { return s_Instance; }
 
 /** Does nothing; the pools are ready when they are made. */
 void Manager::Initialize() {}
 
-/** Destroy every flag, script and event. */
+/** Destroys every event flag. */
 void Manager::DestroyAllFlags() {
     for (EventFlag* flag = m_Flags.Front(); flag != nullptr;) {
         EventFlag* next = flag->m_Link.next;
@@ -76,8 +78,8 @@ void Manager::DestroyAllScripts() {
 }
 
 /**
- * The library's frame: the back end, the files, caches, buses, effects, events, groups and
- * objects.
+ * The work of a frame: starts the events whose condition holds, runs their scripts and destroys
+ * the events that have ended.
  */
 void Manager::Update() {
     for (Event* event = m_Events.Front(); event != nullptr;) {
@@ -117,6 +119,7 @@ EventHandle Manager::Run(const char* event) {
     return HandleTo<EventHandle>(obj->GetHandlePtr());
 }
 
+/** Destroys the event behind a handle, if it still exists. */
 void Manager::DestroyEvent(const Handle& event) {
     Event* obj = const_cast<Handle&>(event).Get<Event>();
     if (obj == nullptr) {
@@ -148,7 +151,7 @@ void EventFlag::SetName(const char* name) {
     }
 }
 
-/** Makes a flag; a handle to the flag `name`, or its index or -1. */
+/** Makes an event flag with the name and the first value of `data`. */
 Handle Manager::CreateFlag(const data::EventFlagData* data) {
     if (data == nullptr) {
         return Handle();
@@ -162,6 +165,7 @@ Handle Manager::CreateFlag(const data::EventFlagData* data) {
     return HandleTo<Handle>(flag);
 }
 
+/** A handle to the event flag `name`, empty if there is none. */
 Handle Manager::GetFlag(const char* name) {
     if (name != nullptr) {
         for (EventFlag* flag = m_Flags.Front(); flag != nullptr; flag = flag->m_Link.next) {
@@ -173,6 +177,7 @@ Handle Manager::GetFlag(const char* name) {
     return Handle();
 }
 
+/** The number of the event flag `name`, -1 if there is none. */
 s32 Manager::GetFlagIndex(const char* name) {
     if (name == nullptr) {
         return -1;
@@ -197,7 +202,7 @@ Handle Manager::GetFlag(s32 index) {
     return Handle();
 }
 
-/** The event flag `flag_name`. */
+/** Sets the event flag `flag_name`. */
 void Manager::SetEventValue(const char* flag_name, s32 val) {
     Handle handle = GetFlag(flag_name);
     EventFlag* flag = handle.Get<EventFlag>();
@@ -216,7 +221,7 @@ s32 Manager::GetEventValue(const char* flag_name) {
     return flag->m_Value;
 }
 
-/** Makes a script, or finds the one called `name`. */
+/** Makes an empty script called `name`. */
 Handle Manager::CreateScript(const char* name) {
     Script* script = m_ScriptPool.Create(this, name);
     m_Scripts.PushBack(script);
@@ -260,7 +265,7 @@ void Manager::DestroyEvent(Event* event) {
     m_EventPool.FreeIndexFirst(event);
 }
 
-/** Keeps a script step. */
+/** Adds a parser for further commands of the sound scripts. */
 void Manager::AddScriptParser(IScriptParser* parser) { m_ScriptParsers.PushBack(parser); }
 
 }  // namespace evt

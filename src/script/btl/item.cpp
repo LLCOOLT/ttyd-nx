@@ -75,7 +75,7 @@ static void WaitEntry(const ItemHandle& handle) {
 /** Removes an item from the battle stage. */
 static void Delete(const ItemHandle& handle) {
     if (Item* item = handle.get()) {
-        item->attach();
+        item->remove();
     }
     as::Context::current()->done();
 }
@@ -342,7 +342,7 @@ static void JumpContinue(const ItemHandle& handle) {
         item->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         item->m_MovePosition = item->m_Position;
     }
-    // The inner loop is rotated (its test at the bottom); the outer test is the guard.
+    // One step of up to a frame after the other, until the time is used up or the floor is reached.
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
         while (true) {

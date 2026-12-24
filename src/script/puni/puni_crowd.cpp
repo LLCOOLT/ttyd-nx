@@ -236,7 +236,7 @@ __attribute__((noinline)) void UpdatePuniSystem() {
     }
     PuniScriptWork& work = g_PuniScriptWork;
     if (!(ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN)) {
-        bool opening = ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200;
+        bool opening = ui::hud::g_WinWork.openStep != 0 && ui::hud::g_WinWork.openStep < 200;
         if (opening || ui::hud::g_WinWork.openRequested) {
             goto draw;
         }

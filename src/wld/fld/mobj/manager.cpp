@@ -73,7 +73,7 @@ void Manager::runExit() {
 void Manager::update() {
     if (!m_Stopped) {
         for (chr::Chr& chr : m_ChrList) {
-            chr.updateVisibility();
+            chr.update();
         }
         drawDebugName();
         drawDebugState();
@@ -99,8 +99,7 @@ void Manager::drawDebugName() {
     dbg::g_DrawManager->m_Style2D->m_Color = math::Vec4(0.0f, 0.0f, 0.0f, 0.8f);
     std::list<Mobj*> mobjs = GetLiveMobjs(m_ChrList);
     // The map objects in range, grouped by place: one within a unit of a group's first joins
-    // it. Mode 3 takes only the map objects with the flag at +0x11c0 of the character, mode 2
-    // only those without.
+    // it. Mode 3 takes only the map objects with m_ItemCountGlobal, mode 2 only those without.
     std::list<std::list<Mobj*>> groups;
     for (Mobj*& mobj : mobjs) {
         {

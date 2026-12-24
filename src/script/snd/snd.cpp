@@ -22,12 +22,14 @@ static void Construct(T* self) {
     new (self) T;
 }
 
+/** Makes a handle as a copy of `other`. */
 template <class T>
 static void ConstructCopy(const T& other, T* self) {
     new (self) T;
     *self = other;
 }
 
+/** Destroys a handle. */
 template <class T>
 static void Destruct(T* self) {
     self->~T();
@@ -349,7 +351,7 @@ static void DoneSkip() {
     as::Context::current()->done();
 }
 
-/** The same over `fade`. */
+/** Brings the sound to where the skipped scene ends, over `fade`. */
 static void DoneSkip(f32 fade) {
     snd::DoneSkip(fade);
     as::Context::current()->done();

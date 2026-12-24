@@ -31,6 +31,7 @@ public:
 /** A texture archive (.bntx). */
 class BntxFile : public GfxFile {
 public:
+    /** Only names the file; its data arrives later. */
     BntxFile(Manager* manager, const char* name, nn::MemoryResource* memory);
     ~BntxFile() override;
     /** Registers the textures with the graphics code. */
@@ -42,7 +43,6 @@ public:
  */
 class ResFile : public GfxFile {
 public:
-    /** Out of line for the vtable (see BntxFile). */
     ResFile(Manager* manager, const char* name, nn::MemoryResource* memory);
     ~ResFile() override;
     void _setupTask() override;
@@ -79,7 +79,7 @@ class LightResFile : public GfxFile {
 public:
     /** One light: the CRC-32 of its name and its settings. */
     struct Light {
-        /** Not trivial: m_Lights moves its elements one at a time when it grows. */
+            /** Not trivial, so that m_Lights moves its elements one at a time when it grows. */
         ~Light() {}
 
         u32 m_NameHash;  // 0x00
@@ -87,7 +87,6 @@ public:
         gfx::LightInfo m_Info;  // 0x10
     };
 
-    /** Out of line for the vtable (see BntxFile). */
     LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory);
     ~LightResFile() override;
     /** Registers the archive, then builds the lights and the tables. */

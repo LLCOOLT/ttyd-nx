@@ -24,6 +24,7 @@
 #include "wld/btl/item/item.h"
 #include "wld/btl/item/manager.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/target.h"
 #include "wld/btl/ui/ui.h"
 #include "wld/btl/unit/constants.h"
@@ -2224,11 +2225,11 @@ static void SetMoveCount(s32 id, s32 count) {
     if (unit != nullptr) {
         unit->m_MoveCount = count;
         if (count > 0) {
-            unit->m_MultiItemState = 0;
+            unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
             unit->m_MoveColorLvTarget = 255.0f;
         } else {
-            unit->m_MultiItemState = 11;
-            unit->m_MoveColorLvTarget = 96.0f;
+            unit->m_MultiItemState = UNIT_MOVE_STATE_DONE;
+            unit->m_MoveColorLvTarget = 96.0f;  // dimmed
         }
     }
     as::Context::current()->done();
@@ -2240,19 +2241,19 @@ static s32 GetMultiItemCount(s32 id) {
     s32 count = 0;
     if (unit != nullptr) {
         switch (unit->m_MultiItemState) {
-        case 6:
+        case UNIT_MOVE_STATE_TRIPLE_DIP_1:
             count = 3;
             break;
-        case 7:
+        case UNIT_MOVE_STATE_TRIPLE_DIP_2:
             count = 2;
             break;
-        case 8:
+        case UNIT_MOVE_STATE_TRIPLE_DIP_3:
             count = 1;
             break;
-        case 9:
+        case UNIT_MOVE_STATE_DOUBLE_DIP_1:
             count = 2;
             break;
-        case 10:
+        case UNIT_MOVE_STATE_DOUBLE_DIP_2:
             count = 1;
             break;
         }
@@ -3348,7 +3349,7 @@ static void RecoverFP(s32 id, s32 fp) {
         BTLUNIT* owner;
         if (unit->m_KindId == UNITKIND_PARTY) {
             BTLUNIT* mario = g_BattleWork->getMario();
-            // FAKE: the annotation hides `0L` from the optimiser.
+            // FAKE: no code; from here on the compiler may not use what it knew about this null pointer.
             BTLUNIT* p = mario != nullptr ? mario : reinterpret_cast<BTLUNIT*>(__builtin_annotation(0L, "fake"));
             max_owner = p->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : p;
             owner = g_BattleWork->getMario();
@@ -3771,7 +3772,7 @@ static void StartAvoid(s32 id, s32 code) {
         }
         unit->m_DamagePattern = 0;
         if (unit->m_DamageEvent.m_Func.getInt() != 0) {
-            // FAKE: the annotation hides the value from the optimiser.
+            // FAKE: no code; from here on the compiler may not use what it knew about the address.
             as::ContextHandle ret = unit->runDamageEvent(
                 code | DAMAGE_EVENT_DIRECT,
                 *reinterpret_cast<const UnitWork*>(__builtin_annotation(
@@ -4262,13 +4263,15 @@ static as::string PickupItem(s32 id) {
 }
 
 /**
- * The badges of Mario (his own and the item badges, bit 1) or of the partner (bit 2, the _P badges); other
- * units take only the shared ones.
+ * Counts the badges of unit `id` again. Mario and his partner get the ones worn in the pouch, whatever `item_no`
+ * says; any other unit gets the badge `item_no` alone.
  */
 static void EquipItem(s32 id, const as::string& item_no) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        u32 flags = unit->m_KindId == UNITKIND_MARIO ? 3 : (unit->m_KindId == UNITKIND_PARTY ? 5 : 1);
+        u32 flags = unit->m_KindId == UNITKIND_MARIO
+                        ? EQUIP_CLEAR | EQUIP_MARIO
+                        : (unit->m_KindId == UNITKIND_PARTY ? EQUIP_CLEAR | EQUIP_PARTY : EQUIP_CLEAR);
         unit->equipItems(flags, item_no.c_str(), false);
     }
     as::Context::current()->done();
@@ -4278,7 +4281,7 @@ static void EquipItem(s32 id, const as::string& item_no) {
 static void UnEquipItem(s32 id, const as::string& item_no) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        u32 flags = unit->m_KindId == UNITKIND_MARIO ? 2 : (unit->m_KindId == UNITKIND_PARTY ? 4 : 0);
+        u32 flags = unit->m_KindId == UNITKIND_MARIO ? EQUIP_MARIO : (unit->m_KindId == UNITKIND_PARTY ? EQUIP_PARTY : 0);
         unit->unequipItem(flags, item_no.c_str());
     }
     as::Context::current()->done();

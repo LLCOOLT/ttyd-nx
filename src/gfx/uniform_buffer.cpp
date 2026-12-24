@@ -60,7 +60,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
     for (s32 i = 0; i < BUFFER_COUNT; i++) {
         size_t blockSize = info.GetSize();
         size_t alignment = nn::gfx::Buffer::GetBufferAlignment(device, info);
-        // FAKE: FAKE_VALUE has no effect; it decides which register `pools` is kept in.
+        // FAKE: FAKE_VALUE has no effect on what the code does; it settles where the compiler keeps `pools`.
         FAKE_VALUE(pools);
         MemoryPoolSet::Allocation block = pools->allocate(blockSize, alignment);
         m_Buffers[i].m_Buffer.Initialize(device, info, block.m_Pool, block.m_Offset, info.GetSize());
@@ -72,7 +72,7 @@ void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size, s32 gpuAccessF
  * theirs from the model's pools).
  */
 void UniformBuffer::initialize(MemoryPoolSet* pools, size_t size) {
-    // FAKE: FAKE_VALUE has no effect; it decides which register `pools` is kept in.
+    // FAKE: FAKE_VALUE has no effect on what the code does; it settles where the compiler keeps `pools`.
     FAKE_VALUE(pools);
     m_Size = size;
     nn::gfx::BufferInfo info = {};
@@ -117,10 +117,10 @@ inline void SetTargetArg(TextureInitArg* arg, s32 width, s32 height, nn::gfx::Im
     target.m_Depth = 1;
     target.m_ArrayLength = 1;
     target.m_Format = format;
-    target.m_TileMode = 2;
+    target.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
     target.m_MultisampleCount = 1;
-    target.m_GpuAccessFlags = 0xa0;
-    target.m_MemoryIndex = 2;
+    target.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
+    target.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
     if (setup) {
         setup(target);
     }

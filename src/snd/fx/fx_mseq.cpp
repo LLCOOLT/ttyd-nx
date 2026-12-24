@@ -8,8 +8,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A mid-side equaliser called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxMSEQ::FxMSEQ(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option), m_IsBypassed(false) {}
 
+/** Gives the effect back to its manager. */
 void FxMSEQ::Release() { FxBase::Release(); }
 
 /** Sets band i from band i of `data`: a peaking equaliser, or off if its type is none. */
@@ -23,6 +28,7 @@ void FxMSEQ::SetData(const data::FinalMixData* data) {
     }
 }
 
+/** Takes the filter settings called `name` from the sound data. */
 void FxMSEQ::SetData(const char* name) { SetData(data::FindFinalMixData(name)); }
 
 }  // namespace fx
@@ -31,6 +37,7 @@ void FxMSEQ::SetData(const char* name) { SetData(data::FindFinalMixData(name)); 
 namespace nn {
 namespace atk {
 
+/** Makes the filters, all of them off. */
 FxMSEQ::FxMSEQ() : m_Rate(1.0f), m_TargetRate(1.0f), m_IsBypassed(false) {
     m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
     for (int i = 0; i < FILTER_COUNT; i++) {
@@ -38,6 +45,7 @@ FxMSEQ::FxMSEQ() : m_Rate(1.0f), m_TargetRate(1.0f), m_IsBypassed(false) {
     }
 }
 
+/** Frees the filters. */
 FxMSEQ::~FxMSEQ() { m_Filters.reset(nullptr); }
 
 /**
@@ -80,8 +88,8 @@ inline void FxMSEQ::FilterPair(int32_t* left, int32_t* right, const UpdateSample
 }
 
 /**
- * Equalises the middle and the sides of one block of sound, front and rear pair by themselves, moving towards the
- * wanted rate.
+ * Equalises what left and right have in common in one block of sound, front and rear pair by themselves, and moves
+ * the strength of that towards the wanted one.
  */
 void FxMSEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     if (arg.channelCount < 2 || m_IsBypassed) {
@@ -113,6 +121,7 @@ void FxMSEQ::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     }
 }
 
+/** Makes a filter for each band and gives it the renderer's sample rate. */
 FxMSEQ::BiQuad4::BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
@@ -131,6 +140,7 @@ void FxMSEQ::BiQuad4::SetSampleRate(uint16_t rate) {
     }
 }
 
+/** Frees the filters of the bands. */
 FxMSEQ::BiQuad4::~BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(nullptr);

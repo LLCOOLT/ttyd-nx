@@ -27,7 +27,7 @@
 #include "script/field.h"
 
 namespace msg {
-/** The width and height of the text with this label (until msg/text_writer.h declares it so). */
+/** The width and height of the text with this label. */
 math::Vec2 CalcTextSize(TextWriter* writer, const char* label);
 }  // namespace msg
 
@@ -69,14 +69,12 @@ inline void PrintSenderTitle(Layer& layer, const wld::fld::data::UIMailData* mai
 }
 
 
-
-
 }  // namespace
 
-// The steps of Incoming::update. They are not static, so that the compiler builds each on its own before it
-// inlines them, as in the original.
+// The steps of Incoming::update.
+// FAKE: they are not static, as the original's code asks for.
 
-/** Step 0: drops the mail read already or kept too long, then lets the notice open. */
+/** Nothing shows: drops the mail read already or kept too long, then lets the notice open. */
 void UpdateWait(Incoming* self) {
     if (self->m_Items.empty()) {
         return;
@@ -96,21 +94,21 @@ void UpdateWait(Incoming* self) {
     s32 time = self->m_Items.front().m_Time;
     self->m_Items.front().m_Time = time > pay ? time - pay : 0;
     if (!self->isBlocked()) {
-        self->m_State = 1;
+        self->m_State = INCOMING_STATE_OPEN;
     }
 }
 
-/** Step 1: fills in the notice for the first mail and brings it in. */
+/** Fills in the notice for the first mail and brings it in. */
 void UpdateOpen(Incoming* self) {
     if (self->m_Items.empty()) {
-        self->m_State = 0;
+        self->m_State = INCOMING_STATE_WAIT;
         return;
     }
     Incoming::DisplayItem& item = self->m_Items.front();
     {
         std::string id = item.m_Id;
         if (const wld::fld::data::UIMailData* mail = FindMail(id.c_str())) {
-            // The width of the sender title decides whether it scrolls.
+            // A sender title wider than the notice scrolls.
             if (UI* ui = self->m_Layer.findUI("Txt_SenderTitle")) {
                 self->m_TextWidth = 0.0f;
                 ui->m_TextPane.get()->m_Clip = true;
@@ -148,10 +146,10 @@ void UpdateOpen(Incoming* self) {
         snd::se::Play("", "VIB_SYS_Receive_Mail", snd::Fade(0.0f), 0.0f, 1.0f);
     }
     item.m_First = false;
-    self->m_State = 2;
+    self->m_State = INCOMING_STATE_OPENING;
 }
 
-/** Step 3, scroll step 1: scrolls the sender title while it is wider than the notice. */
+/** Scrolls the sender title while it is wider than the notice. */
 void ScrollTitle(Incoming* self) {
     self->m_ScrollCount--;
     if (self->m_TextWidth > 430.0f && self->m_Scroll < self->m_TextWidth - 430.0f) {
@@ -164,31 +162,31 @@ void ScrollTitle(Incoming* self) {
     }
     if (self->m_ScrollCount < 0) {
         self->m_Scroll = 0.0f;
-        self->m_ScrollState = 2;
+        self->m_ScrollState = INCOMING_SCROLL_END;
         self->m_ScrollCount = 45;
     }
 }
 
-/** Step 3: counts the mail's time down and scrolls its title, then takes the notice out. */
+/** While the notice shows: counts the mail's time down and scrolls its title, then takes the notice out. */
 void UpdateScroll(Incoming* self) {
-    if (self->m_DemoMode == 1) {
+    if (self->m_DemoMode == INCOMING_DEMO_HOLD) {
         return;
     }
     s32 time = self->m_Items.front().m_Time;
-    s32 elapsed = static_cast<s32>(sys::time::g_TimeManager->m_Timers[1].m_Rate * (1000.0f / 60.0f));
+    s32 elapsed = static_cast<s32>(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate * (1000.0f / 60.0f));
     self->m_Items.front().m_Time = time > elapsed ? time - elapsed : 0;
     switch (self->m_ScrollState) {
-    case 0:
+    case INCOMING_SCROLL_WAIT:
         // Waits, then scrolls a title too long for the notice.
         if (self->m_ScrollCount-- < 1) {
-            self->m_ScrollState = 1;
+            self->m_ScrollState = INCOMING_SCROLL_RUN;
             self->m_ScrollCount = 30;
         }
         break;
-    case 1:
+    case INCOMING_SCROLL_RUN:
         ScrollTitle(self);
         break;
-    case 2:
+    case INCOMING_SCROLL_END:
         if (self->m_ScrollCount > 0) {
             self->m_ScrollCount--;
             break;
@@ -197,7 +195,7 @@ void UpdateScroll(Incoming* self) {
         self->m_Items.erase(self->m_Items.begin());
         self->m_ScrollCount = 0;
         self->m_Layer.playAnim("Info_NewMail_Out", 0, false, false, false);
-        self->m_State = 4;
+        self->m_State = INCOMING_STATE_CLOSING;
         break;
     }
 }
@@ -207,7 +205,8 @@ Incoming::Incoming(Manager* manager) : Item(manager), m_Node(nullptr) {
     m_Layer.setup("Info_NewMail", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
 }
 
-// FAKE: noinline keeps the deleting destructor calling this one, as in the original.
+/** Frees the notice's layout and takes its node off the scene. */
+// FAKE: noinline: the original calls it as a function when the object is deleted.
 __attribute__((noinline)) Incoming::~Incoming() {
     m_Layer.finalize();
     g_SceneNodes->removeNode(m_Node);
@@ -238,22 +237,22 @@ void Incoming::update() {
     }
     if (isBlocked()) {
         // Put away while something else has the screen.
-        if (m_State != 0) {
+        if (m_State != INCOMING_STATE_WAIT) {
             m_Layer.playAnim("Info_NewMail_Off", 0, false, false, false);
             m_Layer.hideOutOfLine();
-            m_State = 0;
+            m_State = INCOMING_STATE_WAIT;
         }
         m_Layer.update();
         return;
     }
     switch (m_State) {
-    case 0:
+    case INCOMING_STATE_WAIT:
         UpdateWait(this);
         break;
-    case 1:
+    case INCOMING_STATE_OPEN:
         UpdateOpen(this);
         break;
-    case 2:
+    case INCOMING_STATE_OPENING:
         // Waits for the notice to come in.
         if (!m_Layer.m_Parts.empty()) {
             gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
@@ -261,23 +260,23 @@ void Incoming::update() {
                 break;
             }
         }
-        m_State = 3;
-        m_ScrollState = 0;
+        m_State = INCOMING_STATE_SHOWN;
+        m_ScrollState = INCOMING_SCROLL_WAIT;
         m_ScrollCount = 45;
         break;
-    case 3:
+    case INCOMING_STATE_SHOWN:
         UpdateScroll(this);
         break;
-    case 4:
+    case INCOMING_STATE_CLOSING:
         if (!m_Layer.m_Parts.empty()) {
             gfx::ModelAnim* anim = m_Layer.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim != nullptr && !anim->isEnd()) {
                 break;
             }
         }
-        m_DemoMode = 0;
+        m_DemoMode = INCOMING_DEMO_NONE;
         m_Layer.hideOutOfLine();
-        m_State = 0;
+        m_State = INCOMING_STATE_WAIT;
         break;
     default:
         break;
@@ -285,9 +284,9 @@ void Incoming::update() {
     m_Layer.update();
 }
 
-/** Whether the notice must wait: a cut scene holds it, a menu is open or Mario is busy. */
+/** Whether the notice must wait: a menu is open, Mario is busy or the coins are shown. */
 bool Incoming::isBlocked() {
-    if (m_DemoMode == 1) {
+    if (m_DemoMode == INCOMING_DEMO_HOLD) {
         return false;
     }
     if (pouch::g_PouchData->side != 0) {
@@ -296,7 +295,7 @@ bool Incoming::isBlocked() {
     if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
         return true;
     }
-    if (m_DemoMode == 2) {
+    if (m_DemoMode == INCOMING_DEMO_PASS) {
         return false;
     }
     if (wld::fld::g_Manager->m_StateManager->m_Current->m_Id != wld::fld::STATE_FIELD_MAIN) {
@@ -323,6 +322,7 @@ bool Incoming::isBlocked() {
     return true;
 }
 
+/** A mail in the queue; `first` for one that has not been announced yet. */
 inline Incoming::DisplayItem::DisplayItem(std::string id, bool first) {
     m_Id = id;
     m_First = first;

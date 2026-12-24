@@ -1,5 +1,5 @@
 // fs::LightResFile: a light setting archive (.bfres of scene animations), and gfx::LightAnimSet,
-// the light animations a model plays from one (both in the unit of the file).
+// the light animations a model plays from one.
 
 #include <algorithm>
 #include <string.h>
@@ -35,9 +35,11 @@ s32 FindIntUserData(const nn::g3d::ResLightAnim* anim, const char* name, s32 fal
 
 }  // namespace
 
+/** A light file called `name` that has not been read. */
 LightResFile::LightResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
     : GfxFile(manager, name, memory), m_ExternalFile(nullptr), m_ExternalData(nullptr) {}
 
+/** Gives what the graphics library made for the file back. */
 LightResFile::~LightResFile() {
     if (getData() != nullptr && isFlag(FLAG_REGISTERED)) {
         nn::g3d::ResFile::ResCast(getData())->Cleanup(gfx::g_Manager->getDevice());
@@ -47,8 +49,7 @@ LightResFile::~LightResFile() {
 }
 
 /** The index of the scene animation whose name has the CRC-32 `hash`, or -1. */
-// FAKE: noinline: main calls it out of line from the housedoor natives (not imported by ThinLTO there);
-// LightAnimSet::play, in this file, has the lookup inline.
+// FAKE: noinline: the original's house door natives call it, while LightAnimSet::play below has a copy of the lookup.
 __attribute__((noinline)) s32 LightResFile::findAnimIndex(u32 hash) const {
     std::unordered_map<u32, s32>::const_iterator it = m_LightIndices.find(hash);
     if (it == m_LightIndices.end()) {
@@ -118,7 +119,7 @@ void LightResFile::_setupTask() {
                     if (count >= 13) {
                         info.m_ApplyBackSurface = p[12] == 0.0f;
                     }
-                    // FAKE: the odds only choose registers.
+                    // FAKE: the odds are only a hint to the compiler; they don't change what happens.
                 } else if (__builtin_expect_with_probability(strcmp(anim->GetLightType(), "spot") == 0, 1,
                                                              0.365)) {
                     const f32* p = params->GetFloat();
@@ -215,8 +216,8 @@ void LightAnim::stop() {
 }
 
 /**
- * m_Clock starts at the base timer (read as an AnimClock, as DefaultObj does); DefaultObj::createLights
- * then sets the model's clock.
+ * Makes room for the light animations of `file` on both channels. m_Clock starts at the base timer (read as an
+ * AnimClock, as DefaultObj does); DefaultObj::createLights then sets the model's clock.
  */
 LightAnimSet::LightAnimSet(fs::LightResFile* const& file)
     : m_File(file),
@@ -246,6 +247,7 @@ LightAnimSet::LightAnimSet(fs::LightResFile* const& file)
     }
 }
 
+/** Stops both animations. */
 LightAnimSet::~LightAnimSet() {
     m_Anims[0].stop();
     m_Anims[1].stop();
@@ -383,10 +385,7 @@ bool LightAnimSet::hasAnim(const char* name) const {
     return static_cast<fs::LightResFile*>(m_File)->findAnimIndex(crc32(0, name, strlen(name))) >= 0;
 }
 
-/**
- * The name of the scene animation channel `channel` plays, or "". Inlined at its only caller (the
- * housedoor natives' SetLightAnimAndIntensitySubMulAll) by the link.
- */
+/** The name of the scene animation channel `channel` plays, or "". */
 std::string LightAnimSet::getAnimName(s32 channel) const {
     if (!m_Anims[channel].m_IsPlaying) {
         return "";

@@ -95,9 +95,8 @@ public:
         return m_pLightAnimDic != nullptr ? m_pLightAnimDic->GetKeyString(index) : nullptr;
     }
     /**
-     * The light animation of `pScene` called `name`, or null (inlined: the dictionary search). Static:
-     * as a method, `this` is known readable and the array is loaded before the index test, which
-     * drops main's second compare of the key's length (the SDK's accessor classes are empty types).
+     * The light animation of `pScene` called `name`, or null. Static, so that the compiler knows no more about the
+     * scene than with the SDK's own class, which declares no fields.
      */
     static const ResLightAnim* FindLightAnim(const ResSceneAnim* pScene, const char* name) {
         if (pScene->m_pLightAnimDic == nullptr) {

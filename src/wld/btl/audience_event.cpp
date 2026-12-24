@@ -1,6 +1,5 @@
 // The audience's event queue, the Punies it lets in and its target number.
-// FAKE: in a file of their own, so that they are inlined into AudienceWork::perAct only when the program
-// is linked.
+// FAKE: in a file of their own, so that the compiler inlines them into AudienceWork::perAct late.
 
 #include <cmath>
 

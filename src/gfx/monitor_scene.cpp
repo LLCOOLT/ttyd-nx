@@ -28,7 +28,7 @@ namespace {
 /** Gives `camera`'s view to `manager` (as gfx::SceneObj::_update does). */
 void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
     if (usesMatrices) {
-        manager->m_ViewMode = 0;
+        manager->m_ViewMode = element::Manager::VIEW_MODE_MATRIX;
         if (camera != nullptr) {
             nn::util::MatrixRowMajor4x4fType viewProj;
             viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
@@ -36,20 +36,21 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
         }
     } else {
         auto* view = camera->m_View;
-        manager->m_ViewMode = 1;
+        manager->m_ViewMode = element::Manager::VIEW_MODE_EYE;
         manager->m_Eye = view->m_Eye;
     }
 }
 
-/** Whether the scene draws the depth first: SceneObj::drawsDepthFirst with its tests in another order. */
+/** Whether the scene draws its depth before its colours, as SceneObj::drawsDepthFirst says. */
+// FAKE: a copy of that function with its tests in another order.
 bool DrawsDepthFirst(const MonitorScene* scene) {
     bool docked = scene->m_Manager->m_IsDocked;
-    u64 flags = scene->m_Renderer->m_DepthPrepassFlags;
+    u64 flags = scene->m_Renderer->m_OptimizationFlags;
     if (docked) {
-        if ((flags & 1) == 0) {
+        if ((flags & Renderer::OPTIMIZATION_DEPTH_FIRST_DOCKED) == 0) {
             return false;
         }
-    } else if ((flags & 2) == 0) {
+    } else if ((flags & Renderer::OPTIMIZATION_DEPTH_FIRST_HANDHELD) == 0) {
         return false;
     }
     return scene->m_SubElementManager != nullptr && !scene->m_UsesSharedTarget && scene->m_ModelScene == nullptr;
@@ -79,13 +80,14 @@ __attribute__((always_inline)) inline void RunUpdate(const std::vector<UpdateObj
     g_WorkerPool->waitIdle();
 }
 
-/** The same for the models. */
+/** Runs `function` on every worker thread and this one, to update the models, and waits for them all. */
 // FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void RunUpdate(const std::vector<ModelObj*>&, const WorkerFunction& function) {
     WorkerPool::run(function);
 }
 
-/** The same with the caller's counter. */
+/** Runs `function` on every worker thread and this one with the caller's `counter`, and waits for them all. */
+// FAKE: always_inline, so that it is inlined at every use.
 __attribute__((always_inline)) inline void RunWithCounter(const WorkerFunction& function, std::atomic<int>& counter) {
     std::atomic_init(&counter, 0);
     g_WorkerPool->start(&function, &counter);
@@ -103,10 +105,10 @@ void MonitorScene::draw(CommandBuffer& buffer) {
         setRendererView();
         util::Collect(m_Models, m_ElementManager.get(), static_cast<CollectType>(m_Pass), true);
     }
-    if ((m_CollectMask & 6) != 0) {
+    if ((m_CollectMask & (element::COLLECT_LAYER | element::COLLECT_AFTER_PP)) != 0) {
         {
             SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
-            m_Renderer->sendEvent(12, &event);
+            m_Renderer->sendEvent(Renderer::EVENT_BIND_TILE_LIGHTS, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         nn::gfx::GpuAddress address;
@@ -133,14 +135,14 @@ void MonitorScene::draw(CommandBuffer& buffer) {
 
     element::Manager* elements = m_ElementManager.get();
     if (m_Pass == COLLECT_TYPE_UNSORTED) {
-        elements->pickup([this](const element::Element* e) { return (e->m_CollectType & m_CollectMask) != 0; }, 1);
+        elements->pickup([this](const element::Element* e) { return (e->m_CollectType & m_CollectMask) != 0; },
+                         element::Manager::PICKUP_SORTED);
     } else {
         elements->pickup(
-            // The render categories the scenes draw themselves, as a bit mask (IsDrawnWithScene in
-            // scene_obj.cpp).
             [this](const element::Element* e) {
-                return (e->m_CollectType & m_CollectMask) != 0 && static_cast<u32>(e->m_RenderCategory) <= 0x2a &&
-                       ((0x631083e8015ull >> e->m_RenderCategory) & 1) != 0;
+                return (e->m_CollectType & m_CollectMask) != 0 &&
+                       static_cast<u32>(e->m_RenderCategory) <= RENDER_CATEGORY_DRAWN_WITH_SCENE_LAST &&
+                       ((RENDER_CATEGORIES_DRAWN_WITH_SCENE >> e->m_RenderCategory) & 1) != 0;
             },
             // Sorted by blend rank, the opaque front to back and the blended back to front.
             [](const element::Element* a, const element::Element* b) {
@@ -169,7 +171,7 @@ void MonitorScene::draw(CommandBuffer& buffer) {
                                                  depth->ToData()->pNvnTextureView);
             }
         }
-        m_DrawStep = 1;
+        m_DrawStep = SUB_RENDER_PASS_DEPTH;
         m_Renderer->clearDrawCache();
         m_SubElementManager->setDrawStep(m_DrawStep);
         {
@@ -178,7 +180,7 @@ void MonitorScene::draw(CommandBuffer& buffer) {
         }
         m_SubElementManager->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
         nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
-        m_DrawStep = 2;
+        m_DrawStep = SUB_RENDER_PASS_COLOR;
         if (std::shared_ptr<FrameBuffer> frameBuffer = m_FrameBuffer.lock()) {
             SetRenderTargets(buffer, frameBuffer.get(),
                              FrameBuffer::SelectDepthTarget(frameBuffer->m_Depth.get(), frameBuffer->m_SharedDepth));
@@ -188,9 +190,9 @@ void MonitorScene::draw(CommandBuffer& buffer) {
     if (m_ModelScene == nullptr && (m_Manager->m_UpdateFlags & UPDATE_PARALLEL_ELEMENTS) != 0) {
         elements->setDrawStep(m_DrawStep);
         elements->drawPickedParallel(buffer, 0, MODEL_SHADER_AUTO);
-        if (m_DrawStep == 2) {
-            m_DrawStep = 0;
-            elements->setDrawStep(0);
+        if (m_DrawStep == SUB_RENDER_PASS_COLOR) {
+            m_DrawStep = SUB_RENDER_PASS_ALL;
+            elements->setDrawStep(SUB_RENDER_PASS_ALL);
         }
     } else {
         elements->drawPicked(buffer, 0, MODEL_SHADER_AUTO);

@@ -1,7 +1,7 @@
 #pragma once
 
-// The hit test of the hammer's swing (0x7100563f68-0x71005678e0; the functions have no RTTI and
-// their names are invented, NAME_PROVENANCE.md). The swing is a path of the hammer's head over
+// The hit test of the hammer's swing (the functions' names are invented, docs/NAME_PROVENANCE.md). The swing is a
+// path of the hammer's head over
 // the frames 0 to 6, sampled every half frame: HitHammerMesh turns the path to the swinging
 // character, collects the map's faces around it and sweeps segments (and a capsule) of the
 // head from frame to frame, keeping the first mesh or shape the head meets. The result is a
@@ -22,11 +22,13 @@
 
 namespace user {
 
-// The shape of the hammer's swing (RTTI user::HammerShape; kept in ShapeObj::m_Shape). Only what
-// the swing's test reads is mapped.
+/**
+ * The shape of the hammer's swing (RTTI user::HammerShape; kept in ShapeObj::m_Shape). Only what
+ * the swing's test reads is mapped.
+ */
 struct HammerShape {
     math::Vec3 m_Pos = math::Vec3(0.0f, 0.0f, 0.0f);  // 0x00: placed on the owner (name invented, as HammerKaitenShape's)
-    f32 m_Width = 1.5f;  // 0x10 (provisional name)
+    f32 m_Width = 1.5f;  // 0x10 (name invented)
     f32 m_Yaw = 0.0f;    // 0x14: degrees, of the swinging character
     f32 m_Scale = 0.0f;  // 0x18: of the head's path
     f32 m_StartFrame = 0.0f;    // 0x1c
@@ -37,8 +39,10 @@ struct HammerShape {
 };
 static_assert(offsetof(HammerShape, m_PassThrough) == 0x29, "HammerShape layout");
 
-// The shape of the spinning hammer (RTTI user::HammerKaitenShape; ShapeObj kind 10). Only what
-// the swing state and its test use is mapped (names invented).
+/**
+ * The shape of the spinning hammer (RTTI user::HammerKaitenShape). Only what
+ * the swing state and its test use is mapped (names invented).
+ */
 struct HammerKaitenShape {
     math::Vec3 m_Pos;                 // 0x00: the swinging character's position when the swing started
     u8 m_Left = 0;                    // 0x10: the character faced left (the head turns the other way)
@@ -58,7 +62,7 @@ static_assert(offsetof(HammerKaitenShape, m_Level) == 0x24, "HammerKaitenShape l
 namespace collision {
 namespace hit {
 
-// The hammer is ShapeObj kind 9, the spinning hammer is ShapeObj kind 10.
+/** The kinds of the two shapes in a ShapeObj. */
 template <>
 struct ShapeKindOf<user::HammerShape> {
     static const s32 value = SHAPE_KIND_HAMMER;
@@ -68,8 +72,10 @@ struct ShapeKindOf<user::HammerKaitenShape> {
     static const s32 value = 10;
 };
 
-// The shape test of `a` placed by `ma` against `b` placed by `mb` (0x71008c6bf4, not decompiled
-// yet; the name is invented).
+/**
+ * The shape test of `a` placed by `ma` against `b` placed by `mb`; the point where they meet goes to `pos`.
+ * The name is invented.
+ */
 bool HitShapeObj(const ShapeObj& a, const ShapeObj& b, const math::Mtx43& ma, const math::Mtx43& mb,
                  math::Vec3* pos);
 
@@ -85,10 +91,9 @@ const s32 HAMMER_SAMPLES = 13;
 const s32 HAMMER_HEAD_POINTS = 7;
 const s32 HAMMER_EDGE_POINTS = 2;
 
-// One sample of the swept head (0x100 bytes).
+/** One sample of the swept head (0x100 bytes). */
 struct HammerSweepFrame {
-    // The first four are plain SDK vectors, copied as one block: main's copies of a frame
-    // (push_back, the reallocation) move their eight words in any order, unlike math::Vec3's.
+    // The first four are plain SDK vectors, so that a frame is copied as one block, which math::Vec3 doesn't allow.
     nn::util::Vector3f m_Pos;                     // 0x00
     nn::util::Vector3f m_Dir;                     // 0x10: the capsule's axis
     nn::util::Vector3f m_Work[2];                 // 0x20
@@ -102,13 +107,17 @@ struct HammerSweepFrame {
 };
 static_assert(sizeof(HammerSweepFrame) == 0x100, "HammerSweepFrame layout");
 
-// The swept head of every sample and the box around the whole path.
+/** The swept head of every sample and the box around the whole path. */
 struct HammerSweep {
-    // Fills the frames from the head's poses and the box around them (0x710090c990; the name is
-    // invented).
+    /**
+     * Fills the frames from the head's poses and the box around them (the name is
+     * invented).
+     */
     void init(const std::vector<math::Mtx43>& poses);
-    // The frame at `frame`, between two samples interpolated (0x710090d92c; the name is
-    // invented).
+    /**
+     * The frame at `frame`, between two samples interpolated (the name is
+     * invented).
+     */
     HammerSweepFrame getFrame(f32 frame) const;
 
     std::vector<HammerSweepFrame> m_Frames;  // 0x00
@@ -119,14 +128,13 @@ struct HammerSweep {
 static_assert(sizeof(HammerSweep) == 0x40, "HammerSweep layout");
 static_assert(offsetof(HammerSweep, m_Extent) == 0x30, "HammerSweep layout");
 
-// The swing's head path (0x710257a160) and whether it is built (0x710257a1a0).
+// The swing's head path and whether it is built.
 extern HammerSweep g_HammerSweep;
 extern bool g_HammerSweepReady;
-// The faces the last swing collected (0x710257a1a8): kept until the next swing for the debug
-// drawing.
+// The faces the last swing collected, kept until the next swing for the debug drawing.
 extern std::unique_ptr<FaceHitList, FaceHitListDeleter> g_HammerFaces;
 
-// A mesh or shape the head met (0xc0 bytes): what goes into the ResultPair's tuple.
+/** A mesh or shape the head met (0xc0 bytes): what goes into the ResultPair's tuple. */
 struct HammerHit {
     hammerHitResult m_Result;                 // 0x00
     collision::result::ResultMeshHit m_Mesh;  // 0x50 (0x60 bytes)
@@ -135,7 +143,7 @@ struct HammerHit {
 };
 static_assert(sizeof(HammerHit) == 0xc0, "HammerHit layout");
 
-// A shape the head passed through (0x60 bytes): it gets a ResultPair without a result.
+/** A shape the head passed through (0x60 bytes): it gets a ResultPair without a result. */
 struct HammerPassHit {
     hammerHitResult m_Result;           // 0x00: left clear
     f32 m_Frame;                        // 0x50: the latest frame the head was in it
@@ -143,8 +151,10 @@ struct HammerPassHit {
 };
 static_assert(sizeof(HammerPassHit) == 0x60, "HammerPassHit layout");
 
-// Where the sweep is: the sample and the fractions from it of the two ends of the step, and the
-// sample and fraction the sweep ends at.
+/**
+ * Where the sweep is: the sample and the fractions from it of the two ends of the step, and the
+ * sample and fraction the sweep ends at.
+ */
 struct SweepCursor {
     s32 m_Frame;     // 0x00
     f32 m_From;      // 0x04
@@ -155,25 +165,31 @@ struct SweepCursor {
 static_assert(sizeof(SweepCursor) == 0x14, "SweepCursor layout");
 static_assert(offsetof(SweepCursor, m_End) == 0x10, "SweepCursor layout");
 
-// The state of one swing's test (on HitHammerMesh's stack, 0x8a0 bytes).
+/** The state of one swing's test (on HitHammerMesh's stack, 0x8a0 bytes). */
 class HammerHitCheck {
 public:
-    // Sweeps the head from the frame `from` to `to`; with `sceneOnly`, only the segments of the
-    // head against the map. True when something was met (0x7100564864).
+    /**
+     * Sweeps the head from the frame `from` to `to`; with `sceneOnly`, only the segments of the
+     * head against the map. True when something was met.
+     */
     bool sweep(f32 from, f32 to, bool sceneOnly);
-    // The parts of a step of the sweep: the segments the head's points sweep and the capsule of its last
-    // point against the collected faces (main has both only inlined).
+    /**
+     * The parts of a step of the sweep: the segments the head's points sweep and the capsule of its last
+     * point against the collected faces.
+     */
     void testSegments(const SweepCursor& cursor, bool sceneOnly);
     void testCapsule(const SweepCursor& cursor);
-    // Tests `segment` against `faces` (or the whole map) and enters what it meets at the frame
-    // of `cursor` (0x71005656fc).
+    /**
+     * Tests `segment` against `faces` (or the whole map) and enters what it meets at the frame
+     * of `cursor`.
+     */
     void checkScene(const CollisionSegment& segment, const std::unique_ptr<FaceHitList, FaceHitListDeleter>& faces,
                     const SweepCursor& cursor, bool wide);
-    // Tests `segment` against the other shapes (0x71005658bc).
+    /** Tests `segment` against the other shapes. */
     void checkShapes(const CollisionSegment& segment, const SweepCursor& cursor);
-    // Keeps the mesh hit `result` met at `frame` (0x7100565e14).
+    /** Keeps the mesh hit `result` met at `frame`. */
     void entryMeshHit(const CollisionResult& result, f32 frame);
-    // Keeps the shape `other` met at `frame` (0x7100566638).
+    /** Keeps the shape `other` met at `frame`. */
     void entryShapeHit(f32 frame, collision::hit::ShapeObj* other);
 
     f32 m_Yaw;                                              // 0x00
@@ -195,17 +211,16 @@ public:
 };
 static_assert(sizeof(HammerHitCheck) == 0x8a0, "HammerHitCheck layout");
 
-// The hammer's test against the map's meshes and the shapes `others`: adds the first hit, and
-// the shapes passed before it, to `results` (0x7100564020).
+/**
+ * The hammer's test against the map's meshes and the shapes `others`: adds the first hit, and
+ * the shapes passed before it, to `results`.
+ */
 void HitHammerMesh(user::HammerShape& shape, collision::hit::ShapeObj* self,
                    const std::vector<collision::hit::ShapeObj*>& others,
                    std::vector<collision::result::ResultPair>& results);
 
-// A shape the spinning hammer met and how far from the swing (0x10 bytes; names invented).
-// FAKE: its own assignment and swap: main copies and swaps it field by field, never the padding, as a
-// std::pair<ShapeObj*, f32> would be (pair's assignment is user-provided and pair::swap swaps each
-// member). So its sort keeps the 6-element insertion limit, __sort4 and __sort5 out of line and
-// swaps two loads and two stores a field.
+/** A shape the spinning hammer met and how far from the swing (the names are invented). */
+// FAKE: its own assignment and swap, member by member, so that a sort never copies the unused bytes.
 struct HammerKaitenShapeHit {
     collision::hit::ShapeObj* m_Other;  // 0x00
     f32 m_Distance;                     // 0x08
@@ -233,18 +248,20 @@ inline void swap(wld::col::HammerKaitenShapeHit& a, wld::col::HammerKaitenShapeH
 namespace wld {
 namespace col {
 
-// Sorts the shapes met nearest first (the comparator of HitHammerKaitenMesh's sort).
+/** Sorts the shapes met nearest first (the comparator of HitHammerKaitenMesh's sort). */
 struct NearerShapeHit {
     bool operator()(const HammerKaitenShapeHit& a, const HammerKaitenShapeHit& b) const {
         return a.m_Distance < b.m_Distance;
     }
 };
 
-// The state of one spin's test (on HitHammerKaitenMesh's stack; only what is used is mapped).
+/** The state of one spin's test (on HitHammerKaitenMesh's stack; only what is used is mapped). */
 class HammerKaitenHitCheck {
 public:
-    // Sweeps the head from `from` to `to`, both turned by `turn`, against the map; `wide` leaves out the faces of the
-    // two highest kinds, `sceneOnly` enters no result. True when something was met (0x710090b284).
+    /**
+     * Sweeps the head from `from` to `to`, both turned by `turn`, against the map; `wide` leaves out the faces of the
+     * two highest kinds, `sceneOnly` enters no result. True when something was met.
+     */
     bool sweepStep(const math::Mtx43& turn, const HammerSweepFrame& from, const HammerSweepFrame& to, bool wide,
                    bool sceneOnly);
 
@@ -256,11 +273,13 @@ public:
 };
 static_assert(offsetof(HammerKaitenHitCheck, m_Faces) == 0x20, "HammerKaitenHitCheck layout");
 
-// The spin's head path (0x7102603520) and the box of the faces it collects (0x7102603550).
+// The spin's head path and the box of the faces it collects.
 extern HammerSweep g_HammerKaitenSweep;
 
-// The spinning hammer's test against the map and the shapes `others`: adds what it meets to
-// `results`, nearest first (0x71009091c0).
+/**
+ * The spinning hammer's test against the map and the shapes `others`: adds what it meets to
+ * `results`, nearest first.
+ */
 void HitHammerKaitenMesh(user::HammerKaitenShape& shape, collision::hit::ShapeObj* self,
                          const std::vector<collision::hit::ShapeObj*>& others,
                          std::vector<collision::result::ResultPair>& results);

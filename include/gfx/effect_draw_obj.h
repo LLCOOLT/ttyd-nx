@@ -19,27 +19,35 @@ class Camera;
 class FrameBuffer;
 class SceneObj;
 
+/** Draws the effects (nn::vfx emitters) of its draw paths. */
 class EffectDrawObj : public RenderObj, private UtilMixin {
 public:
     /**
      * The draw paths of the effects, one bit each (1 << path). They are named after the render objects
-     * wld::GfxObj makes to draw them. Unknown: what tells the paths 0x1 and 0x400 from DRAW_PATH_FORWARD and
-     * 0x4 from DRAW_PATH_DEFERRED, with which they are drawn.
+     * wld::GfxObj makes to draw them. Unknown: what tells the paths numbered after their value from the one
+     * they are drawn with.
      */
     enum DrawPathFlag : u32 {
+        DRAW_PATH_FORWARD_1 = 0x1,                 // "eftForwardDefault" too
+        DRAW_PATH_DEFERRED_4 = 0x4,                // "eftDeferred" too
         DRAW_PATH_FORWARD = 0x8,                   // "eftForwardDefault"
+        DRAW_PATH_AFTER_PP = 0x10,                 // "eftAfterPP": after the post-processing
+        DRAW_PATH_2D = 0x20,                       // "eft2d"
         DRAW_PATH_DEFERRED = 0x40,                 // "eftDeferred"
         DRAW_PATH_MASK_DEFERRED = 0x80,            // "eftMaskDeferred"
         DRAW_PATH_FORWARD_PRE_MODEL = 0x100,       // "eftForwardPreModel"
+        DRAW_PATH_FORWARD_400 = 0x400,             // "eftForwardDefault" too
         DRAW_PATH_SILHOUETTE = 0x800,              // "eftSilhouetteEffect"
         DRAW_PATH_FORWARD_2ND = 0x1000,            // "eftForwardDefault2nd"
+        DRAW_PATH_2D_EARLY = 0x2000,               // "eft2dEarly"
+        DRAW_PATH_2D_PRE_HUD = 0x4000,             // "eft2dPreHud"
         DRAW_PATH_FORWARD_PRE_REFLECTION = 0x8000,  // "eftForwardPreReflection"
         DRAW_PATH_MASK_FORWARD = 0x10000,          // "eftMaskForward"
-        // The paths an object asks the renderer to prepare for (event 12) before it draws.
+        // The paths an object asks the renderer to prepare for (EVENT_BIND_TILE_LIGHTS) before it draws.
         DRAW_PATHS_IN_SCENE = DRAW_PATH_FORWARD | DRAW_PATH_FORWARD_PRE_MODEL | DRAW_PATH_SILHOUETTE |
                               DRAW_PATH_FORWARD_2ND,
         // The paths whose emitters are sorted by depth.
-        DRAW_PATHS_SORTED = 0x1 | DRAW_PATHS_IN_SCENE | DRAW_PATH_MASK_FORWARD,
+        DRAW_PATHS_SORTED = DRAW_PATH_FORWARD_1 | DRAW_PATHS_IN_SCENE | DRAW_PATH_MASK_FORWARD,
     };
 
     /** An object drawing the effects of the draw paths in `drawFlags`. */
@@ -50,7 +58,7 @@ public:
     void calc() override;  // (empty)
     void draw(CommandBuffer& buffer) override;
     void drawHidden(CommandBuffer& buffer) override;
-    /** Does nothing; true for event 0 (the screen size changed). */
+    /** Does nothing; true for EVENT_RESIZE. */
     bool onEvent(s32 event, const void* arg) override;
 
     /** Builds the mask states for the elements of render category `flag`. */
@@ -71,8 +79,8 @@ public:
         if (m_DrawsFromHook) {
             return &m_DepthFailState;
         }
-        if (m_DrawFlags != 0x800) {
-            if (m_DrawFlags == 0x8000) {
+        if (m_DrawFlags != DRAW_PATH_SILHOUETTE) {
+            if (m_DrawFlags == DRAW_PATH_FORWARD_PRE_REFLECTION) {
                 return &m_DrawState;
             }
             if (m_MeshMaskFlag == 0 || m_IsMeshMaskEmpty) {
@@ -106,8 +114,8 @@ public:
     // The last of _createDepthStencilStates': depth greater-equal, stencil equal to 0x80.
     nn::gfx::DepthStencilState m_StencilEqualState;  // 0x6c0
     u32 m_DrawFlags;  // 0x6dc: the draw paths the object draws (given to the constructor)
-    // Whether the object draws through the manager's sort buffer (draw paths 0x1, 0x8, 0x100, 0x800,
-    // 0x1000 or 0x10000 set it).
+    // Whether the object draws through the manager's sort buffer (set when it draws one of
+    // DRAW_PATHS_SORTED).
     bool m_SortsEmitters;  // 0x6e0
     // Set while GfxObj's silhouette hook draws the effects: the render-state callbacks then bind
     // m_DepthFailState.
@@ -121,6 +129,7 @@ static_assert(offsetof(EffectDrawObj, m_Camera) == 0x5b0, "EffectDrawObj layout"
 static_assert(offsetof(EffectDrawObj, m_Scene) == 0x660, "EffectDrawObj layout");
 static_assert(offsetof(EffectDrawObj, m_IsMeshMaskEmpty) == 0x6e2, "EffectDrawObj layout");
 
+/** Draws the effects that serve as shadows. */
 class EffectDrawObjFakeShadow : public RenderObj, private UtilMixin {
 public:
     explicit EffectDrawObjFakeShadow(Manager& manager);

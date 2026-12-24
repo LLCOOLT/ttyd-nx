@@ -83,7 +83,9 @@ enum DepthStencilClearMode {
 enum MemoryPoolProperty {
     MemoryPoolProperty_CpuInvisible = 1 << 0,
     MemoryPoolProperty_CpuUncached = 1 << 1,
+    MemoryPoolProperty_CpuCached = 1 << 2,
     MemoryPoolProperty_GpuCached = 1 << 5,
+    MemoryPoolProperty_Compressible = 1 << 7,
 };
 
 /** How a memory pool is initialized: its properties and the memory it covers. */

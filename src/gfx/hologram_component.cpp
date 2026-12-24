@@ -67,15 +67,13 @@ void HologramComponent::calc() {
  * COLLECT_TYPE_GFX_FILTER_MASK.
  */
 void HologramComponent::beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) {
-    if ((collectType & ~2ull) != 9) {
+    if ((collectType & ~2ull) != COLLECT_TYPE_DEFAULT) {
         return;
     }
     Shader* shader;
     if (m_UsesFadePass && shaderType == MODEL_SHADER_SHADOW && collectType == COLLECT_TYPE_GFX_FILTER_MASK) {
         shader = m_FadeShader.get();
     } else {
-        // 11 is a collect type above (COLLECT_TYPE_GFX_FILTER_MASK), but it is compared with a shader type
-        // here, as in the game.
         shader = shaderType == MODEL_SHADER_MODEL_FADE ? m_FadeShader.get() : m_Shader.get();
     }
     shader->m_Program->Load(&buffer.current());

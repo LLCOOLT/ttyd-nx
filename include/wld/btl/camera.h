@@ -24,6 +24,9 @@ const u32 CAMERA_FLAG_POS_OFFSET = 0x20;
 // Without it, a shake clears the pouch's first camera-shake byte (ShakeW, ShakeH).
 const u32 CAMERA_FLAG_KEEP_POUCH_SHAKE = 0x40;
 
+// A speed level the scripts have no name for (camera::CAMERA_SPEEDLV_*): each frame an eighth of the way.
+const s32 CAMERA_SPEEDLV_EIGHTH = 7;
+
 /** The battle's camera (BattleWork::m_Camera): the mode it moves by and its zoom, limits and shakes. */
 class BattleCamera {
 public:
@@ -37,17 +40,17 @@ public:
     void main();
     /**
      * Steps the 3D camera towards the eye (x, y, z) looking at (atX, atY, atZ) at the move and zoom speed
-     * levels; `applyOffsets` adds the position offset, `clampX` keeps x near the stage; the steps are returned
-     * in dX..dAtZ (after battleCameraMoveTo).
+     * levels; `applyOffsets` adds the position offset, `clampX` keeps x near the stage; the steps are
+     * returned in dX..dAtZ (after battleCameraMoveTo).
      */
     void moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32 atX, f32 atY, f32 atZ, f32* dX, f32* dY,
                 f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
-    /** Sets the mode `mode` for a request of priority `pri`. */
+    /** Sets the mode `mode` (BTL_CAMERA_MODE_*) for a request of priority `pri` (BTLCAM_PRI_*). */
     void setMode(s32 pri, s32 mode);
 
     /**
      * The homing modes, each with the camera as `work` too; the units and parts followed are returned in
-     * units and parts (null when gone; the mode then falls back to mode 0 at the lowest priority). Each
+     * units and parts (null when gone; the mode then falls back to BTL_CAMERA_MODE_DEFAULT at the lowest priority). Each
      * writes its debug name into m_ModeName. Names invented after the debug names. "かめら ゆにっとついび": follows
      * unit m_HomingUnit[0].
      */
@@ -92,6 +95,7 @@ public:
     s32 m_HomingParts[2];  // 0x18
     s32 m_HomingAudience;  // 0x20
     f32 m_Zoom;
+    // CAMERA_SPEEDLV_*: how fast the camera goes to its place, for x and y and for z.
     s32 m_MoveSpeedLv;
     s32 m_ZoomSpeedLv;
     math::Vec3 m_Pos;      // 0x30

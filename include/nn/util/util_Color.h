@@ -1,8 +1,7 @@
 #pragma once
 
-// nn::util::Color4u8 and nn::util::Color4f from the NintendoSDK. The constants are imported data
-// (reached through the GOT); the game's script types util::Color4u8 and util::Color4f derive
-// from these classes.
+// nn::util::Color4u8 and nn::util::Color4f from the NintendoSDK, which also holds the constants. The game's script
+// types util::Color4u8 and util::Color4f derive from these classes.
 
 #include <arm_neon.h>
 #include <stdint.h>
@@ -33,7 +32,7 @@ public:
     uint8_t a;
 };
 
-/** A floating-point RGBA colour held in one NEON register, channels nominally in [0, 1]. */
+/** A floating-point RGBA colour in one vector; the channels usually are in [0, 1]. */
 class Color4f {
 public:
     static const Color4f ConstantBlack;

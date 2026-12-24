@@ -29,7 +29,7 @@ namespace element {
 class Manager;
 }
 
-/** What a shadow renderer is set up from for one light (built on the stack by OmniShadow::calc). */
+/** What a shadow renderer is set up from for one light. */
 struct ShadowLightInfo {
     s32 m_Type;                         // 0x00: LightInfo::Type (1 point, 2 spot)
     u8 pad_04[0x10 - 0x04];
@@ -45,7 +45,7 @@ struct ShadowLightInfo {
 static_assert(sizeof(ShadowLightInfo) == 0x50, "ShadowLightInfo layout");
 static_assert(offsetof(ShadowLightInfo, m_ClipDistance) == 0x40, "ShadowLightInfo layout");
 
-/** The base of the shadow renderers (vtable: calc, draw, blur, deactivate). */
+/** The base of the shadow renderers. */
 class OmniShadowRendererBase {
 public:
     virtual ~OmniShadowRendererBase();
@@ -75,6 +75,7 @@ public:
 static_assert(sizeof(OmniShadowRendererBase) == 0x80, "OmniShadowRendererBase layout");
 static_assert(offsetof(OmniShadowRendererBase, m_ViewMatrix) == 0x40, "OmniShadowRendererBase layout");
 
+/** Draws the depth that a point light sees, in two halves. */
 class PointLightShadowRenderer : public OmniShadowRendererBase {
 public:
     /** What the vertex and geometry shaders read at slot 11 for one face (0x3c bytes). */
@@ -120,6 +121,7 @@ static_assert(sizeof(PointLightShadowRenderer::BlurBlock) == 0xc, "PointLightSha
 static_assert(offsetof(PointLightShadowRenderer::BlurBlock, m_Layer) == 0x8,
               "PointLightShadowRenderer::BlurBlock layout");
 
+/** Draws the depth that a spot light sees. */
 class SpotLightShadowRenderer : public OmniShadowRendererBase {
 public:
     /** What the vertex shader reads at slot 11 (0x44 bytes). */
@@ -157,6 +159,7 @@ static_assert(offsetof(SpotLightShadowRenderer::ShadowBlock, m_Layer) == 0x40,
 /** The lights whose depth is drawn this frame (0xd0 bytes). */
 class OmniShadowCasters {
 public:
+    /** One depth picture to draw: the light it is for, the view and its place. */
     struct Entry {
         OmniShadowRendererBase* m_Renderer;  // 0x00
         u8 pad_08[0x10 - 0x08];
@@ -167,10 +170,18 @@ public:
         s32 m_Index;  // 0x5c: among the entries of its kind
     };
 
-    /** Adds `renderer` if `mode` takes lights of its type (0 points, 2 spots, 1 one of each). */
+    /** Which lights the depth pictures are drawn for. */
+    enum Mode {
+        MODE_POINTS = 0,          // two point lights
+        MODE_POINT_AND_SPOT = 1,  // one of each
+        MODE_SPOTS = 2,           // two spot lights
+        MODE_NONE = 3,
+    };
+
+    /** Adds `renderer` if `mode` (a Mode) takes lights of its type. */
     void add(OmniShadowRendererBase* renderer, s32 mode);
 
-    /** Every entry empty. */
+    /** Starts with every entry empty. */
     OmniShadowCasters() {
         for (Entry& entry : m_Entries) {
             entry.m_Near = 0.99f;
@@ -195,6 +206,7 @@ static_assert(offsetof(OmniShadowCasters, m_SpotCount) == 0xc8, "OmniShadowCaste
 static_assert(sizeof(OmniShadowCasters::Entry) == 0x60, "OmniShadowCasters::Entry layout");
 static_assert(offsetof(OmniShadowCasters::Entry, m_Index) == 0x5c, "OmniShadowCasters::Entry layout");
 
+/** The shadows of the point and spot lights nearest to the camera. */
 class OmniShadow : public RenderObj, private UtilMixin {
 public:
     /** A shadow-casting light of the renderer's light groups (0xc bytes). */
@@ -220,7 +232,7 @@ public:
     /** Draws and blurs the shadow map. */
     void draw(CommandBuffer& buffer) override;
     bool onEvent(s32 event, const void* arg) override;
-    /** The "omni_shadow" parameters. */
+    /** Exchanges the "omni_shadow" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
 
     Renderer* m_Renderer;  // 0x5b0: the manager's
@@ -229,21 +241,20 @@ public:
     nn::gfx::BlendState m_BlendState;                // 0x5c8
     nn::gfx::DepthStencilState m_DepthWriteState;    // 0x5f0: depth test and write
     /**
-     * 0x610: three functions the constructor leaves empty and the destructor destroys; nothing traced calls
-     * them (signature not known).
+     * Three functions the constructor leaves empty; nothing known calls them, and their signature is not
+     * known.
      */
     std::function<void()> m_Callbacks[3];
     util::Sampler m_Sampler;  // 0x6a0: linear, clamped to the border
     std::unique_ptr<PointLightShadowRenderer> m_PointRenderers[2];  // 0x720
     std::unique_ptr<SpotLightShadowRenderer> m_SpotRenderers[2];    // 0x730
-    // 0x1c0 x 0x1c0, one colour buffer cleared to white; the shadow map has a depth buffer and
-    // view kind 4, the blur map neither (view kind 1).
+    // 0x1c0 x 0x1c0, one colour buffer cleared to white; the shadow map has four layers and a depth
+    // buffer, the blur map one layer and none.
     std::unique_ptr<FrameBuffer> m_ShadowMap;  // 0x740
     std::unique_ptr<FrameBuffer> m_BlurMap;    // 0x748
     s32 m_PointCount;  // 0x750: of the lights picked
     s32 m_SpotCount;   // 0x754
-    // Which lights the casters take (OmniShadowCasters::add's mode; 3 for none).
-    s32 m_Mode;        // 0x758
+    s32 m_Mode;        // 0x758: an OmniShadowCasters::Mode
     u8 pad_75c[0x760 - 0x75c];
     std::unique_ptr<OmniShadowCasters> m_Casters;  // 0x760
     nn::gfx::DepthStencilState m_NoDepthState;  // 0x768: no depth test or write

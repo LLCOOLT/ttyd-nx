@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::Texture and the render targets built on it (RTTI: gfx::ColorBuffer and gfx::DepthBuffer derive from
-// gfx::Texture): an nn::gfx texture, its views and their descriptor slots, owned. Member names are invented.
+// gfx::Texture and the render targets built on it, gfx::ColorBuffer and gfx::DepthBuffer: an nn::gfx texture,
+// its views and their descriptor slots, owned. Member names are invented.
 
 #include <memory>
 #include <vector>
@@ -16,26 +16,38 @@ namespace gfx {
 class Manager;
 struct GpuMemory;
 
-/** How a texture is created (RTTI: `std::function<void(gfx::TextureInitArg&)>`). */
+/** How a texture is created. */
 struct TextureInitArg {
+    /**
+     * The values of m_MemoryIndex: which of the manager's GPU memories (Manager::m_Memories) holds the
+     * texture.
+     */
+    enum Memory {
+        MEMORY_OWN = -1,
+        MEMORY_BUFFER = 0,
+        MEMORY_CACHED = 1,
+        MEMORY_INVISIBLE = 2,
+    };
+
     s32 m_Width;              // 0x00
     s32 m_Height;             // 0x04
     s32 m_Depth;              // 0x08
     s32 m_ArrayLength;        // 0x0c
     nn::gfx::ImageFormat m_Format;  // 0x10
     s32 m_GpuAccessFlags;     // 0x14
-    s32 m_MemoryIndex;        // 0x18: which of the manager's GPU memories holds it, -1 for its own
-    s32 m_TileMode;           // 0x1c
+    s32 m_MemoryIndex;        // 0x18: a Memory
+    s32 m_StorageDimension;   // 0x1c: an nn::gfx::ImageStorageDimension
     s32 m_MultisampleCount;   // 0x20
 };
 static_assert(sizeof(TextureInitArg) == 0x24, "TextureInitArg layout");
 static_assert(offsetof(TextureInitArg, m_MultisampleCount) == 0x20, "TextureInitArg layout");
 
+/** An nn::gfx texture with its views and their descriptor slots. */
 class Texture {
 public:
     explicit Texture(Manager* manager) : m_Manager(manager) {}
     virtual ~Texture();
-    /** Creates and destroys the views a render target adds (slots 2 and 3; empty here). */
+    /** Creates the views a render target adds; none here. */
     virtual void initializeTargets() {}
     virtual void finalizeTargets() {}
 
@@ -103,6 +115,7 @@ static_assert(sizeof(Texture) == 0xc8, "Texture layout");
 static_assert(offsetof(Texture, m_ArrayViews) == 0x40, "Texture layout");
 static_assert(offsetof(Texture, m_DebugLabel) == 0xa1, "Texture layout");
 
+/** A texture that colours are drawn into. */
 class ColorBuffer : public Texture {
 public:
     explicit ColorBuffer(Manager* manager) : Texture(manager) {}
@@ -110,7 +123,7 @@ public:
     void initializeTargets() override { createTargets(m_Info->GetArrayLength(), m_Info->GetImageFormat()); }
     void finalizeTargets() override;
 
-    /** One color view of every layer, then one per layer. */
+    /** Creates one color view of every layer, then one per layer. */
     void createTargets(s32 arrayLength, nn::gfx::ImageFormat format);
     /** Destroys the views and the texture. */
     void finalize();
@@ -120,6 +133,7 @@ public:
 static_assert(sizeof(ColorBuffer) == 0xd0, "ColorBuffer layout");
 static_assert(offsetof(ColorBuffer, m_Targets) == 0xc8, "ColorBuffer layout");
 
+/** A texture that depths are drawn into. */
 class DepthBuffer : public Texture {
 public:
     explicit DepthBuffer(Manager* manager) : Texture(manager) {}
@@ -127,7 +141,7 @@ public:
     void initializeTargets() override { createTargets(m_Info->GetArrayLength()); }
     void finalizeTargets() override;
 
-    /** One depth view of every layer, then one per layer. */
+    /** Creates one depth view of every layer, then one per layer. */
     void createTargets(s32 arrayLength);
     /** Destroys the views and the texture. */
     void finalize();

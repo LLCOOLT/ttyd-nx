@@ -11,6 +11,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's mid-side control for `type` channels, gives it its memory and switches it
+ * on.
+ */
 FxMSCtrlNX::FxMSCtrlNX(Manager* owner, const char* name, Handle handle, s32 type, s32 option)
     : fx::FxMSCtrl(owner, name, handle, type, option), m_Threshold(-100), m_Rate(0.0f) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -23,6 +27,7 @@ FxMSCtrlNX::FxMSCtrlNX(Manager* owner, const char* name, Handle handle, s32 type
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxMSCtrlNX::~FxMSCtrlNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -33,6 +38,7 @@ FxMSCtrlNX::~FxMSCtrlNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxMSCtrlNX::Update() {}
 
 /**
@@ -57,18 +63,21 @@ void FxMSCtrlNX::UpdateTime(f32 time) {
     m_Rate = split->GetRate();
 }
 
+/** Switches the effect on if it is off. */
 void FxMSCtrlNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxMSCtrlNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxMSCtrlNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

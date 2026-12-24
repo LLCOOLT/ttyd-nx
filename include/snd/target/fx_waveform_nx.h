@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxWaveformNX: the waveform capture in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of the sound library.
+// snd::target::FxWaveformNX: the waveform capture in the back end (class name from RTTI), a user effect
+// (nn::atk::EffectAux) of the sound library.
 
 #include "snd/fx/fx_waveform.h"
 

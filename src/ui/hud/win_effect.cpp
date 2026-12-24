@@ -1,5 +1,5 @@
 // Small helpers of the pause menu.
-// FAKE: they are in a file of their own, so that they are only inlined at the link.
+// FAKE: they are in a file of their own: the compiler then inlines them late into the menus, as in the original.
 
 #include "eft/emitter.h"
 #include "snd/fade.h"

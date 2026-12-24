@@ -56,8 +56,9 @@ const char* const s_DrawSe[] = {
     "SE_BTL_CMN_Sp_Kakonde_Line_Lv4_lp", "SE_BTL_CMN_Sp_Kakonde_Line_Lv5_lp",
 };
 
-/** A coordinate of the drawing (screen units, the middle at 0) in the line models' clip space. */
+/** An x of the drawing (screen units, the middle at 0) in the line models' clip space. */
 inline f32 ToClipX(f32 x) { return (x * 2.25f + 960.0f) / 960.0f - 1.0f; }
+/** A y of the drawing in the line models' clip space. */
 inline f32 ToClipY(f32 y) { return (y * 2.25f + 540.0f) / 540.0f - 1.0f; }
 
 /** A line model's vertex at a clip space place. */

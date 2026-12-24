@@ -451,7 +451,7 @@
 0x710026a290  std::string::rfind(const char*, size_t)
 0x710026c294  std::vector<ModelLight>::push_back
 0x710026c6cc  string-keyed hash table insert (type not traced)
-0x710026f1d8  DefaultObj::isBatched (inline in gfx/models/default_obj.h, emitted out of line)
+0x710026f1d8  DefaultObj::isPeraChara (inline in gfx/models/default_obj.h, emitted out of line)
 0x710026f1e0  gfx::HandlePtr deleting destructor
 0x710026f348  vector throw helper
 0x710026f360  __throw_length_error(const char*)

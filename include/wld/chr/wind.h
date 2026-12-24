@@ -1,7 +1,7 @@
 #pragma once
 
 // How the wind sways a character (the object at Chr + 0xc88, 0x50 bytes, created the first time
-// a `chr` wind native runs; the class name is not known). The sway follows a table of offsets
+// a `chr` wind script function runs; the class name is not known). The sway follows a table of offsets
 // that the rotation type selects; the wind fades in and out over a time in milliseconds.
 
 #include "math/vector.h"

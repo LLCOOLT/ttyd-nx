@@ -75,8 +75,8 @@ public:
     /** The user data called `name`, or null. */
     const ResUserData* FindUserData(const char* name) const;
     /**
-     * The same lookup written out: main inlines it at some of its callers, with a check of the data array
-     * (name invented).
+     * The same lookup for the callers that have it in place in the original, with a check of the data array (name
+     * invented).
      */
     const ResUserData* FindUserDataInline(const char* name) const {
         if (m_pUserDataDic == nullptr) {
@@ -221,7 +221,7 @@ public:
     void SetTextureChangeCallback(void (*pCallback)(MaterialObj* material, int textureIndex)) {
         m_pTextureChangeCallback = pCallback;
     }
-    // The alignment of the uniform blocks (0x71001eace4).
+    /** The alignment of the uniform blocks. */
     size_t GetBlockBufferAlignment(nn::gfx::Device* device) const;
 
 private:

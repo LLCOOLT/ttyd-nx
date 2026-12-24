@@ -10,6 +10,10 @@
 namespace snd {
 namespace fx {
 
+/**
+ * Works out the edges of the bands, a semitone apart from the note C1 (32.7 Hz), and allocates the
+ * buffers of a transform over 2048 samples.
+ */
 FxSpectrum::FxSpectrum(Manager* owner, const char* name, s32 type, s32 option)
     : FxBase(owner, name, type, option), m_BaseFrequency(32.703197f), m_Edges(), m_Levels(), m_FFTSize(0),
       m_SampleRate(0.0f), m_Unused(0), m_Window(0), m_ReadPos(0), m_WritePos(0), m_UnusedFlags(), m_Floor(0) {
@@ -22,7 +26,7 @@ FxSpectrum::FxSpectrum(Manager* owner, const char* name, s32 type, s32 option)
     m_FFTSize = 2048;
     m_SampleRate = g_Proxy->GetRendererSampleRate();
     m_Unused = 0;
-    m_Window = 1;
+    m_Window = FFT::WINDOW_HANN;
     m_ReadPos = 0;
     m_WritePos = 0;
     m_UnusedFlags[0] = false;
@@ -39,6 +43,7 @@ FxSpectrum::FxSpectrum(Manager* owner, const char* name, s32 type, s32 option)
     m_FFT->Initialize(m_FFTSize, m_Window);
 }
 
+/** Frees the sample ring, the transform and the spectrum's buffers. */
 FxSpectrum::~FxSpectrum() {
     if (m_Magnitude.get() != nullptr) {
         m_Magnitude.reset(nullptr);
@@ -50,6 +55,7 @@ FxSpectrum::~FxSpectrum() {
     }
 }
 
+/** Gives the effect back to its manager. */
 void FxSpectrum::Release() { FxBase::Release(); }
 
 /** Adds `count` samples to the ring, scaled to -1 - 1; nothing if they do not fit. */
@@ -151,8 +157,10 @@ void FxSpectrum::CalcLevels() {
 namespace nn {
 namespace atk {
 
+/** No samples collected yet. */
 FxSpectrum::FxSpectrum() : m_Samples(), m_Count(0), m_SampleRate(48000) {}
 
+/** Has nothing to free. */
 FxSpectrum::~FxSpectrum() {}
 
 /**

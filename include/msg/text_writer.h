@@ -52,7 +52,6 @@ public:
           m_SavedStr(nullptr),
           m_RubyEnabled(true),
           m_RubyScale(1.0f) {}
-    // Defined in src/msg/tag_processor.cpp, which holds the class's code.
     ~TagProcessor() override;
     Operation Process(u32 code, nn::font::PrintContext<u16>* context) override;
     Operation CalculateRect(nn::font::Rectangle* rect, nn::font::PrintContext<u16>* context,
@@ -71,6 +70,7 @@ public:
     f32 m_RubyScale;  // 1: msg::Manager's ruby scale
 };
 
+/** Prints the texts of one text pane in the message font. */
 class TextWriter : public nn::font::TextWriterBase<u16> {
 public:
     // A writer of the message font.
@@ -121,15 +121,13 @@ void SetTextStyle(TextWriter* writer, const char* label);
 void SetTextColorWhite(TextWriter* writer);
 /** The project's "BLACK" or "WHITE", for wld::btl::ui::UILayer's texts. */
 nn::util::Color4u8 GetBlackOrWhite(bool black);
-/** The project's colour `label`. */
-// The message project's colour called `label`.
-// FAKE: a function of its own, not inline: ui::SetupTextUI then ends in a jump to its last call, as in the
-// original.
+/** The message project's colour called `label`. */
+// FAKE: not inline: the original's code for ui::SetupTextUI.
 nn::util::Color4u8 GetColorByLabel(const char* label);
 
 /**
  * These print at the cursor of `writer`, move it past the text and return the width printed: `count` lines of
- * `text` (`length` units) from line `first`; the same of the text with this label expanded with the two texts;
+ * `text` (`length` units) from line `first`; those lines of the text with this label, with the two texts put in;
  * page `page`; the whole text with this label in its style; character `index` of the text with this label
  * expanded with the number `value`.
  */

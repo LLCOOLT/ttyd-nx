@@ -14,6 +14,7 @@
 #include "as/context.h"
 #include "gfx/cam/viewproj.h"
 #include "math/angle.h"
+#include "math/interp.h"
 #include "math/math.h"
 #include "math/random.h"
 #include "nn/mem/mem_StandardAllocator.h"
@@ -31,6 +32,7 @@
 #include "wld/btl/audience/constants.h"
 #include "wld/btl/battle.h"
 #include "wld/btl/camera.h"
+#include "wld/btl/camera/constants.h"
 #include "wld/btl/command.h"
 #include "wld/btl/constants.h"
 #include "wld/btl/data/unit_data.h"
@@ -79,19 +81,20 @@ inline void ShiftHistory(BtlPad* pad) {
 
 }  // namespace
 
-// FAKE: defined here, out of the battle menus' unit, so that it is only inlined at the link.
 /** The keys pressed this frame on pad `pad`. */
+// FAKE: defined here, away from the battle menus that call it, so that the compiler inlines it late.
 u32 BtlPadGetTrigger(s32 pad) {
     return g_BtlPads[pad].m_Trigger[0];
 }
 
-// FAKE: defined here for the same reason: the action commands' step loops call it until the link.
-/** Which of `keys` are held. */
+/** Which of `keys` are held on pad 0. */
+// FAKE: defined here, away from the action commands that call it, so that the compiler inlines it late.
 u32 BtlPadCheckNow(u32 keys) {
     return g_BtlPads[0].m_Hold[0] & keys;
 }
 
-// FAKE: defined here for the same reason: CommandWork::mainRing calls it until the link.
+/** Whether the command ring takes keys: an event of the menu ran, or the ring stands still. */
+// FAKE: defined here, away from CommandWork::mainRing, which calls it, so that the compiler inlines it late.
 bool BtlIsCommandInputReady() {
     CommandWork* command = g_BattleWork->m_Command;
     return command->m_EventStarted != 0 || command->m_RingTurning;
@@ -203,7 +206,8 @@ const char* SearchPoseTable(const data::BATTLEPOSE* table, s32 type) {
 }
 
 // The colour the units' rainbow cycles through, a step of 6.
-// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) u8 g_RainbowStep;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowR;
 extern __attribute__((visibility("hidden"))) u8 g_RainbowG;
@@ -271,8 +275,8 @@ void DispMain() {
         work = g_BattleWork;
     }
     u32 flags = work->m_BattleFlags2;
-    if (flags & 0x30000) {
-        work->m_BattleFlags2 = flags & ((flags & 0x20000) ^ ~0x10000u);
+    if (flags & (BATTLEFLAG2_FORCE_STATUS_ICONS | BATTLEFLAG2_FORCE_ITEM_ICONS)) {
+        work->m_BattleFlags2 = flags & ((flags & BATTLEFLAG2_FORCE_ITEM_ICONS) ^ ~BATTLEFLAG2_FORCE_STATUS_ICONS);
     }
     work->m_Camera->main();
 }
@@ -302,44 +306,44 @@ f32 IntplSub(s32 mode, f32 start, f32 end, s32 cur, s32 steps) {
     s32 rest = steps - cur;
     f32 c;
     switch (mode) {
-    case 0:
+    case math::MOVE_TYPE_LINEAR:
         return start + ((end - start) * cur) / steps;
-    case 1:
+    case math::MOVE_TYPE_ACCEL:
         return start + ((end - start) * (cur * cur)) / (steps * steps);
-    case 2:
+    case math::MOVE_TYPE_DOUBLE_ACCEL:
         return start + ((end - start) * (cur * cur * cur)) / (steps * steps * steps);
-    case 3:
+    case math::MOVE_TYPE_TRIPLE_ACCEL:
         return start + ((end - start) * (cur * cur * cur * cur)) / (steps * steps * steps * steps);
-    case 4:
+    case math::MOVE_TYPE_DECEL:
         return ((end - start) + start) - ((end - start) * (rest * rest)) / (steps * steps);
-    case 5:
+    case math::MOVE_TYPE_DOUBLE_DECEL:
         return ((end - start) + start) - ((end - start) * (rest * rest * rest)) / (steps * steps * steps);
-    case 6:
+    case math::MOVE_TYPE_TRIPLE_DECEL:
         return ((end - start) + start) -
                ((end - start) * (rest * rest * rest * rest)) / (steps * steps * steps * steps);
-    case 7: {
+    case math::MOVE_TYPE_GEMINI: {
         f32 diff = end - start;
         c = nn::util::CosEst(cur / (steps * 3.141592f * 4.0f));
         return end - (diff * c * rest * rest) / (static_cast<f32>(steps) * steps);
     }
-    case 8: {
+    case math::MOVE_TYPE_BURURUN: {
         f32 diff = end - start;
         c = nn::util::CosEst((cur * cur) / ((steps * 3.141592f * 4.0f) / 15.0f));
         return end - (diff * c * rest * rest) / (static_cast<f32>(steps) * steps);
     }
-    case 10:
+    case math::MOVE_TYPE_BOUND:
         c = nn::util::CosEst((cur * cur) / ((steps * 3.141592f * 4.0f) / 40.0f));
         c = (c * rest * rest) / (static_cast<f32>(steps) * steps);
         if (c < 0.0f) {
             c = -c;
         }
         return end - (end - start) * c;
-    case 11: {
+    case math::MOVE_TYPE_SIN: {
         f32 diff = end - start;
         c = nn::util::CosEst((cur * 3.141592f) / steps);
         return start + diff * (1.0f - c) * 0.5f;
     }
-    case 12:
+    case math::MOVE_TYPE_DOUBLE_SIN:
         // An ease of the ease: the cosine ease of cur, eased again.
     {
         c = nn::util::CosEst((cur * 3.141592f) / steps);
@@ -347,12 +351,12 @@ f32 IntplSub(s32 mode, f32 start, f32 end, s32 cur, s32 steps) {
         c = nn::util::CosEst((1.0f - c) * 0.5f * 3.141592f);
         return start + diff * ((1.0f - c) * 0.5f);
     }
-    case 13: {
+    case INTPLSUB_SIN_ACCEL: {
         f32 diff = end - start;
         c = nn::util::SinEst((cur * 1.570796f) / steps);
         return start + diff * c;
     }
-    case 14: {
+    case INTPLSUB_SIN_DECEL: {
         f32 diff = end - start;
         c = nn::util::CosEst((cur * 1.570796f) / steps);
         return start + diff * (1.0f - c);
@@ -389,9 +393,11 @@ s32 BattleTransID(as::Context* context, s64 id) {
     return id;
 }
 
-// FAKE: invented helper, not in main. False when the partner attacks and stands left of Mario: the
-// layouts then go behind (UIShot::start; inlined at the link).
-/** Whether the acting one of Mario and his partner stands in front (Mario always does). */
+/**
+ * Whether the acting one of Mario and his partner stands in front, and the button layouts with him: Mario
+ * always, the partner unless he stands left of Mario.
+ */
+// FAKE: a helper the original does not have (used by UIShot::start).
 bool IsLayoutFront() {
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     unit::BTLUNIT* party = g_BattleWork->getParty();
@@ -459,7 +465,7 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     table[n - 2].set_y(table[n - 2].get_y() - h[n - 2] * table[n - 1].get_y());
     table[n - 2].set_z(table[n - 2].get_z() - h[n - 2] * table[n - 1].get_z());
     for (s32 i = n - 2; i > 0; i--) {
-        // FAKE: named locals: the optimizer then keeps x a whole vector store.
+        // FAKE: named locals; they settle how x is stored.
         f32 cx = table[i].get_x();
         const f32& step = h[i];
         f32 nx = table[i + 1].get_x();
@@ -472,8 +478,7 @@ void SplineMakeTable(s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     g_BattleAllocator.Free(h);
 }
 
-// FAKE: noinline: the original calls it out of line from BarriernSatelliteToMain and
-// UpdateSatelliteMove.
+// FAKE: noinline: the original calls it out of line, and clang would inline it.
 /** The point at `t` on the spline through `n` points, whose times and table SplineMakeTable made. */
 __attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, math::Vec3* points, f32* times, math::Vec3* table) {
     if (n == 2) {
@@ -513,27 +518,27 @@ __attribute__((noinline)) void SplineGetValue(math::Vec3* out, f32 t, s32 n, mat
 
 s32 TransPartyId(const std::string& kind) {
     if (kind == "UNITKIND_PARTY_CHRISTINE") {
-        return 0;
+        return BATTLE_PARTY_CHRISTINE;
     }
     if (kind == "UNITKIND_PARTY_NOKOTAROU") {
-        return 1;
+        return BATTLE_PARTY_NOKOTAROU;
     }
     if (kind == "UNITKIND_PARTY_YOSHI") {
-        return 2;
+        return BATTLE_PARTY_YOSHI;
     }
     if (kind == "UNITKIND_PARTY_CLAUDA") {
-        return 3;
+        return BATTLE_PARTY_CLAUDA;
     }
     if (kind == "UNITKIND_PARTY_VIVIAN") {
-        return 4;
+        return BATTLE_PARTY_VIVIAN;
     }
     if (kind == "UNITKIND_PARTY_BARREL") {
-        return 5;
+        return BATTLE_PARTY_BARREL;
     }
     if (kind == "UNITKIND_PARTY_CHUCHURINA") {
-        return 6;
+        return BATTLE_PARTY_CHUCHURINA;
     }
-    return 0;
+    return BATTLE_PARTY_CHRISTINE;
 }
 
 namespace unit {
@@ -599,10 +604,10 @@ void BattleCamera::setMode(s32 pri, s32 mode) {
     }
     m_Mode = mode;
     m_Zoom = 0.0f;
-    m_MoveSpeedLv = 1;
+    m_MoveSpeedLv = camera::CAMERA_SPEEDLV_NORMAL;
     m_PosOffset = math::Vec3(0.0f, 0.0f, 0.0f);
     m_ModeCount = 0;
-    m_ZoomSpeedLv = 1;
+    m_ZoomSpeedLv = camera::CAMERA_SPEEDLV_NORMAL;
     m_ModeReset = true;
     m_Limit = false;
     // A request above the lowest priority keeps the axis locks.
@@ -629,17 +634,17 @@ void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
     unit::BTLUNIT* first = monster;
     unit::BTLUNIT* second = monster;
     switch (work->m_FieldBattleInfo->m_FirstAttack) {
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 6:
+    case FIRSTATTACK_MARIO_NORMAL_JUMP:
+    case FIRSTATTACK_MARIO_KURURIN_JUMP:
+    case FIRSTATTACK_MARIO_JYABARA_JUMP:
+    case FIRSTATTACK_MARIO_NORMAL_HAMMER:
+    case FIRSTATTACK_MARIO_KAITEN_HAMMER:
+    case FIRSTATTACK_MARIO_ULTRA_HAMMER:
         // Mario struck first.
         first = work->getMario();
         break;
-    case 7:
-    case 8: {
+    case FIRSTATTACK_PARTY_KOURA_ATTACK:
+    case FIRSTATTACK_PARTY_BOMB_ATTACK: {
         // The partner struck first: Mario's partner.
         unit::BTLUNIT* mario = work->getMario();
         first = mario->m_KindId == UNITKIND_MARIO ? work->getParty() : work->getMario();
@@ -648,7 +653,7 @@ void GetFirstAttackUnit(unit::BTLUNIT** __attribute__((noescape)) attacker,
     default:
         // The monster struck first, at Mario.
         second = work->getMario();
-        // FAKE: keeps the inlined getMario's result in its own block before the stores.
+        // FAKE: an empty asm: it keeps this case apart from the stores below.
         FAKE_BARRIER();
         break;
     }
@@ -719,7 +724,7 @@ namespace btl {
 namespace {
 
 /** The way to the 3D camera's view, which the battle camera moves. */
-// FAKE: the named locals here and in the Set/Move helpers below keep moveTo's whole vector stores.
+// FAKE: the named locals here and in the Set and Move helpers below settle how moveTo stores the vectors.
 inline GfxObj* GetGfxObj(Manager* wld) {
     GfxObj* gfxObj = wld->m_GfxObj;
     return gfxObj;
@@ -751,9 +756,9 @@ inline gfx::cam::View* GetView() {
 
 }  // namespace
 
-/** Its eye. */
-// FAKE: from here to MoveAtZ the helpers have external linkage: with internal linkage `delta` would be loaded
-// before the view.
+/** The point the camera stands at. */
+// FAKE: the helpers from here to MoveAtZ are not in a nameless namespace: it changes the order moveTo reads
+// its values in.
 inline math::Vec3& GetEye() {
     gfx::cam::View* view = GetView();
     math::Vec3& eye = static_cast<math::Vec3&>(view->m_Eye);
@@ -838,9 +843,8 @@ inline void MoveAtZ(const f32* delta, f32 rate) {
 namespace {
 
 /**
- * The fraction of the distance a speed level steps each frame: 1 / 1.5, 1 / 15, 1 / 5, all of it,
- * 1 / 200, 1 / 100, 1 / 400, 1 / 8; levels 8 and up are 1 / 10 for the zoom and none for the
- * move.
+ * What the way left is divided by to give a frame's step at the speed level `lv` (CAMERA_SPEEDLV_*). False
+ * for a level without one, which does not move.
  */
 inline bool GetMoveDivisor(s32 lv, f32* divisor) {
     static const f32 s_Divisors[] = {1.5f, 15.0f, 5.0f, 1.0f, 200.0f, 100.0f, 400.0f, 8.0f};
@@ -855,17 +859,17 @@ inline bool GetMoveDivisor(s32 lv, f32* divisor) {
 
 void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32 atX, f32 atY, f32 atZ,
                           f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ) {
-    // Declared here, not in the clamp: a scope's end there would let its last test fold to an fcsel.
+    // Declared here, not in the clamp: as in the original.
     f32 half;
     f32 right;
     f32 left;
     BattleWork* work = g_BattleWork;
     unit::BTLUNIT* mario = work->getMario();
     if (static_cast<u32>(m_MoveSpeedLv) > 9) {
-        m_MoveSpeedLv = 1;
+        m_MoveSpeedLv = camera::CAMERA_SPEEDLV_NORMAL;
     }
     if (static_cast<u32>(m_ZoomSpeedLv) > 9) {
-        m_ZoomSpeedLv = 1;
+        m_ZoomSpeedLv = camera::CAMERA_SPEEDLV_NORMAL;
     }
     if (applyOffsets != 0) {
         // On the audience's area the camera follows the player's unit with the lower z.
@@ -925,7 +929,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
         do {
             f32 rate = std::fmin(time, 1.0f);
             switch (m_MoveSpeedLv) {
-            case 0:
+            case camera::CAMERA_SPEEDLV_FASTEST:
                 *dX = (x - GetEye().get_x() / ui::g_DispScale) / 1.5f;
                 *dY = (y - GetEye().get_y() / ui::g_DispScale) / 1.5f;
                 *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 1.5f;
@@ -938,7 +942,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 GetUp().set_y(1.0f);
                 GetUp().set_z(0.0f);
                 break;
-            case 1:
+            case camera::CAMERA_SPEEDLV_NORMAL:
                 *dX = (x - GetEye().get_x() / ui::g_DispScale) / 15.0f;
                 *dY = (y - GetEye().get_y() / ui::g_DispScale) / 15.0f;
                 *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 15.0f;
@@ -953,7 +957,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 GetUp().set_y(1.0f);
                 GetUp().set_z(0.0f);
                 break;
-            case 2:
+            case camera::CAMERA_SPEEDLV_FAST:
                 *dX = (x - GetEye().get_x() / ui::g_DispScale) / 5.0f;
                 *dY = (y - GetEye().get_y() / ui::g_DispScale) / 5.0f;
                 *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 5.0f;
@@ -966,7 +970,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 GetUp().set_y(1.0f);
                 GetUp().set_z(0.0f);
                 break;
-            case 3:
+            case camera::CAMERA_SPEEDLV_WARP:
                 *dX = x - GetEye().get_x() / ui::g_DispScale;
                 *dY = y - GetEye().get_y() / ui::g_DispScale;
                 *dAtX = atX - GetAt().get_x() / ui::g_DispScale;
@@ -979,7 +983,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 GetUp().set_y(1.0f);
                 GetUp().set_z(0.0f);
                 break;
-            case 4:
+            case camera::CAMERA_SPEEDLV_SLOW:
                 *dX = (x - GetEye().get_x() / ui::g_DispScale) / 200.0f;
                 *dY = (y - GetEye().get_y() / ui::g_DispScale) / 200.0f;
                 *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 200.0f;
@@ -992,7 +996,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 GetUp().set_y(1.0f);
                 GetUp().set_z(0.0f);
                 break;
-            case 5:
+            case camera::CAMERA_SPEEDLV_SLOWEST:
                 *dX = (x - GetEye().get_x() / ui::g_DispScale) / 100.0f;
                 *dY = (y - GetEye().get_y() / ui::g_DispScale) / 100.0f;
                 *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 100.0f;
@@ -1005,7 +1009,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 GetUp().set_y(1.0f);
                 GetUp().set_z(0.0f);
                 break;
-            case 6:
+            case camera::CAMERA_SPEEDLV_VERYSLOW:
                 *dX = (x - GetEye().get_x() / ui::g_DispScale) / 400.0f;
                 *dY = (y - GetEye().get_y() / ui::g_DispScale) / 400.0f;
                 *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 400.0f;
@@ -1018,7 +1022,7 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 GetUp().set_y(1.0f);
                 GetUp().set_z(0.0f);
                 break;
-            case 7:
+            case CAMERA_SPEEDLV_EIGHTH:
                 *dX = (x - GetEye().get_x() / ui::g_DispScale) / 8.0f;
                 *dY = (y - GetEye().get_y() / ui::g_DispScale) / 8.0f;
                 *dAtX = (atX - GetAt().get_x() / ui::g_DispScale) / 8.0f;
@@ -1035,43 +1039,43 @@ void BattleCamera::moveTo(s32 applyOffsets, s32 clampX, f32 x, f32 y, f32 z, f32
                 break;
             }
             switch (m_ZoomSpeedLv) {
-            case 0:
+            case camera::CAMERA_SPEEDLV_FASTEST:
                 *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 1.5f;
                 *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 1.5f;
                 MoveEyeZ(dZ, rate);
                 MoveAtZ(dAtZ, rate);
                 break;
-            case 1:
+            case camera::CAMERA_SPEEDLV_NORMAL:
                 *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 15.0f;
                 *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 15.0f;
                 MoveEyeZ(dZ, rate);
                 MoveAtZ(dAtZ, rate);
                 break;
-            case 2:
+            case camera::CAMERA_SPEEDLV_FAST:
                 *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 5.0f;
                 *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 5.0f;
                 MoveEyeZ(dZ, rate);
                 MoveAtZ(dAtZ, rate);
                 break;
-            case 3:
+            case camera::CAMERA_SPEEDLV_WARP:
                 *dZ = z - GetEye().get_z() / ui::g_DispScale;
                 *dAtZ = atZ - GetAt().get_z() / ui::g_DispScale;
                 MoveEyeZ(dZ, 1.0f);
                 MoveAtZ(dAtZ, 1.0f);
                 break;
-            case 4:
+            case camera::CAMERA_SPEEDLV_SLOW:
                 *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 200.0f;
                 *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 200.0f;
                 MoveEyeZ(dZ, rate);
                 MoveAtZ(dAtZ, rate);
                 break;
-            case 5:
+            case camera::CAMERA_SPEEDLV_SLOWEST:
                 *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 100.0f;
                 *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 100.0f;
                 MoveEyeZ(dZ, rate);
                 MoveAtZ(dAtZ, rate);
                 break;
-            case 7:
+            case CAMERA_SPEEDLV_EIGHTH:
                 *dZ = (z - GetEye().get_z() / ui::g_DispScale) / 10.0f;
                 *dAtZ = (atZ - GetAt().get_z() / ui::g_DispScale) / 10.0f;
                 MoveEyeZ(dZ, rate);
@@ -1091,7 +1095,7 @@ inline gfx::cam::Projection* GetProj() {
 }
 
 
-/** The small modes (camera.cpp). */
+/** The camera modes without a unit to follow (camera.cpp); BattleCamera::main runs the one of m_Mode. */
 void CameraModeDefault(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 void CameraModeDefaultZoom(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
 void CameraModeCursor(BattleCamera* camera, BattleCamera* work, f32* dX, f32* dY, f32* dZ, f32* dAtX, f32* dAtY, f32* dAtZ);
@@ -1134,7 +1138,7 @@ void BattleCamera::main() {
     f32 dAtX = 0.0f;
     f32 dAtY = 0.0f;
     f32 dAtZ = 0.0f;
-    if (m_Mode != 3) {
+    if (m_Mode != camera::BTL_CAMERA_MODE_FREE) {
         m_MoveToCount = 0.0f;
     }
     GetView()->m_Eye = m_Pos * ui::g_DispScale;
@@ -1147,74 +1151,74 @@ void BattleCamera::main() {
     m_PrevPos = math::Vec3(GetView()->m_Eye) / ui::g_DispScale;
     m_PrevAt = math::Vec3(GetView()->m_At) / ui::g_DispScale;
     switch (m_Mode) {
-    case 0:
+    case camera::BTL_CAMERA_MODE_DEFAULT:
         CameraModeDefault(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 1:
+    case camera::BTL_CAMERA_MODE_DEFAULT_ZOOM:
         CameraModeDefaultZoom(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 2:
+    case camera::BTL_CAMERA_MODE_CUR_UPPER:
         CameraModeCursor(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 3:
+    case camera::BTL_CAMERA_MODE_FREE:
         modeMoveTo(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 4:
+    case camera::BTL_CAMERA_MODE_FIX:
         CameraModeFix(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 5:
+    case camera::BTL_CAMERA_MODE_BUTAIURA:
         CameraModeStageBack(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 6:
+    case camera::BTL_CAMERA_MODE_BUTAIURA2:
         CameraModeStageBack2(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 7:
+    case camera::BTL_CAMERA_MODE_AUDIENCE:
         CameraModeAudience(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 8:
+    case camera::BTL_CAMERA_MODE_HOMING_UNIT:
         modeHomingUnit(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 9:
+    case camera::BTL_CAMERA_MODE_HOMING_2UNIT_MID:
         modeHomingUnit2(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 10:
+    case camera::BTL_CAMERA_MODE_ZOOM_2UNIT_MID:
         modeZoomUnit2(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 11:
+    case camera::BTL_CAMERA_MODE_HOMING_UNITPARTS:
         modeHomingParts(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 12:
+    case camera::BTL_CAMERA_MODE_HOMING_2UNITPARTS_MID:
         modeHomingParts2(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 13:
+    case camera::BTL_CAMERA_MODE_HOMING_AUDIENCE:
         CameraModeAudienceZoom(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 14:
+    case camera::BTL_CAMERA_MODE_HOMING_AUDIENCE_ZOOM:
         CameraModeHomingAudience(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 15:
+    case camera::BTL_CAMERA_MODE_HOMING_AUDIENCE_THROW:
         CameraModeAudienceThrow(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 16:
+    case camera::BTL_CAMERA_MODE_HOMING_UNIT_AUDUIENCE_MID:
         modeHomingUnitAudience(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 17:
+    case camera::BTL_CAMERA_MODE_ENCOUNTER_REGULAR:
         modeEntry(this, units, parts, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 18:
+    case camera::BTL_CAMERA_MODE_ENCOUNTER_GOOD:
         CameraModeEntryGood(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 19:
+    case camera::BTL_CAMERA_MODE_ENCOUNTER_BAD:
         CameraModeEntryBad(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 20:
-    case 21:
+    case camera::BTL_CAMERA_MODE_WIN:
+    case camera::BTL_CAMERA_MODE_WIN2:
         CameraModeWin(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 22:
+    case camera::BTL_CAMERA_MODE_LOSE:
         CameraModeLose(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
-    case 23:
+    case camera::BTL_CAMERA_MODE_ESCAPE:
         CameraModeEscape(this, this, &dX, &dY, &dZ, &dAtX, &dAtY, &dAtZ);
         break;
     default:
@@ -1254,7 +1258,7 @@ void BattleCamera::main() {
     m_AtMoveSpeed = math::Vec3(dAtX, dAtY, dAtZ);
 
     if (!m_DirectListener) {
-        // Only x and y follow the target; mode 3 keeps the last z.
+        // Only x and y follow the target; BTL_CAMERA_MODE_FREE keeps the last z.
         math::Vec3 target = m_At * ui::g_DispScale;
         m_ListenerPos._v = vcombine_f32(vget_low_f32(target._v), vget_high_f32(m_ListenerPos._v));
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_BATTLE_ON_AUDIENCE_AREA) {
@@ -1263,32 +1267,32 @@ void BattleCamera::main() {
             m_ListenerPos.set_z(ui::g_DispScale * 180.0f);
         } else {
             switch (m_Mode) {
-            case 3:
+            case camera::BTL_CAMERA_MODE_FREE:
                 break;
-            case 7:
-            case 16:
+            case camera::BTL_CAMERA_MODE_AUDIENCE:
+            case camera::BTL_CAMERA_MODE_HOMING_UNIT_AUDUIENCE_MID:
                 m_ListenerPos.set_z(m_ListenerPos.get_z() + (ui::g_DispScale * 120.0f - m_ListenerPos.get_z()) / 3.0f);
                 break;
-            // The same as the default.
-            case 0:
-            case 1:
-            case 2:
-            case 4:
-            case 5:
-            case 6:
-            case 8:
-            case 9:
-            case 10:
-            case 11:
-            case 12:
-            case 13:
-            case 17:
-            case 18:
-            case 19:
-            case 20:
-            case 21:
-            case 22:
-            case 23:
+            // These do what the default does.
+            case camera::BTL_CAMERA_MODE_DEFAULT:
+            case camera::BTL_CAMERA_MODE_DEFAULT_ZOOM:
+            case camera::BTL_CAMERA_MODE_CUR_UPPER:
+            case camera::BTL_CAMERA_MODE_FIX:
+            case camera::BTL_CAMERA_MODE_BUTAIURA:
+            case camera::BTL_CAMERA_MODE_BUTAIURA2:
+            case camera::BTL_CAMERA_MODE_HOMING_UNIT:
+            case camera::BTL_CAMERA_MODE_HOMING_2UNIT_MID:
+            case camera::BTL_CAMERA_MODE_ZOOM_2UNIT_MID:
+            case camera::BTL_CAMERA_MODE_HOMING_UNITPARTS:
+            case camera::BTL_CAMERA_MODE_HOMING_2UNITPARTS_MID:
+            case camera::BTL_CAMERA_MODE_HOMING_AUDIENCE:
+            case camera::BTL_CAMERA_MODE_ENCOUNTER_REGULAR:
+            case camera::BTL_CAMERA_MODE_ENCOUNTER_GOOD:
+            case camera::BTL_CAMERA_MODE_ENCOUNTER_BAD:
+            case camera::BTL_CAMERA_MODE_WIN:
+            case camera::BTL_CAMERA_MODE_WIN2:
+            case camera::BTL_CAMERA_MODE_LOSE:
+            case camera::BTL_CAMERA_MODE_ESCAPE:
                 m_ListenerPos.set_z(0.0f);
                 break;
             default:
@@ -1308,8 +1312,8 @@ void BattleCamera::main() {
         s32 prevMove = m_MoveSpeedLv;
         s32 prevZoom = m_ZoomSpeedLv;
         s32 step = m_ShakeFrameW - static_cast<s32>(m_ShakeCountW);
-        m_MoveSpeedLv = 3;
-        m_ZoomSpeedLv = 3;
+        m_MoveSpeedLv = camera::CAMERA_SPEEDLV_WARP;
+        m_ZoomSpeedLv = camera::CAMERA_SPEEDLV_WARP;
         s32 type = m_ShakeTypeW;
         f32 frame = static_cast<f32>(m_ShakeFrameW);
         if (step & 4) {
@@ -1337,8 +1341,8 @@ void BattleCamera::main() {
         s32 prevMove = m_MoveSpeedLv;
         s32 prevZoom = m_ZoomSpeedLv;
         s32 step = m_ShakeFrameH - static_cast<s32>(m_ShakeCountH);
-        m_MoveSpeedLv = 3;
-        m_ZoomSpeedLv = 3;
+        m_MoveSpeedLv = camera::CAMERA_SPEEDLV_WARP;
+        m_ZoomSpeedLv = camera::CAMERA_SPEEDLV_WARP;
         s32 type = m_ShakeTypeH;
         if (step & 1) {
             m_ShakePosY = IntplValue(m_ShakeH0, m_ShakeH1, type, static_cast<s32>((static_cast<f32>(m_ShakeFrameH) * 100.0f - m_ShakeCountH * 100.0f) * 0.25f),
@@ -1409,6 +1413,11 @@ static unit::UNITPARTS* FindPartsById(unit::BTLUNIT* unit, s32 id) {
     return parts;
 }
 
+// Unknown: a bit of WEAPON::m_AttackFlags that keeps a weapon off the parts with a bit of
+// UNITPARTS::m_Attribute; neither has a name in the scripts.
+static const u32 ATTACK_FLAG_16 = 1 << 16;
+static const u32 PARTSATTR_5 = 1 << 5;
+
 /** Takes target `idx` out of the list and steps both counts back. */
 static void RemoveTargetAt(WeaponTargetWork* work, s32& count, s32& idx) {
     for (s32 k = idx; k < count - 1; k++) {
@@ -1419,8 +1428,9 @@ static void RemoveTargetAt(WeaponTargetWork* work, s32& count, s32& idx) {
 }
 
 /**
- * Whether a part cannot be a target of a weapon with target flag 0x100000: only a part with attribute bits 0, 1 or
- * (with flag 0x400000) 3 can.
+ * Whether `parts` cannot be a target of a weapon that aims at one body part of each unit: only parts with
+ * PARTSATTR_Body or _SecondBody can, and those with PARTSATTR_SOUND_SOURCE when `flags` has
+ * WEAPON_TARGET_FLAG_SOUND_SOURCE.
  */
 static inline bool IsUntargetable(const unit::UNITPARTS* parts, u32 flags) {
     u32 kind = parts->m_Attribute & (unit::PARTSATTR_Body | unit::PARTSATTR_SecondBody |
@@ -1429,7 +1439,10 @@ static inline bool IsUntargetable(const unit::UNITPARTS* parts, u32 flags) {
         (!(flags & data::WEAPON_TARGET_FLAG_SOUND_SOURCE) && kind == unit::PARTSATTR_SOUND_SOURCE);
 }
 
-/** Whether a part whose attribute bits under `mask` are just 2 gives way to a targetable part (PARTSATTR bit 0) of its unit. */
+/**
+ * Whether `parts`, of whose attributes in `mask` only PARTSATTR_SecondBody is set, gives way to another
+ * target of its unit with PARTSATTR_Body.
+ */
 static inline bool IsHiddenPart(WeaponTargetWork* work, s32 count, const WeaponTarget* self, unit::BTLUNIT* unit,
                                 const unit::UNITPARTS* parts, u32 mask) {
     if ((parts->m_Attribute & mask) != unit::PARTSATTR_SecondBody) {
@@ -1451,7 +1464,9 @@ static inline bool IsConfusedSelf(const unit::BTLUNIT* attacker, const unit::BTL
     return (attacker->m_Token & unit::UNITTOKEN_CONFUSE_ACT) && attacker == unit;
 }
 
-/** Drops target `idx` (`self`) when another target of the same depth class is nearer (by the weapon's side). */
+/**
+ * Drops target `idx` (`self`) when another target of the same depth class is nearer (by the weapon's side).
+ */
 static inline void RemoveIfHidden(WeaponTargetWork* work, s32& count, s32& idx, const WeaponTarget* self) {
     for (s32 j = 0; j < count; j++) {
         const WeaponTarget* other = &work->m_Targets[j];
@@ -1503,8 +1518,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
         unit::UNITPARTS* parts = unit->m_Parts;
         s32 groups = unit->m_FixData->m_PartsNum;
         for (s32 n = 0; n < groups; n++, parts = parts->m_Next) {
-            // FAKE: an empty asm, one more instruction on the loop's trace, so that
-            // AArch64StorePairSuppress leaves the position and aim stores unpaired.
+            // FAKE: an empty asm: with it the compiler writes the coordinates below one by one.
             FAKE_BARRIER();
             if (parts->m_Attribute & unit::PARTSATTR_NoSelect) {
                 continue;
@@ -1614,7 +1628,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
              (parts->m_Attribute & unit::PARTSATTR_HighPosition)) ||
             ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_ONLY_HIGH) &&
              !(parts->m_Attribute & unit::PARTSATTR_HighPosition)) ||
-            ((work->m_AttackFlags & 0x10000) && (parts->m_Attribute & 0x20)) ||
+            ((work->m_AttackFlags & ATTACK_FLAG_16) && (parts->m_Attribute & PARTSATTR_5)) ||
             ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_NO_KOURA_GUARD) &&
              (unit->m_Attribute & unit::UNITATTR_KouraGuard)) ||
             ((work->m_AttackFlags & data::WEAPON_ATTACK_FLAG_ONLY_SHADOW) &&
@@ -1628,11 +1642,12 @@ void SamplingEnemy(WeaponTargetWork* work) {
             unit::BTLUNIT* unit = g_BattleWork->m_Units[static_cast<u32>(work->m_Targets[i].m_UnitId)];
             unit::UNITPARTS* parts = FindPartsById(unit, work->m_Targets[i].m_PartsId);
             if (work->m_TargetFlags & data::WEAPON_TARGET_FLAG_SOUND_SOURCE) {
-                if (!IsHiddenPart(work, count, &work->m_Targets[i], unit, parts, 0xa)) {
+                if (!IsHiddenPart(work, count, &work->m_Targets[i], unit, parts,
+                                  unit::PARTSATTR_SecondBody | unit::PARTSATTR_SOUND_SOURCE)) {
                     continue;
                 }
             } else {
-                if (!IsHiddenPart(work, count, &work->m_Targets[i], unit, parts, 0x2)) {
+                if (!IsHiddenPart(work, count, &work->m_Targets[i], unit, parts, unit::PARTSATTR_SecondBody)) {
                     continue;
                 }
             }
@@ -1640,8 +1655,7 @@ void SamplingEnemy(WeaponTargetWork* work) {
         }
     }
 
-    // FAKE: the count is copied into a local declared after the index: the order of the loop's phis, and
-    // so its registers, follows the declarations.
+    // FAKE: the count in a variable of its own, declared after the index.
     s32 index = 0;
     s32 rest = count;
     for (; index < rest; index++) {
@@ -1687,14 +1701,14 @@ void SamplingEnemy(WeaponTargetWork* work) {
     }
 }
 
-// FAKE: GetUnitFp, GetUnitMaxFp: BTLUNIT::getFp and getMaxFp without the null path that btlunit.cpp's
-// copies keep; weak, so that they are inlined at the link only, as the getters are in main.
 /** The FP `unit` pays with (a partner uses Mario's). */
+// FAKE: GetUnitFp and GetUnitMaxFp are BTLUNIT::getFp and getMaxFp without their test for a missing Mario;
+// weak, so that the compiler inlines them late.
 __attribute__((weak)) s32 GetUnitFp(unit::BTLUNIT* unit) {
     unit::BTLUNIT* owner = unit->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : unit;
     return owner->m_Fp;
 }
-/** The most FP of the same. */
+/** The most FP `unit` can have (a partner uses Mario's). */
 __attribute__((weak)) s32 GetUnitMaxFp(unit::BTLUNIT* unit) {
     unit::BTLUNIT* owner = unit->m_KindId == UNITKIND_PARTY ? g_BattleWork->getMario() : unit;
     return owner->m_MaxFp;

@@ -10,6 +10,7 @@ namespace snd {
 
 FileManager* FileManager::s_Instance;
 
+/** Has nothing to free but what Finalize frees. */
 FileManager::~FileManager() {
     Finalize();
 }
@@ -20,15 +21,13 @@ FileManager* FileManager::Create(Manager* owner) {
     return s_Instance;
 }
 
-/** Nothing to set up or take down. */
+/** Has nothing to set up. */
 void FileManager::Initialize() {}
 
+/** Does nothing. The library calls it once a frame and at the end. */
 void FileManager::Finalize() {}
 
-/**
- * Opens `path` as a plain file or an ELF file, with the read flags `flags` (the data's
- * alignment).
- */
+/** Opens the plain file `path`. `flags` are the read flags, the alignment of the data. */
 Handle FileManager::OpenFile(const char* path, s32 flags) {
     target::File* file = g_Proxy->CreateFile(m_Owner, path, flags);
     m_Files.PushBack(file);
@@ -42,7 +41,7 @@ Handle FileManager::OpenElfFile(const char* path, s32 flags) {
     return Handle(file);
 }
 
-/** Closes a file it opened, by handle or itself. */
+/** Closes the file behind a handle. */
 void FileManager::CloseFile(Handle& handle) {
     target::File* file = static_cast<target::File*>(handle.GetPtr());
     if (file == nullptr) {
@@ -57,6 +56,7 @@ void FileManager::CloseFile(Handle& handle) {
     }
 }
 
+/** Closes a file and gives it back to the game. */
 void FileManager::CloseFile(target::File* file) {
     if (file == nullptr) {
         return;

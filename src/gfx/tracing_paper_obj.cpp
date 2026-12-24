@@ -177,7 +177,7 @@ void TracingPaperObj::draw(CommandBuffer& buffer) {
 }
 
 TracingPaperObj::TracingPaperObj(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(0)) {
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_OPAQUE)) {
     element::Manager::InitArg arg;
     arg.m_IsParallel = false;
     arg.m_FrontFace = 0;
@@ -236,7 +236,8 @@ void TracingPaperObj::_initializeState() {
         target.SetAlphaBlendFunction(nn::gfx::BlendFunction_Add);
         target.SetChannelMask(nn::gfx::ChannelMask_All);
     });
-    util::InitializeBlendState(&self->m_LightingBlend, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&self->m_LightingBlend, util::BLEND_MODE_ALPHA, 1, nn::gfx::ChannelMask_All,
+                               false, &m_Finalizer);
     util::InitializeDepthStencilState(
         &self->m_LayerDepthStencil,
         [](nn::gfx::DepthStencilStateInfo& info) {
@@ -263,13 +264,13 @@ TracingPaperObj::~TracingPaperObj() {
     util::FinalizeBlendState(&m_LayerBlend);
 }
 
-/** Event 1 asks for a new drawing; only event 0 is reported as handled. */
+/** EVENT_RESET_SCRIPT_SETTINGS asks for a new drawing; only EVENT_RESIZE is reported as handled. */
 bool TracingPaperObj::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_DrawCount = 0;
         m_IsDirty = true;
     }
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 /** Exchanges the "layerLighting" parameters with `archive`. */
@@ -498,7 +499,7 @@ void TracingPaperObj::calc() {
         }
         m_Models.push_back(model);
     }
-    m_ElementManager->m_ViewMode = 2;
+    m_ElementManager->m_ViewMode = element::Manager::VIEW_MODE_ORTHOGRAPHIC;
 
     // The albedo colour is made linear before the buffer is mapped.
     f32 albedo[3] = {SrgbToLinear(m_AlbedoMulColor._v[0]), SrgbToLinear(m_AlbedoMulColor._v[1]),

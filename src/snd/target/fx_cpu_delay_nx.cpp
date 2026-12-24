@@ -12,6 +12,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's delay for `type` channels, gives it its memory and the settings `param` and
+ * switches it on.
+ */
 FxCpuDelayNX::FxCpuDelayNX(Manager* owner, const char* name, s32 type, const fx::DelayParam* param, s32 option)
     : fx::FxCpuDelay(owner, name, type, param, option), m_BufferSize(0), m_Buffer(nullptr) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -31,6 +35,7 @@ FxCpuDelayNX::FxCpuDelayNX(Manager* owner, const char* name, s32 type, const fx:
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxCpuDelayNX::~FxCpuDelayNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -44,6 +49,7 @@ FxCpuDelayNX::~FxCpuDelayNX() {
     }
 }
 
+/** Hands the settings `param` to the effect; `rate` scales how much of the sound goes into it. */
 void FxCpuDelayNX::SetParam(f32 rate, const fx::DelayParam* param) {
     nn::atk::FxCpuDelay* aux = static_cast<nn::atk::FxCpuDelay*>(m_Target->m_Aux.get());
     aux->m_Param.delayTime = nn::TimeSpan::FromMilliSeconds(param->delayTime);
@@ -55,18 +61,21 @@ void FxCpuDelayNX::SetParam(f32 rate, const fx::DelayParam* param) {
     static_cast<nn::atk::FxCpuDelay*>(m_Target->m_Aux.get())->ApplyParam();
 }
 
+/** Switches the effect on if it is off. */
 void FxCpuDelayNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxCpuDelayNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxCpuDelayNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

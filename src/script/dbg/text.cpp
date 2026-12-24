@@ -12,7 +12,7 @@
 namespace dbg {
 namespace text {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 AlignLeft = 1;
 const s32 AlignRight = 2;
 const s32 AlignHCenter = 4;

@@ -19,8 +19,6 @@ namespace state {
 
 HammerKaiten::~HammerKaiten() {}
 
-// hid::Manager::m_PadHold bit of the hammer button.
-static const u32 PAD_HAMMER = 0x2;
 
 /** An animation's name and its length. */
 struct LevelAnime {
@@ -102,7 +100,7 @@ void HammerKaiten::enter(Player* player) {
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
         chr::STATUS_GROUND;
     player->m_Flags->action |= ACTION_HAMMER;
-    m_Step = 0;
+    m_Step = HAMMER_KAITEN_STEP_READY;
     m_Spin.turned = 0.0f;
     m_Spin.active = false;
     m_Spin.done = false;
@@ -119,18 +117,18 @@ void HammerKaiten::update(Player* player) {
     f32 charge = turns - 0.5f;
     f32 maxSpin = m_MaxSpin;
     charge = std::fmin(std::fmax(charge, 0.0f), maxSpin);
-    if (m_Step == 0) {
-        if (!(hid::g_Manager->m_PadHold & PAD_HAMMER)) {
+    if (m_Step == HAMMER_KAITEN_STEP_READY) {
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
             player->m_StateManager->change(STATE_STAY);
             return;
         }
         if (turns >= 0.5f) {
-            m_Step = 1;
+            m_Step = HAMMER_KAITEN_STEP_CHARGE_1;
             player->changeAnime(s_KaitenStartAnime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
             SetCameraBlend(1);
         }
     }
-    if (m_Step == 1) {
+    if (m_Step == HAMMER_KAITEN_STEP_CHARGE_1) {
         if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
             player->changeAnime(s_KaitenLv1Anime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
         }
@@ -139,11 +137,11 @@ void HammerKaiten::update(Player* player) {
             SetCameraBlend(2);
             m_Step++;
         }
-        if (!(hid::g_Manager->m_PadHold & PAD_HAMMER)) {
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
             StartSwing(player, 1);
         }
     }
-    if (m_Step == 2) {
+    if (m_Step == HAMMER_KAITEN_STEP_CHARGE_2) {
         if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
             player->changeAnime(s_KaitenLv2Anime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
         }
@@ -152,17 +150,17 @@ void HammerKaiten::update(Player* player) {
             SetCameraBlend(3);
             m_Step++;
         }
-        if (!(hid::g_Manager->m_PadHold & PAD_HAMMER)) {
+        if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
             StartSwing(player, 2);
         }
     }
-    if (m_Step != 3) {
+    if (m_Step != HAMMER_KAITEN_STEP_CHARGE_3) {
         return;
     }
     if (player->getAnimeFrame(0) >= player->getAnimeEndFrame(0)) {
         player->changeAnime(s_KaitenLv3Anime[GetHammerLevel() - 1].name, 0, 0.0f, false, false);
     }
-    if (!(hid::g_Manager->m_PadHold & PAD_HAMMER)) {
+    if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
         StartSwing(player, 3);
         player->m_SucceededKaitenHammer = true;
     }
@@ -189,7 +187,7 @@ void HammerKaiten::exit(Player* player) {
     snd::se::Stop(m_Se, snd::Fade(0.0f));
 }
 
-HammerKaiten::HammerKaiten(const char* name, s32 id) : State(name, id) {}
+HammerKaiten::HammerKaiten(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

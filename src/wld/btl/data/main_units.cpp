@@ -9,7 +9,7 @@ namespace wld {
 namespace btl {
 
 namespace unit {
-// FAKE: hidden declarations: the original reaches the unit tables with adrp/add.
+// FAKE: hidden declarations: the original reaches the unit tables directly, as from their own file.
 #pragma GCC visibility push(hidden)
 // The units' tables, each defined in its unit's file.
 extern data::ENTRYUNIT entry_koura;
@@ -36,7 +36,8 @@ extern data::ENTRYUNIT entry_majolyne;
 extern data::ENTRYUNIT entry_sambo;
 extern data::ENTRYUNIT entry_sambo_mummy;
 extern data::ENTRYUNIT entry_togezo_hyper;
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) data::BATTLEDATA bomhei_data_table_spark[];  // enemy/bomhei.cpp
 extern data::BATTLEDATA kamecRed_data_table_sky_bunsin[];
 extern data::ENTRYUNIT kamecRed_entry_kamec;

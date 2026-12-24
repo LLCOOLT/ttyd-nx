@@ -9,29 +9,47 @@
 
 /** Natives of the script constructors and destructors (asCALL_CDECL_OBJLAST: the object comes last). */
 static void ConstructVec2(math::Vec2* self) { new (self) math::Vec2(); }
+/** The script constructor from numbers in a row, the first of them `pv`. */
 static void ConstructVec2FromArray(const f32& pv, math::Vec2* self) { new (self) math::Vec2(&pv); }
+/** The script constructor from the components. */
 static void ConstructVec2FromXY(f32 x, f32 y, math::Vec2* self) { new (self) math::Vec2(x, y); }
+/** The script constructor from a Vec3, without its z. */
 static void ConstructVec2FromVec3(const math::Vec3& v, math::Vec2* self) { new (self) math::Vec2(v); }
+/** The script destructor. */
 static void DestructVec2(math::Vec2* self) { self->~Vec2(); }
 
+/** The script constructor without arguments. */
 static void ConstructVec3(math::Vec3* self) { new (self) math::Vec3(); }
+/** The script constructor from numbers in a row, the first of them `pv`. */
 static void ConstructVec3FromArray(const f32& pv, math::Vec3* self) { new (self) math::Vec3(&pv); }
+/** The script constructor from the components. */
 static void ConstructVec3FromXYZ(f32 x, f32 y, f32 z, math::Vec3* self) { new (self) math::Vec3(x, y, z); }
+/** The script constructor from a Vec2; z is 0. */
 static void ConstructVec3FromVec2(const math::Vec2& v, math::Vec3* self) { new (self) math::Vec3(v); }
+/** The script destructor. */
 static void DestructVec3(math::Vec3* self) { self->~Vec3(); }
 
+/** The script constructor without arguments. */
 static void ConstructVec4(math::Vec4* self) { new (self) math::Vec4(); }
+/** The script constructor from numbers in a row, the first of them `pv`. */
 static void ConstructVec4FromArray(const f32& pv, math::Vec4* self) { new (self) math::Vec4(&pv); }
+/** The script constructor from the components. */
 static void ConstructVec4FromXYZW(f32 x, f32 y, f32 z, f32 w, math::Vec4* self) { new (self) math::Vec4(x, y, z, w); }
+/** The script destructor. */
 static void DestructVec4(math::Vec4* self) { self->~Vec4(); }
 
 namespace math {
 
+/** The dot product of two vectors. */
 f32 Vec2Static::Dot(const Vec2& a, const Vec2& b) { return a.Dot(b); }
+/** The cross product of two vectors. */
 f32 Vec2Static::Cross(const Vec2& a, const Vec2& b) { return a.Cross(b); }
+/** The distance between two points. */
 f32 Vec2Static::Distance(const Vec2& a, const Vec2& b) { return (b - a).Length(); }
+/** The square of the distance between two points. */
 f32 Vec2Static::DistanceSquared(const Vec2& a, const Vec2& b) { return (b - a).LengthSquared(); }
 
+/** `value` made one unit long. */
 Vec2 Vec2Static::Normalize(const Vec2& value) {
     if (value.x == 0.0f && value.y == 0.0f) {
         return Vec2(value.x, value.y);
@@ -49,31 +67,38 @@ Vec2 Vec2Static::Minimize(const Vec2& a, const Vec2& b) {
     return Vec2(a.x > b.x ? b.x : a.x, a.y > b.y ? b.y : a.y);
 }
 
+/** The vector `t` of the way from `a` to `b`. */
 Vec2 Vec2Static::Lerp(const Vec2& a, const Vec2& b, f32 t) { return a + (b - a) * t; }
 
+/** `value` turned by `rotation` radians. */
 Vec2 Vec2Static::Rotate(const Vec2& value, f32 rotation) {
     f32 sin = std::sin(rotation);
     f32 cos = std::cos(rotation);
     return Vec2(cos * value.x - sin * value.y, sin * value.x + cos * value.y);
 }
 
+/** The angle between two vectors in radians. */
 f32 Vec2Static::Angle(const Vec2& a, const Vec2& b) { return a.Angle(b); }
 
+/** The zero vector. */
 const Vec2& Vec2Static::Zero() {
     static const Vec2 zero(0.0f, 0.0f);
     return zero;
 }
 
+/** The vector with 1 in every component. */
 const Vec2& Vec2Static::One() {
     static const Vec2 one(1.0f, 1.0f);
     return one;
 }
 
+/** The unit vector along x. */
 const Vec2& Vec2Static::UnitX() {
     static const Vec2 unitX(1.0f, 0.0f);
     return unitX;
 }
 
+/** The unit vector along y. */
 const Vec2& Vec2Static::UnitY() {
     static const Vec2 unitY(0.0f, 1.0f);
     return unitY;
@@ -86,27 +111,39 @@ inline f32 NotNan(f32 value) { return std::isnan(value) ? 0.0f : value; }
 
 }  // namespace
 
+/** The dot product of two vectors. */
 f32 Vec3Static::Dot(const Vec3& a, const Vec3& b) { return a.Dot(b); }
 /** The distance between two points (also declared in snd/fnd/math.h with Angle and AddPolar). */
 f32 Vec3Static::Distance(const Vec3& a, const Vec3& b) { return NotNan((a - b).Length()); }
+/** The square of the distance between two points. */
 f32 Vec3Static::DistanceSquared(const Vec3& a, const Vec3& b) { return NotNan((a - b).LengthSquared()); }
 
+/** `value` made one unit long. */
 Vec3 Vec3Static::Normalize(const Vec3& value) {
     f32 lengthSquared;
     return Vec3(nn::util::neon::VectorNormalize(&lengthSquared, value._v));
 }
 
+/** The cross product of two vectors. */
 Vec3 Vec3Static::Cross(const Vec3& a, const Vec3& b) { return a.Cross(b); }
+/** The larger of the two vectors in each component. */
 Vec3 Vec3Static::Maximize(const Vec3& a, const Vec3& b) { return Vec3(vmaxq_f32(a._v, b._v)); }
+/** The smaller of the two vectors in each component. */
 Vec3 Vec3Static::Minimize(const Vec3& a, const Vec3& b) { return Vec3(vminq_f32(a._v, b._v)); }
+/** The vector `t` of the way from `a` to `b`. */
 Vec3 Vec3Static::Lerp(const Vec3& a, const Vec3& b, f32 t) { return Vec3(nn::util::neon::VectorLerp(a._v, b._v, t)); }
+/** The point `value` moved by `transform`. */
 Vec3 Vec3Static::Transform(const Vec3& value, const Mtx43& transform) { return transform.Transform(value); }
+/** The direction `value` turned by `transform`. */
 Vec3 Vec3Static::TransformNormal(const Vec3& value, const Mtx43& transform) { return transform.TransformNormal(value); }
+/** The point `value` moved by `transform` and divided by w. */
 Vec3 Vec3Static::TransformCoord(const Vec3& value, const Mtx44& transform) { return transform.TransformCoord(value); }
+/** `value` turned by the quaternion `rotation`. */
 Vec3 Vec3Static::Rotate(const Vec3& value, const Quat& rotation) {
     return Vec3(nn::util::neon::VectorRotate(value._v, rotation._v));
 }
 
+/** `value` turned by the angles of `rotation` about x, y and z, in radians. */
 Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
     f32 yaw = rotation.get_z(), pitch = rotation.get_y(), roll = rotation.get_x();
     f64 cosYaw = std::cos(yaw * 0.5);
@@ -130,17 +167,28 @@ Vec3 Vec3Static::Rotate(const Vec3& value, const Vec3& rotation) {
     return Vec3(nn::util::neon::VectorRotate(value._v, v));
 }
 
+/** The angle between two vectors in radians. */
 f32 Vec3Static::Angle(const Vec3& a, const Vec3& b) { return a.Angle(b); }
 
+/** The vector with x and z; the other component is 0. */
 Vec3 Vec3Static::XZ(f32 x, f32 z) { return Vec3(x, 0.0f, z); }
+/** The dot product of two vectors with y left out. */
 f32 Vec3Static::XZ_Dot(const Vec3& a, const Vec3& b) { return Dot(a.XZ(), b.XZ()); }
+/** The distance between two points with y left out. */
 f32 Vec3Static::XZ_Distance(const Vec3& a, const Vec3& b) { return Distance(a.XZ(), b.XZ()); }
+/** The square of the distance between two points with y left out. */
 f32 Vec3Static::XZ_DistanceSquared(const Vec3& a, const Vec3& b) { return DistanceSquared(a.XZ(), b.XZ()); }
+/** `value` made one unit long with y left out. */
 Vec3 Vec3Static::XZ_Normalize(const Vec3& value) { return Normalize(value.XZ()); }
+/** The cross product of two vectors with y left out. */
 Vec3 Vec3Static::XZ_Cross(const Vec3& a, const Vec3& b) { return Cross(a.XZ(), b.XZ()); }
+/** The larger of the two vectors in each component with y left out. */
 Vec3 Vec3Static::XZ_Maximize(const Vec3& a, const Vec3& b) { return Maximize(a.XZ(), b.XZ()); }
+/** The smaller of the two vectors in each component with y left out. */
 Vec3 Vec3Static::XZ_Minimize(const Vec3& a, const Vec3& b) { return Minimize(a.XZ(), b.XZ()); }
+/** The vector `t` of the way from `a` to `b` with y left out. */
 Vec3 Vec3Static::XZ_Lerp(const Vec3& a, const Vec3& b, f32 t) { return Lerp(a.XZ(), b.XZ(), t); }
+/** The point `value` moved by `transform` with y left out. */
 Vec3 Vec3Static::XZ_Transform(const Vec3& value, const Mtx43& transform) { return Transform(value.XZ(), transform); }
 /** `value` with y set to 0, turned by `transform` without its translation. */
 Vec3 Vec3Static::XZ_TransformNormal(const Vec3& value, const Mtx43& transform) {
@@ -150,17 +198,28 @@ Vec3 Vec3Static::XZ_TransformNormal(const Vec3& value, const Mtx43& transform) {
 Vec3 Vec3Static::XZ_TransformCoord(const Vec3& value, const Mtx44& transform) {
     return TransformCoord(value.XZ(), transform);
 }
+/** The angle between two vectors in radians with y left out. */
 f32 Vec3Static::XZ_Angle(const Vec3& a, const Vec3& b) { return Angle(a.XZ(), b.XZ()); }
 
+/** The vector with x and y; the other component is 0. */
 Vec3 Vec3Static::XY(f32 x, f32 y) { return Vec3(x, y, 0.0f); }
+/** The dot product of two vectors with z left out. */
 f32 Vec3Static::XY_Dot(const Vec3& a, const Vec3& b) { return Dot(a.XY(), b.XY()); }
+/** The distance between two points with z left out. */
 f32 Vec3Static::XY_Distance(const Vec3& a, const Vec3& b) { return Distance(a.XY(), b.XY()); }
+/** The square of the distance between two points with z left out. */
 f32 Vec3Static::XY_DistanceSquared(const Vec3& a, const Vec3& b) { return DistanceSquared(a.XY(), b.XY()); }
+/** `value` made one unit long with z left out. */
 Vec3 Vec3Static::XY_Normalize(const Vec3& value) { return Normalize(value.XY()); }
+/** The cross product of two vectors with z left out. */
 Vec3 Vec3Static::XY_Cross(const Vec3& a, const Vec3& b) { return Cross(a.XY(), b.XY()); }
+/** The larger of the two vectors in each component with z left out. */
 Vec3 Vec3Static::XY_Maximize(const Vec3& a, const Vec3& b) { return Maximize(a.XY(), b.XY()); }
+/** The smaller of the two vectors in each component with z left out. */
 Vec3 Vec3Static::XY_Minimize(const Vec3& a, const Vec3& b) { return Minimize(a.XY(), b.XY()); }
+/** The vector `t` of the way from `a` to `b` with z left out. */
 Vec3 Vec3Static::XY_Lerp(const Vec3& a, const Vec3& b, f32 t) { return Lerp(a.XY(), b.XY(), t); }
+/** The point `value` moved by `transform` with z left out. */
 Vec3 Vec3Static::XY_Transform(const Vec3& value, const Mtx43& transform) { return Transform(value.XY(), transform); }
 /** `value` with z set to 0, turned by `transform` without its translation. */
 Vec3 Vec3Static::XY_TransformNormal(const Vec3& value, const Mtx43& transform) {
@@ -170,17 +229,28 @@ Vec3 Vec3Static::XY_TransformNormal(const Vec3& value, const Mtx43& transform) {
 Vec3 Vec3Static::XY_TransformCoord(const Vec3& value, const Mtx44& transform) {
     return TransformCoord(value.XY(), transform);
 }
+/** The angle between two vectors in radians with z left out. */
 f32 Vec3Static::XY_Angle(const Vec3& a, const Vec3& b) { return Angle(a.XY(), b.XY()); }
 
+/** The vector with y and z; the other component is 0. */
 Vec3 Vec3Static::YZ(f32 y, f32 z) { return Vec3(0.0f, y, z); }
+/** The dot product of two vectors with x left out. */
 f32 Vec3Static::YZ_Dot(const Vec3& a, const Vec3& b) { return Dot(a.YZ(), b.YZ()); }
+/** The distance between two points with x left out. */
 f32 Vec3Static::YZ_Distance(const Vec3& a, const Vec3& b) { return Distance(a.YZ(), b.YZ()); }
+/** The square of the distance between two points with x left out. */
 f32 Vec3Static::YZ_DistanceSquared(const Vec3& a, const Vec3& b) { return DistanceSquared(a.YZ(), b.YZ()); }
+/** `value` made one unit long with x left out. */
 Vec3 Vec3Static::YZ_Normalize(const Vec3& value) { return Normalize(value.YZ()); }
+/** The cross product of two vectors with x left out. */
 Vec3 Vec3Static::YZ_Cross(const Vec3& a, const Vec3& b) { return Cross(a.YZ(), b.YZ()); }
+/** The larger of the two vectors in each component with x left out. */
 Vec3 Vec3Static::YZ_Maximize(const Vec3& a, const Vec3& b) { return Maximize(a.YZ(), b.YZ()); }
+/** The smaller of the two vectors in each component with x left out. */
 Vec3 Vec3Static::YZ_Minimize(const Vec3& a, const Vec3& b) { return Minimize(a.YZ(), b.YZ()); }
+/** The vector `t` of the way from `a` to `b` with x left out. */
 Vec3 Vec3Static::YZ_Lerp(const Vec3& a, const Vec3& b, f32 t) { return Lerp(a.YZ(), b.YZ(), t); }
+/** The point `value` moved by `transform` with x left out. */
 Vec3 Vec3Static::YZ_Transform(const Vec3& value, const Mtx43& transform) { return Transform(value.YZ(), transform); }
 /** `value` with x set to 0, turned by `transform` without its translation. */
 Vec3 Vec3Static::YZ_TransformNormal(const Vec3& value, const Mtx43& transform) {
@@ -190,73 +260,93 @@ Vec3 Vec3Static::YZ_TransformNormal(const Vec3& value, const Mtx43& transform) {
 Vec3 Vec3Static::YZ_TransformCoord(const Vec3& value, const Mtx44& transform) {
     return TransformCoord(value.YZ(), transform);
 }
+/** The angle between two vectors in radians with x left out. */
 f32 Vec3Static::YZ_Angle(const Vec3& a, const Vec3& b) { return Angle(a.YZ(), b.YZ()); }
 
-// FAKE: always_inline: main never calls Zero() (0 call sites in 1.0.1); clang keeps 5 calls in large callers.
+/** The zero vector. */
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) const Vec3& Vec3Static::Zero() {
     static const Vec3 zero(nn::util::Vector3f::ConstantZero);
     return zero;
 }
 
+/** The vector with 1 in every component. */
 const Vec3& Vec3Static::One() {
     static const Vec3 one(nn::util::Vector3f::ConstantOne);
     return one;
 }
 
+/** The unit vector along x. */
 const Vec3& Vec3Static::UnitX() {
     static const Vec3 unitX(nn::util::Vector3f::ConstantUnitX);
     return unitX;
 }
 
+/** The unit vector along y. */
 const Vec3& Vec3Static::UnitY() {
     static const Vec3 unitY(nn::util::Vector3f::ConstantUnitY);
     return unitY;
 }
 
+/** The unit vector along z. */
 const Vec3& Vec3Static::UnitZ() {
     static const Vec3 unitZ(nn::util::Vector3f::ConstantUnitZ);
     return unitZ;
 }
 
+/** The dot product of two vectors. */
 f32 Vec4Static::Dot(const Vec4& a, const Vec4& b) { return a.Dot(b); }
+/** The distance between two points. */
 f32 Vec4Static::Distance(const Vec4& a, const Vec4& b) { return (a - b).Length(); }
+/** The square of the distance between two points. */
 f32 Vec4Static::DistanceSquared(const Vec4& a, const Vec4& b) { return (a - b).LengthSquared(); }
 
+/** `value` made one unit long. */
 Vec4 Vec4Static::Normalize(const Vec4& value) {
     f32 lengthSquared;
     return Vec4(nn::util::neon::VectorNormalize(&lengthSquared, value._v));
 }
 
+/** The larger of the two vectors in each component. */
 Vec4 Vec4Static::Maximize(const Vec4& a, const Vec4& b) { return Vec4(vmaxq_f32(a._v, b._v)); }
+/** The smaller of the two vectors in each component. */
 Vec4 Vec4Static::Minimize(const Vec4& a, const Vec4& b) { return Vec4(vminq_f32(a._v, b._v)); }
+/** The vector `t` of the way from `a` to `b`. */
 Vec4 Vec4Static::Lerp(const Vec4& a, const Vec4& b, f32 t) { return Vec4(nn::util::neon::VectorLerp(a._v, b._v, t)); }
+/** The angle between two vectors in radians. */
 f32 Vec4Static::Angle(const Vec4& a, const Vec4& b) { return a.Angle(b); }
 
+/** The zero vector. */
 const Vec4& Vec4Static::Zero() {
     static const Vec4 zero(nn::util::Vector4f::ConstantZero);
     return zero;
 }
 
+/** The vector with 1 in every component. */
 const Vec4& Vec4Static::One() {
     static const Vec4 one(nn::util::Vector4f::ConstantOne);
     return one;
 }
 
+/** The unit vector along x. */
 const Vec4& Vec4Static::UnitX() {
     static const Vec4 unitX(nn::util::Vector4f::ConstantUnitX);
     return unitX;
 }
 
+/** The unit vector along y. */
 const Vec4& Vec4Static::UnitY() {
     static const Vec4 unitY(nn::util::Vector4f::ConstantUnitY);
     return unitY;
 }
 
+/** The unit vector along z. */
 const Vec4& Vec4Static::UnitZ() {
     static const Vec4 unitZ(nn::util::Vector4f::ConstantUnitZ);
     return unitZ;
 }
 
+/** The unit vector along w. */
 const Vec4& Vec4Static::UnitW() {
     static const Vec4 unitW(nn::util::Vector4f::ConstantUnitW);
     return unitW;

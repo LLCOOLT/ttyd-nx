@@ -103,18 +103,9 @@ inline Handle<Context>& Handle<Context>::operator=(const Handle& handle) {
 #include "snd/voice.h"
 #include "global/c_collision_scene.h"
 #include "dbg/draw_manager.h"
-#include "gfx/cam/viewproj.h"
-#include "gfx/grass_draw_obj.h"
 #include "nn/util/util_Color.h"
-#include "wld/base/model.h"
 #include "gfx/lct/locator.h"
-#include "wld/fld/col/manager.h"
-#include "math/angle.h"
 #include "wld/res/manager.h"
-#include "wld/cam/manager.h"
-#include "collision/hit/relay_point.h"
-#include "math/interp.h"
-#include "collision/hit/check_c_tree.h"
 #include "collision/mesh/mesh_data.h"
 #include "wld/fld/player/hammer.h"
 #include <limits>
@@ -189,10 +180,10 @@ __attribute__((always_inline)) inline void ResetMotion(PlayerStateManager* manag
     }
     Player* player = manager->m_Player;
     chr::ModelCtrl& loads = player->m_ModelLoads;
-    if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
-        player->m_Direction.setPeraType(2);
+    if (player->m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && loads.hasBackModel()) {
+        player->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
     } else {
-        player->m_Direction.setPeraType(1);
+        player->m_Direction.setPeraType(chr::PeraType_Normal);
     }
     player->m_Direction.m_CheckFront = loads.hasBackModel();
     player->m_Direction.m_FrontOnly = loads.hasNoBackModel();
@@ -251,12 +242,12 @@ static bool StickXOn(const Player& p) { return !p.m_DisableMoveStickX && !p.m_Di
 
 static bool StickYOn(const Player& p) { return !p.m_DisableMoveStickY && !p.m_DisableMoveStickYSys; }
 
-/** The slippery mesh attributes (11, 26 and 67). */
+/** Whether the ground of a mesh with `attribute` is one of the three kinds of ice (its material is the low byte). */
 static inline bool IsIceAttribute(u32 attribute) {
     switch (static_cast<u8>(attribute)) {
-    case 11:
-    case 26:
-    case 67:
+    case COL_MATERIAL_ICE:
+    case COL_MATERIAL_REALICE:
+    case COL_MATERIAL_MAGICCIRCLEICE:
         return true;
     }
     return false;
@@ -319,7 +310,8 @@ void PlayerStateManager::updateMoveSpeed() {
     }
     // On ice (or with the debug flag) the speed takes longer to change, by its own curve.
     collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
-    bool ice = IsIceAttribute(collision::hit::GetRelayMeshAttribute(7)) || flags.m_SlideAlways;
+    bool ice = IsIceAttribute(collision::hit::GetRelayMeshAttribute(collision::hit::HIT_PLACE_ONGROUND)) ||
+        flags.m_SlideAlways;
     bool slide = ice && !flags.m_NoSlide;
     Player* player = m_Player;
     PlayerKey& key = player->getKey();
@@ -348,13 +340,13 @@ void PlayerStateManager::updateMoveSpeed() {
         accelFrames = static_cast<u32>(flags.m_IceSpeedFrameScale * static_cast<f32>(frames));
     }
     f32 runSpeed = m_Player->m_Style->m_RunSpeed;
-    s32 curve = 0;
-    if (IsIceAttribute(collision::hit::GetRelayMeshAttribute(7))) {
+    s32 curve = math::MOVE_TYPE_LINEAR;
+    if (IsIceAttribute(collision::hit::GetRelayMeshAttribute(collision::hit::HIT_PLACE_ONGROUND))) {
         curve = flags.m_IceSpeedCurve;
     }
     player = m_Player;
     if (player->m_Pera->m_Type == chr::PERA_SHIP) {
-        curve = 16;
+        curve = math::MOVE_TYPE_EASE_IN_OUT;
     }
     f32* speed = &player->m_MoveSpeed;
     if (*speed > target && stopFrames != 0) {
@@ -552,7 +544,7 @@ void PlayerStateManager::endJabaraGrabImmediate() {
         snd::slot::SetVolume("BGM", 1.0f, fade->value.f);
         player = m_Player;
     }
-    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_SystemCtrl->partyHelloPending = true;
     m_Player->m_StateManager->change(STATE_FALL);
     player = m_Player;
     player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
@@ -599,7 +591,7 @@ void PlayerStateManager::endRollModeImmediate() {
         blend->m_NextStep = 0.0f;
         blend->m_NextTarget = 0.0f;
     }
-    m_Player->m_SystemCtrl->shipModeEnded = true;
+    m_Player->m_SystemCtrl->partyHelloPending = true;
     Player* player = m_Player;
     for (size_t i = 0; player->m_ModelLoads.m_AnimeNames.size() > i; i++) {
         std::string& name = player->m_ModelLoads.m_AnimeNames[i];
@@ -636,7 +628,7 @@ void PlayerStateManager::endPlaneModeImmediate() {
     hit->size = size;
     hit->maxRadius = x < z ? z : x;
     hit->minRadius = z < x ? z : x;
-    m_Player->m_SystemCtrl->shipModeEnded = true;
+    m_Player->m_SystemCtrl->partyHelloPending = true;
     m_Player->changeAnime("静止", 0, 0.0f, false, false);
     change(STATE_FALL);
 }
@@ -661,21 +653,21 @@ void PlayerStateManager::endShipModeImmediate() {
         player = m_Player;
     }
     chr::ModelCtrl& loads = player->m_ModelLoads;
-    if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
-        player->m_Direction.setPeraType(2);
+    if (player->m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && loads.hasBackModel()) {
+        player->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
     } else {
-        player->m_Direction.setPeraType(1);
+        player->m_Direction.setPeraType(chr::PeraType_Normal);
     }
     player->m_Direction.m_CheckFront = loads.hasBackModel();
     player->m_Direction.m_FrontOnly = loads.hasNoBackModel();
-    m_Player->m_SystemCtrl->shipModeEnded = true;
+    m_Player->m_SystemCtrl->partyHelloPending = true;
     change(STATE_FALL);
 }
 
 /** Ends the super jump at once. */
 void PlayerStateManager::endJabaraJumpImmediate() {
     ResetMotion(this);
-    m_Player->m_SystemCtrl->shipModeEnded = true;
+    m_Player->m_SystemCtrl->partyHelloPending = true;
     m_Player->m_StateManager->change(STATE_STAY);
 }
 
@@ -1039,7 +1031,7 @@ void PlayerStateManager::updateMoveLevel() {
     s32 stick = getStickLevel(x, y);
     f32 noStick = m_Player->m_NoStickUpAngle;
     if (noStick > 0.0f) {
-        m_Player->m_NoStickUpAngle = stick == 0 ? noStick - sys::time::g_TimeManager->m_Timers[1].m_Rate : 0.0f;
+        m_Player->m_NoStickUpAngle = stick == 0 ? noStick - sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate : 0.0f;
     }
     PlayerStateId next;
     if (move == 0) {
@@ -1062,13 +1054,13 @@ void PlayerStateManager::updateMoveLevel() {
 
 void PlayerStateManager::checkGroundChange() {
     Player* player = m_Player;
-    if (player->isPlainStage() && pouch::g_PouchData->side == 0 &&
+    if (player->isPlainStage() && pouch::g_PouchData->side == pouch::SIDE_MARIO &&
         player->m_SystemCtrl->edgeCount >= g_ActionParam.ototoCount) {
         change(STATE_OTOTO);
     }
     player = m_Player;
     if (player->m_Pera->m_Type == chr::PERA_SHIP && (player->m_StatusFlags & chr::STATUS_GROUND) &&
-        (player->getHitFootFlag() & 0x2000000000000000)) {
+        (player->getHitFootFlag() & COL_FLAG_PAPER_LANDING)) {
         math::Vec3 pos = player->m_Position;
         f32 dir = player->m_Dir;
         static_cast<state::EndShipMode*>(m_States[STATE_SHIP_MODE_END].get())->setLanding(pos, dir);
@@ -1214,7 +1206,7 @@ bool PlayerStateManager::canBeginSlitMode() {
         math::Vec3 front(0.0f, 0.0f, 0.0f);
         front.set_x(frontCos * 0.0f - frontSin * 1.1f);
         front.set_z(frontSin * 0.0f + frontCos * 1.1f);
-        u64 mask = (*owner)->getCollisionMask() & ~0x0004000000000100ull;
+        u64 mask = (*owner)->getCollisionMask() & ~(ATTRIBUTE_SLIT_SOLID | ATTRIBUTE_SLIT_THROUGH);
         CollisionResult res0;
         CollisionResult res1;
         CollisionResult res2;
@@ -1299,7 +1291,8 @@ bool PlayerStateManager::canEndSlitMode() {
     math::Vec3 front(0.0f, 0.0f, 0.0f);
     front.set_x(frontCos * 0.0f - frontSin * 1.2f);
     front.set_z(frontSin * 0.0f + frontCos * 1.2f);
-    u64 mask = m_Player->getCollisionMask() & ~0x000c000000000300ull;
+    u64 mask = m_Player->getCollisionMask() & ~(ATTRIBUTE_SLIT_SOLID | ATTRIBUTE_SLIT_THROUGH |
+                                                  ATTRIBUTE_ROLL_SOLID | ATTRIBUTE_ROLL_THROUGH);
     CollisionResult resRight;
     CollisionResult resLeft;
     CollisionResult resAhead;
@@ -1335,7 +1328,7 @@ bool PlayerStateManager::canEndRollMode() {
     front.set_x(frontCos * 0.0f - frontSin * 1.2f);
     front.set_z(frontSin * 0.0f + frontCos * 1.2f);
     math::Vec3 foot = m_Player->m_Position + math::Vec3(0.0f, 1.0f, 0.0f);
-    u64 mask = m_Player->getCollisionMask() & ~0x0008000000000200ull;
+    u64 mask = m_Player->getCollisionMask() & ~(ATTRIBUTE_ROLL_SOLID | ATTRIBUTE_ROLL_THROUGH);
     CollisionResult resRight;
     CollisionResult resLeft;
     CollisionResult resAhead;
@@ -1527,7 +1520,7 @@ void PlayerStateManager::updateStickMove() {
     }
     f32 startX = startPos.get_x();
     f32 startZ = startPos.get_z();
-    if (m_Player->m_SystemCtrl->shipModeEnded) {
+    if (m_Player->m_SystemCtrl->partyHelloPending) {
         moveX = 0.0f;
         moveZ = 0.0f;
     }
@@ -1590,8 +1583,9 @@ void PlayerStateManager::updateGroundMove() {
         return;
     }
     SystemCtrl* ctrl = m_Player->m_SystemCtrl.get();
-    // The mesh of relay group 7 the player stands on, if any.
-    collision::hit::RelayPoint* relay = collision::hit::GetRelayTable().findObjType(7, collision::hit::HITOBJTYPE_MAP);
+    // The map's mesh the player stands on, if any.
+    collision::hit::RelayPoint* relay =
+        collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_ONGROUND, collision::hit::HITOBJTYPE_MAP);
     math::Vec3 normal;
     if (relay != nullptr) {
         const collision::result::ResultMeshHit* hit = relay->m_Info->GetResult<collision::result::ResultMeshHit>();
@@ -1644,7 +1638,7 @@ void PlayerStateManager::updateGroundMove() {
     }
     m_Player->updatePosHistory(halfFrames, vec);
     Player* player = m_Player;
-    // Slippery ground (the foot materials 11, 26 and 67) or the debug switch: the slide instead.
+    // On ice, or with the debug switch: the slide instead.
     u32 material = player->m_HitFootMaterials[0] - COL_MATERIAL_ICE;
     bool slippery = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
     bool slide = slippery || collision::dbg::g_DebugFlag.m_SlideAlways;
@@ -1789,7 +1783,8 @@ void PlayerStateManager::checkArea(Player* player) {
             if (tooFar != 0) {
                 continue;
             }
-            FAKE_BARRIER();  // FAKE: keeps this test in a block of its own.
+            // FAKE: keeps this test apart from the one before it.
+            FAKE_BARRIER();
             if (!next) {
                 break;
             }
@@ -1846,7 +1841,7 @@ void PlayerStateManager::postCollisionCommon() {
     math::Vec3 stick(y, 0.0f, x);
     NormalizeOrZero(stick);
     for (const collision::hit::HitInfoUnit* info : player->m_HitShape->m_HitInfos.m_Units) {
-        if (info->m_Place != 2) {
+        if (info->m_Place != collision::hit::HIT_PLACE_FRONT) {
             continue;
         }
         const collision::hit::ResultAreaHit* area = info->GetResult<collision::hit::ResultAreaHit>();
@@ -1880,7 +1875,7 @@ void PlayerStateManager::postCollisionCommon() {
         }
     }
     player = m_Player;
-    // The slippery grounds (materials 11, 26 and 67), or any ground when the setting says so.
+    // On ice, or on any ground with the debug switch.
     u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
     bool ice = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
     collision::dbg::DebugFlag& flags = collision::dbg::g_DebugFlag;
@@ -1904,7 +1899,7 @@ bool StopWait::requestStop(Player* player, std::string_view name, const as::Cont
     StopRestart& entry = restarts.back();
     entry.name.assign(name.data(), name.size());
     entry.context = context;
-    entry.mode = 2;
+    entry.mode = STOP_RESTART_BY_SCRIPT;
     std::string& own = this->name;
     bool take;
     // FAKE: a branch hint.
@@ -1983,7 +1978,7 @@ bool StopWait::restart(Player* player, std::string_view name, bool returnStatus)
     for (StopRestart& entry : restarts) {
         if (std::string_view(entry.name) == name) {
             entry.restart = true;
-            entry.mode = 0;
+            entry.mode = STOP_RESTART_DONE;
         }
     }
     if (std::string_view(this->name) != name || !((stopped && !restarting) || request)) {
@@ -2050,10 +2045,10 @@ void StopWait::update(Player* player) {
             }
             restart(player, entry.name, false);
         }
-        if (entry.mode == 2) {
+        if (entry.mode == STOP_RESTART_BY_SCRIPT) {
             as::Context* context = entry.context.get();
             if (context != nullptr && context->m_State != as::Context::STATE_RUNNING) {
-                entry.mode = 3;
+                entry.mode = STOP_RESTART_SCRIPT_ENDED;
                 if (!stopped || restarting) {
                     entry.restart = true;
                 }

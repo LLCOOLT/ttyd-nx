@@ -1,9 +1,9 @@
 #pragma once
 
-// gfx::TileBasedObj: the tile-based deferred lighting ("lighting"/"tile_based" and its
-// after-reflection and dark flame variations), with the caustics under the sea and the dark flame's colour.
-// The parameter names come from its property sets ("caustics", the startup data's "dark_flame"); the other
-// member names are invented. Layout from the constructor.
+// gfx::TileBasedObj: the tile-based deferred lighting ("lighting"/"tile_based" and its after-reflection and
+// dark flame variations), with the caustics under the sea and the dark flame's colour. The parameter names
+// come from its property sets ("caustics", the start-up data's "dark_flame"); the other member names are
+// invented.
 
 #include <algorithm>
 #include <cstring>
@@ -63,6 +63,7 @@ static_assert(offsetof(ShaderSelector, m_ShadingModel) == 0x30, "ShaderSelector 
 static_assert(sizeof(ShaderSelector::OptionValue) == 0x18, "ShaderSelector::OptionValue layout");
 static_assert(offsetof(ShaderSelector::OptionValue, m_Value) == 0x10, "ShaderSelector::OptionValue layout");
 
+/** Lights the scene: sorts the lamps into the tiles of the screen and shades each tile with its own. */
 class TileBasedObj : public RenderObj, private UtilMixin {
 public:
     explicit TileBasedObj(Manager& manager);
@@ -76,11 +77,14 @@ public:
     void calcPost() override;
     void draw(CommandBuffer& buffer) override;
     /**
-     * Event 0 resizes the tile texture; 11 and 15 set flags for the next draw; 12 binds the light buffers for
-     * a scene.
+     * EVENT_RESIZE resizes the tile texture and EVENT_BIND_TILE_LIGHTS binds the light buffers for a scene;
+     * EVENT_SKIP_TILE_LIGHTS and EVENT_REFLECTION only set flags.
      */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "caustics" parameters, and on reading the startup data's "dark_flame". */
+    /**
+     * Exchanges the "caustics" parameters with `archive`, and when it is read also takes the dark flame's
+     * from the start-up data ("dark_flame").
+     */
     void exchangeParams(ParamArchive& archive) override;
 
     /** Draws the deferred shading: before the reflections, or after them for the after-reflection scene. */
@@ -93,9 +97,9 @@ public:
     static const s32 TILE_SIZE = 16;
 
 private:
-    /** The cone, its buffers and the tile texture the cones are rasterised into, with their states. */
+    /** Makes the cone, its buffers and the tile texture the cones are rasterised into, with their states. */
     void _initializeLightPrimitive();
-    /** The state the cones are drawn with after the reflection. */
+    /** Makes the state the cones are drawn with after the reflection. */
     void _initializeAfterReflection();
 
 public:
@@ -128,10 +132,10 @@ public:
     bool m_DrawsDepthFirst = false;     // 0x926: "light_culling_check_depth"
     // A lamp with its own matrix is in the list ("use_texture_based_light").
     bool m_UsesTextureBasedLight = false;  // 0x927
-    bool m_HasReflection = false;       // 0x928: event 15
-    bool m_HasReflectionLight = false;  // 0x929: event 15 with 1
+    bool m_HasReflection = false;       // 0x928: EVENT_REFLECTION
+    bool m_HasReflectionLight = false;  // 0x929: EVENT_REFLECTION with 1
     bool m_AppliesCaustics = false;     // 0x92a: "applyCaustics"
-    bool m_SkipsDraw = false;           // 0x92b: event 11
+    bool m_SkipsDraw = false;           // 0x92b: EVENT_SKIP_TILE_LIGHTS
     bool m_HasAsymmetricFrustum = false;  // 0x92c: the projection is off centre
     // The spot lamps' cones are rasterised into m_TileTexture first ("use_light_primitive").
     bool m_UsesLightPrimitive = false;  // 0x92d (the constructor sets it)

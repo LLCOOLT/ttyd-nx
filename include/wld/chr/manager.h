@@ -1,7 +1,7 @@
 #pragma once
 
 // The base of the field's character managers (wld::chr::Manager; the player, NPC, partner, item and map
-// object managers derive from it). Only what the natives use is mapped.
+// object managers derive from it). Only what the script functions use is mapped.
 
 #include <list>
 

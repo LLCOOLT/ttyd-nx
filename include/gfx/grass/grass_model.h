@@ -1,9 +1,8 @@
 #pragma once
 
-// gfx::grass::GrassModel (RTTI; derived from gfx::models::DefaultObj): a model of the map's graphics objects
-// (gobj) that sways. Each of its animation sets runs the shared "C1" animation at a frame offset, and the
-// bones' matrices of every set (and of the frame before) go to the vertex shader in one uniform buffer.
-// Member names are invented.
+// gfx::grass::GrassModel: a model of the map's graphics objects (gobj) that sways. Each of its animation sets
+// runs the shared "C1" animation at a frame offset, and the bones' matrices of every set (and of the frame
+// before) go to the vertex shader in one uniform buffer. Member names are invented.
 
 #include <memory>
 #include <vector>
@@ -23,6 +22,7 @@ struct ModelAnimSet;
 
 namespace grass {
 
+/** A swaying model of the map's graphics objects, drawn as many instances. */
 class GrassModel : public models::DefaultObj {
 public:
     // Animation sets the model keeps; ANIMATED_SET_COUNT of them run "C1" (each one frame step
@@ -59,6 +59,7 @@ public:
 
     /** What the vertex shader reads at slot 5 (0x3000 bytes). */
     struct BonesBlock {
+        /** A bone's matrix and its colour. */
         struct Bone {
             nn::util::FloatColumnMajor4x3 m_Matrix;  // 0x00
             nn::util::Float4 m_Color;                // 0x30
@@ -71,14 +72,14 @@ public:
 
     /** Steps the animation sets and works out each set's bone matrices. */
     void calc() override;
-    /** The materials of the g3d model, then the bone matrices into the uniform buffer. */
+    /** Calculates the materials of the g3d model, then writes the bone matrices into the uniform buffer. */
     void calcWorld() override;
     /**
      * Draws every shape the graphics-object manager's visibility set shows, with the grass program its
      * material picks.
      */
     void drawShapes(CommandBuffer& buffer, s32 count) override;
-    /** DefaultObj's, then the material's texture and the "detail" texture. */
+    /** Binds the textures DefaultObj does, then the material's texture and the "detail" texture. */
     void bindTextures(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
 
     /** Gives each material whose name the texture file has ("Mt_" names) that texture. */

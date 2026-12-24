@@ -35,13 +35,15 @@ public:
             voice.Invalidate();
             frame = 0;
             played = false;
-            looped = false;
+            usesSurroundCenter = false;
             effect.Invalidate();
         }
 
         const data::SoundSignalEntryData* data;
         SoundSignalEffectEmitter* emitter;
         Handle voice;
+        // `range`: the distance at which the voice is no longer heard. `particleCount`: the particles the emitter
+        // had at the last look; a new one plays the sound. `frame` clears both at once.
         union {
             u64 frame;
             f32 range;
@@ -51,7 +53,10 @@ public:
             };
         };
         bool played;
-        bool looped;
+        // Whether the distance is measured from the manager's surround centre instead of the listener. Copied from
+        // Voice::m_SetUp, which only vibrations set, so it stays false for sounds.
+        bool usesSurroundCenter;
+        // The event flag the entry sets when it plays (eventFlagName).
         Handle effect;
     };
 
@@ -63,7 +68,7 @@ public:
         Channel() : frame(-1.0f) {
             voice.Invalidate();
             active = false;
-            surround = false;
+            inBattle = false;
             name[0] = '\0';
             data = nullptr;
             entries = nullptr;
@@ -86,7 +91,8 @@ public:
         bool stopOnDestroy;
         u8 pad_71;
         bool active;
-        bool surround;
+        // Whether the anime started during a battle. Its sounds play only as long as that doesn't change.
+        bool inBattle;
         Handle triggerSet;
         Handle actionSet;
 
@@ -108,20 +114,19 @@ public:
     static const data::SoundSignalData* DefaultData() { return nullptr; }
 
     /**
-     * Takes the default actor, once. The game calls these three on the result of a handle's
-     * GetPtr() and keeps the cast's null test, so they are static: a member call would let the
-     * compiler assume `this` is not null.
+     * Takes the default actor, once. Static like the functions below that take a `signal`: the signal comes from a
+     * handle and may be null as far as the compiler knows.
      */
     static void Start(SoundSignal* signal);
     /** Follows `target` with the signal data called `name`. */
     static void SetTarget(SoundSignal* signal, SoundSignalTarget* target, const char* name);
-    /** Stops the sounds it plays. */
+    /** Lets go of the target or voice it follows and of the effect emitters it watches. The sounds play on. */
     void Stop();
     /** Stops the signal and gives it back to the manager. */
     static void Destroy(SoundSignal* signal);
     /**
      * Plays the sounds of animation `name` of `target` on channel `index`, and stops those of
-     * channel `index`, killing them at once if `kill`, else over `fade` frames.
+     * channel `index`, killing them at once if `kill`, else over `fade` milliseconds.
      */
     static void StartAnime(SoundSignal* signal, SoundSignalTarget* target, const char* name, s32 index);
     static void StopAnime(SoundSignal* signal, s32 index, bool kill, f32 fade);
@@ -147,10 +152,7 @@ public:
 
     /** Stops every anime. */
     void Clear();
-    /**
-     * Stops the sounds of every anime channel. Static like StopAnime: the field's bellows fall
-     * calls it on a handle's GetPtr() and keeps the cast's null test.
-     */
+    /** Stops the sounds of every anime channel over `fade` milliseconds, or at once if `kill`. */
     static void StopAnimeAll(SoundSignal* signal, f32 fade, bool kill);
     /** Plays from `actor`. */
     void SetActor(const Handle& actor);

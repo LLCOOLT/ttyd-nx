@@ -22,8 +22,6 @@
 
 namespace gfx {
 
-static_assert(offsetof(ModelReflectionComponent, m_Ctrl) == 0x20, "");
-
 ModelReflectionComponent::ModelReflectionComponent() = default;
 
 ModelReflectionComponent::~ModelReflectionComponent() {

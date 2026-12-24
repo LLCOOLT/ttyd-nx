@@ -37,12 +37,14 @@ struct GroupFileHeader {
 
 }  // namespace
 
+/** Starts without a group; Initialize does the rest. */
 VibrationGroup::VibrationGroup(Manager* owner) {
     m_Owner = owner;
     m_GroupCount = 0;
     m_Initialized = false;
 }
 
+/** Unloads every group. */
 VibrationGroup::~VibrationGroup() {
     if (m_Initialized) {
         for (s32 i = m_GroupCount; i > 0; i--) {
@@ -68,6 +70,7 @@ void VibrationGroup::Initialize() {
     m_Initialized = true;
 }
 
+/** Unloads the vibration group `name`. */
 // BUG: releases the files of the last group, whichever group has the name.
 void VibrationGroup::Unload(const char* name) {
     for (s32 i = 0; i < m_GroupCount; i++) {
@@ -85,12 +88,10 @@ void VibrationGroup::Unload(const char* name) {
     }
 }
 
+/** Whether every file of the groups has loaded. */
 bool VibrationGroup::Update() { return IsLoaded(); }
 
-/**
- * Whether every file has loaded, listing the vibrations of the newly loaded ones; the same for
- * the update.
- */
+/** Whether every file has loaded. Lists the vibrations of the files that have just loaded. */
 bool VibrationGroup::IsLoaded() {
     for (s32 i = 0; i < m_GroupCount; i++) {
         Group& group = m_Groups[i];
@@ -127,7 +128,7 @@ bool VibrationGroup::IsLoaded() {
     return true;
 }
 
-/** Opens the group `name` and loads its file `name`. */
+/** Makes an empty group called `name`, unless there is one. */
 void VibrationGroup::AddGroup(const char* name) {
     for (s32 i = 0; i < m_GroupCount; i++) {
         if (std::strcmp(m_Groups[i].name, name) == 0) {
@@ -152,7 +153,7 @@ void VibrationGroup::LoadFile(const char* name) {
     group.fileCount = index + 1;
 }
 
-/** The data and size of the vibration called `name`. */
+/** Finds the data and the size of the vibration called `name`. False if no loaded file has it. */
 bool VibrationGroup::FindVibration(const char* name, const VibrationFile** data, s32* size) {
     *data = nullptr;
     *size = 0;
@@ -191,7 +192,7 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     SetPriority(m_Data->m_Priority);
     SetEnvelope(m_Data->m_Envelope.m_Attack, m_Data->m_Envelope.m_Hold, m_Data->m_Envelope.m_Decay,
                 m_Data->m_Envelope.m_Sustain, m_Data->m_Envelope.m_ReleaseTime);
-    SetFlags(g_Proxy->GetOutputChannelCount());
+    SetFlags(g_Proxy->GetDefaultVoiceFlags());
     if (!m_Slot.isValid() && m_Data->m_SlotName[0] != '\0') {
         m_Slot = Handle(m_Owner->FindSlot(m_Data->m_SlotName));
     }
@@ -217,9 +218,13 @@ void VibVoice::Setup(f32 volume, f32 delay, const Fade& fade) {
     }
     g_VoicePlayCount++;
     m_PlayCount = g_VoicePlayCount;
-    m_State = 1;
+    m_State = VOICE_STATE_CREATED;
 }
 
+/**
+ * A vibration that plays the file of `vibration` at `actor`. `sub` replaces values of the voice
+ * data.
+ */
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
                    data::VibrationInfo* info, const data::VoiceData* data, const data::VoiceBuffer* sub, Actor* actor,
                    const PlayParam& param, VoiceBase* parent)
@@ -262,6 +267,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
     m_Label = m_Buffer->m_Name;
     m_SubLabel = data != nullptr ? m_Data->m_LabelName : m_Buffer->m_Name;
     {
+        // FAKE: a union, so that the handle is not cleared twice.
         union U {
             Handle actorHandle;
             struct {
@@ -277,7 +283,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
     }
     f32 distance = 0.0f;
     if (!m_Invalid) {
-        f32 ratio = g_Proxy->GetOutputMode() == 1 ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];
+        f32 ratio = g_Proxy->GetPlayMode() == PLAY_MODE_FIELD ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];
         if (ratio == 1.0f) {
             distance = 999999.0f;
         } else {
@@ -303,6 +309,10 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
     FAKE_USE_VOLATILE(this);
 }
 
+/**
+ * A vibration that plays the file of `vibration` at a place. `sub` replaces values of the voice
+ * data.
+ */
 VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::VibrationData* vibration,
                    data::VibrationInfo* info, const data::VoiceData* data, const data::VoiceBuffer* sub,
                    f32 x, f32 y, f32 z, const PlayParam& param, VoiceBase* parent)
@@ -346,7 +356,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
     m_SubLabel = m_Buffer->m_Name;
     f32 distance = 0.0f;
     if (!m_Invalid) {
-        f32 ratio = g_Proxy->GetOutputMode() == 1 ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];
+        f32 ratio = g_Proxy->GetPlayMode() == PLAY_MODE_FIELD ? m_Data->m_DecayRatio[0] : m_Data->m_DecayRatio[1];
         if (ratio == 1.0f) {
             distance = 999999.0f;
         } else {
@@ -359,7 +369,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
                 level -= dec;
                 distance = unitDist + distance;
             } while (!(level < 0.01f));
-            // FAKE: as in the other constructor, keeps distance live out of the loop.
+            // FAKE: an empty asm reads `distance` here, as in the other constructor.
             FAKE_USE_FP_VOLATILE(distance);
             distance = maxDist + distance;
         }
@@ -372,7 +382,7 @@ VibVoice::VibVoice(Manager* owner, Slot* slot, const char* name, const data::Vib
         actor->SetPos(x, y, z);
         m_OwnsActor = true;
     }
-    // FAKE: the fade passes through an empty asm, only for the choice of registers.
+    // FAKE: the fade's address passes through an empty asm, which does nothing.
     const auto* fade = &param.m_Fade;
     FAKE_VALUE(fade);
     Setup(param.m_Volume, param.m_Delay, *fade);

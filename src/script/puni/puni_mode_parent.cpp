@@ -259,7 +259,7 @@ void puniModeParent(Puni* puni) {
     } else {
         math::Vec3 velocity = puni->m_Velocity;
         puni->m_Velocity = velocity;
-        // FAKE: memory is read again after this, as above.
+        // FAKE: no code; memory is read again after this.
         FAKE_CLOBBER();
         if (leader->m_Number == 0 || !(puni->m_LeaderDistance > step * velocity.XZ_Length())) {
             puni->m_PrevMode = PUNI_MODE_PARENT_MAIN;

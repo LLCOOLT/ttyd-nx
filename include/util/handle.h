@@ -52,37 +52,21 @@ public:
     u32 m_Index;
 };
 
-/**
- * HandleBase's fields, in a base of their own, so a caller can store them before the handle's vptr
- * (HandleBase(NoInit)).
- */
-struct HandleData {
-    /** Leaves the fields to the handle's own constructor. */
-    struct NoInit {};
-    explicit HandleData(NoInit) {}
-
-    u64 m_Serial;
-    u32 m_Index;
-    u32 m_Type;
-    // The object, cached while the slot still holds it.
-    HandlePtr* m_Object;
-};
-
 /** A handle to an object of any type. */
-class HandleBase : public HandleData {
+class HandleBase {
 public:
-    HandleBase() : HandleData(NoInit()) {
+    /** Leaves the fields to the caller (HandleBase(NoInit)). */
+    struct NoInit {};
+
+    HandleBase() {
         m_Serial = 0;
         m_Index = HANDLE_INDEX_NONE;
         m_Type = HANDLE_TYPE_NONE;
         m_Object = nullptr;
     }
-    // FAKE: the vptr only, for a caller that has stored the fields itself.
-    explicit HandleBase(NoInit fields) : HandleData(fields) {}
-    /**
-     * Clears the new handle first, then copies (the script registrations' copy constructors
-     * keep both).
-     */
+    // FAKE: leaves the fields alone, for a caller that has set them itself.
+    explicit HandleBase(NoInit) {}
+    /** A handle to the same object. */
     HandleBase(const HandleBase& h) : HandleBase() {
         m_Serial = h.m_Serial;
         m_Index = h.m_Index;
@@ -96,8 +80,8 @@ public:
         m_Object = h.m_Object;
         return *this;
     }
-// FAKE: a unit that defines TTYD_HANDLE_BASE_DTOR_INLINE sees the destructor inline, as main's units did; the
-// rest keep it out of line (src/util/handle.cpp) for the vtable's GOT loads.
+// FAKE: files that define TTYD_HANDLE_BASE_DTOR_INLINE have the destructor in place, the others call the one in
+// src/util/handle.cpp. Both do nothing.
 #ifdef TTYD_HANDLE_BASE_DTOR_INLINE
     virtual ~HandleBase() {}
 #else
@@ -119,20 +103,13 @@ public:
         return slot.serial == m_Serial ? slot.object : nullptr;
     }
 
-    /**
-     * Names `object` (nothing when it is null or has no slot): cleared first, then set() when
-     * `object` is not null.
-     */
-    // FAKE: a name of ours for main's inlined clear + set; written out in full (not calling set()) so every
-    // caller inlines it at compile time as before.
+    /** Makes the handle name `object`, or nothing when that is null or has no slot. */
+    // FAKE: a function of our own for what the original does in place: reset(), then set().
     void assign(HandlePtr* object);
-    /**
-     * Names `object`, which must not be null, if it still owns its slot; leaves the handle as it is
-     * otherwise. Out of line (util/variance.cpp beside the tables).
-     */
+    /** Makes the handle name `object`, which must not be null, if that still owns its slot; else leaves it as it is. */
     void set(HandlePtr* object);
-    // FAKE: out-of-line copy selected via DeferredTag so ThinLTO inlines it at link time after
-    // storing the intermediate Handle<T> vtable instead of dead-store eliminating it.
+    // FAKE: the same as assign(), but in another file than its callers, so that their code is joined only at the last
+    // step of the build.
     void setLink(HandlePtr* object);
 
     /** Names nothing again. */
@@ -142,9 +119,16 @@ public:
         m_Type = HANDLE_TYPE_NONE;
         m_Object = nullptr;
     }
-};
 
-/** The object `handle` names, or null (HandleBase::get out of line; util/handle.cpp). */
+    u64 m_Serial;  // 0x08
+    u32 m_Index;   // 0x10
+    u32 m_Type;    // 0x14
+    // The object, cached while the slot still holds it.
+    HandlePtr* m_Object;  // 0x18
+};
+static_assert(sizeof(HandleBase) == 0x20, "HandleBase layout");
+
+/** The object `handle` names, or null. */
 HandlePtr* GetHandleObject(const HandleBase& handle);
 
 /** `object`, or null when it is null or no longer owns its table slot. */
@@ -164,17 +148,16 @@ public:
     Handle() {}
     explicit Handle(T* object) { assign(object); }
     explicit Handle(NoInit fields) : HandleBase(fields) {}
-    // FAKE: a handle whose object reaches its HandlePtr base only through a private base (msg::Handle) names it
-    // from the base constructor, with the out-of-line setLink(): main stores the vtable after the lookup.
+    // FAKE: marks the constructor for an object that is a HandlePtr only inside its own class (msg::Handle). It uses
+    // setLink().
     struct PtrTag {};
     Handle(HandlePtr* object, PtrTag) { setLink(object); }
 
 public:
-    // FAKE: tag selecting out-of-line setLink() for ThinLTO late-inlining callers.
+    // FAKE: marks the constructor that uses setLink().
     struct DeferredTag {};
     Handle(T* object, DeferredTag) { setLink(object); }
-    // FAKE: names `object`, which must not be null, with the out-of-line set() from the base
-    // constructor: main stores the vtable after the call (wld::chr::GetHandle).
+    // FAKE: marks the constructor that uses set(), for an `object` that is not null (wld::chr::GetHandle).
     struct SetTag {};
     Handle(T* object, SetTag) {
         reset();
@@ -182,7 +165,6 @@ public:
     }
 };
 
-/** The object's own fields are read after the handle is cleared: the two may alias. */
 inline void HandleBase::assign(HandlePtr* object) {
     m_Index = HANDLE_INDEX_NONE;
     m_Serial = 0;
@@ -202,12 +184,8 @@ inline void HandleBase::assign(HandlePtr* object) {
     }
 }
 
-/**
- * A handle member that its owner never destroys: main's destructors of the owners are only a
- * tail call to the base's, with no destruction of the handles, which have a virtual destructor
- * that clang cannot skip. The handle lives in raw storage, constructed with its owner.
- */
-// FAKE: storage instead of the handle member.
+/** A handle that is a member of an object but is not destroyed with it. */
+// FAKE: plain memory in place of a handle: the original does not destroy these members.
 template <class H>
 class Unowned {
 public:

@@ -8,15 +8,17 @@
 namespace snd {
 namespace evt {
 
+/** Destroys the actions of the set. */
 ActionSet::~ActionSet() {
     for (s32 i = 0; i < m_ActionCount; i++) {
         m_Manager->DestroyAction(m_Actions[i]);
     }
 }
 
-/** Called once a frame and with the time passed. */
+/** Has no work once a frame. */
 void ActionSet::Update() {}
 
+/** Moves the parameters of every group by `ms` milliseconds. */
 void ActionSet::UpdateTime(f32 ms) {
     if (m_ReleaseRequested) {
         return;
@@ -49,7 +51,7 @@ void ActionSet::SetData(const data::ActionSetData* data) {
         Action* action = m_Actions[i].Get<Action>();
         if (action != nullptr) {
             Handle self;
-            // FAKE: Invalidate() orders m_Index before m_Serial.
+            // FAKE: Invalidate(), not clear(), which writes the two halves of the empty handle in the other order.
             self.Invalidate();
             self.Set(GetHandlePtr());
             action->SetActionSet(self);
@@ -57,7 +59,7 @@ void ActionSet::SetData(const data::ActionSetData* data) {
     }
 }
 
-/** Pass the voice, the mixer slot, the actor, the tag and the position on to the actions. */
+/** Sets the voice that every action of the set works on. */
 void ActionSet::SetVoice(const Handle& voice) {
     if (m_Data == nullptr) {
         return;
@@ -70,6 +72,7 @@ void ActionSet::SetVoice(const Handle& voice) {
     }
 }
 
+/** Sets the mixer slot that every action of the set works on. */
 void ActionSet::SetSlot(const Handle& slot) {
     if (m_Data == nullptr) {
         return;
@@ -82,6 +85,7 @@ void ActionSet::SetSlot(const Handle& slot) {
     }
 }
 
+/** Sets the actor that the set and its actions work on. */
 void ActionSet::SetActor(const Handle& actor) {
     if (m_Data == nullptr) {
         return;
@@ -95,6 +99,7 @@ void ActionSet::SetActor(const Handle& actor) {
     }
 }
 
+/** Sets the number that a trigger must have to run the actions of the set. */
 void ActionSet::SetTag(s32 tag) {
     if (m_Data == nullptr) {
         return;
@@ -107,6 +112,7 @@ void ActionSet::SetTag(s32 tag) {
     }
 }
 
+/** Moves the set and its actions. */
 void ActionSet::SetPos(f32 x, f32 y, f32 z) {
     fnd::Vec3 pos(x, y, z);
     m_Pos = pos;
@@ -118,6 +124,7 @@ void ActionSet::SetPos(f32 x, f32 y, f32 z) {
     }
 }
 
+/** Moves the set and its actions. */
 void ActionSet::SetPos(const fnd::Vec3& pos) {
     m_Pos = pos;
     for (s32 i = 0; i < m_ActionCount; i++) {
@@ -128,40 +135,38 @@ void ActionSet::SetPos(const fnd::Vec3& pos) {
     }
 }
 
-/**
- * Plays the set's own voice, at the set's position or not, and stops it; whether it still
- * plays.
- */
+/** Plays the sound `name` as the set's own voice. */
 void ActionSet::PlayVoice(const char* name, f32 fade) {
     m_Voice = se::Play("", name, Fade(fade), 0.0f, 1.0f);
     m_VoiceAtPos = false;
 }
 
-/** Plays the sound `name` at a place. */
+/** Plays the sound `name` at `pos` as the set's own voice. */
 void ActionSet::PlayVoicePos(const char* name, const fnd::Vec3& pos, f32 fade) {
     m_Voice = se::PlayPos("", name, pos, Fade(fade), 0.0f, 1.0f);
     m_VoiceAtPos = true;
 }
 
+/** Lets the set's own voice fade out. */
 void ActionSet::StopVoice(f32 fade) {
     if (m_Voice.isValid()) {
         se::Stop(m_Voice, Fade(fade));
     }
 }
 
+/** Whether the set's own voice still exists. */
 bool ActionSet::IsVoiceValid() const { return m_Voice.isValid(); }
 
-/** Group `index`, and its owner. */
+/** The parameters of group `index`. */
 ActionSet::Group* ActionSet::GetGroup(s32 index) { return &m_Groups[index]; }
 
+/** The number of the one that owns group `index`. */
 s32 ActionSet::GetGroupOwner(s32 index) const { return m_GroupOwners[index]; }
 
+/** Makes `owner` the owner of group `index`. */
 void ActionSet::SetGroupOwner(s32 index, s32 owner) { m_GroupOwners[index] = owner; }
 
-/**
- * The parameters of the unowned groups combined: the product of the volumes, the sums of the
- * rest; and of the groups `owner` owns.
- */
+/** The volumes of the groups nobody owns, multiplied. */
 f32 ActionSet::GetVolume() const {
     f32 volume = 1.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -205,6 +210,7 @@ f32 ActionSet::GetSendAuxA() const {
     return send;
 }
 
+/** The volumes of the groups of `owner`, multiplied. */
 f32 ActionSet::GetVolume(s32 owner) const {
     f32 volume = 1.0f;
     for (s32 i = 0; i < GROUP_COUNT; i++) {
@@ -272,6 +278,7 @@ void ActionSet::ResetParams(f32 fade) {
     }
 }
 
+/** An event called `name` without data. */
 Event::Event(Manager* manager, const char* name)
     : Name(name), m_Manager(manager), m_Data(nullptr), m_Script(nullptr), m_Finished(false), m_Running(false) {}
 

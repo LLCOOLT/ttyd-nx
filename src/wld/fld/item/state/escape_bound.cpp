@@ -8,7 +8,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-EscapeBound::EscapeBound(const char* name, s32 id) : State(name, id) {}
+EscapeBound::EscapeBound(const char* name, s32 id) : ItemState(name, id) {}
 
 void EscapeBound::exit(Item* item) {}
 

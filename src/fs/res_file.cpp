@@ -13,9 +13,11 @@
 
 namespace fs {
 
+/** A model file called `name` that has not been read. */
 ResFile::ResFile(Manager* manager, const char* name, nn::MemoryResource* memory)
     : GfxFile(manager, name, memory), m_Blocks(nullptr), m_AnimTable(nullptr) {}
 
+/** Gives what the graphics library made for the file back. */
 ResFile::~ResFile() {
     if (getData() != nullptr) {
         if (isFlag(FLAG_REGISTERED)) {
@@ -51,7 +53,7 @@ ResFile::~ResFile() {
     }
 }
 
-/** Prepares the models and textures for the GPU, and loads the programs (ELF) embedded in the file. */
+/** Prepares the models and textures for the GPU, and loads the data modules (ELF) embedded in the file. */
 void ResFile::_setupTask() {
     if (getData() != nullptr && !isFlag(FLAG_DISCARD)) {
         if (!isFlag(FLAG_REGISTERED)) {

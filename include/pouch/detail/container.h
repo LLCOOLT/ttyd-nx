@@ -26,6 +26,7 @@ extern nn::mem::StandardAllocator g_Heap;
 /** The allocator, set up on first use. */
 nn::mem::StandardAllocator& GetHeap();
 
+/** The allocator of the containers below. */
 template <class T>
 class allocator {
 public:

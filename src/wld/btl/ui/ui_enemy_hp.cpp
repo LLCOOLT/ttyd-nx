@@ -18,13 +18,13 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-UIEnemyHP::UIEnemyHP(Manager* manager) : UIBase(manager), m_State(0) {}
+UIEnemyHP::UIEnemyHP(Manager* manager) : UIBase(manager), m_State(ENEMY_HP_STATE_NONE) {}
 
 UIEnemyHP::~UIEnemyHP() {}
 
 /** Loads the sixteen gauges. */
 void UIEnemyHP::entry() {
-    m_State = 0;
+    m_State = ENEMY_HP_STATE_NONE;
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
         m_Gauges[i].m_Written = false;
         m_Gauges[i].m_WrittenHp = -1;
@@ -123,7 +123,7 @@ void UIEnemyHP::setup() {
 /** Places a gauge over each enemy that shows its HP. */
 void UIEnemyHP::draw() {
     UIBase::draw();
-    if (m_State != 1) {
+    if (m_State != ENEMY_HP_STATE_SHOWN) {
         return;
     }
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
@@ -136,7 +136,6 @@ void UIEnemyHP::draw() {
             continue;
         }
         {
-            // In a block of their own: turn and power share their place on the stack with screen and world.
             s32 turn;
             s32 power;
             unit->getStatus(STATUS_DEAD, &turn, &power);
@@ -144,7 +143,7 @@ void UIEnemyHP::draw() {
                 continue;
             }
         }
-        // Without bit 1 of the pose flags only the units already tattled show their HP.
+        // Without the Peekaboo badge only the units already tattled show their HP.
         if (!(g_BattleWork->m_BadgeEquippedFlags & BATTLE_BADGE_HP_MIERU) &&
             !::ui::hud::IsMonosiriDone(g_BattleWork->m_Units[id])) {
             continue;
@@ -161,12 +160,11 @@ void UIEnemyHP::draw() {
             !(unit->m_UnitFlags & unit::UNITFLAG_HPDamageGaugeDisp)) {
             continue;
         }
-        // Battle flag 0x40 places the gauges at the units' home positions.
-        // Declared first so its slot sits above world's; zeroed again before the projection.
+        // While the commands are chosen the gauges stand at the units' home positions.
         math::Vec3 screen;
         math::Vec3 pos;
         if (g_BattleWork->m_BattleFlags & BATTLEFLAG_COMMAND) {
-            // Lane by lane: the two loads stay in their own branches (no select of addresses).
+            // Copied one by one, as in the original.
             pos.set_x(unit->m_HomePosition.get_x());
             pos.set_y(unit->m_HomePosition.get_y());
             pos.set_z(unit->m_HomePosition.get_z());
@@ -193,7 +191,8 @@ void UIEnemyHP::draw() {
         } else {
             alpha = 0xff;
         }
-        f32 rate = (unit->m_HpGaugeMode != 1 || !(unit->m_HpGaugeTimer > 0.0f)) ? unit->m_HpGaugeRateTo
+        f32 rate = (unit->m_HpGaugeMode != unit::HPGAUGE_MODE_FROM || !(unit->m_HpGaugeTimer > 0.0f))
+                       ? unit->m_HpGaugeRateTo
                                                                                : unit->m_HpGaugeRateFrom;
         f32 frame = 1.0f - rate;
         screenPos.set_y(screenPos.get_y() - 20.0f);
@@ -220,9 +219,9 @@ void UIEnemyHP::draw() {
         if (last != gauge.m_WrittenHp || !gauge.m_Written) {
             gauge.m_Written = true;
             model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
-                                   "Txt_Num_HP", 0x10020, 1.0f);
+                                   "Txt_Num_HP", TEXT_FLAG_WHITE | TEXT_FLAG_TOP, 1.0f);
             model->setText("Battle__EnemyHP", g_BattleWork->m_Units[id]->m_Hp, gauge.m_Text, 0x100,
-                                   "Txt_Num_HP_Thickness", 0x10020, 1.0f);
+                                   "Txt_Num_HP_Thickness", TEXT_FLAG_WHITE | TEXT_FLAG_TOP, 1.0f);
         }
     }
 }
@@ -233,7 +232,7 @@ void UIEnemyHP::end() {
     for (s32 i = 0; i < ENEMY_HP_GAUGE_MAX; i++) {
         m_Gauges[i].m_Model->hide();
     }
-    m_State = 2;
+    m_State = ENEMY_HP_STATE_END;
 }
 
 /** The object's kind, by which Manager::getUI finds it. */

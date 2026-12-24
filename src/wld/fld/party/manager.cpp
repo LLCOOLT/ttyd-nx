@@ -72,7 +72,7 @@ std::list<Party*> Manager::getActivePartyList() {
     for (chr::Chr& chr : m_ChrList) {
         bool active = chr.m_ExistState != chr::EXIST_STATE_REMOVED && chr.m_StateReady;
         if (active) {
-            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getChrType());
             Party* party = static_cast<Party*>(&chr);
             if (!type->isKindOf(Party::GetStaticType())) {
                 party = nullptr;
@@ -88,7 +88,7 @@ Party* GetFirstActiveParty() {
     return list.begin() == list.end() ? nullptr : list.front();
 }
 
-/** Whether the wind partner is currently blowing wind. */
+/** Whether Flurrie is the partner that is out and blows her wind. */
 static inline bool IsBlowingWind() {
     player::Player* mario = player::g_Manager->find("mario");
     if (mario == nullptr) {
@@ -108,10 +108,10 @@ static inline bool IsBlowingWind() {
     return true;
 }
 
-/** The chr as a partner, or null when it is none (KindCast with the failed walk tested first). */
+/** `chr` as a partner, or null when it is none. */
 static inline Party* CastToParty(chr::Chr* chr) {
     if (chr != nullptr) {
-        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getDefaultParam());
+        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr->getChrType());
         const chr::ChrType* target = Party::GetStaticType();
         if (type == target) {
             return static_cast<Party*>(chr);
@@ -178,7 +178,6 @@ void Manager::remove(chr::Chr* chr) {
     m_PartyAlloc.Free(party);
 }
 
-/** Takes the partner off the field; the one that followed it follows Mario now. */
 void Manager::removeParty(Party* party) {
     if (party == nullptr) {
         return;
@@ -246,6 +245,7 @@ static inline void FollowMario(Party* party) {
     }
 }
 
+/** Adds `party` behind the last partner: addParty(party, true). */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void AddPartyLast(Manager* mgr, Party* party) {
     (void)std::distance(mgr->m_PartyList.begin(), mgr->m_PartyList.end());
@@ -334,7 +334,8 @@ PartyHandle Manager::create(const EntryParam& param) {
     // A partner placed somewhere starts there, one above the floor.
     if (param.pos.get_x() != 0.0f || param.pos.get_y() != 0.0f || param.pos.get_z() != 0.0f) {
         math::Vec3 pos = param.pos + math::Vec3(0.0f, 1.0f, 0.0f);
-        // FAKE: keep the dead read of m_Position.z and the shufflevector chain for m_Position/m_SetPos/m_SetPosPrev.
+        // FAKE: the position is put together in the order in which the game does it, with a read of m_Position.z that
+        // it does not need.
         math::Vec3 tmp = pos;
         tmp.set_z(party->m_Position.get_z());
         FAKE_VALUE_FP(tmp._v);
@@ -368,7 +369,7 @@ void Manager::entryPouchParty() {
     param.follower = false;
 
     u32 id = static_cast<u32>(pouch::g_PouchData->followingParty);
-    const char* name = id > 7 ? "不明" : g_PartyNames[id];
+    const char* name = id >= pouch::PARTY_COUNT ? "不明" : g_PartyNames[id];
     const data::PartyData* data = data::FindPartyData(name);
     if (data != nullptr) {
         param.name = name;
@@ -378,7 +379,7 @@ void Manager::entryPouchParty() {
         m_ChrList.push_back(*party);
         party->setup();
         addParty(party, false);
-        if (pouch::g_PouchData->entryMode == 2) {
+        if (pouch::g_PouchData->entryMode == ENTRY_MODE_ROLL) {
             party->hide();
         }
     }
@@ -389,8 +390,8 @@ void Manager::entryPouchParty() {
     param.name = nullptr;
     param.data = nullptr;
 
-    u32 exId = static_cast<u32>(pouch::g_PouchData->exParty - 8);
-    const char* exName = exId > 12 ? "不明" : g_ExPartyNames[exId];
+    u32 exId = static_cast<u32>(pouch::g_PouchData->exParty - EXPARTY_NONE);
+    const char* exName = exId >= EX_PARTY_NAME_COUNT ? "不明" : g_ExPartyNames[exId];
     const data::PartyData* exData = data::FindPartyData(exName);
     if (exData != nullptr) {
         param.first = true;
@@ -401,7 +402,7 @@ void Manager::entryPouchParty() {
         m_ChrList.push_back(*party);
         party->setup();
         AddPartyLast(this, party);
-        if (pouch::g_PouchData->entryMode == 2) {
+        if (pouch::g_PouchData->entryMode == ENTRY_MODE_ROLL) {
             party->hide();
         }
     }
@@ -450,7 +451,6 @@ void Manager::checkCancelAction() {
     }
 }
 
-/** Starts Flurrie's wind with the power it has now as its limit. */
 void Manager::startCloudWind() {
     if (!IsBlowingWind()) {
         return;
@@ -482,7 +482,6 @@ void Manager::startCloudWind() {
     m_CloudWindPowerMax = 0.0f;
 }
 
-/** Lets the wind blow on: the power grows with the time, as far as the map lets it. */
 void Manager::addCloudWindTime(f32 time) {
     if (!IsBlowingWind()) {
         return;
@@ -570,6 +569,7 @@ bool Manager::isInCloudWindFix(const math::Vec3& pos) {
     return false;
 }
 
+// The names of the states (PartyStateId) for the debug text.
 // FAKE: `used` keeps the table one of pointers; the compiler would store it as offsets.
 __attribute__((used)) static const char* const s_PartyStateNames[] = {
     "Init",
@@ -633,7 +633,7 @@ void Manager::drawDebugName() {
             if (!chr->m_ModelLoads.m_Model->m_Visible) {
                 state += "Hide";
             }
-            if (chr->isCheckToHitMapLower() && !chr->isDrawn()) {
+            if (chr->isCheckToHitMapLower() && !chr->isGrounded()) {
                 if (state != "") {
                     state += ", ";
                 }

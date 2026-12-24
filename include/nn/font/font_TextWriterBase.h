@@ -40,6 +40,23 @@ struct PrintContext {
     uint32_t prevChar;       // 0x2c
 };
 
+/**
+ * How a text lies to the cursor (m_DrawFlag): the lines within the text, the text's side at the cursor, and its
+ * height there. The names are those of the font library of the Wii.
+ */
+enum DrawFlag {
+    DrawFlag_AlignCenter = 0x1,
+    DrawFlag_AlignRight = 0x2,
+    DrawFlag_AlignMask = 0x3,
+    DrawFlag_HOriginCenter = 0x10,
+    DrawFlag_HOriginRight = 0x20,
+    DrawFlag_HOriginMask = 0x30,
+    DrawFlag_VOriginMiddle = 0x100,
+    DrawFlag_VOriginBottom = 0x200,
+    DrawFlag_VOriginBaseline = 0x300,
+    DrawFlag_VOriginMask = 0x300,
+};
+
 template <typename CharType>
 class TagProcessorBase;
 template <typename CharType>
@@ -70,7 +87,7 @@ public:
     // Not referenced by any code of the game; constructed by the explicit instantiations.
     static ExtendedTagProcessorBase<CharType> m_DefaultExtendedTagProcessor;
 
-    /** Height of a single line (font linefeed * scaleY + m_LineSpace). */
+    /** The height of a line with the space to the next one. */
     float GetLineHeight() const;
     /** Restores the tag processor to `m_DefaultTagProcessor`. */
     void ResetTagProcessor();

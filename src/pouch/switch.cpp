@@ -1,3 +1,5 @@
+// pouch::Switch: the save flags and words that the scripts set and read by name.
+
 #include "pouch/switch.h"
 
 #include <algorithm>
@@ -28,7 +30,6 @@ nn::mem::StandardAllocator& GetHeap() {
 template <class V>
 using SwitchStdMap = std::unordered_map<detail::string, V, std::hash<detail::string>, std::equal_to<detail::string>,
                                         detail::scoped_allocator<std::pair<const detail::string, V> > >;
-
 
 /** Empties the global words and flags and the read-message hashes. */
 void Switch::clearGlobal() {
@@ -155,6 +156,7 @@ bool Switch::getLswf(const char* group, const char* name) {
     return it->second;
 }
 
+/** Whether the global word `name` has been set. */
 bool Switch::hasGsw(const char* name) { return m_Gsw.find(name) != m_Gsw.end(); }
 
 /**
@@ -197,18 +199,18 @@ void Switch::restoreGlobal() {
 
 }  // namespace pouch
 
-// Kept (possibly original): explicit instantiations: main places the node release of the local switch maps in this file,
-// next to the heap it frees to (reached directly); src/pouch/pouch.cpp, which calls them first, declares
-// them extern.
+// Kept (possibly original): explicit instantiations: the original has the functions that free an entry of the local
+// maps in this file; src/pouch/pouch.cpp declares them extern.
 template void pouch::SwitchStdMap<pouch::Switch::ST>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::ST>::__table::__next_pointer) _NOEXCEPT;
 template void pouch::SwitchStdMap<pouch::Switch::FT>::__table::__deallocate_node(pouch::SwitchStdMap<pouch::Switch::FT>::__table::__next_pointer) _NOEXCEPT;
-// Kept (possibly original): explicit instantiations: main places the copy of a local word or flag map in this file too; the
-// save data's reader (src/save/data/pouch.cpp) calls it out of line.
+// Kept (possibly original): explicit instantiations: the original has the functions that copy a local word or flag map
+// in this file too; the save data's reader (src/save/data/pouch.cpp) calls them.
 template void pouch::SwitchStdMap<s32>::__table::__assign_multi<pouch::SwitchStdMap<s32>::__table::const_iterator>(pouch::SwitchStdMap<s32>::__table::const_iterator, pouch::SwitchStdMap<s32>::__table::const_iterator);
 template void pouch::SwitchStdMap<bool>::__table::__assign_multi<pouch::SwitchStdMap<bool>::__table::const_iterator>(pouch::SwitchStdMap<bool>::__table::const_iterator, pouch::SwitchStdMap<bool>::__table::const_iterator);
-// Kept (possibly original): explicit instantiation: main emits pouch::detail::vector<u32>'s destructors here.
+// Kept (possibly original): explicit instantiation: the original has pouch::detail::vector<u32>'s destructors here.
 template class pouch::detail::vector<u32>;
-// Kept (possibly original): explicit instantiations: main keeps the local maps' vtables and destructors in this file.
+// Kept (possibly original): explicit instantiations: the original has the local maps' virtual tables and destructors in
+// this file.
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::ST>;
 template class pouch::detail::unordered_map<pouch::detail::string, pouch::Switch::FT>;
 

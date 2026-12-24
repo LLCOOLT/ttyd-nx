@@ -7,7 +7,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-OutSideControl::OutSideControl(const char* name, s32 id) : State(name, id) {}
+OutSideControl::OutSideControl(const char* name, s32 id) : ItemState(name, id) {}
 
 void OutSideControl::enter(Item* item) {}
 

@@ -7,7 +7,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-Pause::Pause(const char* name, s32 id) : State(name, id) {}
+Pause::Pause(const char* name, s32 id) : ItemState(name, id) {}
 
 void Pause::enter(Item* item) {}
 

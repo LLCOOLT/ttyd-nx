@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::models::ExtObj (RTTI; derived from gfx::models::DefaultObj): a model that is also drawn as instances
-// (one constant buffer of matrices per instance set) and with extra shader passes of its own. Only what
-// collect's lambdas use is mapped so far.
+// gfx::models::ExtObj: a model that is also drawn as instances (one constant buffer of matrices per instance
+// set) and with extra shader passes of its own.
 
 #include <vector>
 
@@ -23,6 +22,7 @@ struct ModelAnimSet;
 
 namespace models {
 
+/** A model drawn as instances, with extra shader passes of its own. */
 class ExtObj : public DefaultObj {
 public:
     /** A set of instances of the model (0x90 bytes). */
@@ -39,6 +39,7 @@ public:
         std::unique_ptr<UniformBuffer[]> m_MaterialBlocks; // 0x28: one per material
         std::unique_ptr<bool[]> m_ShapeVisible;            // 0x30: one per shape
         std::unique_ptr<std::vector<nn::g3d::TextureRef>[]> m_Textures;  // 0x38: one per material
+        /** A sampler and the descriptor slot it is registered at. */
         struct SamplerRef {
             const nn::gfx::Sampler* m_Sampler;
             nn::gfx::DescriptorSlot m_Slot;
@@ -103,7 +104,7 @@ public:
     void calcWorld() override;
     /** Adds the boxes of the visible instances to a bounds query. */
     void calcView(const void* view) override;
-    /** The instances are drawn with their own shape setup and materials: nothing here. */
+    /** Nothing to do: the instances are drawn with their own shape setup and materials. */
     void setupShape(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
     void bindMaterial(CommandBuffer& buffer, CollectType type, s32 shapeIndex) override;
 

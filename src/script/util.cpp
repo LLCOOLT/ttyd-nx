@@ -75,7 +75,7 @@ static f32 IntplGetValue(s32 type, f32 s, f32 e, s32 t, s32 tm) {
     return IntplValue(s, e, type, t, tm, false);
 }
 
-/** The same, with the time looping. */
+/** The value between `s` and `e` at time `t` of `tm`, on curve `type`, with the time looping. */
 static f32 IntplGetValueCompatible(s32 type, f32 s, f32 e, s32 t, s32 tm) {
     as::Context::current()->done();
     return IntplValue(s, e, type, t, tm, true);

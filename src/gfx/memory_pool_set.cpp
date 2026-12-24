@@ -40,14 +40,14 @@ ArchivePropertyFile* Manager::open<ArchivePropertyFile>(const char* name, nn::Me
 
 namespace gfx {
 
-/** Adds the one pool of `arg` and names the set after it (mode 1). */
+/** Adds the one pool of `arg` and names the set after it (MODE_ONE_POOL). */
 void MemoryPoolSet::addPool(const GpuMemory::InitArg& arg) {
     Manager* manager = m_Manager;
     GpuMemory* memory = new GpuMemory(manager, arg);
     manager->addGpuMemory(memory);
     m_Pools.push_back(memory);
     m_Name = arg.m_Name;
-    m_Mode = 1;
+    m_Mode = MODE_ONE_POOL;
 }
 
 /** Adds a pool of `size` bytes, named after the set and the pool's index. */
@@ -55,7 +55,7 @@ void MemoryPoolSet::addPool(size_t size) {
     std::string name = m_Name + std::to_string(m_Pools.size());
     GpuMemory::InitArg arg;
     arg.m_Name = name.c_str();
-    arg.m_PoolProperty = 0x22;
+    arg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
     arg.m_Size = size;
     Manager* manager = m_Manager;
     GpuMemory* memory = new GpuMemory(manager, arg);
@@ -63,7 +63,7 @@ void MemoryPoolSet::addPool(size_t size) {
     m_Pools.push_back(memory);
 }
 
-/** Takes `size` bytes from a pool. With mode 2 a new pool is added when none has room. */
+/** Takes `size` bytes from a pool. With MODE_GROWING a new pool is added when none has room. */
 // FAKE: noinline, so that it stays a call.
 __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size_t size, size_t alignment) {
     Allocation result;
@@ -72,7 +72,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
     result.m_Offset = 0;
     GpuMemory* memory;
     ptrdiff_t offset;
-    if (m_Mode == 1) {
+    if (m_Mode == MODE_ONE_POOL) {
         memory = m_Pools[0];
         offset = (memory->m_Offset + alignment - 1) & -alignment;
         result.m_IsValid = static_cast<size_t>(offset + size) <= memory->m_Size;
@@ -80,7 +80,7 @@ __attribute__((noinline)) MemoryPoolSet::Allocation MemoryPoolSet::allocate(size
             return result;
         }
     } else {
-        if (m_Mode != 2) {
+        if (m_Mode != MODE_GROWING) {
             return result;
         }
         // The pools in order; a new one when none has room.
@@ -112,6 +112,7 @@ namespace scene {
 // Kept (possibly original): "hidden" decides how the boot scene and this file reach the variable.
 __attribute__((visibility("hidden"))) StartupData g_StartupDataInstance;
 
+/** Releases the setting files and clears g_StartupData. */
 StartupData::~StartupData() {
     release();
     g_StartupData = nullptr;
@@ -197,13 +198,16 @@ bool StartupData::IsLoaded() {
 
 namespace {
 
-/** The name of a set of `kind`: the name with the kind's prefix (kind 2) or suffix (kind 1). */
+/**
+ * The name of a set of `kind`: the name with the kind's prefix (KIND_CHARA) or suffix
+ * (KIND_SUB_RENDER_PARAMS).
+ */
 std::string MakeSetName(s32 kind, const char* name, size_t length) {
     std::string key;
-    if (kind == 2) {
+    if (kind == StartupData::KIND_CHARA) {
         key.assign(StartupData::s_Kinds[kind].m_Prefix);
         key.append(name, length);
-    } else if (kind == 1) {
+    } else if (kind == StartupData::KIND_SUB_RENDER_PARAMS) {
         key.assign(name, length);
         key.append(StartupData::s_Kinds[kind].m_Suffix);
     } else {
@@ -237,7 +241,7 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
     const Kind& k = s_Kinds[kind];
     const char* fallback = nullptr;
     size_t fallbackLen = 0;
-    if (kind == 5 || kind == 2) {
+    if (kind == KIND_ITEM || kind == KIND_CHARA) {
         fallback = k.m_Default;
         fallbackLen = strlen(fallback);
         // FAKE: FAKE_VALUE has no effect, here and below.
@@ -259,11 +263,11 @@ StartupData::PropertyRef StartupData::getProperty(s32 kind, const char* name, si
         if (clen != 0) {
             const char* keyPtr = cname;
             std::string key;
-            if (kind == 2) {
+            if (kind == KIND_CHARA) {
                 key.assign(prefix);
                 key.append(cname, clen);
                 keyPtr = key.c_str();
-            } else if (kind == 1) {
+            } else if (kind == KIND_SUB_RENDER_PARAMS) {
                 key.assign(cname, clen);
                 key.append(suffix);
                 keyPtr = key.c_str();
@@ -287,14 +291,14 @@ bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
     const char* keyPtr = name;
     std::string key;
     const Kind& k = s_Kinds[kind];
-    if (kind == 2) {
+    if (kind == KIND_CHARA) {
         key.assign(k.m_Prefix);
         key.append(name, length);
         keyPtr = key.c_str();
-    } else if (kind == 1) {
+    } else if (kind == KIND_SUB_RENDER_PARAMS) {
         const Kind* pk = &k;
         key.assign(name, length);
-        // FAKE: as above.
+        // FAKE: FAKE_VALUE has no effect; it keeps the order of the code.
         FAKE_VALUE(pk);
         key.append(pk->m_Suffix);
         keyPtr = key.c_str();
@@ -305,7 +309,7 @@ bool StartupData::hasProperty(s32 kind, const char* name, size_t length) const {
         u32 hash = crc32(0, keyPtr, strlen(keyPtr));
         std::map<u32, std::unique_ptr<fs::ArchiveProperties::Property> >::iterator it = file->m_Properties.find(hash);
         found = it != file->m_Properties.end() && it->second.get() != nullptr;
-        // FAKE: as above.
+        // FAKE: FAKE_VALUE has no effect; it keeps the order of the code.
         FAKE_VALUE(file);
     }
     return found;

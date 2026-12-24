@@ -1,11 +1,8 @@
 #pragma once
 
-// snd::fnd::LinkList<T>: an intrusive doubly linked list of T, whose links sit in each object at
-// the offset given to the list. the shape is from the trigger manager.
-// The sound library's doubly linked list of objects, threaded through a
-// LinkNode<T> member of T whose byte offset the list is given when it is made. The list keeps
-// pointers to its own head and tail fields and reads them through those. The managers of
-// snd::evt keep their actions, events, flags and scripts in such lists.
+// snd::fnd::LinkList<T>: a doubly linked list of objects that hold their own links: each T has a LinkNode<T> member,
+// and the list is told its offset in T. The list reads its head and tail through pointers to its own fields. The
+// managers of snd::evt keep their actions, events, flags and scripts in such lists.
 
 #include <stddef.h>
 
@@ -28,11 +25,7 @@ public:
     // The older name of the node type.
     using Link = LinkNode<T>;
 
-    /**
-     * `offset` is the offset of the LinkNode<T> in T.
-     * The offset is stored after the head and tail pointers (snd::evt::Manager's constructor
-     * writes it last for each of its four lists).
-     */
+    /** An empty list. `offset` is the offset of the LinkNode<T> in T. */
     explicit LinkList(size_t offset) : m_Head(nullptr), m_Tail(nullptr), m_HeadRef(&m_Head), m_TailRef(&m_Tail) {
         m_Offset = offset;
     }

@@ -57,8 +57,8 @@ bool ModelFadeRenderer::_drawOpaque(CommandBuffer& buffer) {
 }
 
 /**
- * The same for the blended ones; `targetSet` is _drawOpaque's result (m_Target is already cleared and bound).
- * Returns how many elements it drew.
+ * Picks the blended fading elements and draws them into m_Target; `targetSet` is _drawOpaque's result
+ * (m_Target is already cleared and bound). Returns how many elements it drew.
  */
 s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) {
     // Sorted by blend rank, then back to front.
@@ -91,7 +91,7 @@ s32 ModelFadeRenderer::_drawTranslucency(CommandBuffer& buffer, bool targetSet) 
 }
 
 ModelFadeRenderer::ModelFadeRenderer(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)), m_Renderer(m_Manager->m_Renderer) {
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_ALPHA)), m_Renderer(m_Manager->m_Renderer) {
     m_Target.initialize(1600, 900, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr,
                         [](nn::gfx::SamplerInfo& info) {
                             info.SetAddressU(nn::gfx::TextureAddressMode_ClampToEdge);
@@ -183,13 +183,13 @@ void ModelFadeRenderer::draw(CommandBuffer& buffer) {
     nvnCommandBufferDrawArrays(buffer.currentNvn(), NVN_DRAW_PRIMITIVE_TRIANGLES, 0, 3);
 }
 
-/** Event 0 (the screen size changed) resizes m_Target. */
+/** EVENT_RESIZE resizes m_Target. */
 bool ModelFadeRenderer::onEvent(s32 event, const void* arg) {
-    if (event == 0) {
+    if (event == Renderer::EVENT_RESIZE) {
         const f32* size = static_cast<const f32*>(arg);
         m_Target.resize(size[0], size[1]);
     }
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 }  // namespace gfx

@@ -28,6 +28,19 @@ namespace ac {
 
 namespace {
 
+// ACWork::m_Timer from AC_STEP_START on. Names invented.
+const s32 SIGNAL_STEP_NEXT = 1000;  // the next signal
+const s32 SIGNAL_STEP_RUN = 1001;  // judges the presses
+const s32 SIGNAL_STEP_DONE = 1002;
+const s32 SIGNAL_STEP_WAIT_STOP = 1003;  // waits for SignalTimingStop
+const s32 SIGNAL_STEP_STOP = 1004;  // keeps the display up for a while
+const s32 SIGNAL_STEP_CLOSE_WAIT = 1005;  // then closes it
+const s32 SIGNAL_STEP_CLOSED = 1006;
+
+// Any button, trigger or direction of the stick; the same without the triggers.
+const u32 ANY_KEY = 0xfff00;
+const u32 ANY_KEY_BUT_TRIGGERS = 0xf0f00;
+
 /** The buttons and the stick's directions the signals can show. */
 const u32 s_SignalButtons[4] = {BTLPAD_A, BTLPAD_B, BTLPAD_X, BTLPAD_Y};
 const u32 s_SignalStickDirs[4] = {BTLPAD_STICK_UP, BTLPAD_STICK_DOWN, BTLPAD_STICK_LEFT, BTLPAD_STICK_RIGHT};
@@ -39,6 +52,13 @@ inline f32 FrameStep() { return pouch::g_PouchData->fieldTimeStep; }
 /**
  * Runs a frame of the command; a step that finishes the command runs the next step in the same frame. Always
  * returns 1.
+ *
+ * The parameters (ACWork::m_Params):
+ * [0] the number of signals to press at, [6] the signals shown before them
+ * [2] the frames from one signal to the next
+ * [3] the hits needed for a success
+ * [4] ACSIGNALTIMING_BUTTON_*
+ * [7], [8] together the frames in which a press counts
  */
 s32 SignalTimingMain() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -46,8 +66,8 @@ s32 SignalTimingMain() {
     do {
         loop = false;
         switch (ac->m_Timer) {
-        case 0: {
-            ac->m_ResultAC = 0;
+        case AC_STEP_INIT: {
+            ac->m_ResultAC = ACRESULT_NONE;
             ac->m_Result = ACSTATUS_WAIT;
             g_BattleWork->m_UIManager->getUI<ui::UISignalTiming>()->start();
             ac->m_SignalHits = 0;
@@ -59,8 +79,8 @@ s32 SignalTimingMain() {
             ac->m_SignalResults[0] = 0;
             ac->m_SignalResults[1] = 0;
             ac->m_SignalInWindow = false;
-            ac->m_OutputParams[0] = 0;
-            ac->m_OutputParams[1] = 0;
+            ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = 0;
+            ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_ANNOUNCE] = 0;
             s32 count = ac->m_Params[0];
             ac->m_SignalResults[2] = 0;
             ac->m_SignalResults[3] = 0;
@@ -68,8 +88,8 @@ s32 SignalTimingMain() {
             s32 mode = ac->m_Params[4];
             ac->m_SignalDifficulty = difficulty;
             switch (mode) {
-            case 1:
-            case 2:
+            case ACSIGNALTIMING_BUTTON_4DIR:
+            case ACSIGNALTIMING_BUTTON_RANDOM_ABXY:
                 for (s32 i = 0; i < ac->m_Params[0]; i++) {
                     u32 key;
                     bool unique;
@@ -77,7 +97,7 @@ s32 SignalTimingMain() {
                         s32 dirMode = ac->m_Params[4];
                         std::uniform_int_distribution<s32> dist(0, 3);
                         s32 idx = dist(math::g_RandomEngine);
-                        key = dirMode == 1 ? s_SignalStickDirs[idx] : s_SignalButtons[idx];
+                        key = dirMode == ACSIGNALTIMING_BUTTON_4DIR ? s_SignalStickDirs[idx] : s_SignalButtons[idx];
                         unique = true;
                         for (s32 j = i - 1; j >= 0; j--) {
                             if (ac->m_SignalKeys[j] == key) {
@@ -97,10 +117,10 @@ s32 SignalTimingMain() {
                 break;
             }
             ac->m_SignalCurrentKey = ac->m_SignalKeys[0];
-            ac->m_Timer = 99;
+            ac->m_Timer = AC_STEP_READY;
             break;
         }
-        case 100: {
+        case AC_STEP_START: {
             if (ac->m_AutoSuccessCount <= 0) {
                 s32 step = ac->m_SignalStep;
                 s32 interval = ac->m_Params[2];
@@ -110,24 +130,24 @@ s32 SignalTimingMain() {
                 ACWork* cur = g_BattleWork->m_AC;
                 ac->m_SignalWindowEnd = step * interval + cur->m_Params[8] + cur->m_Params[7] - 1;
             } else {
-                ac->m_Result = AC_RESULT_SUCCESS;
-                ac->m_ResultAC = 3;
+                ac->m_Result = ACSTATUS_SUCCESS;
+                ac->m_ResultAC = ACRESULT_SUCCESS;
                 ac->m_AutoSuccessCount--;
-                ac->m_Timer = 1002;
+                ac->m_Timer = SIGNAL_STEP_DONE;
                 loop = true;
                 break;
             }
             // fall through
         }
-        case 1000: {
+        case SIGNAL_STEP_NEXT: {
             s32 interval = ac->m_Params[2];
             ac->m_SignalJudged = 0;
-            ac->m_Timer = 1001;
+            ac->m_Timer = SIGNAL_STEP_RUN;
             ac->m_SignalIndex++;
             ac->m_SignalNextFrame = ac->m_SignalIndex * interval - 1;
             // fall through
         }
-        case 1001: {
+        case SIGNAL_STEP_RUN: {
             ac->m_SignalTime += FrameStep();
             if (ac->m_SignalJudged == 0 && ac->m_SignalStep >= ac->m_Params[6] &&
                 static_cast<s32>(ac->m_SignalTime) >= ac->m_SignalWindowStart &&
@@ -140,23 +160,23 @@ s32 SignalTimingMain() {
             u32 trig = g_BtlPads[0].m_Trigger[0];
             bool match = false;
             bool anyPressed = false;
-            if (ac->m_Params[4] == 2) {
-                if (trig & 0xfff00) {
+            if (ac->m_Params[4] == ACSIGNALTIMING_BUTTON_RANDOM_ABXY) {
+                if (trig & ANY_KEY) {
                     anyPressed = true;
                     match = trig == ac->m_SignalCurrentKey;
                 }
-            } else if (trig & 0xf0f00) {
-                if (ac->m_Params[4] != 0) {
-                    if (ac->m_Params[4] != 1 || !(trig & (BTLPAD_A | BTLPAD_B | BTLPAD_X | BTLPAD_Y))) {
+            } else if (trig & ANY_KEY_BUT_TRIGGERS) {
+                if (ac->m_Params[4] != ACSIGNALTIMING_BUTTON_A) {
+                    if (ac->m_Params[4] != ACSIGNALTIMING_BUTTON_4DIR || !(trig & (BTLPAD_A | BTLPAD_B | BTLPAD_X | BTLPAD_Y))) {
                         anyPressed = true;
                         u32 key = ac->m_SignalCurrentKey;
-                        // FAKE: keeps `trig` the left operand of the `tst`.
+                        // FAKE: keeps the order of the two operands below.
                         FAKE_VALUE(trig);
                         match = (trig & key) != 0;
                     }
                 } else {
                     u32 key = ac->m_SignalCurrentKey;
-                    // FAKE: keeps `trig` the left operand of the `tst`.
+                    // FAKE: keeps the order of the two operands below.
                     FAKE_VALUE(trig);
                     anyPressed = (trig & key) != 0;
                     match = anyPressed;
@@ -174,33 +194,40 @@ s32 SignalTimingMain() {
                     ac->m_SignalJudged = 1;
                     if (ac->m_SignalWindowStart <= frame && frame <= ac->m_SignalWindowEnd && match) {
                         ac->m_SignalHits = hits + 1;
-                        ac->m_OutputParams[0] = ac->m_SignalHits;
-                        ac->m_OutputParams[1] = 1;
+                        ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
+                        ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_ANNOUNCE] = 1;
                         if (ac->m_SignalStep < count + ac->m_Params[6]) {
                             ac->m_SignalResults[ac->m_SignalStep - ac->m_Params[6]] = 1;
-                            ac->m_ResultAC = 3;
+                            ac->m_ResultAC = ACRESULT_SUCCESS;
                             if (ac->m_SignalIndex >= ac->m_Params[0] + ac->m_Params[6]) {
-                                ac->m_Timer = 1002;
-                                ac->m_OutputParams[0] = ac->m_SignalHits;
-                                ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? AC_RESULT_SUCCESS : AC_RESULT_MISS;
-                                ac->m_ResultAC = ac->m_SignalHits >= ac->m_Params[3] ? 3 : 2;
+                                ac->m_Timer = SIGNAL_STEP_DONE;
+                                ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
+                                ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
+                                                                                           : ACSTATUS_FAILED;
+                                ac->m_ResultAC = ac->m_SignalHits >= ac->m_Params[3] ? ACRESULT_SUCCESS
+                                                                                           : ACRESULT_FAILED_LATE;
                                 loop = true;
                                 break;
                             }
                         }
                         if (ac->m_Flag & ACFLAG_SIGNALTIMING_SUCCESS_QUICK_END) {
-                            ac->m_Timer = 1002;
-                            ac->m_OutputParams[0] = ac->m_SignalHits;
-                            ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? AC_RESULT_SUCCESS : AC_RESULT_MISS;
-                            ac->m_ResultAC = ac->m_SignalHits >= ac->m_Params[3] ? 3 : 2;
+                            ac->m_Timer = SIGNAL_STEP_DONE;
+                            ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
+                            ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
+                                                                                       : ACSTATUS_FAILED;
+                            ac->m_ResultAC = ac->m_SignalHits >= ac->m_Params[3] ? ACRESULT_SUCCESS
+                                                                                       : ACRESULT_FAILED_LATE;
                             loop = true;
                         }
                     } else if (ac->m_SignalStep < count + ac->m_Params[6]) {
                         if (ac->m_SignalEarlyStart <= frame) {
                             ac->m_SignalMisses = misses + 1;
                             ac->m_SignalResults[ac->m_SignalStep - ac->m_Params[6]] = -1;
-                            ac->m_ResultAC = !match ? 4 : (static_cast<s32>(ac->m_SignalTime) < ac->m_SignalWindowEnd ? 1 : 2);
-                            ac->m_OutputParams[1] = -1;
+                            ac->m_ResultAC = !match ? ACRESULT_MISS
+                                                    : (static_cast<s32>(ac->m_SignalTime) < ac->m_SignalWindowEnd
+                                                           ? ACRESULT_FAILED_EARLY
+                                                           : ACRESULT_FAILED_LATE);
+                            ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_ANNOUNCE] = -1;
                         } else {
                             ac->m_SignalJudged = 0;
                         }
@@ -209,11 +236,11 @@ s32 SignalTimingMain() {
             }
             if (ac->m_SignalJudged == 0 && static_cast<s32>(ac->m_SignalTime) > ac->m_SignalWindowEnd) {
                 ac->m_SignalJudged = 1;
-                ac->m_OutputParams[1] = -1;
+                ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_ANNOUNCE] = -1;
                 if (ac->m_SignalStep >= ac->m_Params[6] && ac->m_SignalStep < ac->m_Params[0] + ac->m_Params[6]) {
                     ac->m_SignalMisses++;
                     ac->m_SignalResults[ac->m_SignalStep - ac->m_Params[6]] = -1;
-                    ac->m_ResultAC = 2;
+                    ac->m_ResultAC = ACRESULT_FAILED_LATE;
                 }
             }
             if (ac->m_SignalJudged != 0) {
@@ -237,29 +264,30 @@ s32 SignalTimingMain() {
             s32 time = static_cast<s32>(ac->m_SignalTime);
             if (ac->m_SignalIndex * ac->m_Params[2] <= time) {
                 if (ac->m_SignalIndex < ac->m_Params[0] + ac->m_Params[6]) {
-                    ac->m_Timer = 1000;
+                    ac->m_Timer = SIGNAL_STEP_NEXT;
                 } else {
-                    ac->m_Timer = 1002;
-                    ac->m_OutputParams[0] = ac->m_SignalHits;
-                    ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? AC_RESULT_SUCCESS : AC_RESULT_MISS;
+                    ac->m_Timer = SIGNAL_STEP_DONE;
+                    ac->m_OutputParams[ACOUTPUTPARAM_SIGNALTIMING_SUCCESS_COUNT] = ac->m_SignalHits;
+                    ac->m_Result = ac->m_SignalHits >= ac->m_Params[3] ? ACSTATUS_SUCCESS
+                                                                               : ACSTATUS_FAILED;
                     loop = true;
                 }
             }
             break;
         }
-        case 1002:
-            ac->m_Timer = 1003;
+        case SIGNAL_STEP_DONE:
+            ac->m_Timer = SIGNAL_STEP_WAIT_STOP;
             break;
-        case 1003:
-            // Waits for SignalTimingStop (state 1004).
+        case SIGNAL_STEP_WAIT_STOP:
+            // Waits for SignalTimingStop (SIGNAL_STEP_STOP).
             break;
-        case 1004:
-            ac->m_DispFlags |= AC_DISP_FLAG_END;
+        case SIGNAL_STEP_STOP:
+            ac->m_DispFlags |= ACCOMMONFLAG_AC_END_READY;
             ac->m_SignalInWindow = false;
             ac->m_SignalEndWait = 30.0f;
-            ac->m_Timer = 1005;
+            ac->m_Timer = SIGNAL_STEP_CLOSE_WAIT;
             break;
-        case 1005:
+        case SIGNAL_STEP_CLOSE_WAIT:
             ac->m_SignalEndWait -= FrameStep();
             if (!(ac->m_SignalEndWait <= 0.0f)) {
                 break;
@@ -268,10 +296,10 @@ s32 SignalTimingMain() {
                 ui::UISignalTiming* disp = g_BattleWork->m_UIManager->getUI<ui::UISignalTiming>();
                 disp->m_Base->changeAnime("AC_Layout_Gauge_Out", 0, 0, 0.0f);
                 disp->m_State = ui::SIGNAL_TIMING_STATE_END;
-                ac->m_Timer = 1006;
+                ac->m_Timer = SIGNAL_STEP_CLOSED;
             }
             break;
-        case 1006:
+        case SIGNAL_STEP_CLOSED:
             ac->m_MainFunc = nullptr;
             ac->m_ResultFunc = nullptr;
             ac->m_DispFunc = nullptr;
@@ -291,7 +319,7 @@ s32 SignalTimingResult() {
 
 /** Stops the command: moves its step to the stopping one. */
 void SignalTimingStop() {
-    g_BattleWork->m_AC->m_Timer = 1004;
+    g_BattleWork->m_AC->m_Timer = SIGNAL_STEP_STOP;
 }
 
 }  // namespace ac

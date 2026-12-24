@@ -41,7 +41,7 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
     if (variable != nullptr) {
         switch (variable->m_Type) {
         case as::Variable::TYPE_INT:
-            // FAKE: keeps INT's switch target apart from HEX's, as two cases sharing one block
+            // FAKE: keeps this case apart from the next one, which does the same.
             FAKE_BARRIER();
             [[fallthrough]];
         case as::Variable::TYPE_HEX:
@@ -54,7 +54,7 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
             value = variable->m_Value.boolean;
             break;
         }
-        // FAKE: &m_Done taken in each switch arm and kept as a pointer
+        // FAKE: the flag is reached through a pointer that is taken once.
         bool* done = &param->m_Done;
         FAKE_VALUE(done);
         if (!value) {
@@ -75,7 +75,7 @@ bool Check_VariableIsTrue::check(Obj* obj, chr::Chr* chr) {
             if (script != nullptr) {
                 param->m_Context = as::g_Manager->createContext(script->m_Name, param->m_Script,
                                                                 param->m_GetterDecl,
-                                                                param->m_Getter, 0, 0x8000, 2);
+                                                                param->m_Getter, 0, RUN_CTRL_SYSTEM, 2);
                 as::g_Manager->executeContext(param->m_Context, &param->m_Changed);
                 param->m_Value = true;
             }

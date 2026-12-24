@@ -14,10 +14,7 @@ namespace math {
 
 class RoundedNonuniformSpline {
 public:
-    /**
-     * The vectors are the SDK type: build() stores whole results into them (w included), where
-     * Vec3's assignment would clear w.
-     */
+    /** A point the spline goes through. */
     struct Node {
         explicit Node(const Vec3& pos) : position(pos), tangent(Vec3()), length(0.0f) {}
 
@@ -35,7 +32,7 @@ public:
     Vec3 getAcceleration(f32 time);
     Vec3 getVelocity(f32 time);
     f32 getDistance() { return m_Distance; }
-    /** The nodes, and their removal (the chr natives' FlattenPath rebuilds a path from them). */
+    /** The nodes (FlattenPath in src/script builds a path again from them). */
     std::vector<Node>& getNodes() { return *m_Nodes; }
     void clearNodes() {
         m_Nodes->clear();

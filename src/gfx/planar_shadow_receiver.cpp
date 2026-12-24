@@ -30,7 +30,8 @@ void PlanarShadowReceiver::drawEx(CommandBuffer& buffer) {
         return;
     }
     s32 count = m_Elements->pickup(
-        [](const element::Element* e) { return (e->m_RenderCategory & ~1) == 0x30; },
+        // RENDER_CATEGORY_PLANAR_SHADOW and RENDER_CATEGORY_PLANAR_SHADOW_RECEIVER.
+        [](const element::Element* e) { return (e->m_RenderCategory & ~1) == RENDER_CATEGORY_PLANAR_SHADOW; },
         [](const element::Element* a, const element::Element* b) { return a->m_SortOrder < b->m_SortOrder; });
     if (count <= 0) {
         return;
@@ -135,8 +136,8 @@ PlanarShadowReceiver::PlanarShadowReceiver(Manager& manager)
             info.SetStencilTestEnabled(false);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_CasterBlend, 10, 1, 0xf, false, &m_Finalizer);
-    util::InitializeBlendState(&m_ReceiverBlend, 3, 1, 0xf, false, &m_Finalizer);
+    util::InitializeBlendState(&m_CasterBlend, util::BLEND_MODE_MIN, 1, 0xf, false, &m_Finalizer);
+    util::InitializeBlendState(&m_ReceiverBlend, util::BLEND_MODE_MULTIPLY, 1, 0xf, false, &m_Finalizer);
 }
 
 PlanarShadowReceiver::~PlanarShadowReceiver() {
@@ -153,9 +154,9 @@ void PlanarShadowReceiver::calc() {
 /** Nothing: drawEx draws the receivers. */
 void PlanarShadowReceiver::draw(CommandBuffer& buffer) {}
 
-/** Does nothing; true for event 0 (the screen size changed). */
+/** Does nothing; true for EVENT_RESIZE. */
 bool PlanarShadowReceiver::onEvent(s32 event, const void* arg) {
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 /** Hands the object to the manager's delayed deletion. */

@@ -10,6 +10,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's delay for `type` channels, gives it its memory and the settings `param` and
+ * switches it on.
+ */
 FxDelayNX::FxDelayNX(Manager* owner, const char* name, s32 type, const fx::DelayParam* param) : fx::FxDelay(owner, name, type) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Effect.reset(new (snd::Alloc(sizeof(nn::atk::EffectDelay), 0x20)) nn::atk::EffectDelay());
@@ -27,6 +31,7 @@ FxDelayNX::FxDelayNX(Manager* owner, const char* name, s32 type, const fx::Delay
     static_cast<nn::atk::EffectDelay*>(m_Target->m_Effect.get())->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxDelayNX::~FxDelayNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -37,6 +42,7 @@ FxDelayNX::~FxDelayNX() {
     }
 }
 
+/** Hands the settings `param` to the effect; `rate` scales how much of the sound goes into it. */
 void FxDelayNX::SetParam(f32 rate, const fx::DelayParam* param) {
     static_cast<nn::atk::EffectDelay*>(m_Target->m_Effect.get())
         ->SetDelayTimeMax(nn::TimeSpan::FromMilliSeconds(param->delayTimeMax));
@@ -49,18 +55,21 @@ void FxDelayNX::SetParam(f32 rate, const fx::DelayParam* param) {
     static_cast<nn::atk::EffectDelay*>(m_Target->m_Effect.get())->SetLowPassAmount(param->lowPassAmount);
 }
 
+/** Switches the effect on if it is off. */
 void FxDelayNX::Enable() {
     if (!static_cast<nn::atk::EffectDelay*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectDelay*>(m_Target->m_Effect.get())->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxDelayNX::Disable() {
     if (static_cast<nn::atk::EffectDelay*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectDelay*>(m_Target->m_Effect.get())->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxDelayNX::IsRemovable() { return m_Target->m_Effect.get()->IsRemovable(); }
 
 }  // namespace target

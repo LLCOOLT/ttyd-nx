@@ -1,8 +1,7 @@
 #pragma once
 
-// A battle effect (RTTI wld::btl::effect::Effect): one eft effect that the battle places and
-// shows, named by an effect::EffectHandle. Only what the status effects (BattleStatusEffectMain)
-// read and write is mapped.
+// The effects of a battle (RTTI wld::btl::effect::Effect, named by an effect::EffectHandle) and the manager
+// that owns them. Each is one eft effect that the battle places, moves and shows.
 
 #include <string>
 
@@ -85,7 +84,8 @@ static_assert(offsetof(Manager, m_EffectMax) == 0x3a, "Manager layout");
 // The name the rest of the battle code knows the manager by.
 typedef Manager EffectManager;
 
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) Manager* g_Manager;
 
 // Effect::m_MoveMode: no move, a move of the btl::effect move natives.
@@ -177,7 +177,9 @@ public:
 
     /** Makes the effect follow the unit `unit`. */
     void setFollowUnit(HandlePtr* unit, bool posOnly, bool ignoreVisible, bool unused);
-    /** Makes the effect follow the locator `locator` of a unit's part, of a battle item or of a map object. */
+    /**
+     * Makes the effect follow the locator `locator` of a unit's part, of a battle item or of a map object.
+     */
     void setFollowParts(unit::UNITPARTS* parts, const char* locator, bool posOnly, bool ignoreVisible, bool calcAnim);
     void setFollowItem(item::Item* item, const char* locator, bool posOnly, bool ignoreVisible);
     void setFollowMobj(mobj::Mobj* mobj, const char* locator, bool posOnly, bool ignoreVisible);
@@ -291,7 +293,7 @@ public:
         bool m_FollowItemPosOnly = false;            // 0xd99
         bool m_FollowItemIgnoreVisible = false;          // 0xd9a
     };
-    // The same for a map object.
+    // The battle map object the effect follows.
     struct {
         mobj::MobjHandle m_FollowMobj;          // 0xda0
         gfx::lct::Locator* m_FollowMobjLocator = nullptr;  // 0xdc0

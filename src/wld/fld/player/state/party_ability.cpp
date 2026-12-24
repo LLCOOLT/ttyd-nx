@@ -25,9 +25,6 @@ namespace fld {
 namespace player {
 namespace state {
 
-// The hit part group of the partner that hides the player (Vivian).
-static const u32 PART_GROUP_VIVIAN_HIDE = 4;
-
 /** The entry `name` of the style table (wld::fld::player::s_playerData); it must exist. */
 static const PlayerStyle* FindStyle(const char* name) {
     const PlayerStyle* data = static_cast<const PlayerStyle*>(
@@ -67,7 +64,7 @@ static bool IsVivianHide(Player* player) {
         static collision::hit::ShapeObj s_Empty = MakeEmptyPart();
         part = &s_Empty;
     }
-    return part->m_Group == PART_GROUP_VIVIAN_HIDE || (player->m_Flags->action & ACTION_VIVIAN_HIDE) != 0;
+    return part->m_Group == VIVIAN_HIDE_GROUP || (player->m_Flags->action & ACTION_VIVIAN_HIDE) != 0;
 }
 
 PartyAbility::~PartyAbility() {}
@@ -76,14 +73,14 @@ PartyAbility::~PartyAbility() {}
 void PartyAbility::enter(Player* player) {
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_AIR_MASK | chr::STATUS_AIRBORNE)) |
         chr::STATUS_GROUND;
-    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_SystemCtrl->partyHelloPending = true;
     if (player->m_Party == nullptr || player->m_Party->m_PartyMemberType != pouch::PARTY_YOSHI) {
         player->m_MoveSpeed = 0.0f;
     }
     player->m_Direction.m_CorrectAngle = 0.0f;
-    m_Anime = "";
+    m_ShadowBox = "";
     // The hit size, given back by exit.
-    m_StartPos = math::Vec3(player->m_HitWidth, player->m_HitHeight, player->m_HitDepth);
+    m_StartHitSize = math::Vec3(player->m_HitWidth, player->m_HitHeight, player->m_HitDepth);
     m_Time = 0.0f;
 }
 
@@ -125,7 +122,7 @@ void PartyAbility::postCollision(Player* player) {
     f32 offset = player->m_Style->m_HitSize.get_y() * 0.5f;
     std::string_view box =
         fld::g_Manager->m_ColManager->findHitShape("BB_Vivian", math::Vec3(0.0f, offset, 0.0f) + player->m_Position, 0.0f);
-    std::string& last = m_Anime;
+    std::string& last = m_ShadowBox;
     if (!box.empty()) {
         last.assign(box.data(), box.size());
         return;
@@ -162,10 +159,10 @@ void PartyAbility::postCollision(Player* player) {
 void PartyAbility::exit(Player* player) {
     player->m_SucceededPartyAbility = true;
     SetHitObjSize(player, "NormalMario");
-    player->setHitSize(m_StartPos);
+    player->setHitSize(m_StartHitSize);
 }
 
-PartyAbility::PartyAbility(const char* name, s32 id) : State(name, id) {}
+PartyAbility::PartyAbility(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

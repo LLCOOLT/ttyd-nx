@@ -22,6 +22,7 @@
 
 namespace eft {
 
+/** Leaves the effect and destroys the lights the emitter has made. */
 Emitter::~Emitter() {
     Effect* effect = m_Effect;
     if (effect != nullptr) {
@@ -58,13 +59,12 @@ inline void FreeUserData(nn::vfx::Emitter* emitter) {
     }
 }
 
-}  // namespace
+// The calculation type of an emitter drawn with custom shader 8.
+static const s32 CALC_TYPE_CUSTOM_SHADER_8 = 7;
 
-namespace {
-
-/** The work buffer of a vfx emitter: only an emitter of calculation type 7 has one. */
+/** A work buffer for a vfx emitter drawn with custom shader 8, null for the others. */
 inline EmitterWork* NewEmitterWork(nn::vfx::Emitter* emitter) {
-    if (emitter->m_pEmitterRes->m_pResEmitter->m_CalcType == 7) {
+    if (emitter->m_pEmitterRes->m_pResEmitter->m_CalcType == CALC_TYPE_CUSTOM_SHADER_8) {
         return new EmitterWork();
     }
     return nullptr;
@@ -72,6 +72,10 @@ inline EmitterWork* NewEmitterWork(nn::vfx::Emitter* emitter) {
 
 }  // namespace
 
+/**
+ * Creates the emitter set `name` of vfx resource `resourceId` (0xff for none) at the origin; when it is not
+ * there, the set "Unknown" of resource 0 stands in.
+ */
 EffectEmitter::EffectEmitter(u32 category, gfx::SceneObj* scene, s32 resourceId,
                              const char* name, const EffectData* data)
     : Emitter(category, scene, name, data), m_Handle(), m_HasCustomShader(false) {
@@ -112,7 +116,7 @@ create:
     set->m_pUserData = this;
     u16 billboardFlags = set->m_pEmitterSetResource->m_pResEmitterSet->m_BillboardFlags;
     if ((billboardFlags & 1) || (billboardFlags & 2)) {
-        setBillboardType((billboardFlags & 1) ? 2 : 1);
+        setBillboardType((billboardFlags & 1) ? BILLBOARD_CAMERA : BILLBOARD_Y);
     }
     if (u8 speed = set->m_pEmitterSetResource->m_pResEmitterSet->m_CalcSpeed) {
         m_Timer.m_Scale = speed;
@@ -146,6 +150,7 @@ create:
     }
 }
 
+/** Frees the work buffers of the vfx emitters and ends the emitter set at once. */
 EffectEmitter::~EffectEmitter() {
     if (m_Handle.IsValid()) {
         for (s32 i = 0; i < m_Handle.GetEmitterSet()->m_pEmitterSetResource->m_EmitterCount; i++) {
@@ -176,7 +181,7 @@ void EffectEmitter::kill() {
 /** The vfx system draws the particles. */
 void EffectEmitter::draw() {}
 
-/** The transform orders follow the bone. */
+/** Nothing to do: the transform follows the bone by itself. */
 void EffectEmitter::updateBind() {}
 
 /** The destructor does the work. */
@@ -213,9 +218,9 @@ bool NormalEmitter::calc() {
             return true;
         }
     } else if (m_Effect != nullptr) {
-        m_IsFinished = m_Effect->isShown();
+        m_IsShown = m_Effect->isShown();
     }
-    m_Handle.GetEmitterSet()->SetVisible(m_IsFinished);
+    m_Handle.GetEmitterSet()->SetVisible(m_IsShown);
     m_Handle.GetEmitterSet()->m_UserParam = m_Velocity;
     if (update()) {
         if (m_ScreenViewproj != nullptr) {
@@ -308,9 +313,10 @@ void NormalEmitter::setColor1(const float32x4_t* color) {
 /** The vfx system draws the particles. */
 void NormalEmitter::draw() {}
 
-/** The transform orders follow the bone. */
+/** Nothing to do: the transform follows the bone by itself. */
 void NormalEmitter::updateBind() {}
 
+/** Destroys the model. */
 ModelEmitter::~ModelEmitter() {
     m_Model->m_Emitter = nullptr;
     m_Model->destroy();
@@ -327,9 +333,9 @@ inline void ModelEmitter::updateTransform() {
             return;
         }
     } else if (m_Effect != nullptr) {
-        m_IsFinished = m_Effect->isShown();
+        m_IsShown = m_Effect->isShown();
     }
-    m_Model->setHiddenByScript(!m_IsFinished);
+    m_Model->setHiddenByScript(!m_IsShown);
     nn::util::Vector3fType position;
     position._v = vaddq_f32(m_Translate->m_Vec, vmulq_n_f32(vld1q_f32(&m_Velocity.x), rate));
     m_Translate->set(position);
@@ -449,13 +455,16 @@ bool ModelEmitter::isLoop() {
 /** The model is a render object of its own. */
 void ModelEmitter::draw() {}
 
-/** The transform orders follow the bone. */
+/** Nothing to do: the transform follows the bone by itself. */
 void ModelEmitter::updateBind() {}
 
+/** Sets whether the emitter set is calculated while the manager leaves out hidden effects. */
 void NormalEmitter::setVisible(bool visible) { m_IsVisible = visible; }
 
+/** What setVisible has set. */
 bool NormalEmitter::isVisible() { return m_IsVisible; }
 
+/** With `stop`, has the emitter set calculated even while its clock stands still. */
 void NormalEmitter::setStopCalc(bool stop) { m_IsStopCalc = stop; }
 
 /** A plain emitter never ends by itself. */
@@ -464,6 +473,7 @@ bool Emitter::isLoop() { return true; }
 /** A plain emitter is always visible. */
 void Emitter::setVisible(bool visible) {}
 
+/** A plain emitter is always visible. */
 bool Emitter::isVisible() { return true; }
 
 /** A plain emitter cannot be stopped. */
@@ -489,8 +499,8 @@ void ModelEmitter::kill() { m_IsKilled = true; }
 
 namespace {
 
-// FAKE: the SDK's VectorSinCosEst and MatrixSetRotateXyz (nn::util::neon) with their steps in another order.
-// The sine and cosine of the four angles of `radian`.
+/** The sine and cosine of the four angles of `radian`. */
+// FAKE: the SDK's VectorSinCosEst (nn::util::neon) with its steps in another order.
 inline void LocalSinCos(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -523,6 +533,7 @@ inline void LocalSinCos(float32x4_t* pOutSin, float32x4_t* pOutCos, float32x4_t 
 }
 
 /** The rotation matrix of angles in radians about x, then y, then z. */
+// FAKE: the SDK's MatrixSetRotateXyz (nn::util::neon) with its steps in another order.
 inline float32x4x4_t LocalRotateXyz(float32x4_t radian) {
     float32x4_t s, c;
     LocalSinCos(&s, &c, radian);
@@ -562,8 +573,8 @@ inline float32x4x4_t LocalRotateXyz(float32x4_t radian) {
 }
 
 /**
- * `matrix` times the rotation of `degree` about the X (0), Y (1) or Z (2) axis; `matrix` itself for 0. The
- * same as gfx::Srt's rotation orders.
+ * `matrix` times the rotation of `degree` about the X (0), Y (1) or Z (2) axis; `matrix` itself for 0, as
+ * the rotation steps of gfx::Srt do it.
  */
 inline nn::util::MatrixRowMajor4x3fType MulAxisRotate(nn::util::MatrixRowMajor4x3fType matrix, s32 axis, f32 degree) {
     if (degree != 0.0f) {
@@ -630,9 +641,8 @@ void Srt::setTransform(const nn::util::Vector3fType& translate,
     *order->m_OwnerDirty = true;
 }
 
-
-// The lights an emitter makes: the custom action callbacks of the vfx system (eft::Manager::
-// initialize registers them) keep a point or spot light at each emitter or particle.
+// The lights an emitter makes: callbacks of the vfx system, registered by SetUpLightCallbacks, keep a point
+// or spot light at each emitter or particle.
 
 /** Binds the custom shader of a draw path (nn::vfx library code). */
 void BindCustomShader(nn::vfx::RenderStateSetArg& arg);
@@ -649,8 +659,8 @@ inline Emitter* GetEmitter(nn::vfx::Emitter* emitter) {
     return static_cast<Emitter*>(emitter->m_pEmitterSet->m_pUserData);
 }
 
-/** `value` as a vector with w 0. FAKE: z goes in as an integer, as in the original. */
-// FAKE: z goes in as the bits of a 64-bit lane (the original loads it with an integer `ldr w`).
+/** `value` as a vector with w 0. */
+// FAKE: z is read as an integer.
 inline nn::util::Vector3fType LoadVector3(const nn::util::Float3& value) {
     nn::util::Vector3fType vector;
     vector._v = vcombine_f32(vld1_f32(&value.x),
@@ -745,17 +755,12 @@ __attribute__((noinline)) EmitterLight CreateSpotLight(Emitter* emitter) {
 }
 
 /**
- * The kind of custom action parameters that make a light (the point and the spot callbacks both ask for it).
- */
-static const s32 LIGHT_PARAM_TYPE = 100;
-
-/**
  * Makes a point light for `emitter` from `param` and names it `*name` + "." + its id (`name` is changed too);
  * an empty light unless the parameters are a light's and the emitter has a scene. The light has the
  * parameters' radii, colour and intensity, and does not take the probes' light scale or the back surface.
  */
 static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* param, std::string name) {
-    if (param->m_Type != LIGHT_PARAM_TYPE) {
+    if (param->m_Type != EmitterLightParam::TYPE_LIGHT) {
         return EmitterLight();
     }
     if (emitter->m_Scene == nullptr) {
@@ -774,9 +779,13 @@ static EmitterLight AddPointLight(Emitter* emitter, const EmitterLightParam* par
     return light;
 }
 
-/** The same for a spot light: the parameters' cone angles, and no shadow flag. */
+/**
+ * Makes a spot light for `emitter` from `param` and names it `*name` + "." + its id; an empty light unless
+ * the parameters are a light's and the emitter has a scene. The light has the parameters' cone angles, radii,
+ * colour and intensity, and casts no shadows.
+ */
 static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* param, std::string name) {
-    if (param->m_Type != LIGHT_PARAM_TYPE) {
+    if (param->m_Type != EmitterLightParam::TYPE_LIGHT) {
         return EmitterLight();
     }
     if (emitter->m_Scene == nullptr) {
@@ -797,7 +806,7 @@ static EmitterLight AddSpotLight(Emitter* emitter, const EmitterLightParam* para
     return light;
 }
 
-/** The rotation matrix of the angles `radian` about x, then y, then z. */
+/** The rotation matrix of the angles `radian` about x, then y, then z, for SetSpotLightTarget. */
 inline float32x4x4_t SpotRotateXyz(float32x4_t radian) {
     using namespace ::nn::util::detail;
     float32x4_t turnsFloat = vmulq_n_f32(radian, Float1Divided2Pi);
@@ -898,10 +907,7 @@ static u64 CreateParticleLight(nn::vfx::Emitter* vfxEmitter, bool point) {
     }
 }
 
-/**
- * The light the callbacks keep for an effect's emitter is named "emt." and the effect's name (or "<noname>");
- * AddPointLight and AddSpotLight add its id.
- */
+/** The name of an emitter's light: "emt." and the effect's name (or "<noname>"). */
 static std::string MakeEmitterLightName(const Emitter* emitter) {
     std::string name("emt.");
     if (emitter->m_Effect != nullptr) {
@@ -925,15 +931,15 @@ inline f32 EmitterBrightness(nn::vfx::Emitter* vfxEmitter) {
     return usesA ? brightness * scaleA : brightness;
 }
 
-/** Whether an effect light is shown: not while the effects are hidden, and while its emitter is not done. */
+/** Whether an effect's light is shown: with its emitter, unless all effects are hidden. */
 static bool IsEmitterLightShown(const Emitter* emitter) {
-    return !g_Manager->m_IsHidden && emitter->m_IsFinished;
+    return !g_Manager->m_IsHidden && emitter->m_IsShown;
 }
 
 /**
  * Every frame, keeps the point light of an effect's emitter (made the first time, id 1) at the emitter: its
- * position is the emitter's, its radii follow the emitter's x scale (flag bit 0), its brightness the
- * emitter's fade values (bit 2), and it is shown with the emitter.
+ * position is the emitter's, its radii follow the emitter's x scale and its brightness the emitter's fade
+ * values if the parameters say so, and it is shown with the emitter.
  */
 void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
@@ -969,8 +975,9 @@ void OnEmitterPostCalcPointLight(nn::vfx::EmitterPostCalcArg& arg) {
 }
 
 /**
- * The same for the spot light, found by the vfx emitter's name (made the first time and named so); its cone
- * angles follow the emitter's x scale and its radii its z scale, and it is pointed by SetSpotLightTarget.
+ * Every frame, keeps the spot light of an effect's emitter at the emitter and points it the way the emitter
+ * does. It is found by the vfx emitter's name (made the first time and named so); its cone angles follow the
+ * emitter's x scale and its radii the z scale.
  */
 void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
@@ -1025,7 +1032,7 @@ void OnEmitterPostCalcSpotLight(nn::vfx::EmitterPostCalcArg& arg) {
                        param->m_TargetRotation.z);
 }
 
-/** Emission callback of emitters without lights: nothing to add. */
+/** Emission callback of emitters whose particles make no lights. */
 bool OnParticleEmitNone(nn::vfx::ParticleEmitArg& arg) {
     return false;
 }
@@ -1165,7 +1172,7 @@ inline float32x4x4_t ParticleRotateXyz(float32x4_t radian) {
     return m;
 }
 
-/** The same for a spot light, pointed by SetSpotLightTarget. */
+/** Keeps a particle's spot light at the particle: its position, direction, scale and colour. */
 void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     Emitter* emitter = GetEmitter(arg.pEmitter);
     if (emitter == nullptr) {
@@ -1231,7 +1238,9 @@ void OnParticleCalcSpotLight(nn::vfx::ParticleCalcArg& arg) {
     light.m_SpotLight.setVisible(IsEmitterLightShown(emitter));
 }
 
-/** The draw paths of the game's shaders: an emitter with custom shader parameters binds them. */
+/**
+ * Render-state callback of custom shaders 2 to 7: binds the shader of an emitter that has parameters for it.
+ */
 static bool OnDrawPathRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
     bool hasShader = arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam != nullptr;
     if (hasShader) {
@@ -1248,8 +1257,8 @@ inline float32x4_t LoadFloat3(const nn::util::Float3& value) {
 }
 
 /**
- * The draw of a custom shader 8 emitter: moves its particles by the emitter's work buffer (EmitterWork),
- * which it hands to the shader as custom uniform block 1.
+ * Render-state callback of custom shader 8: scrolls the values of the emitter's work buffer (EmitterWork) by
+ * how far the camera moved and hands them to the shader as custom uniform block 1.
  */
 static bool OnCustomShaderRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
     if (arg.pEmitter->m_pEmitterRes->m_pCustomShaderParam == nullptr) {
@@ -1274,20 +1283,20 @@ static bool OnCustomShaderRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
         for (s32 i = 0; i < 6; i++) {
             work->m_Offset[i] += param[i] * dist;
         }
-        f32 scale = param[6];
+        f32 rate = param[6];
         for (s32 i = 0; i < 6; i++) {
-            work->m_Wrap[i] += scale * (work->m_Offset[i] - work->m_Wrap[i]);
+            work->m_Followed[i] += rate * (work->m_Offset[i] - work->m_Followed[i]);
         }
         for (s32 i = 0; i < 6; i++) {
-            f32 wrap = work->m_Wrap[i];
+            f32 followed = work->m_Followed[i];
             f32 offset = work->m_Offset[i];
-            work->m_Wrap[i] = wrap - std::floor(wrap);
+            work->m_Followed[i] = followed - std::floor(followed);
             work->m_Offset[i] = offset - std::floor(offset);
-            if (wrap >= offset) {
-                if (work->m_Wrap[i] < work->m_Offset[i]) {
-                    work->m_Wrap[i] += 1.0f;
+            if (followed >= offset) {
+                if (work->m_Followed[i] < work->m_Offset[i]) {
+                    work->m_Followed[i] += 1.0f;
                 }
-            } else if (work->m_Wrap[i] >= work->m_Offset[i]) {
+            } else if (work->m_Followed[i] >= work->m_Offset[i]) {
                 work->m_Offset[i] += 1.0f;
             }
         }
@@ -1300,10 +1309,7 @@ static bool OnCustomShaderRenderStateSet(nn::vfx::RenderStateSetArg& arg) {
     return true;
 }
 
-/**
- * Registers the callbacks of the custom shaders with the vfx system: the draw paths (custom shaders 2 to 7)
- * and the custom field (custom shader 8).
- */
+/** Registers the render-state callbacks of custom shaders 2 to 8 with the vfx system. */
 void SetUpDrawPathCallbacks(nn::vfx::System& system) {
     nn::vfx::CallbackSet callbacks;
     callbacks.m_RenderStateSetOrCustomField = reinterpret_cast<void*>(OnDrawPathRenderStateSet);
@@ -1318,8 +1324,8 @@ void SetUpDrawPathCallbacks(nn::vfx::System& system) {
 }
 
 /**
- * Registers the callbacks that make lights: one for each emitter (custom actions 1, a point light, and 2, a
- * spot light) or one for each particle (3 and 4).
+ * Registers the callbacks that make lights: custom actions 1 and 2 make a point or a spot light for each
+ * emitter, 4 and 5 for each particle. Custom action 3 makes none.
  */
 void SetUpLightCallbacks(nn::vfx::System& system) {
     nn::vfx::CallbackSet callbacks;
@@ -1446,7 +1452,7 @@ __attribute__((noinline)) ModelEmitter::ModelEmitter(u32 category, gfx::SceneObj
         }
         gfx::ModelAnimSet* set = m_Model->m_AnimSet.get();
         if (!playedFirst) {
-            // Kept (possibly original): the pragma unrolls the loop.
+            // The pragma, which may be in the original, unrolls the loop.
 #pragma clang loop unroll(full)
             for (s32 channel = 0; channel < 16; channel++) {
                 if (set->m_Anims[channel] != nullptr) {

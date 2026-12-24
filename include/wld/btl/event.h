@@ -1,8 +1,7 @@
 #pragma once
 
-// Tests of the scripts the battle runs, shared by its units.
-// FAKE: they are defined out of line (src/wld/btl/event.cpp), so that they are inlined only when the
-// program is linked.
+// Small helpers of the battle: its audience, the frame's time and the scripts it runs.
+// FAKE: defined out of line (src/wld/btl/event.cpp), so that the compiler inlines them late.
 
 #include "as/handle.h"
 
@@ -16,7 +15,7 @@ AudienceMember* GetAudienceMember(s32 no);
 bool IsAudienceSeated(s32 no);
 
 /** The field clock's step this frame (PouchData::fieldTimeStep). */
-// FAKE: out of line so that it is inlined at link time only; the original has no copy of its own.
+// FAKE: out of line, so that the compiler inlines it late.
 f32 GetFieldTimeStep();
 
 namespace unit {

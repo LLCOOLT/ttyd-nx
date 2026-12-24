@@ -11,6 +11,7 @@ namespace snd {
 // Where a disabled listener is.
 static const f32 DISABLED_HEIGHT = -100000.0f;
 
+/** A listener called `name` that has not been placed yet. */
 // FAKE: m_Surround is copied from a temporary, which only keeps its clears apart from those before it.
 Listener::Listener(Manager* owner, const char* name, s32 index, s32 type)
     : Obj(owner, name), m_Node(), m_Target(nullptr),
@@ -26,21 +27,23 @@ Listener::Listener(Manager* owner, const char* name, s32 index, s32 type)
     m_Surround.interiorSize = 50.0f;
     m_Surround.maxVolumeDistance = 10.0f;
     m_Surround.unitDistance = 5.0f;
-    m_Surround.fadeTime = 320.0f;
+    m_Surround.sonicVelocity = 320.0f;
     m_Surround.depthScale = 1.0f;
     m_Surround.heightScale = 1.0f;
 }
 
+/** Gives the back end's listener back. */
 Listener::~Listener() {
     target::g_Target->DestroySound3DListener(m_Target);
     m_Target = nullptr;
 }
 
-/** Gives it back to the manager; nothing to do each frame. */
+/** Gives the listener back to the manager. */
 void Listener::Release() {
     m_Owner->ReleaseListener(this);
 }
 
+/** Has no work here; the manager calls UpdateParam. */
 void Listener::Update() {}
 
 /** Moves the parameters on by `frames`, or takes those of the listener it follows. */
@@ -71,35 +74,39 @@ void Listener::Apply() {
         m_Target->SetMaxVolumeDistance(m_Surround.maxVolumeDistance);
         m_Target->SetUnitDistance(m_Surround.unitDistance);
         target::Sound3DListener* target = m_Target;
-        f32 time = m_Surround.fadeTime;
-        target->SetSonicVelocity(time / (1000.0f / g_Proxy->GetFrameMilliSeconds()));
+        f32 velocity = m_Surround.sonicVelocity;
+        target->SetSonicVelocity(velocity / (1000.0f / g_Proxy->GetFrameMilliSeconds()));
         m_Target->SetMaxBiquadFilterValue(m_Surround.maxBiquadFilterValue);
     }
     m_Target->UpdateMatrix(this);
 }
 
-/** The back end's distances and the surround scales. */
+/** The distance within which sounds do not fade, as the back end has it. */
 f32 Listener::GetInteriorSize() const {
     return m_Target->GetInteriorSize();
 }
 
+/** The distance over which sounds fall by one step, as the back end has it. */
 f32 Listener::GetUnitDistance() const {
     return m_Target->GetUnitDistance();
 }
 
+/** How much distances in depth count. */
 f32 Listener::GetDepthScale() const {
     return m_Surround.depthScale;
 }
 
+/** How much distances in height count. */
 f32 Listener::GetHeightScale() const {
     return m_Surround.heightScale;
 }
 
-/** Hears again, or stops hearing. */
+/** Lets the listener hear again. */
 void Listener::Enable() {
     m_Disabled = false;
 }
 
+/** Switches the listener off. */
 void Listener::Disable() {
     m_Disabled = true;
 }
@@ -117,6 +124,7 @@ void Listener::GetPos(f32& x, f32& y, f32& z) const {
     z = m_Pos.z;
 }
 
+/** The position; a disabled listener is far below everything. */
 fnd::Vec3 Listener::GetPos() const {
     if (m_Disabled) {
         return fnd::Vec3(0.0f, DISABLED_HEIGHT, 0.0f);
@@ -124,6 +132,7 @@ fnd::Vec3 Listener::GetPos() const {
     return m_Pos;
 }
 
+/** Puts the listener at a place, unless its position is locked. */
 void Listener::SetPos(f32 x, f32 y, f32 z) {
     if (m_PosLocked) {
         return;
@@ -134,6 +143,7 @@ void Listener::SetPos(f32 x, f32 y, f32 z) {
     m_Interpolate = false;
 }
 
+/** Puts the listener at a place, unless its position is locked. */
 void Listener::SetPos(const fnd::Vec3& pos) {
     if (m_PosLocked) {
         return;
@@ -150,12 +160,13 @@ void Listener::SetFront(f32 x, f32 y, f32 z) {
     m_Angle = fnd::Angle(0.0f, 0.0f, x, z);
 }
 
-/** Sets the surround data, or the surround data called `name`. */
+/** Sets how sounds fade with the distance. */
 void Listener::SetSurround(const data::SurroundData* data) {
     m_Surround = *data;
     m_SurroundChanged = true;
 }
 
+/** Sets how sounds fade with the distance, by the name of the settings in the sound data. */
 void Listener::SetSurround(const char* name) {
     m_Surround = *data::GetSurroundData(name);
     m_SurroundChanged = true;

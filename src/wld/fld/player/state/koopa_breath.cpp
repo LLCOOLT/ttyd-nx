@@ -58,7 +58,6 @@ static inline void SetEffectScale(eft::Effect* effect, const math::Vec3& scale) 
 }
 
 /** The part of the player's hit shape called `name`. */
-/** The hit shape part called `name`. */
 static inline collision::hit::ShapeObj* FindPart(Player* player, std::string_view name) {
     return player->m_HitShape->FindShape(name);
 }
@@ -76,9 +75,7 @@ void EnableBreathHit(Player* player, bool enable) {
 }
 
 /**
- * Bowser stands in the 2D stages' water ("BB_Water"), looked for `scale` of his height above
- * his feet. The height is taken before the point is built and the scale read inside it: the
- * multiply then keeps the height as its first operand.
+ * Whether Bowser stands in the 2D stages' water ("BB_Water"), looked for `scale` of his height above his feet.
  */
 bool IsInWater(Player* player, f32 scale) {
     PlayerStyle* style = player->m_Style.get();
@@ -106,12 +103,12 @@ void KoopaBreath::enter(Player* player) {
     player->m_Direction.m_CorrectAngle = 0.0f;
     player->m_MoveSpeed = 0.0f;
     player->m_SystemCtrl->moveVec = math::Vec3::Zero();
-    m_Step = -1;
+    m_Step = KOOPA_BREATH_STEP_BEGIN;
 }
 
 /**
- * The breath's steps: -1 and 0 the stance, 1 its start, 2 the fire while B is held, 3 its end; then the stay
- * (or the water's fall).
+ * Bowser takes his stance, breathes fire while B is held and stops when it is let go; then he stands, or sinks on
+ * in the water.
  */
 void KoopaBreath::update(Player* player) {
     if (player->m_StatusFlags & (chr::STATUS_JUMP | chr::STATUS_FALL)) {
@@ -129,26 +126,26 @@ void KoopaBreath::update(Player* player) {
         }
     }
     switch (m_Step) {
-    case -1:
+    case KOOPA_BREATH_STEP_BEGIN:
         player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く構え" : "泳ぎブレス1(構え)", 0, 0.0f,
                             false, false);
-        m_Step = 0;
+        m_Step = KOOPA_BREATH_STEP_READY;
         // fall through
-    case 0:
+    case KOOPA_BREATH_STEP_READY:
         if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
             break;
         }
         if (IsAnimePlaying(player)) {
             return;
         }
-        m_Step = 1;
+        m_Step = KOOPA_BREATH_STEP_START;
         if ((player->m_StatusFlags & chr::STATUS_GROUND)) {
             player->changeAnime("炎を吐く開始", 0, 0.0f, false, false);
         } else {
             player->changeAnime("泳ぎブレス1(発射)", 0, 0.0f, false, false);
         }
         return;
-    case 1: {
+    case KOOPA_BREATH_STEP_START: {
         if (!(hid::g_Manager->m_PadHold & hid::PAD_B)) {
             break;
         }
@@ -156,7 +153,7 @@ void KoopaBreath::update(Player* player) {
             return;
         }
         m_Time = 0.0f;
-        m_Step = 2;
+        m_Step = KOOPA_BREATH_STEP_FIRE;
         EnableBreathHit(player, true);
         math::Vec3 pos = math::Vec3::Zero();
         gfx::models::DefaultObj* obj = player->m_ModelLoads.m_Model->m_Objs.empty() ? nullptr : player->m_ModelLoads.m_Model->m_Objs[player->m_ModelLoads.m_Model->m_CurrentObj]->obj;
@@ -217,8 +214,8 @@ void KoopaBreath::update(Player* player) {
         return;
         return;
     }
-    case 2:
-        m_Time += (f32)(nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks)
+    case KOOPA_BREATH_STEP_FIRE:
+        m_Time += (f32)(nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_DeltaTicks)
                             .m_NanoSeconds /
                         1000000);
         player->changeAnime((player->m_StatusFlags & chr::STATUS_GROUND) ? "炎を吐く静止" : "泳ぎブレス1(ループ)", 0, 0.0f,
@@ -226,7 +223,7 @@ void KoopaBreath::update(Player* player) {
         if (hid::g_Manager->m_PadHold & hid::PAD_B) {
             return;
         }
-        m_Step = 3;
+        m_Step = KOOPA_BREATH_STEP_END;
         if ((player->m_StatusFlags & chr::STATUS_GROUND)) {
             player->changeAnime("炎を吐く終了", 0, 0.0f, false, false);
         } else {
@@ -242,7 +239,7 @@ void KoopaBreath::update(Player* player) {
         }
         m_Se = snd::Handle();
         return;
-    case 3:
+    case KOOPA_BREATH_STEP_END:
         if (IsAnimePlaying(player)) {
             return;
         }
@@ -292,15 +289,15 @@ void KoopaBreath::postCollision(Player* player) {
     player->m_Flags->action &= ~ACTION_JUMP;
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL |
                                                        chr::STATUS_AIRBORNE)) | chr::STATUS_GROUND;
-    player->updateDispModel(false);
+    player->playLanding(false);
     switch (player->getKoopa2DLevel()) {
-    case 0:
+    case KOOPA_BREATH_STEP_READY:
         player->playSE("SE_KPA_Landing_Small_Water", 1.0f, 0.0f);
         break;
-    case 1:
+    case KOOPA_BREATH_STEP_START:
         player->playSE("SE_KPA_Landing_Water", 1.0f, 0.0f);
         break;
-    case 2: {
+    case KOOPA_BREATH_STEP_FIRE: {
         player->playSE("SE_KPA_Landing_Large1_Water", 1.0f, 0.0f);
         gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
@@ -310,7 +307,7 @@ void KoopaBreath::postCollision(Player* player) {
         shake.m_Frames = 6.0f;
         break;
     }
-    case 3: {
+    case KOOPA_BREATH_STEP_END: {
         player->playSE("SE_KPA_Landing_Large2_Water", 1.0f, 0.0f);
         gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
         shake.m_Type = gfx::cam::Shake::TYPE_DEFAULT;
@@ -330,7 +327,7 @@ void KoopaBreath::postCollision(Player* player) {
  * Bowser swims in a 2D stage).
  */
 void KoopaBreath::reset(Player* player) {
-    m_Step = -1;
+    m_Step = KOOPA_BREATH_STEP_BEGIN;
     EnableBreathHit(player, false);
     if (m_Effect.isValid()) {
         eft::g_Manager->fadeEffect(m_Effect.m_Effect);
@@ -353,7 +350,7 @@ void KoopaBreath::reset(Player* player) {
     player->changeAnime(anime, 0, 0.0f, false, false);
 }
 
-KoopaBreath::KoopaBreath(const char* name, s32 id) : State(name, id) {}
+KoopaBreath::KoopaBreath(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

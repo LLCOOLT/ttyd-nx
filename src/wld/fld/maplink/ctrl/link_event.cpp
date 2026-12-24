@@ -1,4 +1,5 @@
-// What the links of the event links (イベント): nothing, their cases come from the map's script do (wld::fld::maplink::ctrl::LinkEvent).
+// The event links (イベント) of the class wld::fld::maplink::ctrl::LinkEvent. They set nothing up: their cases come from
+// the map's script.
 
 #include "wld/fld/maplink/ctrl/link_event.h"
 

@@ -7,7 +7,7 @@
 // `MatrixRowMajor4x3f::ConstantIdentity`, ... and the game imports them. The SDK's operations are
 // inline, so they survive only inside the game's code; the helpers in `neon` are rebuilt from
 // those inlined copies (math::Vec3, math::Vec4, math::Mtx43, ...) and their names are ours (see
-// NAME_PROVENANCE.md).
+// docs/NAME_PROVENANCE.md).
 //
 // Every helper takes and returns vectors by value: callers load their operands before the
 // operation starts, which shows in the order of the loads.
@@ -188,8 +188,6 @@ inline float32x4_t VectorNormalize(float* pOutLengthSquared, float32x4_t v) {
     float32x4_t rsqrt = vrsqrteq_f32(lengthSquared);
     rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(rsqrt, lengthSquared)));
     rsqrt = vmulq_f32(rsqrt, vrsqrtsq_f32(rsqrt, vmulq_f32(lengthSquared, rsqrt)));
-    // The product comes before the zero test (main schedules the fcmeq after it: hammer_hit's initialiser,
-    // mri::puniModeEnter).
     float32x4_t scaled = vmulq_f32(v, rsqrt);
     uint32x4_t isZero = vceqq_f32(lengthSquared, vdupq_n_f32(0.0f));
     *pOutLengthSquared = vget_lane_f32(dot, 0);
@@ -219,10 +217,7 @@ inline float32x4_t VectorMaskW(float32x4_t v) {
     return vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(v), mask));
 }
 
-/**
- * Lanes x, y and z of `v` with w 0, rebuilt from the two halves (`ext; mov v.s[1], wzr;
- * mov v.d[1]`): how a 3-vector is loaded from four floats in element::Manager::add.
- */
+/** `v` with w set to 0, put together from its two halves, as element::Manager::add does. */
 inline float32x4_t VectorClearW(float32x4_t v) {
     float32x2_t z0 = vset_lane_f32(0.0f, vget_high_f32(v), 1);
     return vcombine_f32(vget_low_f32(v), z0);
@@ -450,7 +445,7 @@ inline float32x4x4_t MatrixTranspose4x4(const float32x4x4_t& m) {
     return vld4q_f32(reinterpret_cast<const float*>(m.val));
 }
 
-/** Transposes a 4x4 matrix in registers using two rounds of vzipq_f32. */
+/** Transposes a 4x4 matrix. */
 inline void MatrixTranspose4x4(float32x4x4_t* pOut, const float32x4x4_t& m) {
     float32x4x2_t xz = vzipq_f32(m.val[0], m.val[2]);
     float32x4x2_t yw = vzipq_f32(m.val[1], m.val[3]);
@@ -488,8 +483,8 @@ inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t r1_zxyw = VectorSwizzle(m.val[1], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t r2_yzxw = VectorSwizzle(m.val[2], detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
-    // FAKE: __builtin_annotation: rank r0 after r1_zxyw and r2_yzxw after (r1_zxyw * r0) so
-    // Reassociate keeps (r1_zxyw * r0) * r2_yzxw without INLINEASM scheduling effects.
+    // FAKE: the annotations hide the first row and r2_yzxw from the optimiser, so that the product p1 below is
+    // multiplied in the order in which it is written.
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {
         __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
@@ -521,7 +516,6 @@ inline float32x4x4_t MatrixInverse4x3(float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t t2_yzxw = VectorSwizzle(t.val[2], detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t t1_zxyw = VectorSwizzle(t.val[1], detail::SwizzleZX, detail::SwizzleYW);
     float32x4_t t0_zxyw = VectorSwizzle(t.val[0], detail::SwizzleZX, detail::SwizzleYW);
-    // c0 before the last swizzle: register allocation order of the masks (Mtx43::InverseTranspose).
     float32x4_t c0 = vfmsq_f32(vmulq_f32(t1_yzxw, t2_zxyw), t2_yzxw, t1_zxyw);
     float32x4_t t0_yzxw = VectorSwizzle(t.val[0], detail::SwizzleYZ, detail::SwizzleXW);
     float32x4_t c1 = vfmsq_f32(vmulq_f32(t2_yzxw, t0_zxyw), t0_yzxw, t2_zxyw);
@@ -559,7 +553,6 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
     float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
 
-    // The swizzles are table lookups (tbl), as in the game.
     const uint8x8_t SwizzleYX = {4, 5, 6, 7, 0, 1, 2, 3};
     const uint8x8_t SwizzleXX = {0, 1, 2, 3, 0, 1, 2, 3};
     const uint8x8_t SwizzleZZ = {8, 9, 10, 11, 8, 9, 10, 11};
@@ -568,10 +561,8 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     auto shuf2211 = [&](float32x4_t v) { return VectorSwizzle(v, SwizzleZZ, detail::SwizzleYY); };
     auto shuf3332 = [&](float32x4_t v) { return VectorSwizzle(v, detail::SwizzleWW, SwizzleWZ); };
 
-    // Columns 0 to 3 in order (c3's 2211 before its 1000): the tbl lookups are calls to Reassociate,
-    // which ranks them by position, so this order gives every product the game's operand order and
-    // leaves rcp*cof0, rcp*cof1 but cof2*rcp, cof3*rcp. cof0 and cof1 follow the p23 products, before
-    // the p01 ones (the game's schedule; UnprojectCorners, Viewproj::calcWorldPos).
+    // The elements of each column in the orders that the cofactors need. The order of these lines and of the products
+    // below changes nothing in the result, but the original's code depends on it.
     float32x4_t c0_1000 = shuf1000(c0);
     float32x4_t c0_2211 = shuf2211(c0);
     float32x4_t c0_3332 = shuf3332(c0);
@@ -598,7 +589,6 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     float32x4_t p01_2 = vsubq_f32(vmulq_f32(c0_1000, c1_3332), vmulq_f32(c1_1000, c0_3332));
     float32x4_t p01_3 = vsubq_f32(vmulq_f32(c0_1000, c1_2211), vmulq_f32(c1_1000, c0_2211));
 
-
     float32x4_t cof2 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c3_1000, p01_1), c3_2211, p01_2), c3_3332, p01_3), sign0);
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
@@ -623,10 +613,7 @@ inline float32x4x4_t MatrixInverse4x4(float* pOutDeterminant, const float32x4x4_
     return inv;
 }
 
-/**
- * (x, y, z, 0) built lane by lane into a zero vector (`movi v.2d, #0; mov v.s[0..2]`), as the
- * game's light code makes its directions and colours.
- */
+/** The vector (x, y, z, 0), put together one part at a time, as the lights do for their directions and colours. */
 inline float32x4_t VectorSetLanes(float x, float y, float z) {
     float32x4_t v = vdupq_n_f32(0.0f);
     v = vsetq_lane_f32(x, v, 0);

@@ -12,19 +12,26 @@ namespace font {
 /** A font file of the manager; font::BitmapFontFile and font::ScalableFontFile derive from it. */
 class FontFile : public fs::File {
 public:
+    /** The file `name`, read into `memory`. */
     FontFile(fs::Manager* manager, const char* name, nn::MemoryResource* memory) : fs::File(manager, name, memory) {}
 
     /** Sets the baseline of the font. */
     virtual void setBaselinePos(s32 value);
+    /** The font in the file. */
     virtual nn::font::Font* getFont();
-    /** Passes its arguments on to the font. */
-    virtual void getGlyph(s32 code, void* glyph, void* info);
+    /**
+     * Limits a bitmap font to `count` ranges of characters, from `first[i]` to `last[i]`; a scalable font
+     * ignores it.
+     */
+    virtual void setCodeRange(s32 count, void* first, void* last);
     /** Prepares the characters of `text` (`length` -1: all of it); a bitmap font does nothing. */
     virtual void registerText(const char* text, s32 length);
 };
 
+/** The font files of a language; an entry without a name has no file. */
 const s32 FONT_FILE_COUNT = 41;
 
+/** Loads the font files of the game's language and pairs them into the fonts the messages and menus use. */
 class Manager {
 public:
     /** Has every font file prepare the characters of `text`. */
@@ -59,9 +66,9 @@ public:
     // font with file 1, 3 to 7 the style fonts of the CJK languages, 8 to 12 their outlines.
     nn::font::PairFont m_Fonts[PAIR_FONT_COUNT - 1];
     bool m_IsReady;       // 0x350: the pair fonts are set up
-    bool m_IsExtraReady;  // 0x351
+    bool m_IsExtraReady;  // 0x351: the extra file's font is set up
     s32 m_ExtraMode;      // 0x354: -1; 0 pairs the extra file into pair font 1
-    FontFile* m_ExtraFile;  // 0x358
+    FontFile* m_ExtraFile;  // 0x358: a font file that a map asked for, or null
 };
 static_assert(sizeof(Manager) == 0x360, "Manager layout");
 static_assert(offsetof(Manager, m_ExtraFile) == 0x358, "Manager layout");
@@ -69,10 +76,13 @@ static_assert(offsetof(Manager, m_ExtraFile) == 0x358, "Manager layout");
 /** The manager. */
 extern Manager* g_Manager;
 
-/** One font file the manager loads: its name under contents:/font and a parameter for it. */
+/**
+ * One font file the manager loads: its name under contents:/font (null for none) and the baseline of a bitmap
+ * font.
+ */
 struct FontFileEntry {
     const char* name;
-    s32 param;
+    s32 baselinePos;  // 0: the font's own
 };
 
 /** The font files of one language (FONT_FILE_COUNT entries). */
@@ -83,7 +93,7 @@ struct LanguageFonts {
 const s32 LANGUAGE_FONTS_COUNT = 17;
 
 /** The font files of each language; languages that share a script share files. */
-// Kept (possibly original): hidden visibility, here and below, decides how the other files reach it.
+// Hidden visibility decides how the other files reach it; the original may have had it too.
 extern __attribute__((visibility("hidden"))) const LanguageFonts g_LanguageFonts[LANGUAGE_FONTS_COUNT];
 
 /** The fonts of `language`, or of the first entry for a language the table does not have. */

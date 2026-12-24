@@ -1,4 +1,4 @@
-// The base of the maps as characters: wld::map::MapBase (0x710054387c-0x7100544930).
+// The base of the maps as characters: wld::map::MapBase.
 
 #include "wld/map/map_base.h"
 
@@ -44,48 +44,40 @@ inline RoadCamera::~RoadCamera() {
     m_Loaded = false;
 }
 
-// 0x710054387c
-// 0x7100543920 (the deleting destructor)
 MapBase::~MapBase() {
     delete m_RoadCamera;
 }
 
-// 0x71005439e4
-void MapBase::updateVisibility() {
+void MapBase::update() {
     if (m_UpdateEnabled) {
-        Chr::updateVisibility();
+        Chr::update();
     }
 }
 
-// 0x71005439f4
 void MapBase::updateBefore() {
     if (m_UpdateEnabled) {
         Chr::updateBefore();
     }
 }
 
-// 0x7100543a04
-void MapBase::updateChildren() {
+void MapBase::updateModel() {
     if (m_UpdateEnabled) {
-        Chr::updateChildren();
+        Chr::updateModel();
     }
 }
 
-// 0x7100543a14
 void MapBase::updateMove() {
     if (m_UpdateEnabled) {
         Chr::updateMove();
     }
 }
 
-// 0x7100543a24
 void MapBase::updateHit() {
     if (m_UpdateEnabled) {
         Chr::updateHit();
     }
 }
 
-// 0x7100543a34
 void MapBase::load(const char* name, const char* dir, const char* model, const char* variant, const char* extra) {
     char path[0x100];
     std::strcpy(m_Name, name);
@@ -137,7 +129,6 @@ void MapBase::load(const char* name, const char* dir, const char* model, const c
     m_UpdateEnabled = true;
 }
 
-// 0x71005444a8
 void MapBase::loadBattle(const char* name, const char* dir, const char* model, const char* variant) {
     std::strcpy(m_Name, name);
     m_ModelLoads.request(dir, model, false, false, variant, nullptr);
@@ -147,8 +138,7 @@ void MapBase::loadBattle(const char* name, const char* dir, const char* model, c
     std::sprintf(path, "contents:/%s/%s.ctb", dir, model);
     m_CtbFile = fs::g_Manager->open<fs::File>(path, &fs::g_Memory);
     RoadCamera* camera = m_RoadCamera;
-    // FAKE: empty asm: `dir` is a local range of exactly 2 x 32 instructions, so greedy allocates `variant`
-    // before it; one more use makes it global and it takes the register before `variant`.
+    // FAKE: an empty asm that uses `dir` once more; it only sets where `dir` and `variant` are kept.
     FAKE_USE_VOLATILE(dir);
     std::sprintf(path, "contents:/%s/%s.cam", dir, model);
     camera->m_File = fs::g_Manager->openNow<fs::ElfFile>(path, &fs::g_Memory);
@@ -158,7 +148,6 @@ void MapBase::loadBattle(const char* name, const char* dir, const char* model, c
     m_Direction.setPeraType(0);
 }
 
-// 0x7100544628
 bool MapBase::updateLoad() {
     if (m_StateReady) {
         return true;
@@ -202,8 +191,7 @@ bool MapBase::updateLoad() {
     return true;
 }
 
-// 0x7100544898
-void* MapBase::getDefaultParam() {
+void* MapBase::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 

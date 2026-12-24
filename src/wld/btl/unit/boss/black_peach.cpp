@@ -1,7 +1,7 @@
 // The battle unit data file boss/black_peach (the Shadow Queen, first in Princess Peach's body): fixed data for the
 // battle data module, and her swarm of small hands. Each hand is one pose of the large crowd (wld::fld::nannpc).
-// The natives that move the swarm work over several frames: each returns 1 at its end and 0 before, and keeps its
-// state in QueenHandWork::state.
+// The script functions that move the swarm work over several frames: each returns 1 at its end and 0 before, and
+// keeps its state in QueenHandWork::state.
 
 #include <algorithm>
 #include <cmath>
@@ -63,7 +63,7 @@ struct QueenHand {
     f32 jumpY;             // 0x34
 };
 
-// QueenHandWork::state, while a native runs. RiseStep, SinkStep and most others end after the first move.
+// QueenHandWork::state, while a script function runs. RiseStep, SinkStep and most others end after the first move.
 const s32 QUEEN_HAND_STATE_START = 0;
 const s32 QUEEN_HAND_STATE_MOVE = 1;
 const s32 QUEEN_HAND_STATE_MOVED = 2;
@@ -89,8 +89,8 @@ struct QueenHandWork {
     u8 pad_9b4[0x9b8 - 0x9b4];
 };
 
-// The swarm.
-// Kept (possibly original): not static but hidden: the original reads it again after other stores, and script natives
+/** The swarm. */
+// Kept (possibly original): not static but hidden: the original reads it again after other stores, and script functions
 // reach it directly.
 __attribute__((visibility("hidden"))) QueenHandWork* s_QueenHand;
 
@@ -108,7 +108,7 @@ static inline f32 GetTimeStep() { return pouch::g_PouchData->fieldTimeStep; }
  * `dx` * column, `z0` + `dz` * row), each a little lower, faster, turned and smaller than the
  * others.
  */
-// FAKE: always_inline, so that every native has its own copy, as in the original.
+// FAKE: always_inline, so that every script function has its own copy, as in the original.
 __attribute__((always_inline)) static inline void ScatterHands(f32 dx, f32 x0, f32 dz, f32 z0) {
     if (s_QueenHand->num <= 0) {
         return;
@@ -157,7 +157,7 @@ static inline void HideHands(QueenHandWork* work) {
  * A step that raises the swarm out of the floor from `from` to `to`, scattered as ScatterHands
  * says.
  */
-// FAKE: always_inline, so that every native has its own copy, as in the original.
+// FAKE: always_inline, so that every script function has its own copy, as in the original.
 __attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 from, f32 to, f32 dx, f32 x0,
                                                           f32 dz, f32 z0) {
     QueenHandWork* work = s_QueenHand;
@@ -188,7 +188,7 @@ __attribute__((always_inline)) static inline s32 RiseStep(bool isFirstCall, f32 
 }
 
 /** A step that sinks the swarm from `from` to `to` and then hides it. */
-// FAKE: always_inline, so that every native has its own copy, as in the original.
+// FAKE: always_inline, so that every script function has its own copy, as in the original.
 __attribute__((always_inline)) static inline s32 SinkStep(bool isFirstCall, f32 from, f32 to) {
     QueenHandWork* work = s_QueenHand;
     s32 state;
@@ -417,8 +417,8 @@ void QueenHandSmallSetOffset(f32 x, f32 y, f32 z) {
 s32 QueenHpDrain1Evt(bool isFirstCall) { return SinkStep(isFirstCall, 0.0f, -80.0f); }
 
 /**
- * During the HP drain: the hands rise on the right, up to a little below the floor. `count`, the native's own counter,
- * is cleared on the first call and raised when they start.
+ * During the HP drain: the hands rise on the right, up to a little below the floor. `count`, the script function's
+ * own counter, is cleared on the first call and raised when they start.
  */
 s32 QueenHpDrain2Evt(bool isFirstCall, s32* count) {
     if (isFirstCall) {

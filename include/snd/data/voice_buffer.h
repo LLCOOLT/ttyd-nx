@@ -19,17 +19,20 @@ class VoiceBuffer {
 public:
     /** The indices of m_Options: switches read as "on" when above 0. */
     enum Option {
+        // The number of the effect send (Voice::m_Switches, from 1; 0: none) that is fixed or turned on.
+        OPTION_FIXED_SEND = 0,
+        OPTION_SEND_ON = 1,
         // Keeps the position it started at instead of following its actor.
         OPTION_FIXED_POSITION = 2,
         // Waits until the stream data is cached before it starts.
         OPTION_STREAM_CACHE = 3,
-        // Plays on the listener's output line.
-        OPTION_OUTPUT_LINE = 4,
-        // Sends its frames to the back end's user callback.
+        // Is a stream that the console's Opus decoder decodes.
+        OPTION_HARDWARE_OPUS = 4,
+        // Is a stream that asks StartInfoNX_GetUserParamCallback for a number when it starts.
         OPTION_USER_CALLBACK = 5,
         // Stops once the listener is out of its range.
         OPTION_AUTO_STOP = 6,
-        // Takes half of its parent's volume.
+        // Plays at half its volume; a voice whose parent has the option too is not halved twice.
         OPTION_HALF_PARENT_VOLUME = 7,
         // Starts without telling the manager's play list.
         OPTION_NO_PLAY_LIST = 8,
@@ -37,8 +40,8 @@ public:
         OPTION_FRONT_BYPASS = 9,
         // Ignores the manager's master send to effect A.
         OPTION_NO_MASTER_AUX_A = 10,
-        // Moves its pitch by the listener's velocity.
-        OPTION_DOPPLER = 11,
+        // Other sounds follow it, as the sound signal named like the voice says (SoundSignal::SetVoiceAnime).
+        OPTION_SOUND_SIGNAL = 11,
         // Gets quieter while someone talks, in cutscenes and in houses.
         OPTION_LOWERED_IN_TALK = 12,
         // Plays on when the field is left.
@@ -52,10 +55,13 @@ public:
         OPTION_COUNT = 20,
     };
 
+    /** The kind of filter that is the high-pass filter of a slot too (m_BiquadType). */
+    static const s32 BIQUAD_TYPE_HPF = 2;
+
     /** How a voice changes its event flag (m_EventFlagMode). */
     enum EventFlagMode {
         EVENT_FLAG_SET,
-        // Sequence voices undo these two when they end.
+        // The voice undoes these two when it ends.
         EVENT_FLAG_ADD,
         EVENT_FLAG_SUBTRACT,
     };
@@ -82,7 +88,7 @@ public:
     char m_SubSlotName[0x40];  // 0x0c8
     char m_SubSlot2Name[0x40];  // 0x108
     // The back end's item the start info names, and the label of its sound.
-    char m_ItemName[0x40];    // 0x148
+    char m_PlayerName[0x40];    // 0x148
     char m_SoundLabel[0x40];  // 0x188
     u32 m_SoundHash;          // 0x1c8
     // Whether a parallel sequence plays the element again when it ends.
@@ -92,8 +98,8 @@ public:
     s32 m_NoSound;  // 0x1d0
     s32 m_Loop;  // 0x1d4
     f32 m_Volume = 1.0f;  // 0x1d8
-    // The volume for the output modes 1 and 2 (TV and handheld; IProxy::GetOutputMode) and the
-    // three output scales the back end reads.
+    // The volume in the field and in battles (PlayMode), and that on the television, in handheld mode and through
+    // headphones.
     f32 m_ModeVolume[2] = {1.0f, 1.0f};  // 0x1dc
     f32 m_OutputVolume[3] = {1.0f, 1.0f, 1.0f};  // 0x1e4
     // The volume the position falls to (1: no falling off).
@@ -153,6 +159,7 @@ public:
     f32 m_PitchSwing[4] = {};    // 0x2cc
     f32 m_SpanSwing[4] = {};     // 0x2dc
     f32 m_Lpf = 0.0f;         // 0x2ec
+    // The kind of its filter (0: none); the back end hands it on to the toolkit (GetBiquadFilterType).
     s32 m_BiquadType = 0;     // 0x2f0
     f32 m_Biquad = 0.0f;      // 0x2f4
     f32 m_OutputScale = 1.0f; // 0x2f8
@@ -163,7 +170,7 @@ public:
     f32 m_SubMixSendB = 0.0f; // 0x30c
     // The 3D parameters Sound3DActorNX::StartSound hands the toolkit: which of volume, pan, span,
     // filter and priority the distance controls, the decay curve (1: logarithmic, else linear),
-    // the decay ratios of the two output modes, the doppler factor and extra control flags
+    // the decay ratios in the field and in battles, the doppler factor and extra control flags
     // (from bit 8 up; negative: none).
     s32 m_3DVolume = 1;  // 0x310
     s32 m_3DPan = 1;     // 0x314

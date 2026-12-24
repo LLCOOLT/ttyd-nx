@@ -72,7 +72,7 @@ struct Category {
 
     bool m_IsSuspended;  // 0x00
     u8 pad_01[0x8 - 0x1];
-    // The draw objects its effects are drawn with, one per EffectData::DrawType.
+    // The scenes its effects are drawn in (gfx::SceneObj), one per EffectData::DrawType.
     void* m_DrawObjs[3];  // 0x08
     EffectList m_Effects;    // 0x20
     EmitterList m_Emitters;  // 0x30
@@ -80,20 +80,24 @@ struct Category {
 static_assert(sizeof(Category) == 0x40, "Category layout");
 static_assert(offsetof(Category, m_Emitters) == 0x30, "Category layout");
 
+/**
+ * Runs the effects of the game: starts them by their label, steps them once a frame and draws them.
+ */
 class Manager {
 public:
     /**
-     * Starts the effect `label`, or at `pos`, rotated by `rot`; an empty handle when every effect is in use.
+     * Starts the effect `label` at the origin, or at `pos`, turned by `rot` (degrees) and scaled by `scale`;
+     * without a sound signal with `noSound`. An empty handle when every effect is in use.
      */
     Handle entry(const char* label);
     Handle entry(const char* label, const nn::util::Vector3fType& pos,
-                 const nn::util::Vector3fType& rot, f32 scale, bool flag);
+                 const nn::util::Vector3fType& rot, f32 scale, bool noSound);
     /**
      * entry() with the variant of `label` for the current map (label_<map>) or course (label_<course>) when
      * the data has one (the script's EntryByMap).
      */
     Handle entryByMap(const char* label, const nn::util::Vector3fType& pos,
-                      const nn::util::Vector3fType& rot, f32 scale, bool flag);
+                      const nn::util::Vector3fType& rot, f32 scale, bool noSound);
     /**
      * Starts the effect `label` on the bone `bone` of a model or of a character's model, offset by `offset`.
      */
@@ -105,7 +109,7 @@ public:
     void fadeEffect(Effect* effect);
     /** Destroys the effect's emitters at once, then frees the effect. */
     void killEffect(Effect* effect);
-    /** Suspends the last category and adds a new one drawn with the given draw objects. */
+    /** Suspends the last category and adds a new one whose effects are drawn in the given scenes. */
     void pushCategory(void* drawObj0, void* drawObj1, void* drawObj2);
     /** Resets the last two categories and removes the last one. */
     void popCategory();
@@ -113,11 +117,11 @@ public:
     void setCamera(const nn::util::MatrixRowMajor4x3fType& viewMtx, const nn::util::MatrixRowMajor4x4fType& projMtx,
                    const gfx::cam::View* view, f32 near, f32 far);
     /**
-     * Draws the emitters of the draw paths in `drawPathFlag` into `cmd`, `drawObj` being the render object
-     * they are drawn for.
+     * Draws the emitters of the draw paths in `drawPathFlag` (one bit per path) into `cmd`, sorted by depth
+     * with `sorted`; `drawObj` is the render object they are drawn for. False when there is nothing to draw.
      */
-    bool draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool flag, gfx::RenderObj* drawObj);
-    /** Show or hide every effect of the group `groupId`, or every effect of the other groups. */
+    bool draw(nn::gfx::CommandBuffer* cmd, u64 drawPathFlag, bool sorted, gfx::RenderObj* drawObj);
+    /** These show or hide every effect of the group `groupId`, or every effect of the other groups. */
     void showGroup(const std::string& groupId);
     void hideGroup(const std::string& groupId);
     void showOtherGroup(const std::string& groupId);
@@ -141,9 +145,9 @@ public:
     nn::vfx::System* m_System;     // 0x68: the vfx system the effects run in
     ResourceManager* m_Resources;  // 0x70
     DataTable* m_DataTable;        // 0x78
-    u8 pad_080[0x98 - 0x80];       // three pointers, cleared by the constructor
+    u8 pad_080[0x98 - 0x80];       // cleared by the constructor
     sys::time::Manager* m_Time;    // 0x98: whose timers step the vfx system
-    // An identity matrix set by the constructor (nothing reads it outside the constructor).
+    // An identity matrix; nothing reads it.
     nn::util::MatrixRowMajor4x4fType m_IdentityMatrix;  // 0xa0
     // The user parameters handed to the custom shader and custom action callbacks while drawing
     // (-1 until set).
@@ -164,9 +168,8 @@ public:
     bool m_IsHidden;  // 0x121
     // While set, the hidden vfx emitters are not calculated (unless they have a custom shader).
     bool m_SkipsHiddenCalc;  // 0x122
-    // Set by the constructor (nothing reads it).
     bool reserved_123;  // 0x123
-    bool reserved_124;  // 0x124: cleared by the constructor
+    bool reserved_124;  // 0x124
     u8 pad_125[0x128 - 0x125];
     // The effect signal the sound system starts effects through (eft::EffectSignal, holding
     // the manager).
@@ -177,24 +180,23 @@ static_assert(offsetof(Manager, m_DrawUserParam0) == 0xe0, "Manager layout");
 static_assert(offsetof(Manager, m_FinalizesEmitters) == 0x120, "Manager layout");
 static_assert(offsetof(Manager, m_EffectSignal) == 0x128, "Manager layout");
 
-/**
- * Register the callbacks the vfx system calls for the game's custom shaders (the draw paths and the custom
- * field), then for its custom actions (the lights of emitters and particles); defined with them in
- * emitter.cpp.
- */
+/** Registers the callbacks of the game's custom shaders with the vfx system (src/eft/emitter.cpp). */
 void SetUpDrawPathCallbacks(nn::vfx::System& system);
+/** Registers the callbacks that make the lights of emitters and particles (src/eft/emitter.cpp). */
 void SetUpLightCallbacks(nn::vfx::System& system);
 
 /** Requests the resource files the effect `label` needs, unless they are all loaded already. */
 void RequestResources(const char* label);
 
-/**
- * Shows frame `frame` of animation `index` on the effect's models. This function and the next ones are what
- * the script's functions call on a handle's effect.
- */
+// What the script's functions call on the effect of a handle.
+
+/** Shows frame `frame` of animation `index` on the effect's models. */
 void SetAnimeFrame(const Handle& handle, f32 frame, s32 index);
+/** Whether animation `index` of the effect's model has ended; true without an effect. */
 bool IsAnimeEnd(const Handle& handle, s32 index);
+/** Stops the effect from following a bone; with `replace` its emitters stay where the bone last put them. */
 void ClearBind(const Handle& handle, bool replace);
+/** Gives the effect a sound signal or takes it away. */
 void SetSoundSignal(const Handle& handle, bool enable);
 
 /** The manager in use. */

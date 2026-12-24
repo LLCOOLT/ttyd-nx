@@ -31,7 +31,7 @@ static_assert(sizeof(Ranking) == 0x10, "Ranking layout");
 static_assert(offsetof(Ranking, fighters) == 0x8, "Ranking layout");
 
 // The fighters.
-// Kept (possibly original): hidden visibility, the original reaches it directly.
+// Kept (possibly original): hidden visibility: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) Ranking g_Ranking;
 
 /** Brings the ranking up to date after a match. */
@@ -39,10 +39,14 @@ void UpdateRanking();
 
 /** The rank of the player: the fighters ranked above the first one out of the ranking. */
 s32 GetPlayerRank();
-/**
- * How far the story of the arena is: 4 after the reentry of chapter 5, 3 after the return from Glitzville's
- * end, 2 from the event STG3_32 on, 1 from STG3_04 on, else 0.
- */
+
+// How far the story of the arena is. Names invented.
+const s32 ARENA_PHASE_BEFORE = 0;    // Mario is no fighter yet
+const s32 ARENA_PHASE_FIGHTER = 1;   // he fights for the title (from the event STG3_04 on)
+const s32 ARENA_PHASE_OVER = 2;      // the arena's story is over (from STG3_32 on)
+const s32 ARENA_PHASE_RETURNED = 3;  // he has been back in Rogueport since
+const s32 ARENA_PHASE_REENTRY = 4;   // he may fight again
+/** How far the story of the arena is (ARENA_PHASE_*). */
 u32 GetArenaPhase();
 /**
  * The fighter `index` of the member selection list (`exhibition`: the exhibition list) and its name, its

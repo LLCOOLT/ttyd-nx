@@ -11,7 +11,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-Return::Return(const char* name, s32 id) : State(name, id) {}
+Return::Return(const char* name, s32 id) : PartyState(name, id) {}
 
 /** The steps all partner states share after the collision. */
 void Return::postCollision(Party* party) {
@@ -42,7 +42,7 @@ void Return::update(Party* party) {
     s32 limit = party->m_ReturnLimit;
     f32 speed = player::GetMario() != nullptr ? 0.45f : 0.0f;
     chr::Chr* target = party->m_Target.get();
-    if (target != nullptr && !target->isDrawn()) {
+    if (target != nullptr && !target->isGrounded()) {
         party->changeState(STATE_JUMP);
         return;
     }

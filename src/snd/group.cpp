@@ -16,8 +16,10 @@ namespace snd {
 
 Group* Group::s_Instance;
 
+/** No groups yet. */
 Group::Group(Manager* owner) : m_Owner(owner), m_LevelCount(0), m_Initialized(false), m_Updating(false) {}
 
+/** Drops the requests that have not been carried out. */
 Group::~Group() {
     Clear();
 }
@@ -42,6 +44,7 @@ Group* Group::Create(Manager* owner) {
     return s_Instance;
 }
 
+/** Starts without groups, once. */
 void Group::Initialize() {
     if (m_Initialized) {
         return;
@@ -50,10 +53,13 @@ void Group::Initialize() {
     m_Initialized = true;
 }
 
-/** Has nothing to take down. */
+/** Does nothing. The library calls it once a frame; the work is in Update, which has a thread of its own. */
 void Group::Finalize() {}
 
-/** Runs the queued requests; whether none are left. */
+/**
+ * Carries out the requests in their order: makes and gives back levels of the sound heap and loads
+ * files.
+ */
 void Group::Update() {
     if (m_Updating) {
         return;
@@ -139,7 +145,7 @@ void Group::Update() {
                         target::g_Target->LoadHeapLevel(level->heapLevel);
                         m_Owner->m_Mutex.Unlock();
                         count = m_LevelCount - 1;
-                        // FAKE: keeps the store apart from the count, in both arms.
+                        // FAKE: an empty asm, here and in the other branch, so that the two are not merged.
                         FAKE_NEW_BLOCK();
                         m_LevelCount = count;
                         if (strcmp(level->name, command->name) == 0) {
@@ -147,7 +153,7 @@ void Group::Update() {
                         }
                     } else {
                         count = m_LevelCount - 1;
-                        // FAKE: what follows stays a block of its own.
+                        // FAKE: see above.
                         FAKE_NEW_BLOCK();
                         m_LevelCount = count;
                         s32 difference = strcmp(level->name, command->name);
@@ -184,7 +190,7 @@ bool Group::IsDone() {
     return done;
 }
 
-/** Queues a push of the level `name` unless it is pushed, and a pop back to it if it is. */
+/** Asks for a new level of the sound heap named `name`, unless there is one. */
 void Group::Push(const char* name) {
     PushLevel(name);
 }
@@ -208,6 +214,7 @@ void Group::PushLevel(const char* name) {
     m_Mutex.Unlock();
 }
 
+/** Asks for the level `name` of the sound heap to be given back. */
 void Group::Pop(const char* name) {
     PopLevel(name);
 }
@@ -231,7 +238,7 @@ void Group::PopLevel(const char* name) {
     m_Mutex.Unlock();
 }
 
-/** Queues the loading of the item `name` unless it is loaded, and of the group file `name`. */
+/** Asks for the sound `name` to be loaded, unless it is. */
 void Group::LoadItem(const char* name) {
     s32 archive;
     void* data;

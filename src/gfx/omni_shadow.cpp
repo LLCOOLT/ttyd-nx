@@ -212,7 +212,7 @@ PointLightShadowRenderer::~PointLightShadowRenderer() {
  */
 void PointLightShadowRenderer::calc(s32 width, s32 height) {
     element::Manager* elements = m_Elements.get();
-    elements->m_ViewMode = 1;
+    elements->m_ViewMode = element::Manager::VIEW_MODE_EYE;
     // FAKE: the eye is copied as a Vector3f.
     static_cast<nn::util::Vector3f&>(elements->m_Eye) = reinterpret_cast<const nn::util::Vector3f&>(m_Position);
     WriteShadowBlock(m_Shadows[0], m_ViewMatrix, m_Near, m_Far, m_FaceLayers[0]);
@@ -414,10 +414,9 @@ void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
         entry.m_Kind = kind;
         entry.m_Index = index;
     };
-    // Mode 1 takes both kinds (a spot one numbered from 1), mode 0 the point lights and any other mode the
-    // spot lights.
+    // With one light of each kind the spot light is numbered from 1.
     switch (mode) {
-    case 1:
+    case MODE_POINT_AND_SPOT:
         if (renderer->m_Type == LightInfo::TYPE_POINT) {
             push(0, m_PointCount);
             m_PointCount++;
@@ -427,7 +426,7 @@ void OmniShadowCasters::add(OmniShadowRendererBase* renderer, s32 mode) {
             m_SpotCount++;
         }
         break;
-    case 0:
+    case MODE_POINTS:
         if (renderer->m_Type == LightInfo::TYPE_POINT) {
             push(0, m_PointCount);
             m_PointCount++;
@@ -476,7 +475,8 @@ OmniShadow::OmniShadow(Manager& manager)
             info.SetAddressV(nn::gfx::TextureAddressMode_ClampToBorder);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_BlendState, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_BlendState, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
     util::InitializeDepthStencilState(&m_DepthWriteState, nullptr, &m_Finalizer);
 
     // The shadow map and the blur map.
@@ -486,16 +486,16 @@ OmniShadow::OmniShadow(Manager& manager)
     std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
     info.m_HasColor = true;
     info.m_HasDepth = true;
-    info.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1705);
-    info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
+    info.m_ColorFormats[0] = nn::gfx::ImageFormat_R32_G32_Float;
+    info.m_DepthFormat = nn::gfx::ImageFormat_D32_Float;
     info.m_ColorCount = 1;
     std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
-    info.m_ViewKind = 4;
+    info.m_ArrayLength = 4;
     info.m_MipCounts[0] = 1;
     m_ShadowMap = NewFrameBuffer(m_Manager);
     m_ShadowMap->initialize(info, nullptr);
     std::fill(m_ShadowMap->m_ClearColor, m_ShadowMap->m_ClearColor + 4, 1.0f);
-    info.m_ViewKind = 1;
+    info.m_ArrayLength = 1;
     info.m_HasDepth = false;
     m_BlurMap = NewFrameBuffer(m_Manager);
     m_BlurMap->initialize(info, nullptr);
@@ -550,11 +550,11 @@ bool OmniShadow::destroy() {
 /** Whether a mix of `points` and `spots` lights fills `mode`. */
 static inline bool IsMixComplete(s32 mode, s32 points, s32 spots) {
     switch (mode) {
-    case 2:
+    case OmniShadowCasters::MODE_SPOTS:
         return spots == 2;
-    case 0:
+    case OmniShadowCasters::MODE_POINTS:
         return points == 2;
-    case 1:
+    case OmniShadowCasters::MODE_POINT_AND_SPOT:
         return points == 1 && spots == 1;
     }
     return false;
@@ -624,11 +624,12 @@ void OmniShadow::calc() {
                         !(light->m_IntensitySubMul > 0.0f) || !light->m_CastShadow) {
                         continue;
                     }
-                    if (m_Manager->m_Renderer->m_LightCastShadowMode == 2) {
+                    if (m_Manager->m_Renderer->m_LightCastShadowMode == Renderer::LIGHT_CAST_SHADOW_FIXED) {
                         targetPos = m_Manager->m_Renderer->m_LightCastShadowPos._v;
                     }
                     float32x4_t offset = vsubq_f32(targetPos, light->m_Position._v);
-                    // FAKE: FAKE_BARRIER has no effect; it decides which value is kept in a register.
+                    // FAKE: FAKE_BARRIER has no effect on what the code does; it settles the order the values
+                    // are handled in.
                     FAKE_BARRIER();
                     FAKE_BARRIER();
                     candidates.push_back({static_cast<s32>(g), static_cast<s32>(l),
@@ -653,13 +654,13 @@ void OmniShadow::calc() {
                 }
                 s32 mode;
                 if (spots == 1 && points > 0 && points < 2) {
-                    mode = 1;
+                    mode = OmniShadowCasters::MODE_POINT_AND_SPOT;
                 } else if (spots > 0) {
-                    mode = 2;
+                    mode = OmniShadowCasters::MODE_SPOTS;
                 } else if (points > 0) {
-                    mode = 0;
+                    mode = OmniShadowCasters::MODE_POINTS;
                 } else if (points == 0 && spots == 0) {
-                    mode = 3;
+                    mode = OmniShadowCasters::MODE_NONE;
                 } else {
                     continue;
                 }
@@ -746,7 +747,7 @@ void OmniShadow::calc() {
             info.m_Direction[0] = light->m_Azimuth;
             info.m_Direction[2] = light->m_OuterConeAngle;
             info.m_Direction[3] = light->m_OuterConeAngle;
-            info.m_Layers[0] = m_Mode == 1 ? n + 1 : n;
+            info.m_Layers[0] = m_Mode == OmniShadowCasters::MODE_POINT_AND_SPOT ? n + 1 : n;
             m_SpotRenderers[n]->setLight(info);
             m_Casters->add(m_SpotRenderers[n].get(), m_Mode);
         } else {

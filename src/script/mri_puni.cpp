@@ -203,7 +203,7 @@ static void MovePosition2(s32 num, math::Vec3 pos, f32 speed) {
 static void DispInfoSub() {
     Puni* puni = &mri::g_Punis[1];
     u32 count = 0;
-    for (s64 num = 0; num < 0x66; num++, puni++) {
+    for (s64 num = 0; num < mri::MIKATA_KAZU; num++, puni++) {
         const u32 mask = mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Dead | mri::PUNI_FLAG_Active | mri::PUNI_FLAG_ChibiToge;
         if ((puni->m_Flags & mask) == mri::PUNI_FLAG_Active) {
             bool stray = (puni->m_Mode & ~1) == mri::PUNI_MODE_PREHAGURE || (puni->m_Flags & mri::PUNI_FLAG_Hagure) != 0;
@@ -214,7 +214,9 @@ static void DispInfoSub() {
               static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) +
               static_cast<u32>(pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) +
               pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX");
-    // FAKE: the hint puts the test for case 12 before the one for case 9, and FAKE_VALUE keeps `hide` a whole
+    // The counter stays away until the fights in mri_08 and mri_11 are won. An area code is the number of the
+    // map plus one, so mri_08 is 9 and mri_11 is 12.
+    // FAKE: the hint puts the test for mri_11 before the one for mri_08, and FAKE_VALUE keeps `hide` a whole
     // number on the way to the next case.
     bool hide = false;
     s32 hide_val = 0;
@@ -228,7 +230,7 @@ static void DispInfoSub() {
         hide = false;
         [[fallthrough]];
     case 12:
-        // FAKE: an empty asm hides `hide_val` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `hide_val`.
         FAKE_VALUE(hide_val);
         if (!pouch::g_Switch->getGswf("GSWF_MRI_11_WIN") || hide_val != 0) {
             hide = true;
@@ -243,6 +245,7 @@ static void DispInfoSub() {
     } else {
         system->m_PuniNumMode = 0;
     }
+    // Until the Punies are set up (PUNI_SYSTEMMODE_SETEND and BEROEND are the modes with bit 1).
     if (((system->m_SystemMode >> 1) & 1) == 0 || mri::g_PuniDispInfoFreeze) {
         // The counter shows the saved numbers.
         count = pouch::g_Switch->getGsw("GSW_MRI_PUNI_NUM_NOW");
@@ -268,7 +271,7 @@ static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager
     for (wld::chr::Chr& chr : manager->m_ChrList) {
         bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
         if (active) {
-            const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr.getDefaultParam());
+            const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr.getChrType());
             wld::fld::npc::Npc* npc = nullptr;
             if (type->isKindOf(wld::fld::npc::Npc::GetStaticType())) {
                 npc = static_cast<wld::fld::npc::Npc*>(&chr);
@@ -405,9 +408,9 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
     // The map the player goes to.
     const char* nextMap = nullptr;
     switch (links->m_ArriveSide) {
-    case 1:
-    case 4:
-    case 5:
+    case wld::fld::maplink::Manager::ARRIVE_LINK:
+    case wld::fld::maplink::Manager::ARRIVE_SAVE:
+    case wld::fld::maplink::Manager::ARRIVE_NONE:
         if (links->m_EnterName.c_str_or_null() != nullptr) {
             nextMap = links->m_EnterName.c_str_or_null();
             break;
@@ -478,7 +481,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
 
     Puni* punis = mri::g_Punis;
     Puni* next = &punis[1];
-    for (s32 num = 1; num <= 0x66; num++, next++) {
+    for (s32 num = mri::MIKATA_NUM; num <= mri::MIKATA_END; num++, next++) {
         Puni& puni = *next;
         if ((puni.m_Flags & (mri::PUNI_FLAG_Event | mri::PUNI_FLAG_Active)) != mri::PUNI_FLAG_Active) {
             continue;
@@ -500,7 +503,7 @@ static void Exit(s32 kind, const as::string& kind2, s32 dir, const as::string& a
         }
     }
     if (!sameMap && std::strcmp(areaname.c_str(), "mri_00") == 0) {
-        for (s32 i = 0; i < 0x66; i++) {
+        for (s32 i = 0; i < mri::MIKATA_KAZU; i++) {
             mri::SetLswData("LSW_MRI_GUIDE_HAGURE", i, ZeroLswData(&data));
         }
     }
@@ -632,19 +635,20 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
         }
     }
     system = mri::g_PuniSystem;
+    // The Punies fight in mri_11 and mri_08.
     if (system->m_AreaCode == 12 || system->m_AreaCode == 9) {
         system->m_MapFlags |= mri::PUNIGP_FLAG_BATTLEAREA;
     }
     if (pouch::g_Switch->getGsw("GSW_MRI_AREA_CODE") != 1) {
         Puni* puni = mri::g_Punis;
         s32 num;
-        for (num = 1; num < 0x6e; num++) {
+        for (num = mri::MIKATA_NUM; num < mri::TEKI_NUM; num++) {
             puni++;
             if (puni->m_Flags & mri::PUNI_FLAG_NoExit) {
                 puni->m_Flags &= ~mri::PUNI_FLAG_NoExit;
                 continue;
             }
-            if (num >= 0x67) {
+            if (num >= mri::DUMMY_NUM) {
                 puni->m_Flags2 |= mri::PUNI_FLAG2_Dokan;
                 continue;
             }
@@ -658,28 +662,28 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
             u32 kindFlag;
             wld::fld::npc::Npc* npc;
             switch (num - 1) {
-            case 0:
+            case mri::GUIDE_NUM - 1:
                 if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDE")) continue;
                 mri::g_PuniSystem->m_Guide = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::GUIDESTRING.c_str(), wld::fld::npc::NpcHandle()));
                 npc->show();
                 kindFlag = mri::PUNI_FLAG_Guide;
                 break;
-            case 1:
+            case mri::GUIDESIS_NUM - 1:
                 if (!pouch::g_Switch->getGswf("GSWF_MRI_GUIDESIS")) continue;
                 mri::g_PuniSystem->m_GuideSis = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::GUIDESISSTRING.c_str(), wld::fld::npc::NpcHandle()));
                 npc->show();
                 kindFlag = mri::PUNI_FLAG_GuideSis;
                 break;
-            case 3:
+            case mri::RIVAL_NUM - 1:
                 if (!pouch::g_Switch->getGswf("GSWF_MRI_RIVAL")) continue;
                 mri::g_PuniSystem->m_Rival = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::RIVALSTRING.c_str(), wld::fld::npc::NpcHandle()));
                 npc->show();
                 kindFlag = mri::PUNI_FLAG_Rival;
                 break;
-            case 2:
+            case mri::CHIBITOGE_NUM - 1:
                 if (!pouch::g_Switch->getGswf("GSWF_MRI_CHIBITOGE")) continue;
                 mri::g_PuniSystem->m_ChibiToge = puni;
                 npc = ObjectOf(wld::fld::npc::GetHandle(mri::CHIBITOGESTRING.c_str(), wld::fld::npc::NpcHandle()));
@@ -687,7 +691,7 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
                 kindFlag = mri::PUNI_FLAG_ChibiToge;
                 break;
             default:
-                if (pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX") + 5 <= num) continue;
+                if (pouch::g_Switch->getGsw("GSW_MRI_PUNI_MAX") + mri::PUNI_NUM <= num) continue;
                 kindFlag = mri::PUNI_FLAG_Puni;
                 break;
             }
@@ -776,19 +780,19 @@ static void Setup(s32 kind, s32 kind2, s32 dir) {
 }
 
 /**
- * Places the Jabbies (characters 110 up to 210 for `flag` 1, up to 120 for 2) around (sx, sy, sz) with the
- * Jabbies' parameters.
+ * Places the Jabbies around (sx, sy, sz): all of them (TEKI_KAZU) when `flag` is 1, the first few
+ * (TEKI_KAZU_SMALL) when it is 2, none for any other.
  */
 static void TogeSetup(s32 flag, f32 sx, f32 sy, f32 sz) {
     s32 end;
     if (flag == 1) {
-        end = 0xd2;
+        end = mri::TEKI_NUM + mri::TEKI_KAZU;
     } else if (flag == 2) {
-        end = 0x78;
+        end = mri::TEKI_NUM + mri::TEKI_KAZU_SMALL;
     } else {
         goto done;
     }
-    for (s32 num = 0x6e; num < end; num++) {
+    for (s32 num = mri::TEKI_NUM; num < end; num++) {
         Puni& puni = mri::g_Punis[num];
         // FAKE: mri::RandRange(-5, 5) written out in two steps, so that its last sums are the same as in
         // the game; the names of the two offsets matter too.
@@ -887,7 +891,7 @@ static void InitTeki(s32 num, s32 mode, f32 x, f32 y, f32 z) {
     puni.m_Territory = 0.2f;
     u32 flags = puni.m_Flags;
     u32 m = static_cast<u16>(mode);
-    // FAKE: an empty asm hides `m` from the optimiser.
+    // FAKE: no code; from here on the compiler may not use what it knew about `m`.
     FAKE_VALUE(m);
     puni.m_Mode = m;
     puni.m_ParentTerritory = 0.3f;
@@ -1331,7 +1335,7 @@ static void SetLSWIndex(const as::string& base, s32 index, s32 area, math::Vec3 
 /** Whether trap `index` of the map has gone off (GSW_MRI_TRAP_0 onward, eight to a word). */
 static s32 GetTrapIndex(s32 index) {
     s32 on;
-    if (index > 102) {
+    if (index > mri::MIKATA_KAZU) {
         on = 0;
     } else {
         char name[64];
@@ -1344,7 +1348,7 @@ static s32 GetTrapIndex(s32 index) {
 
 /** Sets or clears the saved flag of trap `index`. */
 static void SetTrapIndex(s32 index, s32 flag) {
-    if (index <= 102) {
+    if (index <= mri::MIKATA_KAZU) {
         char name[64];
         s32 bit = index % 8;
         sprintf(name, "GSW_MRI_TRAP_%d", index / 8);
@@ -1446,7 +1450,7 @@ static s32 CountArea(math::Vec3 center, f32 size) {
     size_t offset = sizeof(Puni) * mri::MIKATA_NUM;
     while (i < mri::MIKATA_KAZU) {
         Puni& puni = mri::PuniAt(offset);
-        if ((puni.m_Flags & mri::PUNI_FLAG_Active) && puni.m_Number != 3 &&
+        if ((puni.m_Flags & mri::PUNI_FLAG_Active) && puni.m_Number != mri::CHIBITOGE_NUM &&
             puni.m_Mode != mri::PUNI_MODE_HAGURE) {
             math::Vec3 d = center - puni.m_Pos;
             if (!(std::fabs(d.get_y()) > 1.0f) && !(std::fabs(d.get_x()) > size) &&

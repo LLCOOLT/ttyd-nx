@@ -110,7 +110,7 @@ struct ModelMaterial {
      */
     explicit ModelMaterial(const CreateArg& arg);
     ~ModelMaterial();
-    /** The translucency class of the draw type: 0 opaque, 1-6 the translucent kinds. */
+    /** How the material is drawn over what is behind it, an element::BlendType. */
     s32 getDrawType() const;
     /** Whether the material's shader archive is "layerd_tracing_paper". */
     bool isLayeredTracingPaper() const;
@@ -163,14 +163,14 @@ struct ModelMaterial {
         RENDER_PATH_CAMERA = 8,    // the camera-type path (CAMERA_TYPE_OWN)
     };
 
-    /** Whether `drawType`, a m_DefaultDrawType, draws the material as translucent (1-3, 13, 14). */
+    /** Whether `drawType`, a Blend, draws the material as translucent. */
     static bool IsTranslucentDrawType(u32 drawType) {
         switch (drawType) {
-        case 1:
-        case 2:
-        case 3:
-        case 13:
-        case 14:
+        case BLEND_TRANSLUCENT:
+        case BLEND_OTHER:
+        case BLEND_MUL:
+        case BLEND_ADD_MUL:
+        case BLEND_G_TRANS:
             return true;
         default:
             return false;
@@ -185,12 +185,12 @@ struct ModelMaterial {
     // The sampler of the resource bound to each sampler of the default shader, -1 for none.
     s32 m_SamplerSlots[16];  // 0x250
     u32 m_DefaultDrawType = BLEND_OPAQUE;  // 0x290: the material's own draw type (Blend)
-    // Draw type 1 is drawn with depth writes (getDrawType 1) unless this is cleared (2).
+    // Clear for a BLEND_TRANSLUCENT material that writes no depth.
     bool m_WritesDepth = true;  // 0x294
     u8 pad_295[0x298 - 0x295];
     // CullMode (gfx::grass::GrassModel picks its rasterizer and program by it).
     s32 m_CullMode = CULL_BACK;  // 0x298
-    s32 m_DrawType = DRAW_TYPE_DEFAULT;  // 0x29c: chr::SetDrawType, SetDefaultDrawType
+    s32 m_DrawType = DRAW_TYPE_DEFAULT;  // 0x29c: a DrawType (chr::SetDrawType, SetDefaultDrawType)
     // The name of the model the material belongs to.
     std::string m_ModelName;  // 0x2a0
     s32 m_PostProcessType = POST_PROCESS_DEFAULT;  // 0x2b8: PostProcessType
@@ -270,8 +270,15 @@ struct WorldSphere : nn::g3d::Sphere {
 /** One of the model's stencil shadows (0x1c bytes; chr::SetStencilShadow*). */
 struct StencilShadow {
     StencilShadow() : m_InvertsLength(false) {}
-    // Which "ShadowType" the bone gave: 3, 4, 2 and 5 set flags 0-3 (one of them).
-    bool m_Kinds[4] = {};  // 0x00
+    /** The shape of the shadow, from the "ShadowType" of the bone. */
+    enum Kind : s32 {
+        KIND_BOX,       // "ShadowType" 3
+        KIND_CIRCLE,    // 4
+        KIND_ELLIPSE,   // 2
+        KIND_RICH_BOX,  // 5
+        KIND_COUNT,
+    };
+    bool m_Kinds[KIND_COUNT] = {};  // 0x00: the one of the bone is set
     // The shadow is cast the other way: DefaultObj::calcView hands -m_Length on.
     u32 m_InvertsLength : 8;  // 0x04
     u32 pad_5 : 24;
@@ -357,17 +364,17 @@ static_assert(offsetof(ShapeDraw, m_ParamsWriteCount) == 0x1f0, "ShapeDraw layou
 struct CalcViewArg {
     /** m_Type values. */
     enum Type : s32 {
-        // The boxes of the shapes of the shadow draw passes.
-        TYPE_CASTER_BOUNDS_1 = 1,
+        // The boxes of the shapes that cast the sun's shadow (any of the four asks for all of them).
+        TYPE_CASTER_BOUNDS = 1,
         TYPE_CASTER_BOUNDS_7 = 7,
         TYPE_CASTER_BOUNDS_8 = 8,
         TYPE_CASTER_BOUNDS_9 = 9,
-        // The stencil shadows of "ShadowType" 2-5 (StencilShadow::m_Kinds 2, 0, 1 and 3).
-        TYPE_STENCIL_SHADOW_2 = 2,
-        TYPE_STENCIL_SHADOW_3 = 3,
-        TYPE_STENCIL_SHADOW_4 = 4,
-        TYPE_STENCIL_SHADOW_5 = 5,
-        // The shadow bones of the shapes of draw passes 10 and 11.
+        // The stencil shadows of one StencilShadow::Kind.
+        TYPE_STENCIL_ELLIPSE = 2,
+        TYPE_STENCIL_BOX = 3,
+        TYPE_STENCIL_CIRCLE = 4,
+        TYPE_STENCIL_RICH_BOX = 5,
+        // The shadow bones of the shapes of Shape::DRAW_PASS_SHADOW_10 and _11.
         TYPE_SHADOW_DRAW_PASS_10 = 10,
         TYPE_SHADOW_DRAW_PASS_11 = 11,
         // The boxes and shadow bones of a paper shadow's shapes.
@@ -390,15 +397,15 @@ struct CalcViewArg {
         m_Bounds.min._v = vminq_f32(box.min._v, m_Bounds.min._v);
         m_Bounds.max._v = vmaxq_f32(box.max._v, m_Bounds.max._v);
     }
-    /** Adds the matrix of a box, or its value of m_BoxShapes, alone. */
+    /** Adds the matrix of a box, or its shadow length, alone. */
     inline void addBoxMtx(const nn::util::MatrixRowMajor4x3fType& mtx) { m_BoxMtxs.emplace_back(mtx); }
-    inline void addBoxShape(f32 shape) { m_BoxShapes.emplace_back(shape); }
+    inline void addBoxLength(f32 length) { m_BoxLengths.emplace_back(length); }
     /**
-     * Adds the box of a shape placed by `mtx`, with the value of m_BoxShapes and the darkness, blur and
+     * Adds the box of a shape placed by `mtx`, with the length, darkness, blur and
      * radius of its shadow.
      */
-    void addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRowMajor4x3fType& mtx, f32 a, f32 b, f32 c,
-                     f32 d);
+    void addShapeBox(const nn::g3d::Aabb& box, const nn::util::MatrixRowMajor4x3fType& mtx, f32 length,
+                     f32 darkness, f32 blur, f32 radius);
 
     s32 m_Type = 1;  // 0x00
     bool m_HasBounds = false;  // 0x04: a box was added
@@ -406,8 +413,9 @@ struct CalcViewArg {
     nn::g3d::Aabb m_Bounds;  // 0x10: around every box added
     std::vector<nn::g3d::Aabb> m_Boxes;  // 0x30
     std::vector<nn::util::MatrixRowMajor4x3fType> m_BoxMtxs;  // 0x48: what addShapeBox placed each box by
-    // A value per matrix of m_BoxMtxs: 0 for a shape of draw pass 10, 1 for one of pass 11.
-    std::vector<f32> m_BoxShapes;        // 0x60
+    // A value per matrix of m_BoxMtxs: the stencil shadow's length (negative: cast the other way). For
+    // TYPE_SHADOW_DRAW_PASS_10 and _11: 0 for a shape of DRAW_PASS_SHADOW_10, 1 for one of _11.
+    std::vector<f32> m_BoxLengths;        // 0x60
     // What addShapeBox is given besides the box, one value per matrix of m_BoxMtxs: the shadow's
     // darkness, blur and radius (StencilShadow's).
     std::vector<f32> m_BoxDarkness;      // 0x78
@@ -415,7 +423,7 @@ struct CalcViewArg {
     std::vector<f32> m_BoxRadii;         // 0xa8
     s32 m_Count = 0;                     // 0xc0: Unknown: only moved with the rest
     bool m_SkipsBoxList = false;  // 0xc4: the boxes are not kept
-    // The caster bounds leave out the models that are opaque (DefaultObj::isOpaque).
+    // The caster bounds leave out the scenery (DefaultObj::isScenery).
     bool m_SkipsScenery = false;  // 0xc5
 
     /** Empties the bounds and every list. */
@@ -426,13 +434,18 @@ struct CalcViewArg {
         m_BoxMtxs.clear();
         m_Bounds.min = {{FLT_MAX, FLT_MAX, FLT_MAX, 0.0f}};
         m_Bounds.max = {{-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f}};
-        m_BoxShapes.clear();
+        m_BoxLengths.clear();
         m_BoxDarkness.clear();
         m_BoxBlurs.clear();
         m_BoxRadii.clear();
     }
 };
 
+/**
+ * A model of the game: an nn::g3d model with its transform, animations, locators, lights, stencil shadows and
+ * components. collect gives the draw elements of its shapes to the pass that asks; the rest of the settings
+ * decide which shapes those are and which shader they get.
+ */
 class DefaultObj : public ModelObj {
 public:
     /**
@@ -472,8 +485,8 @@ public:
      */
     void calc() override;
     void draw(CommandBuffer& buffer) override;  // (empty)
-    /** Whether the model is a batched one (BatchObj) that draws many instances. */
-    virtual bool isBatched() const { return false; }
+    /** Whether the model is a paper character (PeraChara). */
+    virtual bool isPeraChara() const { return false; }
     /**
      * The steps of drawing one shape, each given what it was collected for (`type`; drawShapes gives
      * COLLECT_TYPE_DEFAULT) and the shape: its vertex data and matrices, its material's constants, and its
@@ -552,15 +565,15 @@ public:
     /** Places the model at `mtx`. */
     // FAKE: noinline: the original calls it where the compiler would inline it.
     __attribute__((noinline)) void setMatrix(const nn::util::MatrixRowMajor4x3fType& mtx);
-    // The same as setMatrix, for wld::base::Model::calc.
+    /** Does what setMatrix does, for wld::base::Model::calc. */
     // FAKE: a second copy without noinline, because the original inlines the function there.
     void setMatrixLate(const nn::util::MatrixRowMajor4x3fType& mtx);
     /**
-     * Has the model cast a paper shadow (PeraShadowComponent, made if needed): always (kind 0) with
-     * `castsAlways`, else only in the limit break mode (kind 1).
+     * Has the model cast a paper shadow (PeraShadowComponent, made if needed): always with `castsAlways`, else
+     * only in the limit break mode.
      */
     void enablePeraShadow(bool castsAlways);
-    /** Starts fade `type` (1 in, 2 out) on the model's ModelFadeComponent. */
+    /** Starts fade `type` (FADE_IN or FADE_OUT) on the model's ModelFadeComponent. */
     void startFade(s32 type);
     /**
      * Sets texture file `slot` (0 or 1) and binds its textures to the materials' samplers of the same name.
@@ -583,7 +596,7 @@ public:
         FADE_LOCKED = 3,            // no fade starts (chr::LockModelFade)
         FADE_ORIGINAL_OPACITY = 4,  // chr::EnableModelFade_OriginalOpacity
     };
-    /** m_DisplayType values the character natives set. */
+    /** m_DisplayType values: how the model is shown. */
     enum DisplayType : s32 {
         DISPLAY_TYPE_DEFAULT = 0,
         DISPLAY_TYPE_NEAR_HIDE = 1,  // mobj::IsNearHide
@@ -591,6 +604,7 @@ public:
         DISPLAY_TYPE_PHOTO = 3,  // chr::ChangeDisplayTypeToPhoto
         DISPLAY_TYPE_OCEAN_CLIP = 4,  // chr::ChangeDisplayTypeToOceanClip
         DISPLAY_TYPE_PLANE_CLIP = 5,  // chr::SetPlaneClipLessThan
+        DISPLAY_TYPE_COLOR_METAL = 6,  // as coloured metal (gfx::ColorMetalEffectRenderer)
         DISPLAY_TYPE_LOD_FADE = 12,  // the LodChangeComponent fades between two levels of detail
     };
     /** m_BoundingType values. */
@@ -600,18 +614,35 @@ public:
         BOUNDING_TYPE_ANIM = 3,   // the box of the animation's bounding table
         BOUNDING_TYPE_FIXED = 4,  // m_FixedBounds
     };
+    /** m_PlayerSilhouette values: which silhouette the model takes part in. */
+    enum Silhouette : s32 {
+        SILHOUETTE_NONE = 0,
+        SILHOUETTE_EVENT = 0xfe,   // the event silhouette (nothing found sets it)
+        SILHOUETTE_PLAYER = 0xff,  // the player's
+    };
+    /** m_UpdateOptimizeMode values: what a hidden model leaves out (chr::UpdateOptimizeMode_*). */
+    enum UpdateOptimizeMode : s32 {
+        UPDATE_OPTIMIZE_NONE = 0,
+        UPDATE_OPTIMIZE_SKELETON = 1,
+        UPDATE_OPTIMIZE_WORLD_ONLY = 2,
+    };
     // The m_MenuDrawMode and m_DisplayType the pause menu gives its models.
     static const s32 MENU_DRAW_MODE = 3;
     static const s32 DISPLAY_TYPE_MENU_STONE = 13;
     // m_ReflectionFlags bits.
     static const u32 REFLECTION_FLAG_FACE_TARGET = 0x10;  // chr::SetReflectionFaceTarget
-    /** m_RenderPass values. */
+    /**
+     * Which scenes draw a layer model (m_RenderPass): it becomes the collect type of the model's elements, an
+     * element::COLLECT_* with the same value.
+     */
     enum RenderPass : s32 {
         RENDER_PASS_LAYER = 2,
+        RENDER_PASS_AFTER_PP = 4,     // the default
         RENDER_PASS_AFTER_2D = 0x10,  // chr::RenderPassAfter2D
         // ui::model::ChangeLayer_Ldr, ChangeLayer_AfterPP2D and ChangeLayer_AfterPPLate.
         RENDER_PASS_LDR = 0x20,
         RENDER_PASS_AFTER_PP_2D = 0x40,
+        RENDER_PASS_CAPTURE_UI = 0x80,  // the off-screen keyboard's
         RENDER_PASS_AFTER_PP_LATE = 0x200,
     };
 
@@ -697,7 +728,7 @@ public:
     // The g3d file the model was built from; its name names the render object.
     nn::g3d::ResFile* m_G3dFile;  // 0x5f0
     void* m_ResFile;  // 0x5f8: the model's resource file
-    /** The same, as what it is. */
+    /** The model's resource file, as the type it is. */
     nn::g3d::ResModel* resModel() const { return static_cast<nn::g3d::ResModel*>(m_ResFile); }
     nn::g3d::ModelObj m_G3dModel;  // 0x600
     u8 pad_g3d[0x690 - 0x600 - sizeof(nn::g3d::ModelObj)];
@@ -725,7 +756,7 @@ public:
     nn::util::Vector3f m_SilhouetteSize;  // 0x700
     // setTextureFile's slots; findTexture looks through them in turn.
     nn::gfx::ResTextureFile* m_TextureFiles[4];  // 0x710
-    s32 m_UpdateOptimizeMode;   // 0x730 (chr::UpdateOptimizeMode_*)
+    s32 m_UpdateOptimizeMode;   // 0x730: UPDATE_OPTIMIZE_*
     bool m_SkipFrustumCulling;  // 0x734
     u8 pad_735[0x740 - 0x735];
     // The model's bounding sphere in the world, when it has one (AfterReflectionComponent::calc
@@ -752,23 +783,23 @@ public:
     u8 pad_845[0x848 - 0x845];
     u32 m_TriangleCount;  // 0x848: of all shapes at the highest level of detail
     s32 m_LodLevel;        // 0x84c: the submesh level drawn (clamped per shape)
-    s32 m_ShadowLodLevel;  // 0x850: the same for MODEL_SHADER_DEPTH_EQUAL
-    s32 m_LodRequest;  // 0x854: the level of detail by distance (wld::fld::mobj::Mobj::updateVisibility)
+    s32 m_PreviousLodLevel;  // 0x850: the level the model fades from
+    s32 m_LodRequest;  // 0x854: the level wanted by the owner (wld::fld::mobj::Mobj::update), -1 for none
     s32 m_MaxLodCount;  // 0x858: the most levels of detail of a shape (m_LodLevel is kept below it)
     u8 pad_85c[0x860 - 0x85c];
     std::vector<s32> m_ShapeLodCounts;  // 0x860: the levels of each shape
     // The batched models ("GrassGroup") the graphics-object manager made for the model's shapes;
     // destroy hands them back.
     std::vector<BatchObj*> m_BatchObjs;  // 0x878
-    s32 m_DisplayType;            // 0x890
-    s32 m_RenderPass;             // 0x894
+    s32 m_DisplayType;            // 0x890: DISPLAY_TYPE_*
+    s32 m_RenderPass;             // 0x894: RENDER_PASS_*
     bool m_CastShadow;            // 0x898
     bool m_CastOmniShadow;        // 0x899
     bool m_CastStencilShadow;     // 0x89a
     bool m_ReceiveStencilShadow;  // 0x89b
     u8 pad_89c[0x8a0 - 0x89c];
     std::vector<StencilShadow> m_StencilShadows;  // 0x8a0
-    s32 m_PlayerSilhouette;  // 0x8b8: 0xff to use the player's silhouette, 0 not to
+    s32 m_PlayerSilhouette;  // 0x8b8: SILHOUETTE_*
     // calcView takes m_ViewBounds in place of the shapes' boxes while set.
     bool m_HasViewBounds;  // 0x8bc
     u8 pad_8bd[0x8c0 - 0x8bd];
@@ -783,7 +814,6 @@ public:
     // The model shader (a ModelShaderType) of a model shown as a layer; MODEL_SHADER_AUTO chooses it by the
     // render pass. ui::model::SetBaseToChangeLayer clears it to MODEL_SHADER_BASE.
     void* m_ChangeLayerBase;  // 0x908
-    // 0 for no fade, 2 for a gamma-corrected one (gfx::CalcModelAlpha).
     s32 m_FadeType;  // 0x910: a FADE_*
     s32 m_PrevFadeType;  // 0x914
     bool m_UsesAltShadowShader;  // 0x918: MODEL_SHADER_MODEL_FADE is drawn as MODEL_SHADER_MODEL_FADE_GI
@@ -830,7 +860,7 @@ static_assert(offsetof(models::DefaultObj, m_AnimSet) == 0x7a0, "DefaultObj layo
 static_assert(offsetof(models::DefaultObj, m_ViewBounds) == 0x8c0, "DefaultObj layout");
 static_assert(offsetof(models::DefaultObj, m_CollectEnabled) == 0x919, "DefaultObj layout");
 static_assert(offsetof(models::DefaultObj, m_StencilShadowUpright) == 0x91a, "DefaultObj layout");
-static_assert(offsetof(models::CalcViewArg, m_BoxShapes) == 0x60, "CalcViewArg layout");
+static_assert(offsetof(models::CalcViewArg, m_BoxLengths) == 0x60, "CalcViewArg layout");
 static_assert(offsetof(models::CalcViewArg, m_SkipsScenery) == 0xc5, "CalcViewArg layout");
 static_assert(offsetof(models::StencilShadow, m_BoneIndex) == 0x08, "StencilShadow layout");
 static_assert(offsetof(models::DefaultObj, m_ShapeLocatorsEnabled) == 0x928, "DefaultObj layout");

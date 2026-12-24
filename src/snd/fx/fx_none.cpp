@@ -6,8 +6,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * An empty effect called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxNone::FxNone(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxNone::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -16,8 +21,10 @@ void FxNone::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Has no state of its own. */
 FxNone::FxNone() {}
 
+/** Has nothing to free. */
 FxNone::~FxNone() {}
 
 /** Silences one block of sound. */

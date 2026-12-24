@@ -39,7 +39,7 @@ void Manager::update() {
         return;
     }
     for (chr::Chr& chr : m_ChrList) {
-        chr.updateVisibility();
+        chr.update();
     }
     drawDebugName();
     drawDebugState();
@@ -59,7 +59,7 @@ void Manager::updateBefore() {
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
         chr::Chr& chr = *it++;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
-            chr.attach();
+            chr.remove();
         }
     }
 }
@@ -148,7 +148,7 @@ btl::item::Item* DynamicCast<btl::item::Item>(Chr* chr) {
     if (chr == nullptr) {
         return nullptr;
     }
-    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* type = static_cast<const ChrType*>(chr->getChrType());
     const ChrType* target = btl::item::Item::GetStaticType();
     if (type != target) {
         do {

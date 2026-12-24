@@ -66,17 +66,21 @@ static_assert(sizeof(DecoderEvents) == 0x20, "DecoderEvents layout");
 static_assert(offsetof(DecoderEvents, m_ErrorEvent) == 0x18, "DecoderEvents layout");
 
 enum ContainerType : int32_t {
-    ContainerType_Mpeg4 = 1,  // FIXME: the values play passes, not checked against the SDK
+    // The values mov::Movie::play passes for .mp4 and .webm files.
+    ContainerType_Mpeg4 = 1,
     ContainerType_WebM = 3,
 };
 enum CacheSize : int32_t {
     CacheSize_Default = 0,
 };
 enum DecoderType : int32_t {
-    DecoderType_VideoAvc = 1,  // FIXME: values read off play's choice, not from the SDK
+    // Guess: the values are the ones mov::Movie::play passes for each kind of track.
+    DecoderType_VideoAvc = 1,
     DecoderType_VideoVp9 = 3,
+    DecoderType_AudioVorbis = 5,
 };
 enum DecoderOutputFormat : int32_t {
+    DecoderOutputFormat_AudioPcm16 = 1,
     DecoderOutputFormat_VideoColorNv12 = 4,
 };
 enum DecoderMode : int32_t {

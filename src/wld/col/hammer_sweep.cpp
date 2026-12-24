@@ -36,11 +36,11 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
 
         math::Vec3 low(0.0f, 0.0f, 0.0f);
         bool inited = false;
-        // FAKE: the two temporaries of `high`: main picks x and y between two loaded vectors, and only z by address.
+        // FAKE: the two temporaries of `high`: x and y are chosen between two whole vectors, and z on its own.
         auto extend = [&](const math::Vec3& p) {
             if (!inited) {
                 inited = true;
-                // FAKE: set_z written out: main builds `low` from the lowered point and `high` from the loaded one.
+                // FAKE: set_z written out: `low` is made from the lowered point and `high` from the point read.
                 low.set_x(p.get_x());
                 low.set_y(p.get_y());
                 low._v = vsetq_lane_f32(p.get_z(), low._v, 2);
@@ -74,7 +74,7 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
             }
 
             math::Vec3 w = pose.get_axis_w();
-            // FAKE: keeps the store of the whole vector (main); without it VectorCombine stores y alone.
+            // FAKE: an empty asm, so that the whole vector is stored and not y alone.
             FAKE_BARRIER();
             w.set_y(w.get_y() - maxDrop);
             pose.set_axis_w(w);
@@ -119,8 +119,7 @@ void HammerSweep::init(const std::vector<math::Mtx43>& poses) {
             m_Frames[i].m_RestB = dirs[i];
         }
     }
-    // FAKE: `high` outlives the block and the barrier keeps the end of the function one block in the unit's own
-    // compile, so main's last store of `high` (dead) stays.
+    // FAKE: `high` outlives the block and an empty asm follows, so that its last store, which nothing reads, stays.
     FAKE_BARRIER();
 }
 
@@ -134,14 +133,12 @@ HammerSweepFrame LerpFrame(const HammerSweepFrame& a, const HammerSweepFrame& b,
     for (s32 k = 0; k < 2; k++) {
         out.m_Work[k] = math::Vec3(a.m_Work[k]) + (math::Vec3(b.m_Work[k]) - math::Vec3(a.m_Work[k])) * t;
     }
-    // FAKE: keep the m_Head/m_Edge loads after the m_Pos/m_Dir/m_Work stores (MI scheduler would otherwise
-    // hoist ldp q17, q18, [x8, #0x40] above the sret stores).
+    // FAKE: an empty asm, so that m_Head and m_Edge are read after the stores above.
     FAKE_BARRIER();
     for (s32 k = 0; k < 5; k++) {
         out.m_Head[k] = math::Vec3(a.m_Head[k]) + (math::Vec3(b.m_Head[k]) - math::Vec3(a.m_Head[k])) * t;
     }
-    // FAKE: the last two head points and the edge are read from both frames before the first of the four is stored
-    // (main's order of the edge's loads).
+    // FAKE: the last two head points and the edge are read from both frames before the first of the four is stored.
     math::Vec3 headA5 = a.m_Head[5];
     math::Vec3 headB5 = b.m_Head[5];
     math::Vec3 headA6 = a.m_Head[6];
@@ -179,8 +176,8 @@ HammerSweepFrame HammerSweep::getFrame(f32 frame) const {
 
 namespace hid {
 
-// FAKE: a second unit that builds a DebugPad has its own (available_externally) copy of DebugPad's
-// vtable, so Manager::Manager reaches the vtable through the GOT as in main.
+// FAKE: a second file that makes a DebugPad, so that hid::Manager's constructor takes DebugPad's vtable as another
+// file's.
 __attribute__((used)) static void BuildDebugPad(void* storage) {
     new (storage) DebugPad();
 }

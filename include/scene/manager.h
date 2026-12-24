@@ -1,7 +1,7 @@
 #pragma once
 
-// scene::Manager (RTTI name; derived from sys::proc::Proc): runs the top-level scenes. Only the parameters
-// the scenes read are mapped; the names are invented (NAME_PROVENANCE.md).
+// scene::Manager (RTTI name; derived from sys::proc::Proc): runs the top-level scenes. The names are invented
+// (docs/NAME_PROVENANCE.md).
 
 #include <memory>
 

@@ -94,10 +94,10 @@ static void cancel(s32 ch) {
     }
 }
 
-/** Whether the fade of channel `ch` is being skipped, in spite of the name. */
+/** Whether the model fade of channel `ch` still runs its first animation. */
 static bool isLoop(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
-    return fade != nullptr ? fade->isSkipping() : false;
+    return fade != nullptr ? fade->isLoop() : false;
 }
 
 /** Sets the point around which the fade of channel `ch` runs. */
@@ -115,7 +115,7 @@ static bool isBright() { return g_Manager->isBright(); }
 /** Whether channel `ch` does not cover the screen. */
 static bool isBright(s32 ch) {
     fade::Fade* fade = g_Manager->getFade(ch);
-    if (fade == nullptr || (fade->m_IsWaiting == 0 && fade->isEnd())) {
+    if (fade == nullptr || (fade->m_Type == fade::FADE_TYPE_IN && fade->isEnd())) {
         return true;
     }
     return false;

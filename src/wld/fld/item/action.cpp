@@ -33,7 +33,7 @@ void Action::setupModel(Item* item) {
         item->m_StatusFlags &= ~ITEM_STATUS_NO_HIT_BOX;
     }
     item->m_HitOffsetPos = math::Vec3(model->m_HitOffset.x, model->m_HitOffset.y, model->m_HitOffset.z);
-    item->m_HitShapeKind = model->m_HitObjType;
+    item->m_HitShapeKind = model->m_HitShapeKind;
     // The shape controller of the kind (none for -1) builds the shape.
     collision::hit::ShapeObjManager* shapes = g_Wld->m_ShapeObjManager;
     item->m_HitObject = GetHitObject(

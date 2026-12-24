@@ -68,16 +68,16 @@ public:
     void reset();
     // Releases the files of m_FileLists and m_Files.
     void releaseFiles();
-    // Opens icon archive `index` (below 10) into m_FileLists.
+    // Opens the pictures of gallery page `index` (0 to 9) as m_Files[2].
     void loadIconFile(u32 index);
     // The texture called `name` of `file`, or null.
     void* findTexture(void* file, const char* name);
-    // Binds the texture `texture` of `file` to the sampler `sampler` of material `material` of `model`.
-    void bindTexture(void* file, const char* material, const char* sampler, void* model);
+    // Binds texture `texture` of `file` to the samplers called `sampler` of every material of `model`.
+    void bindTexture(void* model, const char* sampler, const char* texture, void* file);
     // The name of the texture of icon `icon` in the icon archive, the large ring for the small one when
     // `large`.
     const char* getIconTextureName(const char* icon, bool large);
-    // Opens the HUD's files: the icon archives and Info_Access.bfres.
+    // Opens the two icon archives and makes the items of the HUD that are always there.
     void loadFiles();
 
     // Cleared by the constructor; no code seen so far reads it.
@@ -85,7 +85,7 @@ public:
     // Files the manager holds.
     std::vector<fs::File*> m_FileLists[2];  // 0x08
     fs::File* m_Files[3] = {};              // 0x38
-    ItemList m_Items;                       // 0x50: the items main runs
+    ItemList m_Items;                       // 0x50: the items that run every frame
     // The access balloon over Mario (player::EnableBalloonForceOff closes it).
     Balloon* m_Balloon = nullptr;                  // 0x60
     MonosiriBalloon* m_MonosiriBalloon = nullptr;  // 0x68
@@ -104,13 +104,13 @@ public:
     PartySelect* m_PartySelect = nullptr;  // 0xd0
     hud::Incoming* m_MailNotice = nullptr;  // 0xd8
     hud::SaveEffect* m_SaveEffect = nullptr;  // 0xe0: shown while the game is saved
-    // Set by main once every item has prepared.
+    // Set once every item has prepared.
     bool m_ItemsPrepared = false;  // 0xe8
     s32 pad_ec = 0;
     // The status bar's timers in frames (main).
-    s32 m_StatusTimer = 0;     // 0xf0
-    s32 m_MapChangeTimer = 0;  // 0xf4
-    s32 m_MapId = 0;           // 0xf8
+    s32 m_StatusTimer = 0;  // 0xf0: until the bar comes in because Mario stands still
+    s32 m_CoinTimer = 0;    // 0xf4: counts down from 120 when the number of coins changed
+    s32 m_CoinSeen = 0;     // 0xf8: the coins main saw last
     u8 pad_fc[2] = {};
     bool pad_fe = false;
     bool m_StatusAuto = true;  // 0xff

@@ -81,6 +81,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+/** gfx::SrtOrderRotateVec3::m_AxisOrder of the UI's models. */
+static const s32 ROTATE_ORDER_DEFAULT = 3;
+
 Manager::~Manager() {
     deleteUIs();
 }
@@ -457,7 +460,7 @@ bool Manager::isReady() {
 }
 
 /** An interface part of the battle, not yet in the manager's list, at its normal size. */
-// FAKE: noinline: the original calls it as a function, and clang would inline it.
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) UIBase::UIBase(Manager* manager)
     : HandlePtr(HANDLE_TYPE_WORLD),
       m_Manager(manager),
@@ -494,7 +497,7 @@ UIBase::~UIBase() {
 }
 
 /** Takes `child` out of the list of children. */
-// FAKE: noinline: the original calls it as a function, and clang would inline it.
+// FAKE: noinline: the original calls it as a function.
 __attribute__((noinline)) void UIBase::removeChild(UIBase* child) {
     m_Children.remove(child);
 }
@@ -561,8 +564,7 @@ void UIBase::update() {
         m_MoveOffset.set_x(intplGetValue(m_MoveType, m_MoveFrom.get_x(), m_MoveTo.get_x(), m_MoveFrame, m_MoveFrames));
         m_MoveOffset.set_y(intplGetValue(m_MoveType, m_MoveFrom.get_y(), m_MoveTo.get_y(), m_MoveFrame, m_MoveFrames));
         m_MoveOffset.set_z(intplGetValue(m_MoveType, m_MoveFrom.get_z(), m_MoveTo.get_z(), m_MoveFrame, m_MoveFrames));
-        // The timer under the root.
-        m_MoveFrame += sys::time::g_TimeManager->m_Timers[1].m_Rate;
+        m_MoveFrame += sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
         if (m_MoveFrame > m_MoveFrames) {
             m_MoveFrame = m_MoveFrames;
         }
@@ -680,7 +682,7 @@ void UIModel::update() {
         if (m_BlendFrame == m_BlendFrames) {
             m_BlendFrames = 0.0f;
         } else {
-            f32 frame = m_BlendFrame + sys::time::g_TimeManager->m_Timers[1].m_Rate;
+            f32 frame = m_BlendFrame + sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate;
             if (frame > m_BlendFrames) {
                 frame = m_BlendFrames;
             }
@@ -693,8 +695,8 @@ void UIModel::update() {
                 if (set->m_Anims[index] != nullptr) {
                     set->m_Alphas[index] = rate;
                 }
-                // FAKE: gfx::Handle::operator-> written out, with the other slot's index worked out between
-                // the handle slot's loads and the serial test, where the original does it.
+                // FAKE: gfx::Handle::operator-> written out, with the other slot's index worked out in the middle
+                // of it, where the original does it.
                 ::util::HandleSlot& slot = ::util::g_HandleSlots[m_Model.m_Type][m_Model.m_Index];
                 base::Model* object = static_cast<base::Model*>(slot.object);
                 u64 slotSerial = slot.serial;
@@ -706,7 +708,6 @@ void UIModel::update() {
                     set->m_Alphas[other] = 1.0f - rate;
                 }
             }
-
         }
     }
 }
@@ -806,9 +807,8 @@ void UIModel::createModel() {
     scene->addUpdateObj(model);
     char* name = m_Name;
     {
-        // FAKE: `m_Model = gfx::Handle<base::Model>(model)` with the serial, index and type copied as
-        // one 16-byte block and the object after it (as SlitModelCtrl's SetModelHandle): the original sets
-        // the null handle's serial before its object.
+        // FAKE: `m_Model = gfx::Handle<base::Model>(model)` with the serial, index and type copied as one block and
+        // the object after it (as SlitModelCtrl's SetModelHandle), the original's order.
         gfx::Handle<base::Model> handle(model);
         std::memcpy(&m_Model.m_Serial, &handle.m_Serial,
                     offsetof(util::HandleBase, m_Object) - offsetof(util::HandleBase, m_Serial));
@@ -835,12 +835,13 @@ void UIModel::createModel() {
 
     if (m_TextureRes.get() != nullptr) {
         gfx::models::DefaultObj* obj = m_Model->getCurrentObj();
-        obj->setTextureFile(0, nn::gfx::ResTextureFile::ResCast(m_TextureRes.getAs<res::ResTexture>()->m_File->getData()));
+        obj->setTextureFile(
+            0, nn::gfx::ResTextureFile::ResCast(m_TextureRes.getAs<res::ResTexture>()->m_File->getData()));
     }
 
     gfx::SrtOrderRotateVec3* rotate = m_Model->getSrt().m_Rotate1;
-    if (rotate->m_AxisOrder != 3) {
-        rotate->m_AxisOrder = 3;
+    if (rotate->m_AxisOrder != ROTATE_ORDER_DEFAULT) {
+        rotate->m_AxisOrder = ROTATE_ORDER_DEFAULT;
         *rotate->m_OwnerDirty = true;
     }
     m_Model->getSrt().m_Pos->set(math::Vec3(0.0f, -1000.0f, 0.0f));
@@ -869,10 +870,15 @@ static inline CameraScene* GetCameraScenes() {
     return reinterpret_cast<CameraScene*>(::g_Wld->m_GfxObj->m_Scenes);
 }
 
+/** UIModel::m_SceneIndex: the battle's 3D scene, the 2D layout scene and the scene of the fades. */
+static const s32 MODEL_SCENE_FRONT = 3;
+static const s32 MODEL_SCENE_BATTLE = 5;
+static const s32 MODEL_SCENE_LAYOUT = 8;
+
 /** Loads the model into the 2D layout scene. */
 void UIModel::loadLayout(const char* name, const char* folder, const char* layout) {
     strcpy(m_Name, name != nullptr ? name : layout);
-    m_SceneIndex = 8;
+    m_SceneIndex = MODEL_SCENE_LAYOUT;
     res::PushCategory(res::RES_CATEGORY_BATTLE);
     char path[0x80];
     sprintf(path, "contents:/%s/%s.bfres", folder, layout);
@@ -886,7 +892,7 @@ void UIModel::loadLayout(const char* name, const char* folder, const char* layou
 /** Loads the model into the scene in front of everything, where the fades are. */
 void UIModel::loadFront(const char* name, const char* folder, const char* model) {
     strcpy(m_Name, name != nullptr ? name : model);
-    m_SceneIndex = 3;
+    m_SceneIndex = MODEL_SCENE_FRONT;
     res::PushCategory(res::RES_CATEGORY_MAP);
     char path[0x80];
     sprintf(path, "contents:/%s/%s.bfres", folder, model);
@@ -904,7 +910,7 @@ void UIModel::loadFront(const char* name, const char* folder, const char* model)
  */
 void UIModel::load(const char* name, const char* folder, const char* model) {
     strcpy(m_Name, name != nullptr ? name : model);
-    m_SceneIndex = 5;
+    m_SceneIndex = MODEL_SCENE_BATTLE;
     res::PushCategory(res::RES_CATEGORY_BATTLE);
     char path[0x80];
     sprintf(path, "contents:/%s/%s.bfres", folder, model);
@@ -1041,12 +1047,12 @@ gfx::lct::Locator* UIModel::createLocator(const char* name) {
     return m_Model->getObj()->m_Locators->find(name);
 }
 
-/** Puts the model's first rotation in axis order 3. */
+/** Gives the model's first rotation the default order of its axes. */
 void UIModel::setDefaultRotateOrder() {
     if (m_ModelCreated) {
         gfx::SrtOrderRotateVec3* rotate = m_Model->getSrt().m_Rotate1;
-        if (rotate->m_AxisOrder != 3) {
-            rotate->m_AxisOrder = 3;
+        if (rotate->m_AxisOrder != ROTATE_ORDER_DEFAULT) {
+            rotate->m_AxisOrder = ROTATE_ORDER_DEFAULT;
             *rotate->m_OwnerDirty = true;
         }
     }
@@ -1353,19 +1359,21 @@ void UIModel::setDisplayTypeLayer() {
     }
 }
 
+/** The scripts' chr::UpdateOptimizeMode_*: how much of the update is left out while the model is hidden. */
+static const s32 UpdateOptimizeMode_Disable = 0;
+static const s32 UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt = 2;
+
 /** Turns the model's update optimisation fully on. */
 void UIModel::enableUpdateOptimize() {
     if (m_ModelCreated) {
-        // chr::UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt
-        m_Model->getObj()->m_UpdateOptimizeMode = 2;
+        m_Model->getObj()->m_UpdateOptimizeMode = UpdateOptimizeMode_Enable_MdlSrt_BV_Lct_WldSrt;
     }
 }
 
 /** Turns the model's update optimisation off. */
 void UIModel::disableUpdateOptimize() {
     if (m_ModelCreated) {
-        // chr::UpdateOptimizeMode_Disable
-        m_Model->getObj()->m_UpdateOptimizeMode = 0;
+        m_Model->getObj()->m_UpdateOptimizeMode = UpdateOptimizeMode_Disable;
     }
 }
 
@@ -1441,7 +1449,7 @@ base::Model* UIModel::getModel() {
 UILayer::UILayer(Manager* manager)
     : UIModel(manager), m_Layout(nullptr), m_Scissor(nullptr), m_ScissorOff(nullptr) {}
 
-// Kept (possibly original): the casts CommandWork::seqMove and seqAct call out of line; so they get a copy here.
+// Kept (possibly original): the two casts that CommandWork::seqMove and seqAct call as functions.
 template UIElementAP* DynamicCast<UIElementAP>(UIBase* ui);
 template UIMessage* DynamicCast<UIMessage>(UIBase* ui);
 

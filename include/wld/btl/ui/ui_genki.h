@@ -10,6 +10,7 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+/** The display of Sweet Treat and Sweet Feast. */
 class UIGenki : public UIBase {
 public:
     using UIBase::UIBase;

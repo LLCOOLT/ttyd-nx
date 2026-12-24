@@ -28,8 +28,7 @@ class Tick {
 public:
     Tick() = default;
     /**
-     * Not explicit, so the `Tick t = {value}` of the decompiled code still initialises it (the
-     * SDK's constructor is explicit).
+     * The time `value`. Not explicit, unlike the SDK's, so that `Tick t = {value}` can be written.
      */
     Tick(int64_t value) : m_Value(value) {}
 

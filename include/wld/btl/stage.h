@@ -21,7 +21,8 @@ class ResScript;
 namespace btl {
 
 // The stage's script module (defined in data.cpp).
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) res::ResHandle g_StageScript;
 // The audience's script module (defined in data.cpp).
 extern __attribute__((visibility("hidden"))) res::ResHandle g_AudienceScript;
@@ -69,6 +70,14 @@ const u32 STAGE_FLAG_WALL_CLOSED = 0x2000;
 const u32 STAGE_FLAG_IRON_FRAME_OFF = 0x4000;
 // StageWork::aftereffect does not run the falling frame while it is set (set by the scripts). Name invented.
 const u32 STAGE_FLAG_FRAME_FALLEN = 0x8000;
+
+// Two more objects of the stage after stage::BTLOBJ_TYPE_*, for which the game registers no name. Names
+// invented.
+const s32 STAGE_OBJECT_TYPE_BACK_CURTAIN = 7;
+const s32 STAGE_OBJECT_TYPE_COVER = 12;
+// What StageWork gets when its weights pick no nozzle type or no fog. Names invented.
+const s32 STAGE_NOZZLE_TYPE_NONE = 9;
+const s32 STAGE_FOG_TYPE_NONE = 3;
 
 /** The measures of the stage. */
 struct StageData {
@@ -127,13 +136,12 @@ const s32 STAGE_OBJECT_BAKE_FADE_MAX = 7;
  * The fixed data of a stage object (0x1f0 bytes): an entry of a stage data's object list
  * (data::BattleStageData::m_Objects, bti_01 to bti_04 and the battle sets' own) or of the stage's
  * built-in tables. A battle set's list also carries two parameter entries StageWork::init reads
- * instead of placing them: the curtain's (BTLBGSETBELONG_CURTAIN: m_OpenDelay and, for m_Kind 6,
+ * instead of placing them: the curtain's (BTLBGSETBELONG_CURTAIN: m_OpenDelay and, for BTLOBJ_TYPE_CURTAIN,
  * m_PatternNames) and the lighting's (BTLBGSETBELONG_LIGHTING: m_OpenDelay).
  */
 struct StageObjectFixData {
     const char* m_Name;
-    // What the object is (1 nozzle, 4 spotlight, 6 the curtain with pattern names, 9 speaker,
-    // 10 floor, 12 cover; names not known).
+    // What the object is: stage::BTLOBJ_TYPE_* or STAGE_OBJECT_TYPE_*.
     s32 m_Kind;
     // BTLBGSETBELONG_*. StageWork::init writes a side's belonging (P, E or PE) over A1, A2, A2R
     // and B after the object's x position.
@@ -151,7 +159,7 @@ struct StageObjectFixData {
     bool m_A1OpenCurtain;
     bool m_FlipSide;
     bool m_NoSlide;
-    // The curtain's pattern animation by stage set (a battle set's curtain entry of kind 6).
+    // The curtain's pattern animation by stage set (a battle set's entry of BTLOBJ_TYPE_CURTAIN).
     const char* m_PatternNames[4];  // 0x50
     StageObjectBakeFade m_BakeFades[STAGE_OBJECT_BAKE_FADE_MAX];  // 0x70
     // A background object's animation by stage set, played on channel m_SetAnimeChannel when that
@@ -215,7 +223,8 @@ void StageNozzleTurn(s32 nozzle);
  * its nozzle and fog attacks, indexed by nozzle type (two per type) or fog type.
  */
 struct StageAttackData {
-    // The weights StageWork::nozzleWorkCheck picks the nozzle type 3, 5 or 7 by (9 for the rest).
+    // The weights StageWork::nozzleWorkCheck picks the nozzle type by: NOZZLE_TYPE_NORMAL, _EXPLOSION
+    // and _FIRE.
     s32 m_NozzleTypeRates[3];
     u8 pad_c[0x10 - 0xc];
     const char* m_WeaponNames[9];
@@ -251,7 +260,9 @@ struct StageEvent : public as::ContextHandle {
     using as::ContextHandle::operator=;
 };
 
-/** The stage of the battle (BattleWork::m_StageWork): its objects, its fogs and nozzles and what falls on it. */
+/**
+ * The stage of the battle (BattleWork::m_StageWork): its objects, its fogs and nozzles and what falls on it.
+ */
 class StageWork {
 public:
     /** Sets the stage up from its set's data: the stage objects and the stage's scripts. */
@@ -286,8 +297,8 @@ public:
     /**
      * From stage set 1 up and below the stage's NOZZLE_MAX_COUNT, picks the nozzle type if it is not chosen
      * yet and starts the nozzles' work event (_nozzle_work_event_1 for `aftereffect`, else
-     * _nozzle_work_event_0) once; with low HP Mario may cancel an aftereffect of kind 0 or 2 for types 3, 5
-     * and 7. True once the event runs.
+     * _nozzle_work_event_0) once; with low HP Mario may cancel an aftereffect that hits his side.
+     * `kind` is a NOZZLE_TARGET_*. True once the event runs.
      */
     bool nozzleWorkCheck(bool aftereffect, u32 kind);
 
@@ -315,11 +326,13 @@ public:
         // they point into m_WeaponData.
         const data::WEAPON* m_Weapons[2];
         data::WEAPON m_WeaponData[2];
+        // NOZZLE_DIR_*
         s32 m_NozzleDir[2];
         // Set to 1 when a nozzle starts turning.
         s32 m_NozzleTurn[2];
+        // NOZZLE_TYPE_NORMAL, _EXPLOSION, _FIRE or STAGE_NOZZLE_TYPE_NONE; -1 until nozzleWorkCheck picks it.
         s32 m_NozzleType;
-        // The kind nozzleWorkCheck was last called with.
+        // The target nozzleWorkCheck was last called with (NOZZLE_TARGET_*).
         u32 m_NozzleWorkKind;
         // The scripts turning the nozzles.
         as::ContextHandle m_NozzleTurnEvent[STAGE_NOZZLE_MAX] = {as::ContextHandle(nullptr), as::ContextHandle(nullptr), as::ContextHandle(nullptr)};
@@ -330,6 +343,7 @@ public:
         u8 pad_26e2[0x26e4 - 0x26e2];
         // Added to the weights of the right nozzle's turn and work (cleared when its work is picked).
         s32 m_NozzleBonusRate;  // 0x26e4
+        // NOZZLE_TYPE_MIST_*
         s32 m_FogType;
         u8 pad_26ec[0x26f0 - 0x26ec];
         // The script of the fog.

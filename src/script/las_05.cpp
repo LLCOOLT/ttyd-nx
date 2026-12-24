@@ -42,7 +42,7 @@ struct Senkaron {
     bool m_MesPushing;   // senkaronFlagOnMesPushing, senkaronFlagOffMesPushing
     u8 pad_3[0x4 - 0x3];
     u32 m_Frame;      // 0x04: the crowd's frames (updateSenkaron spreads its work over 20)
-    u32 m_PushFlags;  // senkaronGetMarioPushedFlag: any but bit 2
+    u32 m_PushFlags;  // KARON_PUSH_*, found anew each frame
     bool m_JabaraJump;
     u8 pad_d[0x10 - 0xd];
     u32 reserved_10;     // 0x10: cleared by initSenkaron and never read
@@ -65,6 +65,11 @@ const s8 KARON_STATE_CHASE = 1;    // walking after Mario
 const s8 KARON_STATE_FLY = 'a';    // knocked flying
 const s8 KARON_STATE_LEAVE = 'b';  // running off
 const s8 KARON_STATE_GONE = 'c';
+// Senkaron::m_PushFlags: how the Dry Bones close to Mario stand. x 54 is the middle of the base.
+const u32 KARON_PUSH_RIGHT = 1;       // one right of the middle touches Mario
+const u32 KARON_PUSH_LEFT = 2;        // one left of the middle touches him
+const u32 KARON_PUSH_MARIO_STOP = 4;  // one is near while a script holds Mario still
+// Karon::m_Flags
 const u32 KARON_FLAG_BACKWARD = 1;  // faces away from where it walks
 const u32 KARON_FLAG_CROWDED = 2;   // another Dry Bones of its square is nearer Mario
 static_assert(sizeof(Karon) == 0x1c, "Karon layout");
@@ -74,7 +79,7 @@ HIDDEN Karon* g_Karons = nullptr;
 
 HIDDEN Senkaron* g_Senkaron = nullptr;
 
-// Where the hammer last hit the crowd, how many it hit and how far it got into the base
+// Where the hammer last hit the crowd, how many have got into the base and how many the hammer hit.
 HIDDEN f32 g_HammerHitZ = 0;
 HIDDEN f32 g_HammerHitX = 0;
 HIDDEN f32 g_HammerHitY = 0;
@@ -448,13 +453,13 @@ void las_05::updateSenkaron() {
                 f32 halfW = mario->m_HitWidth * 0.5f;
                 if (px > 54.0f) {
                     if (mx - halfW - 1.0f < px && px < mx + halfW * 3.0f) {
-                        g_Senkaron->m_PushFlags |= 1;
+                        g_Senkaron->m_PushFlags |= KARON_PUSH_RIGHT;
                     }
                 } else if (px > mx - halfW * 3.0f && px < mx + halfW + 1.0f) {
-                    g_Senkaron->m_PushFlags |= 2;
+                    g_Senkaron->m_PushFlags |= KARON_PUSH_LEFT;
                 }
                 if (mario->m_StopWait->isStop()) {
-                    g_Senkaron->m_PushFlags |= 4;
+                    g_Senkaron->m_PushFlags |= KARON_PUSH_MARIO_STOP;
                 }
             }
             bool backward = g_Karons[index].m_Flags & KARON_FLAG_BACKWARD;
@@ -478,8 +483,9 @@ void las_05::updateSenkaron() {
             }
             g_Karons[index].m_Wait -= pouch::g_PouchData->fieldTimeStep;
             u32 pushFlags = g_Senkaron->m_PushFlags;
-            if (((pushFlags & 1) && mario->m_Position.get_x() > 54.0f) ||
-                ((pushFlags & 2) && mario->m_Position.get_x() < 54.0f) || (pushFlags & 4)) {
+            if (((pushFlags & KARON_PUSH_RIGHT) && mario->m_Position.get_x() > 54.0f) ||
+                ((pushFlags & KARON_PUSH_LEFT) && mario->m_Position.get_x() < 54.0f) ||
+                (pushFlags & KARON_PUSH_MARIO_STOP)) {
                 // Pushed with Mario: a crowded-out one gives way.
                 f32 x = npc->pos.get_x();
                 f32 moveX = g_Karons[index].m_VelX * pouch::g_PouchData->fieldTimeStep;
@@ -575,8 +581,8 @@ static inline void SetMovePower(wld::fld::player::Player* mario, const math::Vec
 /** Crowded from one side, Mario is pushed back to the middle of the base. */
 void las_05::PushMario(wld::fld::player::Player* mario) {
     u32 pushFlags = g_Senkaron->m_PushFlags;
-    if (((pushFlags & 1) && mario->m_Position.get_x() > 54.0f) ||
-        ((pushFlags & 2) && mario->m_Position.get_x() < 54.0f)) {
+    if (((pushFlags & KARON_PUSH_RIGHT) && mario->m_Position.get_x() > 54.0f) ||
+        ((pushFlags & KARON_PUSH_LEFT) && mario->m_Position.get_x() < 54.0f)) {
         f32 dx = 54.0f - mario->m_Position.get_x();
         f32 dz = 0.0f - mario->m_Position.get_z();
         f32 dist = std::sqrt(dx * dx + dz * dz);
@@ -661,7 +667,7 @@ static void senkaronAttackStart() {
 
 /** Whether the Dry Bones have pushed Mario. */
 static void senkaronGetMarioPushedFlag(bool& bFlag) {
-    bFlag = (las_05::g_Senkaron->m_PushFlags & ~4u) != 0;
+    bFlag = (las_05::g_Senkaron->m_PushFlags & ~las_05::KARON_PUSH_MARIO_STOP) != 0;
     as::Context::current()->done();
 }
 

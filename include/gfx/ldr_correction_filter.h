@@ -16,14 +16,15 @@ namespace gfx {
 
 class ColorBuffer;
 
+/** Corrects the brightness of the finished screen, in a rectangle. */
 class LdrCorrectionFilter : public ScreenSpaceObj {
 public:
     explicit LdrCorrectionFilter(Manager& manager);
     ~LdrCorrectionFilter() override;
 
     /**
-     * Follows the screen size, works out m_Strength from m_Level, writes it to the constants and tells the
-     * render objects (event 7).
+     * Takes over the screen size, works out m_Strength from m_Level, writes it to the constants and tells the
+     * render objects (EVENT_LDR_CORRECTION).
      */
     void calc() override;
     void draw(CommandBuffer& buffer) override;

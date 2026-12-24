@@ -121,7 +121,7 @@ void ModelTranslucentRenderer::draw(CommandBuffer& buffer) {
  * states.
  */
 ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)),
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_ALPHA)),
       m_Renderer(m_Manager->m_Renderer) {
     for (s32 phase = 0; phase < PHASE_COUNT; phase++) {
         m_Shaders[phase] = std::make_shared<Shader>("forward", "resolve_translucent");
@@ -175,7 +175,7 @@ ModelTranslucentRenderer::ModelTranslucentRenderer(Manager& manager)
             info.SetStencilTestEnabled(false);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_OPAQUE, 1, 0xf, false, &m_Finalizer);
 }
 
 ModelTranslucentRenderer::~ModelTranslucentRenderer() {}

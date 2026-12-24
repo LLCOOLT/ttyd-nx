@@ -23,7 +23,8 @@
 namespace {
 
 /** The allocator of buildLines' queue: the plain global operator new. */
-// FAKE: an allocator of our own.
+// FAKE: an allocator of our own: with the usual one the compiler would keep the queue's first element at hand over an
+// allocation, where the game reads it again.
 template <typename T>
 struct QueueAllocator {
     typedef T value_type;
@@ -38,18 +39,22 @@ struct QueueAllocator {
     bool operator!=(const QueueAllocator<U>&) const { return false; }
 };
 
+// The attribute of the faces the punis can walk on. The name is invented.
+const u64 ATTRIBUTE_PUNI_FLOOR = 1 << 3;
+
 /**
- * What a hit of the punis' collision tests touched (Puni::m_HitKind): a floor, an updraft (the
- * sign bit of the attribute), water (the material 'c') or anything else.
+ * What a hit of the punis' collision tests touched (Puni::m_HitKind), by the attributes and the material of the face:
+ * a floor, an updraft, water or anything else.
  */
 inline s32 GetHitKind(const CollisionResult& result) {
     u64 attribute = result.m_Hit.m_Attribute;
-    if (attribute & 8) {
+    if (attribute & ATTRIBUTE_PUNI_FLOOR) {
         return mri::PUNI_HIT_FLOOR;
     }
-    if (static_cast<char>(result.m_Hit.m_PartWord) == 'c') {
+    if (static_cast<char>(result.m_Hit.m_PartWord) == wld::fld::COL_MATERIAL_WATERDEEP) {
         return mri::PUNI_HIT_WATER;
     }
+    // The updraft's attribute is bit 31, the sign.
     return static_cast<s32>(attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;
 }
 
@@ -71,8 +76,7 @@ Manager::~Manager() {}
 /**
  * Links every character into the line tree from the first (Mario's) down: each character gets the nearest
  * leader as its first follower, and the characters of the first two places a second one, until no leader is
- * left. Main reloads the queue's head after each node allocation, which the plain ::operator new of
- * QueueAllocator gives; the walk is a do-while (no empty test).
+ * left.
  */
 void Manager::buildLines() {
     if (m_Leaders.empty()) {
@@ -210,7 +214,7 @@ static inline s32 CheckMove(math::Vec3 pos, math::Vec3 dir, CollisionResult* res
     segment.m_End = math::Vec3(nn::util::neon::VectorZeroW((pos + dir)._v));
     if (!g_CollisionScene->checkSegment(result, segment, nullptr, COLLISION_MASK_FLOOR)) {
         if constexpr (side) {
-            // FAKE: the annotation hides the constant until instruction selection; no code.
+            // FAKE: the annotation hides from the compiler that this is a constant; no code.
             return __builtin_annotation(mri::PUNI_HIT_NONE, "fake");
         } else {
             return mri::PUNI_HIT_NONE;
@@ -220,8 +224,8 @@ static inline s32 CheckMove(math::Vec3 pos, math::Vec3 dir, CollisionResult* res
 }
 
 /**
- * Moves `puni` by its velocity against the map; `mode` 0 keeps the speed, 1 and 2 also slide along what it
- * hits.
+ * Moves `puni` by its velocity against the map; `mode` 0 keeps the speed and only goes over floors, 1 and 2 hold it to
+ * the character's speed and slide along what it hits.
  */
 void Manager::move(mri::Puni* puni, s32 mode) {
     math::Vec3 start(puni->m_Pos.get_x(), puni->m_Pos.get_y() + 1.0f, puni->m_Pos.get_z());
@@ -251,7 +255,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
     }
     if (math::Vec3(velocity.get_x(), 0.0f, velocity.get_z()).Length() < 0.1f &&
         puni->m_Mode == mri::PUNI_MODE_PARENT_MAIN) {
-        // FAKE: four memory accesses for the dead store pass to count; no code.
+        // FAKE: four empty asms, so that the clearing of m_HitKind above is not dropped; no code.
         FAKE_BARRIER();
         FAKE_BARRIER();
         FAKE_BARRIER();
@@ -290,7 +294,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         step = dir * mri::PUNI_HANKEI + velocity;
     }
     if ((mri::g_PuniSystem->m_MapFlags & mri::PUNIGP_FLAG_BATTLEAREA) &&
-        mri::g_PuniSystem->m_Attack == 3) {
+        mri::g_PuniSystem->m_Attack == mri::PUNI_MODEALL_ATTACK) {
         bool outside = false;
         if (mri::g_IsMri08) {
             outside = isOutsideQuad(puni->m_Pos, velocity, mri::s_AreaA);
@@ -426,7 +430,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
         if (puni->m_Leader == nullptr) {
             return;
         }
-        // Main compares the left way's distance with itself (true but for a NaN).
+        // BUG: the left way's distance is compared with itself, not with the right way's, so the left way always wins.
         f32 distance = Distance(start + leftStep, puni->m_Leader->m_Pos);
         // FAKE: keeps the test below; the compiler would work it out from the one above.
         FAKE_VALUE_FP(distance);
@@ -450,7 +454,7 @@ void Manager::move(mri::Puni* puni, s32 mode) {
  * is on the outer side of one of its edges.
  */
 bool Manager::isOutsideQuad(math::Vec3 pos, math::Vec3 delta, const math::Vec3* quad) {
-    // FAKE: the assume keeps the vector load and its lane reads.
+    // FAKE: keeps the corner read as a whole vector; no code.
     FAKE_KEEP_VECTOR(quad[1]._v);
     math::Vec3 nextPos = pos + delta;
     f32 x = pos.get_x();
@@ -481,9 +485,7 @@ bool Manager::isOutsideQuad(math::Vec3 pos, math::Vec3 delta, const math::Vec3* 
 
 /** `v` turned by the euler angles `rot` (radians), through the quaternion of the angles. */
 math::Vec3 Manager::RotateEuler(const math::Vec3& v, const math::Vec3& rot) {
-    // math::Quat::FromEulerianAngle with the lanes set one at a time (as math::Vec3Static::Rotate).
-    // Only cYcR, cYsR and sYcR are named: a named sinYaw * sinRoll puts a debug value between the
-    // products and changes the schedule.
+    // math::Quat::FromEulerianAngle with the numbers set one at a time, as in math::Vec3Static::Rotate.
     f32 yaw = rot.get_z(), pitch = rot.get_y(), roll = rot.get_x();
     f64 cosYaw = std::cos(yaw * 0.5);
     f64 sinYaw = std::sin(yaw * 0.5);
@@ -521,7 +523,7 @@ static inline bool CheckFall(const math::Vec3& start, const math::Vec3& end, Col
 void Manager::fall(mri::Puni* puni, math::Vec3& pos, math::Vec3 dir, f32 distance) {
     puni->m_HitKind[0] = mri::PUNI_HIT_NONE;
     puni->m_HitKind[1] = mri::PUNI_HIT_NONE;
-    if (!(puni->m_Flags & 0x1000)) {
+    if (!(puni->m_Flags & mri::PUNI_FLAG_Atari)) {
         return;
     }
     CollisionResult result;
@@ -627,9 +629,9 @@ void Manager::turn(mri::Puni* puni) {
     move(puni, 1);
     if (puni->m_HitKind[0] == mri::PUNI_HIT_NONE && puni->m_HitKind[1] == mri::PUNI_HIT_NONE) {
         puni->m_Velocity = puni->m_Velocity * 0.6f;
-        puni->m_Flags &= ~0x400000;
+        puni->m_Flags &= ~mri::PUNI_FLAG_Collision;
     } else {
-        puni->m_Flags |= 0x400000;
+        puni->m_Flags |= mri::PUNI_FLAG_Collision;
     }
 }
 
@@ -646,7 +648,7 @@ s32 Manager::checkFloor(const math::Vec3& pos, const math::Vec3& dir, math::Vec3
         return mri::PUNI_HIT_NONE;
     }
     *hit = result.m_Hit.m_Pos;
-    if (result.m_Hit.m_Attribute & 8) {
+    if (result.m_Hit.m_Attribute & ATTRIBUTE_PUNI_FLOOR) {
         return mri::PUNI_HIT_FLOOR;
     }
     return static_cast<s32>(result.m_Hit.m_Attribute) >= 0 ? mri::PUNI_HIT_OTHER : mri::PUNI_HIT_UPDRAFT;

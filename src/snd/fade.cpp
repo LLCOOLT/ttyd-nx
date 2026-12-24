@@ -31,18 +31,21 @@ void Fade::CtrlTypeTime::Set(f32 target, f32 time) {
     }
 }
 
+/** A fade that takes `time` milliseconds. */
 Fade::Fade(f32 time) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) {
     CtrlTypeTime* ctrl = new (&m_Storage) CtrlTypeTime();
     m_Ctrl = ctrl;
     ctrl->Set(0.0f, time);
 }
 
+/** A fade that takes `time` milliseconds. */
 Fade::Fade(s32 time) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) {
     CtrlTypeTime* ctrl = new (&m_Storage) CtrlTypeTime();
     m_Ctrl = ctrl;
     ctrl->Set(0.0f, static_cast<f32>(time));
 }
 
+/** A fade that starts at `value` and takes `time` milliseconds. */
 Fade::Fade(f32 value, f32 time) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) {
     CtrlTypeTime* ctrl = new (&m_Storage) CtrlTypeTime();
     m_Ctrl = ctrl;
@@ -65,6 +68,7 @@ f32 Fade::GetValue() const {
     return 0.0f;
 }
 
+/** Moves from `start` to `target` over `time` milliseconds. */
 Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time)
     : m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f), m_Duration(0.0f),
       m_CurrentCurve(0) {
@@ -76,6 +80,7 @@ Fade::CtrlTypeTime::CtrlTypeTime(f32 start, f32 target, f32 time)
     m_CurrentCurve = 0;
 }
 
+/** A controller with the time and the curve of the fade data `data`. */
 Fade::CtrlTypeTime::CtrlTypeTime(const data::FadeData::Time* data)
     : CtrlBase(0.0f), m_Time(0.0f), m_Curve(0), m_UseTime(false), m_Start(0.0f), m_Target(0.0f), m_Elapsed(0.0f),
       m_Duration(0.0f), m_CurrentCurve(0) {
@@ -92,6 +97,7 @@ Fade::CtrlTypeTime::CtrlTypeTime(const data::FadeData::Time* data)
     m_CurrentCurve = curve;
 }
 
+/** Moves the value on by `frames`. Returns whether it is still moving. */
 bool Fade::CtrlTypeTime::Update(f32 frames) {
     f32 duration = m_Duration;
     if (duration == 0.0f) {
@@ -106,6 +112,10 @@ bool Fade::CtrlTypeTime::Update(f32 frames) {
     return duration != 0.0f;
 }
 
+/**
+ * Starts to move from the present value to `target`, in the time and along the curve of the fade
+ * data if there is one.
+ */
 void Fade::CtrlTypeTime::Start(f32 target) {
     m_Start = m_Value;
     m_Target = target;
@@ -140,8 +150,10 @@ void Fade::CtrlTypeTime::Reset(f32 start, f32 target, f32 frames) {
     m_Duration = frames;
 }
 
+/** The fade called `name` in the sound data. */
 Fade::Fade(const char* name) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) { Load(name); }
 
+/** A fade with the controller and the settings of `fade`. */
 Fade::Fade(const Fade& fade) : m_Storage(), m_Ctrl(nullptr), m_Type(TYPE_TIME), m_Active(false) { Assign(fade); }
 
 /** Builds the controller of the fade data called `name`. */
@@ -223,7 +235,7 @@ void Fade::Assign(const Fade& fade) {
     }
 }
 
-/** Moves from the current value to `target` the way `fade` does. */
+/** Starts to move from the present value to `target` in the way `fade` says. */
 void Fade::Set(f32 target, const Fade& fade) {
     if (m_Ctrl != nullptr) {
         f32 value = m_Ctrl->GetValue();
@@ -236,6 +248,7 @@ void Fade::Set(f32 target, const Fade& fade) {
     m_Ctrl->Start(target);
 }
 
+/** An envelope that is at full volume at once: no attack, hold, decay or release time. */
 Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
     : m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
       m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false) {
@@ -256,6 +269,7 @@ Fade::CtrlTypeAHDSR::CtrlTypeAHDSR()
     m_DecayElapsed = 0.0f;
 }
 
+/** An envelope with the times and curves of the fade data `data`. */
 Fade::CtrlTypeAHDSR::CtrlTypeAHDSR(const data::FadeData::AHDSR* data)
     : CtrlBase(0.0f), m_DataAttack(0.0f), m_DataAttackCurve(0), m_DataHold(0.0f), m_DataDecay(0.0f), m_DataDecayCurve(0),
       m_DataSustain(0.0f), m_DataRelease(0.0f), m_DataReleaseCurve(0), m_UseData(false), m_State(STATE_START),
@@ -269,6 +283,10 @@ Fade::CtrlTypeAHDSR::CtrlTypeAHDSR(const data::FadeData::AHDSR* data)
     Init();
 }
 
+/**
+ * Moves the envelope through its parts (attack, hold, decay, sustain, release) by `frames`.
+ * Returns whether it is still moving.
+ */
 bool Fade::CtrlTypeAHDSR::Update(f32 frames) {
     if (m_State == STATE_START) {
         m_Value = 0.0f;
@@ -308,6 +326,7 @@ bool Fade::CtrlTypeAHDSR::Update(f32 frames) {
     return true;
 }
 
+/** Starts the envelope from its beginning. The target is not used. */
 void Fade::CtrlTypeAHDSR::Start(f32 target) {
     if (m_UseData) {
         m_Value = 1.0f;
@@ -327,7 +346,7 @@ void Fade::CtrlTypeAHDSR::Start(f32 target) {
     m_State = STATE_START;
 }
 
-/** Sets the envelope in milliseconds and the release time alone. */
+/** Sets the times of the envelope in milliseconds, and the level it stays at after the decay. */
 void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 release) {
     m_Value = 1.0f;
     m_AttackElapsed = 0.0f;
@@ -345,6 +364,7 @@ void Fade::CtrlTypeAHDSR::Set(f32 attack, f32 hold, f32 decay, f32 sustain, f32 
     m_State = STATE_START;
 }
 
+/** Sets the release time in milliseconds. */
 void Fade::CtrlTypeAHDSR::SetRelease(f32 release) { m_Release = ToFrames(release); }
 
 /**
@@ -363,6 +383,7 @@ void Fade::CtrlTypeAHDSR::SetRelease(Fade fade, bool force) {
     }
 }
 
+/** A controller with the points of the fade data `data`. */
 Fade::CtrlTypePoint::CtrlTypePoint(const data::FadeData::Point* data)
     : CtrlBase(0.0f), m_UseData(false), m_From(0.0f), m_To(0.0f), m_Elapsed(0.0f), m_Duration(0.0f), m_Curve(0),
       m_Index(-1) {
@@ -389,6 +410,7 @@ Fade::CtrlTypePoint::CtrlTypePoint(const data::FadeData::Point* data)
     m_Index = index;
 }
 
+/** Moves the value on by `frames` from point to point. Returns whether it is still moving. */
 bool Fade::CtrlTypePoint::Update(f32 frames) {
     if (m_Index < 0) {
         return false;
@@ -413,6 +435,7 @@ bool Fade::CtrlTypePoint::Update(f32 frames) {
     return true;
 }
 
+/** Starts at the first point of the data. The target is not used. */
 void Fade::CtrlTypePoint::Start(f32 target) {
     if (m_UseData) {
         m_Elapsed = 0.0f;
@@ -426,6 +449,7 @@ void Fade::CtrlTypePoint::Start(f32 target) {
     }
 }
 
+/** The controller sits inside the fade, so there is nothing to free. */
 Fade::~Fade() {
     if (m_Ctrl != nullptr) {
         m_Ctrl = nullptr;

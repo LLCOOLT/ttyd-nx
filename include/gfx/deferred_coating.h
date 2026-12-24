@@ -21,6 +21,7 @@ class Camera;
 class DepthBuffer;
 class SceneObj;
 
+/** Draws the coatings (anisotropic, sparkly, aurora) over the lit scene. */
 class DeferredCoating : public RenderObj {
 public:
     /** The constants (0x40 bytes, slot 0xc of the pixel stage), filled by calc. */
@@ -61,10 +62,10 @@ public:
     UniformBuffer m_Constants;                    // 0x5a8
     nn::gfx::DescriptorSlot m_RainbowLut;         // 0x648: "Cmn_Lut_Rainbow2"
     util::Sampler m_Sampler;                      // 0x650
-    nn::gfx::BlendState m_Opaque;                 // 0x6d0: blend mode 0
-    nn::gfx::BlendState m_Add;                    // 0x6f8: blend mode 2
-    nn::gfx::BlendState m_Multiply;               // 0x720: blend mode 3
-    nn::gfx::BlendState m_AddTwoTargets;          // 0x748: blend mode 2, two targets, the second blended
+    nn::gfx::BlendState m_Opaque;                 // 0x6d0: BLEND_MODE_OPAQUE
+    nn::gfx::BlendState m_Add;                    // 0x6f8: BLEND_MODE_ADD
+    nn::gfx::BlendState m_Multiply;               // 0x720: BLEND_MODE_MULTIPLY
+    nn::gfx::BlendState m_AddTwoTargets;          // 0x748: BLEND_MODE_ADD, two targets, the second blended
     nn::gfx::DepthStencilState m_DepthEqual;      // 0x770: tests equal, does not write
     nn::gfx::DepthStencilState m_DepthLessEqual;  // 0x78c: tests less or equal, writes
     // The coating's parameters; _resetParams has their defaults.

@@ -772,7 +772,7 @@ static inline void main_object() {
 static inline void main_star() {
     ACWork* ac = g_BattleWork->m_AC;
     if (ac->m_GenkiMode == GENKI_TYPE_GenkiGenki) {
-        // Kept (possibly original): not unrolled, as in main_object.
+        // Kept (possibly original): not unrolled, as the loop above.
 #pragma clang loop unroll(disable)
         for (s32 i = 0; i < SAC_GENKI_STAR_MAX; i++) {
             f32 turn;
@@ -1182,7 +1182,7 @@ void GenkiEnd() {
         if (model == nullptr) {
             continue;
         }
-        model->attach();
+        model->remove();
         weapon.m_Model.reset();
         DeleteModel(weapon.m_Trails[0]);
         DeleteModel(weapon.m_Trails[1]);

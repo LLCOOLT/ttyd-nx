@@ -12,11 +12,17 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A frequency analysis called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, s32 type, s32 option) : FxBase(owner, name, type, option), m_EQ(eq) {}
 
+/** A frequency analysis called `name` for `type` channels that drives the bands of two equalisers. */
 FxFFT::FxFFT(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option)
     : FxBase(owner, name, type, option), m_EQ(eq), m_EQ2(eq2) {}
 
+/** Gives the effect back to its manager. */
 void FxFFT::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -25,6 +31,7 @@ void FxFFT::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Allocates the buffers of a transform over 2048 samples and picks the Hann window. */
 FxFFT::FxFFT()
     : m_FFTSize(0), m_SampleRate(0.0f), m_Unused(0), m_Window(0), m_ReadPos(0), m_WritePos(0), m_UnusedFlags(),
       m_Floor(0) {
@@ -33,7 +40,7 @@ FxFFT::FxFFT()
     m_FFTSize = 2048;
     m_SampleRate = snd::g_Proxy->GetRendererSampleRate();
     m_Unused = 0;
-    m_Window = 1;
+    m_Window = snd::fx::FFT::WINDOW_HANN;
     m_ReadPos = 0;
     m_WritePos = 0;
     m_UnusedFlags[0] = false;
@@ -50,6 +57,7 @@ FxFFT::FxFFT()
     m_FFT->Initialize(m_FFTSize, m_Window);
 }
 
+/** Frees the sample ring, the transform and the spectrum's buffers. */
 FxFFT::~FxFFT() {
     m_Magnitude.reset(nullptr);
     m_Imag.reset(nullptr);
@@ -176,9 +184,11 @@ float FxFFT::ToDecibels(float value) {
 namespace snd {
 namespace fx {
 
-// FAKE: noinline: the game calls it.
-__attribute__((noinline)) FFT::FFT() : m_Size(0), m_Window(), m_WindowSum(0.0f), m_SinTable(), m_BitReverse() {}
+/** A transform without tables; Initialize makes them. */
+// FAKE: noinline: the original calls it.
+__attribute__((noinline)) FFT::FFT() : m_Size(0), m_Window(), m_WindowMean(0.0f), m_SinTable(), m_BitReverse() {}
 
+/** Frees the tables. */
 FFT::~FFT() {
     m_Size = 0;
     m_Window.reset();
@@ -187,8 +197,8 @@ FFT::~FFT() {
 }
 
 /**
- * The tables follow the classic sine-table FFT (a quarter-wave table extended to 5/4 of a wave and
- * a bit-reversal table made by counting down from the top bit).
+ * Makes the tables for `size` points and the window `window`: the sine of 5/4 of a wave, worked out for an eighth and
+ * copied to the rest, and the places to which Transform moves the samples (the index with its bits reversed).
  */
 void FFT::Initialize(s32 size, s32 window) {
     m_Size = 0;
@@ -314,8 +324,7 @@ static inline void BlackmanHarrisWindow(f32* window, s32 n) {
 }
 
 /** The estimated cosine of an angle in radians. */
-// FAKE: nn::util::CosEst with the coefficients read first and the polynomial as one expression, only for the choice
-// of registers.
+// FAKE: nn::util::CosEst with the coefficients read first and the polynomial as one expression. The result is the same.
 static inline __attribute__((always_inline)) f32 FlatCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -340,24 +349,24 @@ static inline void FlatTopWindow(f32* window, s32 n) {
 }
 
 /**
- * Window types: 1 Hann, 2 Hamming, 3 Blackman, 4 Blackman-Harris, 5 flat top; anything else is
- * rectangular. Keeps the mean of the window for Transform.
+ * Works out the window `type` (a Window), and its mean for Transform. For any other number every sample counts the
+ * same.
  */
 void FFT::MakeWindow(s32 type) {
     switch (type) {
-    case 1:
+    case WINDOW_HANN:
         HannWindow(m_Window.get(), m_Size);
         break;
-    case 2:
+    case WINDOW_HAMMING:
         HammingWindow(m_Window.get(), m_Size);
         break;
-    case 3:
+    case WINDOW_BLACKMAN:
         BlackmanWindow(m_Window.get(), m_Size);
         break;
-    case 4:
+    case WINDOW_BLACKMAN_HARRIS:
         BlackmanHarrisWindow(m_Window.get(), m_Size);
         break;
-    case 5:
+    case WINDOW_FLAT_TOP:
         FlatTopWindow(m_Window.get(), m_Size);
         break;
     default: {
@@ -373,7 +382,7 @@ void FFT::MakeWindow(s32 type) {
     for (s32 i = 0; i < m_Size; i++) {
         sum += m_Window[i];
     }
-    m_WindowSum = sum / m_Size;
+    m_WindowMean = sum / m_Size;
 }
 
 /** Windows `real` and transforms it in place, with `imag` as the imaginary part. */
@@ -384,7 +393,7 @@ void FFT::Transform(f32* real, f32* imag) {
     const f32* table = m_SinTable.get();
     const s32* bitReverse = m_BitReverse.get();
     for (s32 i = 0; i < n; i++) {
-        real[i] *= window[i] / m_WindowSum;
+        real[i] *= window[i] / m_WindowMean;
         imag[i] = 0.0f;
     }
     for (s32 i = 0; i < n; i++) {
@@ -416,7 +425,7 @@ void FFT::Transform(f32* real, f32* imag) {
 }
 
 /** The magnitude of the first half of the spectrum, scaled by 2 / size. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) void FFT::GetMagnitude(f32* out, const f32* real, const f32* imag) {
     for (s32 i = 0; i < m_Size / 2; i++) {
         out[i] = std::sqrt(real[i] * real[i] + imag[i] * imag[i]) / (m_Size / 2);

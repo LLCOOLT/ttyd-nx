@@ -88,7 +88,7 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
     }
     // View 11 of the renderer, which drawPicked culls against.
     Manager* manager = m_Manager;
-    manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+    manager->m_Renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = m_Camera->m_RenderView;
     m_Manager->m_Renderer->clearDrawCache();
     m_Scene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_AUTO);
     nvnCommandBufferBarrier(buffer.currentNvn(), NVN_BARRIER_ORDER_PRIMITIVES_BIT);
@@ -98,7 +98,7 @@ void CaptureImage::_writeStencilMask(CommandBuffer& buffer) {
 static const float32x2_t SCREEN_SIZE = {1600.0f, 900.0f};
 
 CaptureImage::CaptureImage(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(0)),
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_OPAQUE)),
       m_StackBuffers{},
       m_CopyType(COPY_TYPE_MASKED),
       m_FlipType(0),
@@ -223,7 +223,8 @@ CaptureImage::CaptureImage(Manager& manager)
 
     m_BlendShader = std::make_shared<Shader>("housedoor", "blend_capture");
     m_BlendShader->selectProgram();
-    util::InitializeBlendState(&m_BlendState, 1, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_BlendState, util::BLEND_MODE_ALPHA, 1, nn::gfx::ChannelMask_All, false,
+                               &m_Finalizer);
     m_BlendSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear); },
         &m_Finalizer);
@@ -234,7 +235,7 @@ CaptureImage::CaptureImage(Manager& manager)
         m_BlendConstants.m_Current ^= 1;
     }
     m_Finalizer += &m_BlendConstants;
-    util::InitializeBlendState(&m_AlphaBlend, 0, 1, 8, false, &m_Finalizer);
+    util::InitializeBlendState(&m_AlphaBlend, util::BLEND_MODE_OPAQUE, 1, 8, false, &m_Finalizer);
 }
 
 CaptureImage::~CaptureImage() {
@@ -440,14 +441,14 @@ void CaptureImage::setToModel(const char* model, const char* scene, const char* 
     }
 }
 
-/** Event 1 ends the viewport. */
+/** EVENT_RESET_SCRIPT_SETTINGS ends the viewport. */
 bool CaptureImage::onEvent(s32 event, const void* arg) {
     bool ret = false;
     switch (event) {
-    case 0:
+    case Renderer::EVENT_RESIZE:
         ret = true;
         break;
-    case 1:
+    case Renderer::EVENT_RESET_SCRIPT_SETTINGS:
         m_UsesViewport = false;
         ret = true;
         break;

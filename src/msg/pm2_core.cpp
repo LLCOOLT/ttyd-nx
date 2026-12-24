@@ -81,6 +81,20 @@ s32 IconGetIndex(const char* name, bool is3d) {
 namespace msg {
 namespace pm2 {
 
+/** The tail flags that the natives give PrintCore (the same as in src/script/msg/pm2.cpp). */
+const u32 TOGE_SIDE = 0x400000;
+const u32 TOGE_CORNER = 0x800000;
+const u32 TOGE_2D = 0x1000000;     // the position is one on the screen
+const u32 TOGE_UP = 0x20000000;    // the balloon is above its speaker
+const u32 TOGE_RIGHT = 0x40000000;
+const u32 TOGE_FIXED = 0x80000000;  // a fixed side, left unless TOGE_RIGHT
+/** What is left of them says what the tail points at. */
+const u32 TOGE_KIND_MASK = 0x1e3fffff;
+const u32 TOGE_KIND_SPEAKER = 0;
+const u32 TOGE_KIND_NONE = 1;  // no tail
+const u32 TOGE_KIND_POS = 2;
+const u32 TOGE_KIND_POS_HIDDEN = 3;  // a position too, but the tail is not shown
+
 /** Points the message's tail at `unit`, if it names one. */
 // FAKE: SetTargetUnit tests the handle again; the test here keeps the lookup's null tests, as in the original.
 static inline void PointAtUnit(msg::Message* message, const wld::btl::unit::UnitHandle& unit) {
@@ -89,7 +103,7 @@ static inline void PointAtUnit(msg::Message* message, const wld::btl::unit::Unit
     }
 }
 
-/** The NPC `handle` names. The handle is passed by value: that gives the lookup's jumps their original order. */
+/** The NPC that `handle` names, or null; the handle is passed by value, as in the original. */
 static inline wld::fld::npc::Npc* NpcOf(wld::fld::npc::NpcHandle handle) {
     return handle.get();
 }
@@ -112,7 +126,7 @@ inline msg::Message* MessageAtIndex(const msg::Handle<msg::Message>& handle, u32
     return slot.serial == handle.m_Serial ? message : nullptr;
 }
 
-/** Every field of the handle is read before the slot, the index first. */
+/** The message `handle` names; every field of the handle is read before the slot, the index first. */
 inline msg::Message* MessageFieldsFirst(const msg::Handle<msg::Message>& handle) {
     u32 index = handle.m_Index;
     u32 type = handle.m_Type;
@@ -122,10 +136,7 @@ inline msg::Message* MessageFieldsFirst(const msg::Handle<msg::Message>& handle)
     return slot.serial == serial ? message : nullptr;
 }
 
-/**
- * The handle's type is read before its index: with the same first read as Handle::get(), the compiler moves it
- * above the test of the style's bit.
- */
+/** The message `handle` names; the type of the handle is read before its index. */
 inline msg::Message* MessageTypeFirst(const msg::Handle<msg::Message>& handle) {
     u32 type = handle.m_Type;
     u32 index = handle.m_Index;
@@ -135,16 +146,14 @@ inline msg::Message* MessageTypeFirst(const msg::Handle<msg::Message>& handle) {
     return slot.serial == serial ? message : nullptr;
 }
 
-/**
- * Points the message's tail at `chr`. The handle is a by-value argument: its temporary has no lifetime
- * markers, so each of the six finds keeps its own slot and ends with the call.
- */
+/** Points the message's tail at `chr`; the handle is passed by value, as in the original. */
 static inline void SetTargetChr(msg::Message* message, wld::chr::ChrHandle chr) {
     message->setTargetChr(chr);
 }
 
 /** Opens a message with a copy of `param`, as the original does. */
-static inline s32 EntryMessageCopy(const char* label, ui::hud::MessageCallback callback, s16 priority, WindowParam param) {
+static inline s32 EntryMessageCopy(const char* label, ui::hud::MessageCallback callback, s16 priority,
+                                   WindowParam param) {
     return ui::hud::EntryMessage(label, callback, priority, &param);
 }
 
@@ -200,7 +209,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
 #define POINT(CHR)                                                         \
     {                                                                      \
         auto* chr_ = (CHR);                                                \
-        if ((*toge & 0x1e3fffff) == 0) {                                   \
+        if ((*toge & TOGE_KIND_MASK) == TOGE_KIND_SPEAKER) {                                   \
             math::Vec3 pos = chr_->m_Position;                             \
             win.m_TogePos = pos;                                           \
             win.m_TogePos.set_y(win.m_TogePos.get_y() + chr_->m_HitHeight); \
@@ -269,8 +278,8 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                     }
                     voiceMessage->m_VoiceDisabled = false;
                     voiceMessage = win.m_Message.get();
-                    // FAKE: `spare` is only read by the empty asm: it stretches the string's life past the
-                    // message's, which decides their registers.
+                    // FAKE: `spare` is only read by the empty asm: with it the compiler keeps the
+                    // string's name as long as in the original.
                     wld::btl::unit::BTLUNIT* spare = unit;
                     {
                         std::string signal =
@@ -329,50 +338,49 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
         win.m_Message.get()->m_VoicePan = voicePan;
         // The balloon's tail: its style from the Toge* flags the native made (src/script/msg/pm2.cpp,
         // TogeSetUpdate applies the same flags to a window that is open).
-        switch (*toge & 0x1e3fffff) {
-        case 0:
+        switch (*toge & TOGE_KIND_MASK) {
+        case TOGE_KIND_SPEAKER:
             if (target != nullptr) {
                 math::Vec3 screen;
                 ::g_Wld->m_GfxObj->getCamera3d()->calcScreenPos(&screen, win.m_TogePos);
-                win.m_TogeStyle = win.m_Type == 1 ? MessageWindow::TOGE_STYLE_SHOW |
-                                                        MessageWindow::TOGE_STYLE_FIXED |
-                                                        MessageWindow::TOGE_STYLE_RIGHT
-                                                  : (ui::hud::MessageWindow::TOGE_STYLE_SHOW |
-                                                     ui::hud::MessageWindow::TOGE_STYLE_FIXED |
-                                                     ui::hud::MessageWindow::TOGE_STYLE_AUTO);
+                win.m_TogeStyle = win.m_Type == MessageWindow::TYPE_SMALL
+                                      ? MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                            MessageWindow::TOGE_STYLE_RIGHT
+                                      : MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
+                                            MessageWindow::TOGE_STYLE_AUTO;
             }
             break;
-        case 1:
+        case TOGE_KIND_NONE:
             win.m_TogeStyle = 0;
             break;
-        case 2:
+        case TOGE_KIND_POS:
             win.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED |
                               MessageWindow::TOGE_STYLE_RIGHT;
             win.m_TogePos = *pos;
             PointTogeAt(win.m_Message.operator->(), win.m_TogePos);
             break;
-        case 3:
+        case TOGE_KIND_POS_HIDDEN:
             win.m_TogeStyle = MessageWindow::TOGE_STYLE_FIXED;
             win.m_TogePos = *pos;
             PointTogeAt(win.m_Message.operator->(), win.m_TogePos);
             break;
         }
-        if (*toge & 0x80000000) {
+        if (*toge & TOGE_FIXED) {
             win.m_TogeStyle = MessageWindow::TOGE_STYLE_SHOW | MessageWindow::TOGE_STYLE_FIXED;
-            if (*toge & 0x40000000) {
+            if (*toge & TOGE_RIGHT) {
                 win.m_TogeStyle |= MessageWindow::TOGE_STYLE_RIGHT;
             }
-            if (*toge & 0x20000000) {
+            if (*toge & TOGE_UP) {
                 win.m_TogeStyle |= MessageWindow::TOGE_STYLE_UP;
             }
-            if (*toge & 0x800000) {
+            if (*toge & TOGE_CORNER) {
                 win.m_TogeStyle |= MessageWindow::TOGE_STYLE_CORNER;
             }
-            if (*toge & 0x400000) {
+            if (*toge & TOGE_SIDE) {
                 win.m_TogeStyle |= MessageWindow::TOGE_STYLE_SIDE;
             }
         }
-        if (*toge & 0x1000000) {
+        if (*toge & TOGE_2D) {
             win.m_TogeStyle |= MessageWindow::TOGE_STYLE_2D;
         }
         *toge = 0;
@@ -398,40 +406,40 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
                     if ((style & right) == right) {
                         msg::Message* tailMessage = win.m_Message.get();
                         if (style & MessageWindow::TOGE_STYLE_CORNER) {
-                            tailMessage->m_Toge.m_Fix = 0xb;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_UP_RIGHT;
                         } else {
-                            tailMessage->m_Toge.m_Fix = 0xd;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_UP_MIDDLE_RIGHT;
                         }
                     } else if ((style & fixed) == fixed) {
                         msg::Message* tailMessage = win.m_Message.get();
                         if (style & MessageWindow::TOGE_STYLE_CORNER) {
-                            tailMessage->m_Toge.m_Fix = 0xa;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_UP_LEFT;
                         } else {
-                            tailMessage->m_Toge.m_Fix = 0xc;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_UP_MIDDLE_LEFT;
                         }
                     }
                 } else if ((style & right) == right) {
                     if (style & MessageWindow::TOGE_STYLE_CORNER) {
-                        MessageTypeFirst(win.m_Message)->m_Toge.m_Fix = 3;
+                        MessageTypeFirst(win.m_Message)->m_Toge.m_Fix = msg::Toge::FIX_RIGHT;
                     } else {
                         msg::Message* tailMessage = win.m_Message.get();
                         if (style & MessageWindow::TOGE_STYLE_SIDE) {
-                            tailMessage->m_Toge.m_Fix = 9;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_SIDE_RIGHT;
                         } else {
-                            tailMessage->m_Toge.m_Fix = 5;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_MIDDLE_RIGHT;
                         }
                     }
                 } else if ((style & autoFixed) == autoFixed) {
-                    MessageTypeFirst(win.m_Message)->m_Toge.m_Fix = 7;
+                    MessageTypeFirst(win.m_Message)->m_Toge.m_Fix = msg::Toge::FIX_AUTO;
                 } else if ((style & fixed) == fixed) {
                     if (style & MessageWindow::TOGE_STYLE_CORNER) {
-                        MessageTypeFirst(win.m_Message)->m_Toge.m_Fix = 2;
+                        MessageTypeFirst(win.m_Message)->m_Toge.m_Fix = msg::Toge::FIX_LEFT;
                     } else {
                         msg::Message* tailMessage = win.m_Message.get();
                         if (style & MessageWindow::TOGE_STYLE_SIDE) {
-                            tailMessage->m_Toge.m_Fix = 8;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_SIDE_LEFT;
                         } else {
-                            tailMessage->m_Toge.m_Fix = 4;
+                            tailMessage->m_Toge.m_Fix = msg::Toge::FIX_MIDDLE_LEFT;
                         }
                     }
                 }
@@ -451,10 +459,7 @@ __attribute__((noinline)) s32 PrintCore(bool first, s32* result, s32* state, u32
     return (~ui::hud::g_MessageWindowManager->m_Windows[window].m_Flags) & ui::hud::MessageWindow::FLAG_BUSY;
 }
 
-/**
- * Adds `label` to the window with a copy of `param`. The copy is a by-value argument: it has no lifetime
- * markers, so each of AddCore's two calls keeps its own slot.
- */
+/** Adds the text `label` to the message in window `window`, with a copy of `param` as in the original. */
 static inline void AddMessageCopy(const char* label, s32 window, WindowParam param) {
     ui::hud::AddMessage(label, window, &param);
 }
@@ -464,7 +469,7 @@ static inline void AddMessageCopy(const char* label, s32 window, WindowParam par
  * has been read.
  */
 s32 AddCore(bool first, s32* window, s32 kind, const char* label) {
-    // FAKE: a branch weight just under even: it decides the register of `window`.
+    // FAKE: a branch weight just under even, which only steers the compiler.
     if (__builtin_expect_with_probability(first, 1, 0.49)) {
         WindowParam param;
         param.label = label;

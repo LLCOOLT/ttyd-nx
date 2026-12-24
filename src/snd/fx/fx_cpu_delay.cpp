@@ -7,9 +7,11 @@
 namespace snd {
 namespace fx {
 
+/** A delay called `name` for `type` channels; the back end's class adds the toolkit's effect. */
 FxCpuDelay::FxCpuDelay(Manager* owner, const char* name, s32 type, const DelayParam* param, s32 option)
     : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxCpuDelay::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -21,9 +23,11 @@ namespace atk {
 // FAKE: a named zero, so that the members are stored one by one.
 static const float DEFAULT_GAIN = 0.0f;
 
+/** A delay with all gains at 0, for two channels at 48000 Hz. */
 FxCpuDelay::FxCpuDelay()
     : m_Delay(), m_Param{nn::TimeSpan::FromMilliSeconds(0), DEFAULT_GAIN, DEFAULT_GAIN, DEFAULT_GAIN, DEFAULT_GAIN, DEFAULT_GAIN}, m_Channels(), m_Buffer(nullptr), m_BufferSize(0), m_ChannelCount(2), m_SampleRate(48000), m_DelayTimeMax(5000) {}
 
+/** Has nothing to free. */
 FxCpuDelay::~FxCpuDelay() {}
 
 /**

@@ -7,7 +7,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-Rise::Rise(const char* name, s32 id) : State(name, id) {}
+Rise::Rise(const char* name, s32 id) : ItemState(name, id) {}
 
 void Rise::enter(Item* item) {}
 

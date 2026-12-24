@@ -1,7 +1,7 @@
 #pragma once
 
 // CModel (RTTI, no namespace; CModelWiiU derives from it): a model format kept from the Wii U version, a
-// set of meshes with their bounding box. Slot and member names are invented (NAME_PROVENANCE.md).
+// set of meshes with their bounding box. Slot and member names are invented (docs/NAME_PROVENANCE.md).
 
 #include <vector>
 
@@ -12,17 +12,17 @@
 class CModel {
 public:
     virtual ~CModel();
-    /** Makes room for `count` meshes (slot 2). */
+    /** Makes room for `count` meshes. */
     virtual void Allocate(u32 count);
-    /** Reads the model from `stream` (slot 3). */
+    /** Reads the model from `stream`. */
     virtual void Load(void* stream) = 0;
-    /** The bounding box of every mesh (slot 4). */
+    /** Works out the box round all meshes. */
     virtual void CalcBounds();
-    /** The vertex and index totals of the meshes (slot 5). */
+    /** Adds up the vertices and indices of the meshes. */
     virtual void CalcCounts();
-    /** Mesh `index` (slot 6). */
+    /** A stand-in mesh; the base class has none to give. */
     virtual CMeshT* GetMesh();
-    /** Slot 7. */
+    /** Does nothing; nobody calls it. */
     virtual void Reserved();
 
     u32 m_MeshCount = 0;    // 0x08

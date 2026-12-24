@@ -1,9 +1,9 @@
 #pragma once
 
-// The sound library's API: the free functions the game's script natives call (src/script/snd).
+// The sound library's API: the free functions the game's script functions call (src/script/snd).
 // Each namespace mirrors a script namespace (`snd::bgm`, `snd::env`, ...), and each function works
 // on the library object of its kind (snd::BGM, snd::Env, ...) or on snd::Manager. Names and
-// parameter names follow the script declarations of the natives that call them; strings are
+// parameter names follow the script declarations of the script functions that call them; strings are
 // passed as `c_str()`.
 
 #include "snd/fade.h"
@@ -215,7 +215,7 @@ f32 GetMeasureExCtrlBGM();
 s32 GetTimeCtrlBGM();
 void PrepareBeat(const char* flag_name, f32 fade, f32 dly, f32 vol);
 void PlayBeat(const char* flag_name, f32 fade, f32 dly, f32 vol);
-/** Turn the train music on and off, after the natives set snd::CustomBGM::m_TrainEnabled. */
+/** Turn the train music on and off, after the script functions set snd::CustomBGM::m_TrainEnabled. */
 void EnableTrain();
 void DisableTrain();
 
@@ -223,7 +223,7 @@ void DisableTrain();
 
 namespace bus {
 
-/** Switches the bus set-up to the one named `id`; the natives pass `mode` 1. */
+/** Switches the bus set-up to the one named `id`; the script functions pass `mode` 1. */
 void Change(const char* id, s32 mode);
 
 }  // namespace bus
@@ -244,25 +244,26 @@ namespace se {
 
 /**
  * Sound effects. Prepare loads the voice `name` with the replace flag `flag_name` for a later
- * Start; Play starts it at once; the Pos variants place it. The last three parameters go into the
- * play parameters unchanged; every caller passes the defaults. The variant for an actor.
+ * Start; Play starts it at once; the Pos variants place it. The sound starts `skipTime`
+ * milliseconds in and is heard by the listener `listenerIndex`; `flags` is only kept, and always the
+ * default. The first variant plays it at an actor.
  */
 VoiceHandle Play(const char* name, const char* flag_name, const Handle& actor, Fade fade, f32 dly, f32 vol,
-                 s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
-VoiceHandle Play(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode = 0,
-                 u32 flags = 0x10001, s32 id = 0);
+                 s32 skipTime = 0, u32 flags = 0x10001, s32 listenerIndex = 0);
+VoiceHandle Play(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 skipTime = 0,
+                 u32 flags = 0x10001, s32 listenerIndex = 0);
 VoiceHandle PlayPos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
-                    f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
+                    f32 vol, s32 skipTime = 0, u32 flags = 0x10001, s32 listenerIndex = 0);
 /** The variant with the position as a vector. */
 VoiceHandle PlayPos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly, f32 vol,
-                    s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
-VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 mode = 0,
-                    u32 flags = 0x10001, s32 id = 0);
+                    s32 skipTime = 0, u32 flags = 0x10001, s32 listenerIndex = 0);
+VoiceHandle Prepare(const char* name, const char* flag_name, Fade fade, f32 dly, f32 vol, s32 skipTime = 0,
+                    u32 flags = 0x10001, s32 listenerIndex = 0);
 VoiceHandle PreparePos(const char* name, const char* flag_name, f32 x, f32 y, f32 z, Fade fade, f32 dly,
-                       f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
+                       f32 vol, s32 skipTime = 0, u32 flags = 0x10001, s32 listenerIndex = 0);
 /** The variant with the position as a vector. */
 VoiceHandle PreparePos(const char* name, const char* flag_name, const fnd::Vec3& pos, Fade fade, f32 dly,
-                       f32 vol, s32 mode = 0, u32 flags = 0x10001, s32 id = 0);
+                       f32 vol, s32 skipTime = 0, u32 flags = 0x10001, s32 listenerIndex = 0);
 void Start(Handle& handle);
 void Stop(Handle& handle, Fade fade);
 /** Stops the voice called `name`. */
@@ -336,7 +337,7 @@ namespace dispos {
 /**
  * The sound set-up ("disposition") of the map `name`: its groups, which load in the background
  * (IsReadyGroup), music, environment sounds, wind, effects, aux buses, surround and events. The
- * natives without a name pass the current map's.
+ * script functions without a name pass the current map's.
  */
 bool IsReadyGroup();
 void SetupGroup(const char* name);
@@ -356,7 +357,7 @@ namespace effect {
 // The effect parameter SetReturnGain sets on bus 0.
 const s32 PARAM_RETURN_GAIN = 11;
 
-/** Switches the effect set-up to `id`; the natives pass `mode` 0. */
+/** Switches the effect set-up to `id`; the script functions pass `mode` 0. */
 void Change(const char* id, s32 mode);
 /** Sets parameter `param` of effect bus `bus`. */
 void SetParam(s32 bus, s32 param, f32 value, f32 fade);

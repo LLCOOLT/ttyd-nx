@@ -10,6 +10,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's light limiter for `type` channels, gives it its memory and the settings
+ * `param` and switches it on.
+ */
 FxLightLimiterNX::FxLightLimiterNX(Manager* owner, const char* name, s32 type, const fx::LightLimiterParam* param) : fx::FxLightLimiter(owner, name, type) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Effect.reset(new (snd::Alloc(sizeof(nn::atk::EffectLightLimiter), 0x20)) nn::atk::EffectLightLimiter());
@@ -27,6 +31,7 @@ FxLightLimiterNX::FxLightLimiterNX(Manager* owner, const char* name, s32 type, c
     static_cast<nn::atk::EffectLightLimiter*>(m_Target->m_Effect.get())->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxLightLimiterNX::~FxLightLimiterNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -37,6 +42,7 @@ FxLightLimiterNX::~FxLightLimiterNX() {
     }
 }
 
+/** Hands the settings `param` to the effect; `rate` scales how much of the sound goes into it. */
 void FxLightLimiterNX::SetParam(f32 rate, const fx::LightLimiterParam* param) {
     static_cast<nn::atk::EffectLightLimiter*>(m_Target->m_Effect.get())
         ->SetAttackTime(nn::TimeSpan::FromMilliSeconds(param->attackTime));
@@ -49,18 +55,21 @@ void FxLightLimiterNX::SetParam(f32 rate, const fx::LightLimiterParam* param) {
     static_cast<nn::atk::EffectLightLimiter*>(m_Target->m_Effect.get())->SetOutGain(param->outGain * rate);
 }
 
+/** Switches the effect on if it is off. */
 void FxLightLimiterNX::Enable() {
     if (!static_cast<nn::atk::EffectLightLimiter*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectLightLimiter*>(m_Target->m_Effect.get())->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxLightLimiterNX::Disable() {
     if (static_cast<nn::atk::EffectLightLimiter*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectLightLimiter*>(m_Target->m_Effect.get())->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxLightLimiterNX::IsRemovable() { return m_Target->m_Effect.get()->IsRemovable(); }
 
 }  // namespace target

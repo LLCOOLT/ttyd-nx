@@ -20,6 +20,7 @@
 
 using eft::g_Manager;
 
+/** What scripts run to make, copy and destroy the handle of an effect. */
 static void HandleConstruct(eft::Handle* self) { new (self) eft::Handle(); }
 
 static void HandleCopyConstruct(const eft::Handle& other, eft::Handle* self) {
@@ -51,7 +52,7 @@ static eft::Handle Entry(const as::string& label, f32 x, f32 y, f32 z, f32 s, f3
     return handle;
 }
 
-/** The same with vectors. */
+/** Starts the effect `label` at a point, with its size and rotation, given as vectors. */
 static eft::Handle Entry(const as::string& label, const math::Vec3& pos, f32 s, const math::Vec3& rot) {
     eft::Handle handle = g_Manager->entry(label.c_str(), pos, rot, s, false);
     as::Context::current()->done();
@@ -65,7 +66,7 @@ static eft::Handle EntryNoSound(const as::string& label, f32 x, f32 y, f32 z, f3
     return handle;
 }
 
-/** The same with vectors. */
+/** Starts the effect `label` without its sound, with the point and the rotation as vectors. */
 static eft::Handle EntryNoSound(const as::string& label, const math::Vec3& pos, f32 s, const math::Vec3& rot) {
     eft::Handle handle = g_Manager->entry(label.c_str(), pos, rot, s, true);
     as::Context::current()->done();
@@ -84,7 +85,7 @@ static eft::Handle AutoEntry(const as::string& label, wld::chr::ChrHandle handle
     return effect;
 }
 
-/** The same with the offset as a vector. */
+/** Starts the effect `label` on a bone of a character, with an offset as a vector, and lets it follow. */
 static eft::Handle AutoEntry(const as::string& label, wld::chr::ChrHandle handle, const as::string& bone,
                              f32 s, const math::Vec3& diff) {
     eft::Handle effect;

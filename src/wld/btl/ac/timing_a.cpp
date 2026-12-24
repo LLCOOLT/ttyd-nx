@@ -1,5 +1,5 @@
-// The press-A-in-time action command (unit unknown/7100460680, entry 0 of the action command table; the
-// GameCube release's ac_timing_a.c): Mario's jumps and the stomps.
+// The press-A-in-time action command (entry 0 of the action command table; the GameCube release's
+// ac_timing_a.c): Mario's jumps and the stomps.
 
 #include <cstdio>
 #include <random>
@@ -20,8 +20,8 @@
 namespace wld {
 namespace btl {
 /**
- * TimingA's windows by difficulty (11 steps each): up to `count` bounces the window is `frames` long; the last
- * step covers every count after.
+ * TimingA's windows by difficulty (11 steps each): up to `count` bounces the window is `frames` long; the
+ * last step covers every count after.
  */
 TimingAEntry g_TimingATableData[7][11] = {
     {{0, 10}, {1, 10}, {2, 10}, {3, 10}, {4, 10}, {5, 9}, {6, 8}, {7, 7}, {8, 6}, {9, 5}, {99999, 1}},
@@ -52,6 +52,11 @@ namespace ac {
 
 namespace {
 
+// ACWork::m_Timer from AC_STEP_START on. Names invented.
+const s32 TIMING_A_STEP_STOP = 1000;  // hides the display
+const s32 TIMING_A_STEP_CLOSE_WAIT = 1001;  // waits a while
+const s32 TIMING_A_STEP_CLOSED = 1002;
+
 // The window steps of each weapon (rows "<weapon>_0" to "<weapon>_10" of the WeaponAC data).
 const s32 TIMING_A_STEP_MAX = 11;
 
@@ -70,7 +75,7 @@ inline u32 PressedA(s32 frame) { return (g_BtlPads[0].m_Trigger[frame] >> 8) & 1
 void TimingASetup() {
     ACWork* ac = g_BattleWork->m_AC;
     s32 difficulty = ac->m_Difficulty;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the original has this loop unrolled.
 #pragma unroll
     for (s32 i = 0; i < TIMING_A_STEP_MAX; i++) {
         char name[0x100];
@@ -95,28 +100,28 @@ void TimingASetup() {
 s32 TimingAMain() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
-        case 0:
+        case AC_STEP_INIT:
             g_BattleWork->m_UIManager->getUI<ui::UITimingA>()->start();
-            ac->m_ResultAC = 0;
-            ac->m_Timer = 99;
-            ac->m_OutputParams[0] = 0;
+            ac->m_ResultAC = ACRESULT_NONE;
+            ac->m_Timer = AC_STEP_READY;
+            ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = 0;
             ac->m_TimingFlags &= ~0xdu;
             return 1;
-        case 1000: {
+        case TIMING_A_STEP_STOP: {
             ac->m_EndWait = ac->m_ShortEndWait ? 10.0f : 60.0f;
             ui::UITimingA* display = g_BattleWork->m_UIManager->getUI<ui::UITimingA>();
             display->hide();
             display->m_State = ui::UITIMINGA_STATE_NONE;
-            ac->m_Timer = 1001;
+            ac->m_Timer = TIMING_A_STEP_CLOSE_WAIT;
         }
             // fallthrough
-        case 1001:
+        case TIMING_A_STEP_CLOSE_WAIT:
             ac->m_EndWait -= FrameStep();
             if (ac->m_EndWait <= 0.0f) {
-                ac->m_Timer = 1002;
+                ac->m_Timer = TIMING_A_STEP_CLOSED;
             }
             return 1;
-        case 1002:
+        case TIMING_A_STEP_CLOSED:
             ac->m_MainFunc = nullptr;
             ac->m_ResultFunc = nullptr;
             ac->m_StopFunc = nullptr;
@@ -127,9 +132,10 @@ s32 TimingAMain() {
 }
 
 /**
- * The command's result: AC_RESULT_SUCCESS when A was pressed in the window (the last frames of the key record,
- * as many as the window step of the bounces so far), else AC_RESULT_MISS. m_ResultAC and m_OutputParams[0]
- * tell why: 3 in time, 2 not pressed, 1 pressed too early, 0 pressed before the window's end.
+ * The command's result: ACSTATUS_SUCCESS when A was pressed in the window (the last frames of the key
+ * record, as many as the window step of the bounces so far), else ACSTATUS_FAILED. m_ResultAC and
+ * the output parameter TIMING_A_RESULT tell why: AC_TIMING_A_RESULT_TYPE_SUCCESS, FAILED_LATE when not
+ * pressed, FAILED_EARLY when mashed, NONE when pressed between the two parameters' frames.
  */
 s32 TimingAResult() {
     ACWork* ac = g_BattleWork->m_AC;
@@ -149,10 +155,10 @@ s32 TimingAResult() {
         frames = entry->frames;
     }
 
-    if (!((ac->m_Flags & AC_FLAG_AUTO) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
+    if (!((ac->m_Flags & ACPROPERTY_CONFUSE_ACT) && (ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
         s32 windowStart = ac->m_Params[0];
         s32 windowEnd = ac->m_Params[1];
-        ac->m_Result = AC_RESULT_MISS;
+        ac->m_Result = ACSTATUS_FAILED;
         // Presses in the frames before the window: two or more is mashing.
         u32 early = 0;
         for (s32 i = 0; i < windowStart; i++) {
@@ -166,39 +172,39 @@ s32 TimingAResult() {
                 late += PressedA(frame++);
             }
             if (late != 0) {
-                ac->m_OutputParams[0] = 0;
-                ac->m_ResultAC = 0;
-                return AC_RESULT_MISS;
+                ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = 0;
+                ac->m_ResultAC = ACRESULT_NONE;
+                return ACSTATUS_FAILED;
             }
             // A press in the timing frames succeeds.
             u32* trig = g_BtlPads[0].m_Trigger;
             if (frames > 0) {
                 for (u64 i = 0; i < (u32)frames; i++, trig++) {
                     if ((*trig >> 8) & 1) {
-                        ac->m_OutputParams[0] = 3;
-                        ac->m_Result = AC_RESULT_SUCCESS;
-                        ac->m_ResultAC = 3;
+                        ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = AC_TIMING_A_RESULT_TYPE_SUCCESS;
+                        ac->m_Result = ACSTATUS_SUCCESS;
+                        ac->m_ResultAC = ACRESULT_SUCCESS;
                         ac->m_ResultCountAC = count + 1;
-                        return AC_RESULT_SUCCESS;
+                        return ACSTATUS_SUCCESS;
                     }
                 }
             }
             if (early == 0) {
-                ac->m_OutputParams[0] = 2;
-                ac->m_ResultAC = 2;
-                return AC_RESULT_MISS;
+                ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = AC_TIMING_A_RESULT_TYPE_FAILED_LATE;
+                ac->m_ResultAC = ACRESULT_FAILED_LATE;
+                return ACSTATUS_FAILED;
             }
         }
-        ac->m_OutputParams[0] = 1;
-        ac->m_ResultAC = 1;
-        return AC_RESULT_MISS;
+        ac->m_OutputParams[ACOUTPUTPARAM_TIMING_A_RESULT] = AC_TIMING_A_RESULT_TYPE_FAILED_EARLY;
+        ac->m_ResultAC = ACRESULT_FAILED_EARLY;
+        return ACSTATUS_FAILED;
     }
 
     std::uniform_int_distribution<s32> dist(0, 99);
-    s32 result = AC_RESULT_MISS;
+    s32 result = ACSTATUS_FAILED;
     if (dist(math::g_RandomEngine) < AUTO_SUCCESS_RATE) {
         ac->m_ResultCountAC++;
-        result = AC_RESULT_SUCCESS;
+        result = ACSTATUS_SUCCESS;
     }
     ac->m_Result = result;
     return result;
@@ -206,7 +212,7 @@ s32 TimingAResult() {
 
 /** Stops the action command: moves its step (ACWork::m_Timer) to the closing one. */
 void TimingAStop() {
-    g_BattleWork->m_AC->m_Timer = 1000;
+    g_BattleWork->m_AC->m_Timer = TIMING_A_STEP_STOP;
 }
 
 }  // namespace ac

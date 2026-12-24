@@ -7,7 +7,7 @@ namespace fld {
 namespace mobj {
 namespace state {
 
-Prepare::Prepare(const char* name, s32 id) : State(name, id) {}
+Prepare::Prepare(const char* name, s32 id) : MobjState(name, id) {}
 
 /** Once the init script is over, runs the object's functions and starts it. */
 void Prepare::update(Mobj* mobj) {

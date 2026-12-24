@@ -350,8 +350,8 @@ check:
         if (!g_IsMri05 && !g_IsMri06) {
             return;
         }
-        // Each Puni tests its floor once every 102 frames.
-        if (static_cast<u32>(puni->m_Number) != g_PuniFrame % 102) {
+        // One Puni a frame tests its floor, so each does once every MIKATA_KAZU frames.
+        if (static_cast<u32>(puni->m_Number) != g_PuniFrame % MIKATA_KAZU) {
             return;
         }
         wld::fld::sentai::puni::Manager* manager = wld::fld::g_Manager->m_PuniManager;

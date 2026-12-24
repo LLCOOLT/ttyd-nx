@@ -1,4 +1,5 @@
-// wld::chr::Chr: the updates of a character and the members the chr natives call.
+// wld::chr::Chr: a character's frame (what it stands on and rides, its way of facing, its sounds and effects) and
+// the members that the script namespace `chr` calls.
 
 #include "util/handle_construct.h"
 #include "wld/chr/kind_cast.h"
@@ -55,6 +56,7 @@
 #include "wld/chr/parts.h"
 #include "wld/chr/sync_bones.h"
 #include "wld/fld/col/manager.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/gmap/gmap.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/data.h"
@@ -77,8 +79,8 @@
 namespace wld {
 namespace chr {
 
-/** Whether the std::string `str` holds the characters of `text`. */
-// FAKE: noinline, so that it stays a call, as in main.
+/** Whether `str` holds the characters of `text`. */
+// FAKE: noinline: keeps it a function of its own, as in the original.
 static __attribute__((noinline)) bool IsEqual(const std::string& str, std::string_view text) {
     return std::string_view(str) == text;
 }
@@ -88,7 +90,7 @@ fld::mobj::Mobj* DynamicCast<fld::mobj::Mobj>(Chr* chr) {
     if (chr == nullptr) {
         return nullptr;
     }
-    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* type = static_cast<const ChrType*>(chr->getChrType());
     const ChrType* target = fld::mobj::Mobj::GetStaticType();
     if (type != target) {
         do {
@@ -106,7 +108,7 @@ fld::item::Item* DynamicCast<fld::item::Item>(Chr* chr) {
     if (chr == nullptr) {
         return nullptr;
     }
-    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* type = static_cast<const ChrType*>(chr->getChrType());
     const ChrType* target = fld::item::Item::GetStaticType();
     if (type != target) {
         do {
@@ -123,7 +125,7 @@ void Chr::setImageFlip(bool flip) {
     m_ImageFlip = flip;
 }
 
-void* Chr::getDefaultParam() {
+void* Chr::getChrType() {
     return const_cast<ChrType*>(GetStaticType());
 }
 
@@ -158,13 +160,13 @@ f32 Chr::getFaceAngle() {
     return m_Direction.isTargetLeft() ? 315.0f : 45.0f;
 }
 
-void Chr::setHitActive(bool active) {
-    // updateDispModel runs with the landing sound on and the landing effect off.
+void Chr::playLandingSE(bool active) {
+    // The landing with its sound on and its effect off.
     bool landingSE = m_LandingSE;
     m_LandingSE = true;
     bool landingEffect = m_LandingEffect;
     m_LandingEffect = false;
-    updateDispModel(active);
+    playLanding(active);
     if (!landingSE) {
         m_LandingSE = false;
     }
@@ -201,6 +203,7 @@ void Chr::setSeparateHammerHit(bool enable) {
     m_SeparateHammerHit = enable;
 }
 
+/** The size of the box a hammer hits: its own when setSeparateHammerHit turned that on, else the hit size. */
 math::Vec3 Chr::getHammerHitSize() {
     if (m_SeparateHammerHit) {
         return m_HammerHitSize;
@@ -208,10 +211,12 @@ math::Vec3 Chr::getHammerHitSize() {
     return math::Vec3(m_HitWidth, m_HitHeight, m_HitDepth);
 }
 
+/** Where the box a hammer hits lies from the character: its own place when it is separate, else the hit offset. */
 math::Vec3 Chr::getHammerHitOffsetPos() {
     return !m_SeparateHammerHit ? m_HitOffsetPos : m_HammerHitOffsetPos;
 }
 
+/** Resizes the "hammerhit" part of the hit shape; does nothing without a separate box for the hammer. */
 void Chr::setHammerHitSize(const math::Vec3& size) {
     if (m_SeparateHammerHit) {
         m_HammerHitSize = size;
@@ -222,6 +227,7 @@ void Chr::setHammerHitSize(const math::Vec3& size) {
     }
 }
 
+/** Moves the "hammerhit" part of the hit shape; does nothing without a separate box for the hammer. */
 void Chr::setHammerHitOffsetPos(const math::Vec3& pos) {
     if (m_SeparateHammerHit) {
         m_HammerHitOffsetPos = pos;
@@ -232,6 +238,7 @@ void Chr::setHammerHitOffsetPos(const math::Vec3& pos) {
     }
 }
 
+/** Whether the hammer hits a box of its own and not the hit shape. */
 bool Chr::isSeparateHammerHit() {
     return m_SeparateHammerHit;
 }
@@ -244,6 +251,7 @@ void Chr::setCheckMapWaterSurface(bool enable) {
     m_CheckMapWaterSurface = enable;
 }
 
+/** Whether the character's floor test stops at the surface of water. */
 bool Chr::isCheckMapWaterSurface() {
     return m_CheckMapWaterSurface;
 }
@@ -316,22 +324,24 @@ bool Chr::isModeDirLeft() {
     return false;
 }
 
-void Chr::onRemove() {}
+void Chr::onUpdateAttached() {}
 
 void Chr::setHouseOut() {
     m_HouseOut = true;
 }
 
+/** The character is no longer one that stands outside a house whose inside is shown. */
 void Chr::clearHouseOut() {
     m_HouseOut = false;
 }
 
+/** Whether the character stands outside a house whose inside is shown. */
 bool Chr::isHouseOut() {
     return m_HouseOut;
 }
 
-bool Chr::isDrawn() {
-    return (m_HitPlaceFlags >> 7) & 1;
+bool Chr::isGrounded() {
+    return (m_HitPlaceFlags & collision::hit::HIT_PLACE_FLAG_ONGROUND) != 0;
 }
 
 void Chr::setCheckToHitMapUpper(bool enable) {
@@ -346,10 +356,10 @@ void Chr::setCheckToHitMapSide(bool enable) {
     m_StatusFlags = (m_StatusFlags & ~STATUS_NO_HIT_MAP) | (enable ? 0 : STATUS_NO_HIT_MAP);
 }
 
-void Chr::updateDisp() {
+void Chr::updateAnimeSignals() {
     if (m_Visible) {
-        updateModelSrt();
-        updateModelAnime();
+        updateFootstepSE();
+        updateSignalEffect();
     }
 }
 
@@ -384,6 +394,7 @@ bool Chr::isAnimeEnd(s32 index) {
     return m_ModelLoads.m_Model->isAnimeEnd(index);
 }
 
+/** Whether the animation on channel `index` has just come round or ended; true without one. */
 bool Chr::isAnimeLoopTiming(s32 index) {
     gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
     if (anim != nullptr) {
@@ -400,6 +411,7 @@ f32 Chr::getAnimeEndFrame(s32 index) {
     return 0.0f;
 }
 
+/** Whether the character collides with the map at all. */
 bool Chr::isCheckToHitMap() {
     return checksHitMap();
 }
@@ -432,7 +444,7 @@ void Chr::startTalkLoop(const char* name) {
     changeAnime(name, 0, 0.0f, false, true);
 }
 
-f32 Chr::getModelAlpha() {
+f32 Chr::getMainAnimeEndFrame() {
     gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
         return anim->m_FrameCtrl->m_EndFrame;
@@ -440,7 +452,7 @@ f32 Chr::getModelAlpha() {
     return 0.0f;
 }
 
-f32 Chr::getModelFrame() {
+f32 Chr::getMainAnimeLooped() {
     gfx::ModelAnim* anim = m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     if (anim == nullptr) {
         return 1.0f;
@@ -491,7 +503,6 @@ Chr* Target::getChr() {
     return m_Chr;
 }
 
-/** Stops the voice `name` (the character's name when null) its sound actor plays. */
 void Chr::stopSE(const char* name) {
     if (name == nullptr) {
         name = m_Name;
@@ -507,8 +518,8 @@ void Chr::updateHitAfter() {
     updateHitShapeMtx();
 }
 
-void Chr::attach() {
-    m_Owner->attach(this);
+void Chr::remove() {
+    m_Owner->remove(this);
 }
 
 bool Chr::hasTalkAnime(const char* name) {
@@ -519,19 +530,20 @@ f32 Chr::getCameraAngle() {
     return m_ModelLoads.m_Model->getCameraAngle();
 }
 
-void Chr::notifyEvent(const std::function<void(ModelCtrl&)>& func) {
+void Chr::forEachModelLoads(const std::function<void(ModelCtrl&)>& func) {
     func(m_ModelLoads);
 }
 
 /**
- * Forces the next frame's map check of the feet: sets bit 16 of the hit results once, with bit 17 as bit 16
- * was (both clear here), and forgets the pushes of the collision object.
+ * Counts the character as standing on the map (HIT_MAP, and HIT_MAP_LANDED for a landing) unless it does already;
+ * its collision object is no longer in the air.
  */
 void Chr::forceHitMapFoot(bool) {
     u32 flags = m_HitResultFlags;
-    if (flags & 0x10000) {
+    if (flags & collision::hit::HIT_MAP) {
         return;
     }
+    // Bits 16 to 18: HIT_MAP, HIT_MAP_LANDED (set when HIT_MAP was not) and HIT_MAP_LEFT.
     m_HitResultFlags = ((flags & ~0x70000u) | (((flags >> 16) & 1u) << 17)) ^ 0x30000u;
     if (m_HitObj != nullptr) {
         m_HitObj->m_Airborne = false;
@@ -555,7 +567,7 @@ void Chr::changeLightAnime(const char* name, s32 index) {
     m_ModelLoads.m_Model->changeLightAnime(name, index);
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) bool Chr::changeMotion(const char* name) {
     if (m_ModelLoads.m_MotionSource == nullptr) {
         return false;
@@ -569,14 +581,14 @@ __attribute__((noinline)) bool Chr::changeMotion(const char* name) {
 }
 
 /**
- * Event 0 (the models were loaded): turns as the model set allows, with a back model when it has one, and
- * makes the calculator jump to its side.
+ * Event 0, a new motion or model: a paper model with a back turns with its back face, any other by flipping, and
+ * it faces its side at once.
  */
 void Chr::onAnimeEvent(s32 event) {
     if (event != 0) {
         return;
     }
-    if (m_ModelLoads.m_ModelKind == 1 && m_ModelLoads.hasBackModel()) {
+    if (m_ModelLoads.m_ModelKind == ModelCtrl::KIND_PAPER && m_ModelLoads.hasBackModel()) {
         m_Direction.setPeraType(PeraType_HaveBackModel);
     } else {
         m_Direction.setPeraType(PeraType_Normal);
@@ -597,7 +609,7 @@ bool Chr::isFootstepsTiming() {
     return false;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) bool Chr::getLocatorPos(math::Vec3* pos, const char* name) {
     gfx::lct::Manager* locators = m_ModelLoads.m_Model->getCurrentObj()->m_Locators;
     s32 index = gfx::lct::FindBoneIndex(locators->m_Skeleton, name);
@@ -624,7 +636,7 @@ const char* Chr::getMotionAnimeName(const char* name) {
  * Faces the side of the camera the character looks to: 270 (left) or 90 degrees from the camera's angle;
  * `finish` ends the turn at once.
  */
-// FAKE: noinline: main calls it out of line from wld::fld player/party state callers.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::setDirFromCamera(bool finish) {
     bool left = m_Direction.isLeft();
     f32 angle = getCameraAngle();
@@ -635,20 +647,20 @@ __attribute__((noinline)) void Chr::setDirFromCamera(bool finish) {
     }
 }
 
-/** The unit vector of that direction on the ground (x = sin, z = cos). */
+/** The unit vector on the ground of the side of the camera the character looks to. */
 math::Vec3 Chr::getCameraSideVec() {
     f32 dir = (m_Direction.isLeft() ? 270.0f : 90.0f) + m_ModelLoads.m_Model->getCameraAngle();
     f32 rad = nn::util::DegreeToRadian(dir);
     return math::Vec3(nn::util::SinEst(rad), 0.0f, -nn::util::CosEst(rad));
 }
 
-/** Plays the effect that the model's sound signal asked for this frame, at its bone. */
-// FAKE: noinline, so that it stays a call, as in main.
-__attribute__((noinline)) void Chr::updateModelAnime() {
+/** Plays the effect that the model's effect signal asked for this frame at the character's effect locator. */
+// FAKE: noinline: keeps it a function of its own, as in the original.
+__attribute__((noinline)) void Chr::updateSignalEffect() {
     snd::Handle sig = m_ModelLoads.m_Model.get()->m_EffectSignal;
     if (sig.isValid()) {
         if (sig.Get<snd::EffectSignal>()->m_DebugState == 1) {
-            // FAKE: main looks the signal up once more without using it.
+            // FAKE: the signal is looked up once more without using it, as in the original.
             sig.Get<snd::EffectSignal>();
             entryFootstepEffect(sig.Get<snd::EffectSignal>()->m_DebugName);
         }
@@ -681,8 +693,8 @@ void Chr::applySystemFlag(const ModelCtrl* sub) {
 }
 
 /**
- * The sound effects of the character when they are on; the voice follows the hiding sound
- * (EnableHidingSE) when it is set.
+ * Plays the sound `flagName` with the voice `actorName` from the character's sound actor. With EnableHidingSE the
+ * voice is also handed to what muffles sounds behind walls (snd::GogoS's ray voices).
  */
 static inline snd::VoiceHandle PlayChrSE(Chr* chr, const char* actorName, const char* flagName, f32 vol, f32 fade) {
     snd::VoiceHandle handle =
@@ -693,10 +705,10 @@ static inline snd::VoiceHandle PlayChrSE(Chr* chr, const char* actorName, const 
     return handle;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* flagName, f32 vol, f32 fade) {
     if (m_SE && flagName != nullptr) {
-        // FAKE: steers the register of `flagName` to main's; no code.
+        // FAKE: an empty asm that hides `flagName`; it only sets the order of the call's arguments.
         FAKE_VALUE(flagName);
         return PlayChrSE(this, m_Name, flagName, vol, fade);
     }
@@ -704,7 +716,7 @@ __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* flagName, f32
     return empty;
 }
 
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) snd::VoiceHandle Chr::playSE(const char* name, const char* flagName, f32 vol, f32 fade) {
     if (m_SE && flagName != nullptr) {
         const char* actorName = (name != nullptr) ? name : m_Name;
@@ -737,7 +749,7 @@ eft::Handle Chr::entryEffectAtPos(const char* label, const math::Vec3& offset) {
     return eft::Handle();
 }
 
-/** The jump sound of the model's material. */
+/** The jump sound on the material under the feet. */
 void Chr::playJumpSE() {
     if (!m_Visible) {
         return;
@@ -758,7 +770,7 @@ void Chr::playInSE() {
     if (m_InSE) {
         s32 material = m_GroundHitIndex;
         f32 vol = 1.0f;
-        if ((material == SURFACE_WATER_SORP || material == SURFACE_WATER) &&
+        if ((material == COL_MATERIAL_WATERSOAP || material == COL_MATERIAL_WATER) &&
             (m_StatusFlags & (STATUS_JUMP | STATUS_FALL)) == 0) {
             vol = std::fabs(m_MoveVec.get_y()) < 0.5f ? 0.0f : 0.3f;
         }
@@ -770,11 +782,12 @@ void Chr::playInSE() {
     }
 }
 
+/** The sound and effect of the character leaving a ground, by the same rules. */
 void Chr::playOutSE() {
     if (m_OutSE) {
         s32 material = m_GroundHitIndex;
         f32 vol = 1.0f;
-        if ((material == SURFACE_WATER_SORP || material == SURFACE_WATER) &&
+        if ((material == COL_MATERIAL_WATERSOAP || material == COL_MATERIAL_WATER) &&
             (m_StatusFlags & (STATUS_JUMP | STATUS_FALL)) == 0) {
             vol = std::fabs(m_MoveVec.get_y()) < 0.5f ? 0.0f : 0.3f;
         }
@@ -786,8 +799,8 @@ void Chr::playOutSE() {
     }
 }
 
-/** Makes the character's access state, once, and switches its access shape on. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** The character's access state, made on first use; its "access" shape is switched on then. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static __attribute__((always_inline)) Access* createAccessInline(Chr* chr) {
     if (chr->m_Access == nullptr) {
         chr->m_Access = new Access(chr);
@@ -799,41 +812,37 @@ static __attribute__((always_inline)) Access* createAccessInline(Chr* chr) {
     return chr->m_Access;
 }
 
-/** The access state, made on first use; its "access" part of the hit shape is switched on. */
 Access* Chr::createAccess() {
     return createAccessInline(this);
 }
 
-/** The kind of the action balloon shown over the character; sub type 0 takes the kind's default. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
-__attribute__((noinline)) void Chr::setAccessBalloonType(s32 type, s32 subType) {
+// FAKE: noinline: keeps it a function of its own, as in the original.
+__attribute__((noinline)) void Chr::setAccessBalloonType(s32 type, s32 accessType) {
     Access* access = createAccessInline(this);
     access->balloonType = type;
-    if (subType == 0) {
+    if (accessType == 0) {
         const ActionBalloonData* data = static_cast<const ActionBalloonData*>(
             g_Wld->m_ActionBalloonData.getAs<res::ResElf>()->m_File->getSymbol("wld::chr::s_actionballoonData"));
         const ActionBalloonData* entry = data != nullptr ? &data[static_cast<u32>(type)] : nullptr;
-        subType = entry->subType;
+        accessType = entry->accessType;
     }
-    access->balloonSubType = subType;
+    access->accessType = accessType;
 }
 
-/** The access state's lower and upper limit. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::setAccessLimit(f32 min, f32 max) {
     Access* access = createAccessInline(this);
     access->limitMin = min;
     access->limitMax = max;
 }
 
-/** The action balloon's offset as a rate. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::setAccessBalloonOffsRate(f32 rate) {
     createAccessInline(this)->balloonOffsRate = rate;
 }
 
-/** The height of the action balloon's offset. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** How much higher than usual the balloon of the character's access ("talk", "check") stands. */
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::setAccessBalloonOffsHeight(f32 height) {
     createAccessInline(this)->offset.set_y(height);
 }
@@ -872,7 +881,7 @@ void Chr::updateRide() {
         applyRideMtx();
         applied = true;
     }
-    updateShadow();
+    updateModelPlacement();
     if (m_Ride != nullptr && m_Ride->chr.get() != nullptr && !applied) {
         applyRideMtx();
     }
@@ -940,11 +949,11 @@ void Chr::setGroundPart(u32 part) {
 }
 
 /**
- * Slot 3: the system flag's pause of the animations, the paper style, the action counts and the breath
- * effect.
+ * The first part of a frame: pauses the animations under the character's system flag, steps the paper style, counts
+ * the player's actions for the scripts and runs the breath effect.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
-__attribute__((noinline)) void Chr::updateVisibility() {
+// FAKE: noinline: keeps it a function of its own, as in the original.
+__attribute__((noinline)) void Chr::update() {
     if (m_SystemFlag != 0) {
         PauseAnimeBySystemFlagPtr(m_SystemFlag, m_ModelLoads.m_Model);
     }
@@ -956,7 +965,7 @@ __attribute__((noinline)) void Chr::updateVisibility() {
     m_RideMoved = false;
 }
 
-/** The model style of the back model set: 0 facing front, 1 facing back. */
+/** Takes the model style of a model with a back: 0 facing front, 1 facing back. */
 void Chr::selectBackModel() {
     bool front = m_Direction.isFrontFace();
     s32 blendCh = m_BlendCh;
@@ -973,7 +982,7 @@ void Chr::selectBackModel() {
     }
 }
 
-/** The model style of the set without a back model: 2 facing front, 3 facing back. */
+/** Takes the model style of the second set of models: 2 facing front, 3 facing back. */
 void Chr::selectNoBackModel() {
     bool front = m_Direction.isFrontFace();
     s32 blendCh = m_BlendCh;
@@ -990,14 +999,8 @@ void Chr::selectNoBackModel() {
     }
 }
 
-/**
- * Ends the fade of every render object (user parameter 6), then makes the object that was
- * current the current one again.
- */
-// FAKE: inline handle-lookup helper matching gfx::Handle<T>::get() control flow while reusing the
-// already-loaded \slotSerial\: keeping \slotObj == nullptr\ as a branch until CVP lets
-// CVP::processPHI simplify \(slotSerial == serial) ? slotObj : nullptr\ to \slotObj\ via
-// \sizeModel->m_Objs.size()\ non-null dereference.
+/** The model of a handle whose slot number and serial are read already; null when it is gone. */
+// FAKE: gfx::Handle::get() written out, so that the serial read before the loop's size test is used again.
 static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx, u64 slotSerial,
                                              const u64* serialPtr) {
     if (idx == ::util::HANDLE_INDEX_NONE) {
@@ -1010,11 +1013,8 @@ static inline base::Model* SelectHandleModel(::util::HandleSlot* slots, u32 idx,
     return (slotSerial == *serialPtr) ? slotObj : nullptr;
 }
 
-/**
- * Ends the fade of every render object (user parameter 6), then makes the object that was current the current
- * one again.
- */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Ends the fade of every render object and shows them plainly again; the object shown stays the current one. */
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::setModelFadeToDefault() {
     u32 current = m_ModelLoads.m_Model->m_CurrentObj;
     s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
@@ -1043,8 +1043,7 @@ __attribute__((noinline)) void Chr::setModelFadeToDefault() {
         ::util::HandleSlot* slots = ::util::g_HandleSlots[m_ModelLoads.m_Model.m_Type];
         u64 slotSerial = slots[idx].serial;
         u64 serial = m_ModelLoads.m_Model.m_Serial;
-        // FAKE: keeps slotSerial opaque until sizeModel is built and stops GVN::performScalarPRE
-        // from hoisting \zext(idx)\ into a latch i64 phi before \slots[idx].object\.
+        // FAKE: hides the serial and the index from the compiler, so that both reads of the slot stay in the loop.
         FAKE_VALUE2(slotSerial, idx);
         base::Model* slotObj = static_cast<base::Model*>(slots[idx].object);
         base::Model* sizeModel = (slotSerial == serial) ? slotObj : nullptr;
@@ -1055,7 +1054,10 @@ __attribute__((noinline)) void Chr::setModelFadeToDefault() {
     m->m_CurrentObj = current;
 }
 
-/** Slot 5 for the characters that move by themselves; the others only follow what they ride. */
+/**
+ * The collision step's first part for a character: the ones that move by themselves run updateMove; one that
+ * follows its hit shape or its owner is only placed.
+ */
 void Chr::updatePosition(collision::object::ObjRoot*) {
     if (m_FollowsHit) {
         if (!isVisible()) {
@@ -1162,20 +1164,20 @@ template ChrHandle::ChrHandle(const Handle<fld::mobj::Mobj>& h);
 template ChrHandle::ChrHandle(const Handle<fld::item::Item>& h);
 template ChrHandle::ChrHandle(const Handle<fld::gmap::Gmap>& h);
 
-/** The same as an assignment. */
+/** The character of `h`, or none when the object is gone. */
 template <class T>
 ChrHandle& ChrHandle::operator=(const Handle<T>& h) {
     Chr* chr = KindCast<Chr>(h.get());
     assign(chr);
     return *this;
 }
-// Kept (possibly original): instantiated here, the file that has the code in main.
+// Kept (possibly original): instantiated here, the file that has the code in the original.
 template ChrHandle& ChrHandle::operator=(const Handle<fld::npc::Npc>& h);
 template ChrHandle& ChrHandle::operator=(const Handle<fld::party::Party>& h);
 
 
 
-/** The model of the map object or item called `name` (its own model name), or an empty string. */
+/** The model id of the map object or item called `name`, or an empty string. */
 std::string FindModelName(const std::string& name) {
     if (name.empty()) {
         return "";
@@ -1204,7 +1206,7 @@ std::string FindModelName(const std::string& name) {
     return "";
 }
 
-/** Slot 69: sizes the collision object from the hit box and puts it at the position. */
+/** Sizes the collision object from the hit box and puts it at the position. */
 void Chr::setupHitObj() {
     HitObj* obj = m_HitObj;
     if (obj != nullptr) {
@@ -1221,7 +1223,7 @@ void Chr::setupHitObj() {
         obj->minRadius = halfD < halfW ? halfD : halfW;
         static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
         obj->matrix = s_Identity;
-        // FAKE: FAKE_VALUE_FP on z0 and pos._v keeps main's split {x,y} / {z,0} spill across updateProbes().
+        // FAKE: the position is handled as two halves, and an empty asm keeps z apart from x and y.
         math::Vec3 pos2 = m_Position;
         float32x2_t xy = vget_low_f32(pos2._v);
         float32x2_t z0 = {pos2.get_z(), 0.0f};
@@ -1233,7 +1235,7 @@ void Chr::setupHitObj() {
         obj->nextPos = pos2;
         obj->pos = pos2;
         obj->updateProbes();
-        // FAKE: an empty asm hides `pos._v` from the optimiser.
+        // FAKE: an empty asm, so that the position is taken anew after the call.
         FAKE_VALUE_FP(pos._v);
         obj->m_Rising = false;
         obj->m_Airborne = false;
@@ -1248,7 +1250,7 @@ void Chr::setupHitObj() {
     }
 }
 
-/** Slot 22: moves the character (and its collision object) to the position at once. */
+/** Moves the character (and its collision object) to the position at once. */
 void Chr::setPos(f32 x, f32 y, f32 z) {
     HitObj* obj = m_HitObj;
     math::Vec3 pos(x, y, z);
@@ -1341,10 +1343,10 @@ u32 Chr::getFollowDepth(u32 level) {
 }
 
 /**
- * Rebuilds the "access" part of the hit shape from m_AccessSize and m_AccessOffsetPos: a box (YAOBB) when its
- * type is 5, else a cylinder for a round base or an ellipse.
+ * Rebuilds the "access" part of the hit shape from m_AccessSize and m_AccessOffsetPos: a box when it was one, else
+ * a cylinder for a round base or an ellipse.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::refreshHitShape() {
     collision::hit::ShapeObj* shape =
         m_HitShape->FindShape("access");
@@ -1391,7 +1393,7 @@ __attribute__((noinline)) void Chr::refreshHitShape() {
  * Recomputes the pose of the model now: shows the current object, steps its animations and the skeletal
  * blend, then applies the transform to every render object and moves the locators.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static __attribute__((always_inline)) void CalcModelPose(base::Model* model) {
     model->updateShow();
     gfx::ModelAnimSet* animSet = model->getObj()->m_AnimSet;
@@ -1409,8 +1411,7 @@ static __attribute__((always_inline)) void CalcModelPose(base::Model* model) {
         }
     }
     animSet->m_SkeletalBlend->applyTo();
-    // A call through the pointer stays virtual (the member's own call would be resolved at
-    // compile time).
+    // Through the pointer the call stays virtual.
     gfx::Srt* srt = &model->getSrt();
     srt->update();
     for (base::ModelUnit* unit : model->m_Objs) {
@@ -1424,7 +1425,7 @@ static __attribute__((always_inline)) void CalcModelPose(base::Model* model) {
 
 static inline void ChangeModelStyle(Chr* chr, s32 style);
 
-/** Drops the blended animation and turns the model to the style of its front or its back. */
+/** Drops the blended animation and takes the second set's front or back model (selectNoBackModel). */
 static inline void ChangeNoBackModelStyle(Chr* chr, bool front) {
     s32 blendCh = chr->m_BlendCh;
     if (!chr->m_ModelLoads.m_AnimeNames[blendCh].empty()) {
@@ -1440,10 +1441,7 @@ static inline void ChangeNoBackModelStyle(Chr* chr, bool front) {
     }
 }
 
-/**
- * The camera angle of the character's model, read in its own function: the caller then has no plain
- * &m_ModelLoads before its first use.
- */
+/** The angle of the camera around the character's model. */
 static inline f32 GetModelCameraAngle(Chr* chr) {
     return chr->m_ModelLoads.m_Model.get()->getCameraAngle();
 }
@@ -1452,7 +1450,7 @@ static inline f32 GetModelCameraAngle(Chr* chr) {
  * Turns the back face off: faces the camera's side, turns by flipping only and takes the model without a back
  * when the character faces right.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::disableBackFace() {
     if (m_Direction.m_PeraType != PeraType_HaveBackModel) {
         return;
@@ -1471,7 +1469,7 @@ __attribute__((noinline)) void Chr::disableBackFace() {
 }
 
 /** Turns the back face on again when the model set has a back model. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::enableBackFace() {
     if (!m_ModelLoads.hasBackModel()) {
         return;
@@ -1510,7 +1508,7 @@ void Chr::updateFollowChain() {
             below->updateFollowChain();
         }
     }
-    updateChildren();
+    updateModel();
     updateRide();
     if (base::Model* model = m_ModelLoads.m_Model.get()) {
         CalcModelPose(model);
@@ -1519,13 +1517,13 @@ void Chr::updateFollowChain() {
 }
 
 void Chr::updateAttached() {
-    onRemove();
+    onUpdateAttached();
     if (m_Ride != nullptr) {
         if (Chr* below = m_Ride->chr.get()) {
             below->updateAttached();
         }
     }
-    updateChildren();
+    updateModel();
     updateRide();
     if (base::Model* model = m_ModelLoads.m_Model.get()) {
         CalcModelPose(model);
@@ -1582,11 +1580,11 @@ void Chr::updateBomBreath() {
 }
 
 /**
- * Slot 10: the model's visibility (following the character ridden), the blend of the animation in m_BlendCh,
- * and the turn when nothing carries the character.
+ * The model's frame: whether it shows (following the character it rides), the fading out of the last animation on
+ * m_BlendCh, and its facing and placement unless the collision step did them.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
-__attribute__((noinline)) void Chr::updateChildren() {
+// FAKE: noinline: keeps it a function of its own, as in the original.
+__attribute__((noinline)) void Chr::updateModel() {
     if (m_Ride != nullptr && m_Ride->chr.get() != nullptr && !m_Ride->ignoreVisible) {
         if (m_Ride->keepFollowFlag) {
             if (!isVisible()) {
@@ -1636,8 +1634,8 @@ __attribute__((noinline)) void Chr::updateChildren() {
     }
 }
 
-/** The footstep sound the model's sound signal asked for this frame, on the material under the feet. */
-void Chr::updateModelSrt() {
+/** Plays the footstep that the model's sound signal asked for this frame, on the material under the feet. */
+void Chr::updateFootstepSE() {
     snd::Handle sigHandle = m_ModelLoads.m_Model.get()->m_SoundSignal;
     if (!sigHandle.isValid()) {
         return;
@@ -1656,10 +1654,7 @@ void Chr::updateModelSrt() {
     sig->m_LastName[0] = '\0';
 }
 
-/**
- * Pauses the animations of `model` while one of the system flags in `flag` is in effect (updateVisibility,
- * updateBefore and applySystemFlag).
- */
+/** Pauses the animations of `model` while one of the system flags in `flag` is in effect. */
 static void PauseAnimeBySystemFlag(u32 flag, base::Model* model) {
     if (flag == 0) {
         return;
@@ -1684,14 +1679,14 @@ static void PauseAnimeBySystemFlag(u32 flag, base::Model* model) {
     }
 }
 
-/** The strings, handles and the hit list of the parameters (compiler-written member destructors). */
 Param::~Param() {}
 
 /**
- * Slot 4: the paper turn's squash (the object at 0x928) around the turn, the children, then the wind, the
- * sound trigger's pause mask and the system flag's pause of the animations.
+ * The frame before the collision: the swing of a model that turned (its squash once the turn ends), the model's
+ * frame, the wind and the footprints; a running action script stops under the system flags as its owner does, and
+ * so do the animations.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::updateBefore() {
     // The paper bounce when a character's paper turn ends: g_MoveWork's turnBounce... for the
     // others, koopaTurnBounce... for the player as Bowser (use cos, speed, duration, power x, power z).
@@ -1704,9 +1699,7 @@ __attribute__((noinline)) void Chr::updateBefore() {
                 m_Bouncing = false;
                 m_BounceLoop = fld::player::g_MoveWork.koopaTurnBounceLoop;
                 m_BounceScaleX = fld::player::g_MoveWork.koopaTurnBounceScaleX;
-                // FAKE: the assume gives the load a second use until isel, so the
-                // pre-link SimplifyCFG does not sink this arm's tail into the other's; main's
-                // pre-link left both arms whole (the back end then sinks from ScaleY's store on).
+                // FAKE: the assume names the value once more, so that the two arms are not merged from here on.
                 f32 scaleY = fld::player::g_MoveWork.koopaTurnBounceScaleY;
                 __builtin_assume(scaleY == scaleY);
                 m_BounceScaleY = scaleY;
@@ -1728,7 +1721,7 @@ __attribute__((noinline)) void Chr::updateBefore() {
     }
     m_WasPeraEnd = m_Direction.isPeraEnd();
     prBase.calc(this);
-    updateChildren();
+    updateModel();
     if (m_HitMapDisabled) {
         return;
     }
@@ -1743,6 +1736,7 @@ __attribute__((noinline)) void Chr::updateBefore() {
             as::g_HandleTable[ctx->m_HandleIndex].ptr == ctx &&
             ctx->m_State == as::Context::STATE_RUNNING) {
             u32 flags = sys::GetActiveSystemFlags();
+            // The scripts the system flags hold, as in the main loop's GetRunCtrl (as::AS_RUNCTRL_*).
             u32 mask = (flags & sys::SYSTEM_FLAG_STOP) ? 7 : 0;
             if (flags & (sys::SYSTEM_FLAG_BERO | sys::SYSTEM_FLAG_EVENT)) {
                 mask = 0xf;
@@ -1773,10 +1767,11 @@ __attribute__((noinline)) void Chr::updateBefore() {
     }
 }
 
-/** The limits and timers sit in m_PlayerActionCounts[3..5] and [6..8] as floats. */
+/** The time limits of the three counted player actions, kept as floats in m_PlayerActionCounts[3..5]. */
 static inline f32* ActionLimits(Chr* chr) {
     return reinterpret_cast<f32*>(&chr->m_PlayerActionCounts[3]);
 }
+/** The timers of the three counted player actions, kept as floats in m_PlayerActionCounts[6..8]. */
 static inline f32* ActionTimers(Chr* chr) {
     return reinterpret_cast<f32*>(&chr->m_PlayerActionCounts[6]);
 }
@@ -1956,6 +1951,7 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
     math::Vec3 lo(0.0f, 0.0f, 0.0f);
     for (u32 i = 0; i < count; i++) {
         const CMeshWiiU& part = scene->m_Model.m_Meshes[i];
+        // The meshes with one of these kinds don't count.
         if ((part.m_Attribute & 0xb02800100018ULL) != 0) {
             continue;
         }
@@ -1979,11 +1975,11 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         math::Vec3 hiOld = hi;
         math::Vec3 partMax = part.m_Max;
         math::Vec3 move = part.m_Translate;
-        // FAKE: FAKE_VALUE_FP: main adds the move as the later value (`fadd max, move`).
+        // FAKE: an empty asm hides the move, so that it is the second term of the sum.
         FAKE_VALUE_FP(move._v);
         partMax += move;
         hi.set_z(hiTmp.get_z());
-        // FAKE: FAKE_VALUE_FP: keep hi.xy from v1 in the sunk set_z result v4.
+        // FAKE: an empty asm, so that x and y are taken from this copy.
         FAKE_VALUE_FP(hi._v);
         if (partMax.get_x() < lo.get_x()) lo.set_x(partMax.get_x());
         if (partMax.get_y() < lo.get_y()) lo.set_y(partMax.get_y());
@@ -1994,13 +1990,13 @@ void Chr::fitHitSizeToModel(const collision::mesh::MeshData* mesh) {
         hiTmp._v = (partMax.get_z() > hiTmp.get_z()) ? partMax._v : hiTmp._v;
         hi.set_x(hiOld.get_x());
         hi.set_y(hiOld.get_y());
-        // FAKE: FAKE_VALUE_FP: keep the intermediate hi.zw lanes alive across the xy merge.
+        // FAKE: an empty asm, so that z and w are taken from this copy.
         FAKE_VALUE_FP(hi._v);
         hi.set_z(hiTmp.get_z());
     }
-    // FAKE: FAKE_VALUE_FP: puts hi's exit phi before lo's, main's operand order in hi + lo.
+    // FAKE: an empty asm, so that the upper bound comes first in the sum below.
     FAKE_VALUE_FP(hi._v);
-    // FAKE: the probability keeps the block frequencies, so the spill slots, in main's order.
+    // FAKE: the probability only sets the order of the blocks.
     if (__builtin_expect_with_probability(first, false, 0.6)) {
         return;
     }
@@ -2037,8 +2033,7 @@ static inline u32 CheckGroundMaterialUDM(CollisionWorld* scene, const CollisionS
     const FaceHitList* filter;
     CollisionResult result;
     u32 material = 0;
-    // FAKE: FAKE_VALUE: main loads the scene pointer after the result's initial stores; passed by
-    // value, clang loads it first.
+    // FAKE: hides the pointer, so that it is read after the result was cleared.
     FAKE_VALUE(scene);
     if (const collision::hit::CheckCTree* tree = scene->m_Scene->m_Tree.get()) {
         filter = nullptr;
@@ -2059,11 +2054,11 @@ static inline u32 GetGroundMaterialUDM(const math::Vec3& pos) {
 }
 
 /**
- * Slot 36: the landing sound and effect on the material under the feet; `checkGround` looks the material up
- * with a segment down through the map collision (from half a unit above the position to half a unit below).
+ * The landing's sound and effect on the material under the feet. With `checkGround` the material is looked up below
+ * the character (from half a unit above its position to half a unit below), for one that was not on it yet.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
-__attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
+// FAKE: noinline: keeps it a function of its own, as in the original.
+__attribute__((noinline)) void Chr::playLanding(bool checkGround) {
     if (!m_Visible) {
         return;
     }
@@ -2092,12 +2087,9 @@ __attribute__((noinline)) void Chr::updateDispModel(bool checkGround) {
     }
 }
 
-/**
- * Shows the emotion balloon `kind` over `chr` and keeps its effect facing the camera, above the
- * character's talk icon; once its time is up (and it is not deferred) the effect is killed.
- * Written out in both bikkuri and hatena.
- */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/** Whether the emitter's world matrix changes nothing. */
+// FAKE: always_inline, so that it is inlined at every use, as in the original. The assume says that the lane next
+// to the first row is 0.
 __attribute__((always_inline)) static inline bool IsSrtIdentity(const eft::Emitter* emitter) {
     float32x4_t r0 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[0]));
     float32x4_t r1 = vld1q_f32(reinterpret_cast<const float*>(&emitter->m_WorldMatrix._m.val[1]));
@@ -2112,8 +2104,11 @@ __attribute__((always_inline)) static inline bool IsSrtIdentity(const eft::Emitt
            r3[0] == 0.0f && r3[1] == 0.0f && r3[2] == 0.0f;
 }
 
-/** Shows the emotion balloon `kind` over the character for `frame` frames. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+/**
+ * Shows the emotion balloon `kind` over the character for `frame` frames: turned to the camera, over the head and the
+ * talk icon. Its time counts from this frame on.
+ */
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s32 kind,
                                                                     EmotionBalloonViewType view,
                                                                     f32 frame) {
@@ -2130,9 +2125,7 @@ __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s
         mtx._m.val[3] = effect->m_Emitters[0]->m_Translate->m_Vec;
         for (u32 i = 0; i < static_cast<u32>(effect->m_EmitterCount); i++) {
             if (eft::Emitter* emitter = effect->getEmitter(i)) {
-                // FAKE: FAKE_BARRIER() after IsSrtIdentity keeps LICM from hoisting mtx rows out of
-                // the loop while preserving the direct stack object (avoiding an alias edge in
-                // PostGenericScheduler that moved strh ahead of mov w11, wzr).
+                // FAKE: the matrix is copied as whole numbers; the barrier below keeps the copies inside the loop.
                 const u64* src = reinterpret_cast<const u64*>(&mtx);
                 u64* dst = reinterpret_cast<u64*>(&emitter->m_WorldMatrix);
                 u64 r0b = src[1], r0a = src[0];
@@ -2158,7 +2151,7 @@ __attribute__((always_inline)) static inline void ShowEmotionBalloon(Chr* chr, s
     if (balloon.m_Effect.m_Effect != nullptr) {
         eft::Effect* effect = reinterpret_cast<eft::Effect*>(
             __builtin_annotation(reinterpret_cast<uintptr_t>(balloon.m_Effect.m_Effect), "fake"));
-        // FAKE: the annotation hides `chr` from the optimiser.
+        // FAKE: hides `chr` from the optimiser, so that the handle is read again.
         Chr* chrFake = reinterpret_cast<Chr*>(
             __builtin_annotation(reinterpret_cast<uintptr_t>(chr), "fake"));
         if (effect->m_Id == chrFake->m_EmotionBalloon.m_Effect.m_Id) {
@@ -2192,15 +2185,15 @@ void Chr::bikkuri(Chr* chr, EmotionBalloonViewType view, f32 frame) {
     ShowEmotionBalloon(chr, EMOTION_BALLOON_BIKKURI, view, frame);
 }
 
+/** Shows the "?" balloon over `chr` for `frame` frames; the upright or the upside-down one, by the lowest bit of `view`. */
 void Chr::hatena(Chr* chr, EmotionBalloonViewType view, f32 frame) {
     ShowEmotionBalloon(chr, EMOTION_BALLOON_HATENA,
                        static_cast<EmotionBalloonViewType>(view & 1), frame);
 }
 
 /**
- * Tells the fade's owner that a fade-out starts. A function of its own, as in DefaultObj::startFade: with
- * `fade` a parameter the callback's pointer is read once, where written in place it is read again after the
- * argument's temporary is stored, with a second null test.
+ * Tells the fade's owner that a fade-out starts. A function of its own, as in DefaultObj::startFade, so that the
+ * callback is tested and called from one read.
  */
 static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
     if (fade->m_OnFadeOutStart) {
@@ -2209,10 +2202,8 @@ static void NotifyFadeOutStart(gfx::ModelFadeComponent* fade) {
 }
 
 /** The fade parameter of the unit's render object, made on first use (ModelObj::getComponent). */
-// FAKE: getComponent written out: main hands the new component the unit's object read again after
-// the map insert (`ldr x8, [x20]` before `str x8, [x21, #8]`), where the member template attaches
-// `this`, kept in a register. Always inlined: with startModelFadeIn as a second caller LLVM keeps
-// it out of line, and main inlines it in both.
+// FAKE: ModelObj::getComponent written out, so that the unit's object is read again for the new fade; always_inline,
+// as both uses have their own copy in the original.
 __attribute__((always_inline)) static inline void MakeFadeComponent(wld::base::ModelUnit* unit) {
     gfx::models::DefaultObj* obj = unit->obj;
     auto it = obj->m_Components.find(gfx::ModelFadeComponent::KIND);
@@ -2225,9 +2216,9 @@ __attribute__((always_inline)) static inline void MakeFadeComponent(wld::base::M
     fade->attach(unit->obj);
 }
 
-/** Starts the fade `type` of a render object; one with fade 3 keeps it. */
+/** Starts the fade `type` (DefaultObj::FADE_IN or FADE_OUT, over 0.12 seconds) of a render object, unless its fades are locked. */
 static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
-    if (obj->m_FadeType == 3) {
+    if (obj->m_FadeType == gfx::models::DefaultObj::FADE_LOCKED) {
         return;
     }
     gfx::ModelFadeComponent* fade = gfx::FindComponent<gfx::ModelFadeComponent>(obj);
@@ -2237,14 +2228,14 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
     s32 prev = obj->m_FadeType;
     obj->m_PrevFadeType = prev;
     obj->m_FadeType = type;
-    if (type == 2) {
+    if (type == gfx::models::DefaultObj::FADE_OUT) {
         fade->m_Length = 0.12f;
         if (prev == 0) {
             NotifyFadeOutStart(fade);
             fade->m_Time = fade->m_Length;
             fade->m_Model->m_DisplayType = gfx::models::DefaultObj::DISPLAY_TYPE_NEAR_HIDE;
         }
-    } else if (type == 1) {
+    } else if (type == gfx::models::DefaultObj::FADE_IN) {
         fade->m_Length = 0.12f;
         if (prev == 0) {
             fade->m_Time = 0.0f;
@@ -2252,11 +2243,8 @@ static inline void StartModelFade(gfx::models::DefaultObj* obj, s32 type) {
     }
 }
 
-/**
- * Fades every render object of the model in: makes each object's fade parameter (user parameter
- * 6) on first use, then starts the fade unless the object is held hidden (state 3).
- */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+/** Fades every render object of the model in; objects without a fade component get one first. */
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::startModelFadeIn() {
     u32 current = m_ModelLoads.m_Model->m_CurrentObj;
     s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
@@ -2272,7 +2260,7 @@ __attribute__((noinline)) void Chr::startModelFadeIn() {
         if (!cur->m_Objs.empty()) {
             if (wld::base::ModelUnit* unit = cur->m_Objs[cur->m_CurrentObj]) {
                 MakeFadeComponent(unit);
-                StartModelFade(unit->obj, 1);
+                StartModelFade(unit->obj, gfx::models::DefaultObj::FADE_IN);
             }
         }
         i++;
@@ -2290,10 +2278,10 @@ __attribute__((noinline)) void Chr::startModelFadeIn() {
 }
 
 /**
- * Fades every render object out the same way; an object that was not fading starts from its fade parameter's
- * callback (or the speed) and is drawn with the fade from now on.
+ * Fades every render object out the same way. One that was fully shown tells its fade's owner first and starts the
+ * whole fade.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::startModelFadeOut() {
     u32 current = m_ModelLoads.m_Model->m_CurrentObj;
     s32 count = static_cast<s32>(m_ModelLoads.m_Model->m_Objs.size());
@@ -2309,7 +2297,7 @@ __attribute__((noinline)) void Chr::startModelFadeOut() {
         if (!cur->m_Objs.empty()) {
             if (wld::base::ModelUnit* unit = cur->m_Objs[cur->m_CurrentObj]) {
                 MakeFadeComponent(unit);
-                StartModelFade(unit->obj, 2);
+                StartModelFade(unit->obj, gfx::models::DefaultObj::FADE_OUT);
             }
         }
         i++;
@@ -2376,13 +2364,8 @@ eft::Handle Chr::entryFootstepEffect(std::string_view label) {
                               style, false);
 }
 
-/**
- * Makes the character ride `target` (chr::SetFollow): lets go of what it rode first, keeping its
- * placement relative to that ride's locator when `param.keepRelative`; then attaches a new Ride
- * (made on first use) at the character's position. Once attached, the ground and the collision
- * Unit-local MatrixInverse4x3 for Chr::setFollow: uses __builtin_annotation instead of
- */
-// FAKE_VALUE_FP on r0/r2_yzxw to preserve both the fmul operand order and the zip1/zip2 schedule.
+/** nn::util::neon::MatrixInverse4x3 with its steps in another order, for Chr::setFollow. */
+// FAKE: written out, with two factors hidden from the optimiser: that keeps the order of the products.
 static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -2393,8 +2376,7 @@ static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
     float32x4_t p0 = vmulq_f32(vmulq_f32(m.val[0], r1_yzxw), r2_zxyw);
-    // FAKE: __builtin_annotation: keep `r1_zxyw * r0` and `... * r2_yzxw` operand order in 0x0108
-    // and 0x0110 without INLINEASM scheduling effects.
+    // FAKE: hides the first row, so that it stays the second factor of the product below.
     uint64x2_t m0u = vreinterpretq_u64_f32(m.val[0]);
     uint64x2_t m0u_ann = {
         __builtin_annotation(vgetq_lane_u64(m0u, 0), "fake"),
@@ -2403,7 +2385,7 @@ static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
     float32x4_t r0 = vreinterpretq_f32_u64(m0u_ann);
     uint64x2_t r2u = vreinterpretq_u64_f32(r2_yzxw);
     uint64x2_t r2u_ann = {
-        // FAKE: the annotation hides `vgetq_lane_u64(r2u, 0)` from the optimiser.
+        // FAKE: hides the factor for the same reason.
         __builtin_annotation(vgetq_lane_u64(r2u, 0), "fake"),
         __builtin_annotation(vgetq_lane_u64(r2u, 1), "fake")
     };
@@ -2455,6 +2437,10 @@ static inline float32x4x4_t MatrixInverse4x3SetFollow(float32x4x4_t m) {
     return inverse;
 }
 
+/**
+ * Makes the character ride `target` (chr::SetFollow). It lets go of what it rode first; with `param.keepRelative` it
+ * keeps the place it had there. Once it rides, it no longer counts as standing on moving ground.
+ */
 void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
     const math::Mtx43* relative = nullptr;
     math::Mtx43 placement;
@@ -2470,12 +2456,12 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
             relative = &placement;
         }
         ride->detach();
-        m_FollowFlags &= ~0x04000000u;
+        m_FollowFlags &= ~FOLLOW_FLAG_HIDDEN;
         base::Model* model = m_ModelLoads.m_Model.get();
         model->getSrt().m_IsMatrixSet = false;
         model->getSrt().m_KeepMatrix = false;
         updateRide();
-        m_HitResultFlags &= ~0x01000000u;
+        m_HitResultFlags &= ~collision::hit::HIT_MAP_FLOOR_TESTED;
     }
     if (m_Ride == nullptr) {
         Ride* created = new Ride();
@@ -2486,8 +2472,8 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
     RideRequest request = {{nullptr, false, false, false, false}, math::Vec3Static::Zero()};
     request.param.locator = param.locator;
     request.param.keepRelative = param.keepRelative;
-    request.param.ignoreVisible = param.ignoreVisible;
-    request.param.ignoreHit = param.ignoreHit;
+    request.param.posRelative = param.posRelative;
+    request.param.moveOnly = param.moveOnly;
     request.pos = m_Position;
     request.relative = relative;
     if (m_Ride->attach(target, request)) {
@@ -2498,32 +2484,31 @@ void Chr::setFollow(const ChrHandle& target, const FollowParam& param) {
             m_HitObj->isResolved = false;
         }
         m_GroundHitIndex = -1;
-        m_StyleFlags &= ~0xcu;
+        m_StyleFlags &= ~STYLE_CLEARED_BY_RIDE;
     }
 }
 
 /**
- * Makes `chr` follow `target`'s locator `locator` (ignoreVisible off), for the natives chr::SetFollow
+ * Makes `chr` follow `target`'s locator `locator` with its place and turn, for the script functions chr::SetFollow
  * (src/script/chr_follow.cpp).
  */
-void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit) {
-    // Cleared up to ignoreHit first (boneLocal is left as is), then filled in.
+void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool moveOnly) {
+    // Cleared up to moveOnly first (boneLocal is left as is), then filled in.
     FollowParam param;
     param.locator = nullptr;
     param.keepRelative = false;
-    param.ignoreVisible = false;
-    param.ignoreHit = false;
+    param.posRelative = false;
+    param.moveOnly = false;
     param.locator = locator;
     param.keepRelative = keepRelative;
-    param.ignoreHit = ignoreHit;
+    param.moveOnly = moveOnly;
     chr->setFollow(target, param);
 }
 
 /**
- * Places the character on what it rides: updates the ride, follows the ridden model's fade (unless ignored),
- * then sets the model's parent matrix from the ride's locator, and the position from its translation. A ride
- * that only moves the character (Ride::moveOnly) sets the position alone. The fade is only followed when it
- * changes: the new state is stored inside that test.
+ * Places the character on what it rides: takes the ridden character's fade over when it changes (unless the ride
+ * ignores that), then the ridden locator's matrix as the model's and its place as the position. A ride that only
+ * moves the character (Ride::moveOnly) sets the position alone.
  */
 void Chr::applyRideMtx() {
     if (m_Ride == nullptr || m_Ride->chr.get() == nullptr) {
@@ -2531,9 +2516,9 @@ void Chr::applyRideMtx() {
     }
     m_Ride->update();
     if (!m_Ride->keepFollowFlag) {
-        m_FollowFlags |= 0x04000000u;
+        m_FollowFlags |= FOLLOW_FLAG_HIDDEN;
     } else {
-        m_FollowFlags &= ~0x04000000u;
+        m_FollowFlags &= ~FOLLOW_FLAG_HIDDEN;
     }
     base::Model* model = m_ModelLoads.m_Model.get();
     if (!model->m_Objs.empty()) {
@@ -2574,14 +2559,13 @@ void Chr::applyRideMtx() {
         }
     }
     math::Mtx43 mtx = m_Ride->getMtx();
-    if (m_ModelLoads.m_ModelKind == 1) {
+    if (m_ModelLoads.m_ModelKind == ModelCtrl::KIND_PAPER) {
         if (m_Ride->isFlipped()) {
-            // FAKE: barrier: main reads m_Ride again after the call; our link imports
-            // Ride::isFlipped and sees it as read-only, so it would keep the pointer.
+            // FAKE: an empty asm, so that m_Ride is read again after the call.
             FAKE_BARRIER();
             m_ModelLoads.setFlip(m_Ride->flipScale < 0.0f);
         }
-    } else if (m_Ride->chr.get()->m_ModelLoads.m_ModelKind == 1) {
+    } else if (m_Ride->chr.get()->m_ModelLoads.m_ModelKind == ModelCtrl::KIND_PAPER) {
         mtx = m_Ride->flipMtx * mtx;
     }
     // gfx::Srt::setWorldMatrix: the matrix stored whole, then the identity test on it.
@@ -2595,13 +2579,13 @@ void Chr::applyRideMtx() {
 }
 
 /**
- * Plays the animation `name` on channel `index` (chr::ChangeAnime). A fixed animation is kept (2) unless
- * `force`. With a blend time the old animation moves to the blend channel (m_BlendCh) at its frame and fades
- * out over `blend` frames; else the blend channel is cleared. `keepFrame` starts the new animation at the old
- * one's frame. A paper model turned to the back that changes to the front style turns to the camera at once.
- * Returns the loads' result.
+ * Plays the animation `name` on channel `index` (chr::ChangeAnime). A fixed animation (m_FixAnime) stays unless
+ * `force` is set. With `blend` the old animation goes on from its frame on the blend channel (m_BlendCh) and fades out
+ * over that many frames; else the blend channel is cleared. `keepFrame` starts the new animation at the old one's
+ * frame. A model that showed its back and now takes a front model turns to the camera at once. Returns 0 when the
+ * animation was started, 1 when it plays already and 2 when the animation is fixed.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) s32 Chr::changeAnime(const char* name, s32 index, f32 blend, bool force, bool keepFrame) {
     if (m_FixAnime) {
         if (!force) {
@@ -2716,7 +2700,7 @@ static inline void ChangeModelStyle(Chr* chr, s32 style) {
  * leans toward its ground normal. Then the model style follows the side shown: 0/1 front/back, 2/3 without a
  * back model, 4/5 for the side views.
  */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
     if (m_LockLook) {
         if (Chr* target = m_LockLookTarget.get()) {
@@ -2760,11 +2744,10 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
         return;
     }
     if (m_Direction.m_Pera != nullptr) {
-        // The test is written as `!=`: it is the likely side of a float compare, which decides the block layout.
         if (!(m_Direction.m_Pera->getTurnRate() != 0.0f)) {
             return;
         }
-    } else if ((m_Direction.m_Flags & 0x40) == 0) {
+    } else if ((m_Direction.m_Flags & DIRECTION_STYLE_BY_SIDE) == 0) {
         return;
     }
     s32 oldStyle = m_ModelLoads.m_ModelStyle;
@@ -2795,7 +2778,7 @@ __attribute__((noinline)) void Chr::applyDir(bool direct, bool force) {
     }
 }
 
-/** Makes `part` a copy of `value`, marking its owner changed first. */
+/** Makes the shape of `part` a copy of `value`. */
 template <class T>
 static inline void CopyAccessShape(collision::hit::ShapeObj* part, const T& value) {
     part->MarkChanged();
@@ -2839,7 +2822,7 @@ static inline void PrepareAccessShape(collision::object::ObjRoot* const& hitRoot
         added->m_CollideMask = 0;
     } else {
         collision::hit::ShapeObj* part = hitRoot->FindShape("access");
-        // FAKE: one more instruction for the store pair pass, which keeps the cylinder's radius and height apart.
+        // FAKE: an empty asm, so that the radius and the height are stored apart.
         FAKE_BARRIER();
         CopyAccessShape(part, value);
     }
@@ -2883,13 +2866,11 @@ void Chr::setupAccessShape(const AccessShape& shape, bool box) {
 }
 
 /**
- * Moves what follows the character to its place (slot 12; the name chr.h gave it): the sound actor (and the
- * model's sound signal, told its actor), the sound triggers and the model's transform nodes (translation,
- * scale, rotation, order and pivot); a paper model's flip follows the sign of the direction's flip. The
- * "!"/"?" balloon is turned to the camera and placed over the head, and dropped when its time is up; a
- * trailing tail runs last.
+ * Places everything that goes with the character at its position: the sound actor and the sound triggers, the model
+ * (position, scale, rotation, pivot, and the flip of a paper model), the "!" or "?" balloon over the head, which
+ * keeps facing the camera and goes when its time is up, and the tail.
  */
-void Chr::updateShadow() {
+void Chr::updateModelPlacement() {
     f32 flipScale = m_ImageFlip ? -m_Direction.m_FlipScale : m_Direction.m_FlipScale;
     f32 dirScale = m_Direction.m_FlipDir;
     math::Vec3 pos = m_Position + m_DispOffsetPos + m_SubOffsetPos;
@@ -3125,11 +3106,10 @@ Param::Param()
       reserved_69c(0),
       m_SlitFrame(0) {}
 
-// The constructors of the members of Chr that wld/chr/chr.h (694 units) declares without one, on structs of the
-// same layout.
-// FAKE: in-place stand-ins for those constructors: what Chr's constructor stores for them.
+// FAKE: chr.h declares some members of Chr without a constructor, so their constructors are written here on structs
+// of the same layout.
 
-/** Direction: a paper model that turns normally. */
+/** The first state of a character's facing: a paper model that turns by flipping, seen from the front. */
 static inline Direction MakeDirection() {
     static const f32 s_DefaultAngles[6] = {150.0f, 210.0f, 330.0f, 30.0f, 180.0f, 0.0f};
     Direction d;
@@ -3163,7 +3143,7 @@ static inline Direction MakeDirection() {
     return d;
 }
 
-/** PrBase (Chr + 0x928). */
+/** The first state of the swing (PrBase). */
 struct PrBaseInit {
     PrBaseInit() {
         m_Curve = 0;
@@ -3186,7 +3166,7 @@ struct PrBaseInit {
 };
 static_assert(sizeof(PrBaseInit) == sizeof(PrBase), "PrBaseInit layout");
 
-/** The flags (Chr + 0x978, up to m_FollowFlags). */
+/** The first state of the flags from m_WasPeraEnd to m_FollowFlags. */
 struct FlagsInit {
     bool m_WasPeraEnd = false;  // 0x00
     s32 reserved_4 = 0;         // 0x04
@@ -3196,7 +3176,7 @@ struct FlagsInit {
 };
 static_assert(sizeof(FlagsInit) == 0x28, "FlagsInit layout");
 
-/** Bound (Chr + 0xa10). */
+/** The first state of the bound. */
 struct BoundInit {
     explicit BoundInit(Chr* chr) : m_Chr(chr) {}
 
@@ -3209,7 +3189,7 @@ struct BoundInit {
 };
 static_assert(sizeof(BoundInit) == sizeof(Bound), "BoundInit layout");
 
-/** The counts of the player's actions (Chr + 0xab0). */
+/** The first state of the counts of the player's actions. */
 struct PlayerActionInit {
     bool m_Enabled = false;
     s32 m_Counts[3] = {};
@@ -3239,13 +3219,13 @@ static inline std::nullptr_t InitActions(Chr* chr) {
 }
 
 /**
- * Builds a character for `owner` (its update and draw hooks) with the model data `data`: the parameters, the
- * model loads, the model (made on the scene object when there is one), the hit shape object named "unnamed",
- * the camera target, the tail and the sync bones. The idle timer starts at a random frame in [0, 60).
+ * Builds a character for `owner`, its manager. `data` is the scene for the model (null for the world's). The hit shape
+ * is called "unnamed" until the character is entered. The breath effect first starts after a random time of up to a
+ * second.
  */
 Chr::Chr(Owner* owner, void* data)
-    // FAKE: Object(HANDLE_TYPE_WORLD) in main: the handle part is made first, then copied onto
-    // itself, because wld/handle.h's Object has only the default constructor.
+    // FAKE: the handle is made first and then copied onto itself, because wld/handle.h's Object has only the default
+    // constructor.
     : Object((::util::ConstructHandlePtr(static_cast<Object*>(this), HANDLE_TYPE_WORLD), static_cast<Object&>(*this))),
       m_Owner(owner),
       m_UpdateEnabled(false),
@@ -3330,7 +3310,7 @@ Chr::Chr(Owner* owner, void* data)
     std::string_view name("unnamed");
     m_HitShape->m_Name.assign(name.data(), name.size());
 
-    // FAKE: `new Target` in main, whose constructor registers it.
+    // FAKE: `new Target` written out: the handle is made before the constructor runs.
     void* targetStorage = operator new(sizeof(Target));
     ::util::ConstructHandlePtr(targetStorage, HANDLE_TYPE_WORLD);
     Target* target = new (targetStorage) Target;
@@ -3348,11 +3328,7 @@ Chr::Chr(Owner* owner, void* data)
     m_BomBreathTimer = dist(math::g_RandomEngine);
 }
 
-/**
- * Tears the character down: stops its animation-script context, fades its effects out, releases its sound
- * actor and triggers, takes its hit shape and collision meshes out of their managers, then destroys the
- * members in reverse order and the parameters.
- */
+/** Fades the balloon's effect out. */
 inline EmotionBalloon::~EmotionBalloon() {
     if (m_Effect.isValid()) {
         eft::g_Manager->fadeEffect(m_Effect.m_Effect);
@@ -3360,12 +3336,17 @@ inline EmotionBalloon::~EmotionBalloon() {
     }
 }
 
+/** Stops the damage event script. */
 inline DamageEventContext::~DamageEventContext() {
     if (get() != nullptr) {
         as::g_Manager->stopContext(*this, true);
     }
 }
 
+/**
+ * Takes the character's hit shape and collision mesh out of the world and lets its sound actor and triggers go, before
+ * its members are freed.
+ */
 Chr::~Chr() {
     if (m_HitObj != nullptr) {
         operator delete(m_HitObj);
@@ -3414,7 +3395,7 @@ Chr::~Chr() {
     TalkAnim* talk = m_TalkAnim;
     m_TalkAnim = nullptr;
     delete talk;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 31; i >= 0; --i) {
         Ride* rider = m_Riders[i];
@@ -3427,11 +3408,10 @@ Chr::~Chr() {
 }
 
 /**
- * Picks the reaction of the hit `data` (slot; the name chr.h gave it): the hammer and the spin hammer, the
- * access part (talk or check in front of Mario), the shell, the hammer shake, Bobbery's blasts, the breaths
- * and the wind, the hip attack shake and impact, then the player's jumps and the party's touches by the
- * character's flags. The reaction goes to info->m_Place (HitInfo + 0x14). With `react` (EntryHit's argument)
- * only an enemy may keep it.
+ * Decides what a touch of two hit shapes means for the character and writes it to the hit's m_Place (HIT_PLACE_*).
+ * The name of the shape that touched it tells the attacks apart: hammer, spin hammer, shell, blast, breath, wind, spin
+ * jump. The "access" shape reacts to Mario only when he faces the character closely enough. What is left is a jump on
+ * it, a jump into it from below or a plain touch. With `react` only an enemy keeps the result.
  */
 void Chr::checkHit(void* data, bool react) {
     collision::hit::HitInfo* info = static_cast<collision::hit::HitInfo*>(data);
@@ -3464,19 +3444,18 @@ void Chr::checkHit(void* data, bool react) {
     }
 
     bool accessFront = false;
-    if (self->m_ShapeKind == 5) {
+    if (self->m_ShapeKind == collision::hit::SHAPE_KIND_YAOBB) {
         self->MarkChanged();
-        accessFront = (m_AccessDirType != 12);
+        accessFront = (m_AccessDirType != 12);  // chr::AccessDirType_NpcLike
     }
 
     auto checkAccess = [&]() -> bool {
         if (!fld::player::g_Manager->m_Param->isAccessHit(mario, this)) {
             return false;
         }
-        // FAKE: the same pointer again: main keeps the balloon type's test, whose two arms do the
-        // same.
+        // FAKE: the same pointer again, so that the test of the access type stays, although both of its arms do the same.
         fld::player::Player* player = mario;
-        if (m_Access != nullptr && (m_Access->balloonSubType == 1 || m_Access->balloonSubType == 2)) {
+        if (m_Access != nullptr && (m_Access->accessType == fld::ACCESS_TYPE_NORMAL || m_Access->accessType == fld::ACCESS_TYPE_TALK)) {
             player = reinterpret_cast<fld::player::Player*>(
                 __builtin_annotation(reinterpret_cast<uintptr_t>(mario), "fake"));
         }
@@ -3496,8 +3475,7 @@ void Chr::checkHit(void* data, bool react) {
 
     std::string_view selfName = self->m_Name;
     std::string_view otherName;
-    // FAKE: the name's length again: main passes the size, not the constant 9, to the "koura_hit"
-    // compare, which stays a call.
+    // FAKE: the length of the name again: it is passed to the "koura_hit" compare instead of the constant 9.
     size_t otherLen = 0;
     if (selfName == "access" && other != nullptr && std::string_view(other->m_Name) == "." && accessFront) {
         if (fld::player::g_Manager->m_Param->isAccessHit(mario, this)) {
@@ -3512,7 +3490,8 @@ void Chr::checkHit(void* data, bool react) {
     } else if (selfName == "hammer") {
         info->m_Place = collision::hit::HIT_PLACE_FRONT;
     } else if (other != nullptr && (otherName = std::string_view(other->m_Name),
-                                    otherLen = __builtin_annotation(otherName.size(), "fake"), otherName == "hammer")) {  // FAKE: the annotation hides `otherName.size()` from the optimiser.
+                                    // FAKE: hides the length, for the compare below.
+                                    otherLen = __builtin_annotation(otherName.size(), "fake"), otherName == "hammer")) {
         info->m_Place = collision::hit::HIT_PLACE_HAMMER;
     } else if (other != nullptr && otherName == "hammer_shake") {
         if (m_ReactionFlags & collision::hit::HIT_PLACE_FLAG_HAMMER_SHAKE_RANGE) {
@@ -3681,7 +3660,7 @@ static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
         m.val[1], nn::util::neon::detail::SwizzleZX, nn::util::neon::detail::SwizzleYW);
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: an empty asm hides the first row, so that it stays the second factor of the product below.
     float32x4_t r0 = m.val[0];
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
@@ -3734,9 +3713,9 @@ static inline float32x4x4_t MatrixInverse4x3Mesh(float32x4x4_t m) {
     return inverse;
 }
 
-/** A copy of a shape of the data. */
-// FAKE: stands for CBShapeData::Shape's copy constructor, as in wld/fld/col/manager.cpp: main copies
-// every member but the index, which the implicit copy does not do.
+/** A copy of a shape of the collision data. */
+// FAKE: stands for CBShapeData::Shape's copy constructor, as in wld/fld/col/manager.cpp: the original copies every
+// member but the index.
 struct ShapeCopy {
     ShapeCopy(const CBShapeData::Shape& o)
         : m_Aabb(o.m_Aabb), m_Obb(o.m_Obb), m_Hull(o.m_Hull), m_Mark(o.m_Mark), m_Attribute(o.m_Attribute),
@@ -3750,10 +3729,12 @@ struct ShapeCopy {
     u16* m_Group;
     std::string m_Name;
 };
+/** The box `i` of the collision data that is turned with the character. */
 static inline ShapeCopy GetObb(const CBShapeData& shapes, u64 i) {
     const CBShapeData::Shape& s = shapes.GetObb(i);
     return s;
 }
+/** The box `i` of the collision data that stays along the axes. */
 static inline ShapeCopy GetAabb(const CBShapeData& shapes, u64 i) {
     const CBShapeData::Shape& s = shapes.GetAabb(i);
     return s;
@@ -3792,7 +3773,7 @@ static inline void UpdateShapes(const nn::util::MatrixRowMajor4x3fType& mtx,
         ShapeCopy shape = GetAabb(shapes, i);
         if (*shape.m_Mark == 0xff) {
             CBShapeData::Aabb* aabb = shape.m_Aabb;
-            // FAKE: m_Center is a Float3 in c_b_shape_data.h (wide); main stores the whole vector.
+            // FAKE: the cast: m_Center is three floats in c_b_shape_data.h, but the whole vector is stored.
             *reinterpret_cast<math::Vec3*>(&aabb->m_Center) = reinterpret_cast<const math::Mtx43&>(mtx).Transform(math::Vec3(*reinterpret_cast<const nn::util::Vector3f*>(&aabb->m_Extent)));
         }
     }
@@ -3893,7 +3874,7 @@ static inline bool IsSphereInside(const math::Vec3& center, f32 radius, const ma
 /** Sets the bounding sphere of the "mesh" shape from the map mesh's parts, in the space of `mtx`. */
 static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3fType& mtx, bool hidden) {
     collision::hit::ShapeObj* meshShape2 = chr->m_HitShape->FindShape("mesh");
-    if (meshShape2->m_Active && meshShape2->m_ShapeKind == 0) {
+    if (meshShape2->m_Active && meshShape2->m_ShapeKind == collision::hit::SHAPE_KIND_SMESH) {
         meshShape2->MarkChanged();
         if (!hidden && collision::dbg::g_DebugFlag.m_UpdateMeshSphere) {
             math::Vec3 center(0.0f, 0.0f, 0.0f);
@@ -3943,9 +3924,9 @@ static inline void UpdateMeshSphere(Chr* chr, const nn::util::MatrixRowMajor4x3f
 }
 
 /**
- * Moves the character for the frame (slot; the name chr.h gave it): turns it (applyDir), moves the ride and
- * the attached models, places the hit shape (and the bounding boxes of its collision shape data,
- * CBShapeData's AABBs and OBBs) and runs the sync bones.
+ * The character's move before the collision step: the ground it stands on carries it along, its shapes are placed at
+ * the new position, what touched it in the last frame is forgotten, and the collision mesh of a map object follows its
+ * model (the synced bones, the bounding sphere and the boxes).
  */
 void Chr::updateMove() {
     if (m_HitMapDisabled) {
@@ -3983,6 +3964,7 @@ void Chr::updateMove() {
         updateHitShapeMtx();
     }
 
+    // HIT_MAP_WALL, HIT_MAP_CEILING and five low bits that nothing here sets.
     m_HitResultFlags &= ~0x18001du;
     m_ExtraReactionMask = 0;
     m_PrevHitPlaceFlags = m_HitPlaceFlags;
@@ -3992,7 +3974,7 @@ void Chr::updateMove() {
 
     collision::hit::ShapeObj* meshShape = m_HitShape->FindShape("mesh");
     bool hidden = false;
-    if (meshShape->m_Active && meshShape->m_ShapeKind == 0) {
+    if (meshShape->m_Active && meshShape->m_ShapeKind == collision::hit::SHAPE_KIND_SMESH) {
         meshShape->MarkChanged();
         collision::SMesh& smesh = meshShape->GetShape<collision::SMesh>();
         smesh.m_Offset = math::Vec3(-m_Position.get_x(), -m_Position.get_y(), -m_Position.get_z());
@@ -4067,9 +4049,9 @@ static inline void SetSurfaceEffectY(Chr* chr, eft::Effect* effect) {
 }
 
 /** The character as a player, or null. */
-// FAKE: explicit ChrType::isKindOf check without null guard instead of DynamicCast.
+// FAKE: DynamicCast written out without its test for null.
 static inline fld::player::Player* CastPlayer(Chr* chr) {
-    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* type = static_cast<const ChrType*>(chr->getChrType());
     if (!type->isKindOf(fld::player::Player::GetStaticType())) {
         return nullptr;
     }
@@ -4077,13 +4059,13 @@ static inline fld::player::Player* CastPlayer(Chr* chr) {
 }
 
 /** Turns and scales the loop effect of a paper mode to the player's pose: the roll on water, the slit mode. */
-// FAKE: always_inline: main has it inlined, and clang would keep a call.
+// FAKE: always_inline: the original has its own copy at both uses.
 static __attribute__((always_inline)) inline void UpdatePaperLoopEffect(Chr* chr, eft::Handle& handle, bool isStop) {
     if (!handle.isValid()) {
         return;
     }
     if (CastPlayer(chr) != nullptr) {
-        if (chr->m_Pera->m_Type == PERA_ROLL && chr->m_GroundHitIndex == SURFACE_WATER) {
+        if (chr->m_Pera->m_Type == PERA_ROLL && chr->m_GroundHitIndex == COL_MATERIAL_WATER) {
             if (chr->m_SurfaceHeight > 1.2f) {
                 if (handle.isValid()) {
                     eft::g_Manager->fadeEffect(handle.m_Effect);
@@ -4115,8 +4097,15 @@ static __attribute__((always_inline)) inline void UpdatePaperLoopEffect(Chr* chr
     }
 }
 
+// Chr::m_PaperEffectMode: the paper mode the loop sound and effect are for.
+const s32 PAPER_EFFECT_SLIT = 1;
+const s32 PAPER_EFFECT_SLIT_BEGIN = 2;
+const s32 PAPER_EFFECT_SLIT_END = 3;
+const s32 PAPER_EFFECT_ROLL = 4;
+
 /** Changes the loop sound and effect as the ground under the character or its way of moving changes. */
 static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32 prevMode, const char* modeName) {
+    // 2 for both PAPER_EFFECT_SLIT_BEGIN and PAPER_EFFECT_SLIT_END.
     u32 modeGroup = mode & 6;
     bool changed = false;
     if (chr->m_GroundHitIndex != static_cast<s32>(material)) {
@@ -4132,7 +4121,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
         changed = true;
     }
     if (changed) {
-        chr->m_StyleFlags &= ~0x20u;
+        chr->m_StyleFlags &= ~STYLE_MOVE_EFFECT;
         if (chr->m_LoopSEHandle.isValid()) {
             chr->m_LoopSEHandle.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
             chr->m_LoopSEHandle.clear();
@@ -4146,7 +4135,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
     }
 
     if (chr->m_MoveVec.LengthSquared() > FLT_EPSILON && modeGroup != 2) {
-        chr->m_StyleFlags |= 0x20u;
+        chr->m_StyleFlags |= STYLE_MOVE_EFFECT;
         if (chr->m_WasWalkSpeed != chr->isWalkSpeed()) {
             chr->m_WasWalkSpeed = chr->isWalkSpeed();
             if (chr->m_LoopSEHandle.isValid()) {
@@ -4176,7 +4165,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
         if (chr->m_LoopEffect) {
             if (!chr->m_LoopEffectHandle.isValid() && (chr->m_SurfaceFound || chr->m_OnSurface)) {
                 if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
-                      chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
+                      chr->m_GroundHitIndex == COL_MATERIAL_WATER && chr->m_SurfaceHeight > 1.2f)) {
                     const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
                     chr->m_LoopEffectHandle = chr->playMaterialEffect(
                         chr->m_LoopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);
@@ -4195,13 +4184,13 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
             if (chr->m_WasFlowAttr) {
                 eft::Effect* effect = chr->m_LoopEffectHandle.m_Effect;
                 f32 dir;
-                // FAKE: nomerge: keeps the two CalcDir calls out of the common tail.
+                // FAKE: nomerge: keeps the two CalcDir calls apart.
                 [[clang::nomerge]] dir = math::CalcDir(chr->m_SurfaceMove);
                 effect->setRotateY(360.0f - dir);
             }
         }
     } else {
-        chr->m_StyleFlags &= ~0x20u;
+        chr->m_StyleFlags &= ~STYLE_MOVE_EFFECT;
         if (chr->m_LoopSEHandle.isValid()) {
             chr->m_LoopSEHandle.Get<snd::Voice>()->Stop(snd::Fade(0.0f), false);
         }
@@ -4211,7 +4200,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
         if (chr->m_LoopEffectSub) {
             if (!chr->m_LoopStopEffectHandle.isValid()) {
                 if (!(CastPlayer(chr) != nullptr && chr->m_Pera->m_Type == PERA_ROLL &&
-                      chr->m_GroundHitIndex == SURFACE_WATER && chr->m_SurfaceHeight > 1.2f)) {
+                      chr->m_GroundHitIndex == COL_MATERIAL_WATER && chr->m_SurfaceHeight > 1.2f)) {
                     const char* attr = fld::g_Manager->m_ColManager->findAttribute(math::Vec3(chr->m_Position));
                     chr->m_LoopStopEffectHandle = chr->playMaterialEffect(
                         chr->m_LoopStopEffectLabel.c_str(), nullptr, chr->m_GroundHitIndex, nullptr, attr, modeName, false);
@@ -4229,7 +4218,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
             if (chr->m_WasFlowAttr) {
                 eft::Effect* effect = chr->m_LoopStopEffectHandle.m_Effect;
                 f32 dir;
-                // FAKE: nomerge: keeps the two CalcDir calls out of the common tail.
+                // FAKE: nomerge: keeps the two CalcDir calls apart.
                 [[clang::nomerge]] dir = math::CalcDir(chr->m_SurfaceMove);
                 effect->setRotateY(180.0f - dir);
             }
@@ -4238,8 +4227,7 @@ static inline void UpdateLoopGroundAndMove(Chr* chr, u32 material, s32 mode, s32
 }
 
 /** Runs the character's loop effects of the ground it moves on; a menu hides them. */
-// FAKE: non-static/non-inline so --lto-O2 inlines math::CalcDir(f32, f32) into UpdateLoopEffects before inlining into
-// Chr::updateHit.
+// FAKE: not static, so that it is compiled on its own before it is inlined into Chr::updateHit.
 void UpdateLoopEffects(Chr* chr) {
     if (chr->m_MainLoopEffect) {
         if (chr->m_Visible) {
@@ -4273,24 +4261,24 @@ void UpdateLoopEffects(Chr* chr) {
                     }
                 }
             } else {
-                chr->updateDisp();
+                chr->updateAnimeSignals();
                 s32 mode = 0;
                 const char* modeName = nullptr;
                 if (chr->isSlitMode()) {
                     modeName = "Paper";
-                    mode = 1;
+                    mode = PAPER_EFFECT_SLIT;
                 }
                 if (chr->isBeginSlitMode()) {
                     modeName = "Rotate";
-                    mode = 2;
+                    mode = PAPER_EFFECT_SLIT_BEGIN;
                 }
                 if (chr->isEndSlitMode()) {
                     modeName = "Invert";
-                    mode = 3;
+                    mode = PAPER_EFFECT_SLIT_END;
                 }
                 if (chr->isRollMode()) {
                     modeName = "Roll";
-                    mode = 4;
+                    mode = PAPER_EFFECT_ROLL;
                 }
                 s32 prevMode = chr->m_PaperEffectMode;
                 if (prevMode != mode) {
@@ -4311,7 +4299,7 @@ void UpdateLoopEffects(Chr* chr) {
                             pos.set_y(pos.get_y() + height);
                         }
                         if (!fld::col::FindHitShape("BB_Water", pos, 0.0f).empty()) {
-                            material = SURFACE_WATER;
+                            material = COL_MATERIAL_WATER;
                         }
                     }
                 }
@@ -4335,10 +4323,9 @@ void UpdateLoopEffects(Chr* chr) {
 }
 
 /**
- * Runs the character's collision for the frame (slot; the name chr.h gave it): the segment checks against the
- * map (CollisionWorld::checkSegment, checkSegmentScene) for the ground and walls, the map attributes under
- * it, the access shape, the material sound and effect of the ground, and the paper effects (Flow, Export,
- * Rotate, Roll, Paper, Invert) that fade when left.
+ * The character's frame after the collision step: how far it moved, its access (offered while Mario is near, and the
+ * larger access shape while he is in it), the name of the map object under it, and the sounds and effects of the ground
+ * it moves on. With m_ScreenCull its frames and scripts stop while it is off the screen.
  */
 void Chr::updateHit() {
     if (!m_HitMapDisabled) {
@@ -4390,7 +4377,7 @@ void Chr::updateHit() {
                 u8 mat = static_cast<u8>(result.m_Hit.m_PartWord);
                 for (u32 i = 0; i < scene->m_Model.m_MeshCount; i++) {
                     CMeshWiiU& mesh = scene->m_Model.m_Meshes[i];
-                    if ((mesh.m_Flags & 0xff) == 0x47) {
+                    if ((mesh.m_Flags & 0xff) == COL_MATERIAL_REPLICATE) {
                         mesh.m_Flags = (mesh.m_Flags & ~0xffu) | mat;
                     }
                 }
@@ -4412,8 +4399,8 @@ void Chr::updateHit() {
         fld::player::Player* mario = fld::player::g_Manager->find("mario");
         if (m_Access != nullptr) {
             m_Access->update(mario);
-            if (m_Access != nullptr && m_Access->offerState == 2) {
-                m_Access->offerState = 0;
+            if (m_Access != nullptr && m_Access->offerState == Access::OFFER_TAKEN) {
+                m_Access->offerState = Access::OFFER_NONE;
             }
         }
 
@@ -4520,35 +4507,25 @@ void Chr::updateHit() {
     }
 }
 
-/** ForEachModel's model and current object (script_func.cpp). */
-// FAKE: ForEachModel's model and current object (script_func.cpp).
-// Out of line here so that unit's loop has opaque calls when its own passes run: inline, the
-// per-unit -O3 passes split off an empty-list loop (partial unswitching) and fold the model
-// handle's null paths into a select, which main has neither of. The link (-O2) inlines both.
+/** The model of `chr`, for ForEachModel (script_func.cpp). */
+// FAKE: this function and the next are here and not in script_func.cpp, so that its loop is compiled around real calls.
 base::Model* ForEachModelGetModel(Chr* chr) {
     return chr->m_ModelLoads.m_Model.get();
 }
 
+/** The render object `model` shows now, for ForEachModel. */
 gfx::models::DefaultObj* ForEachModelGetObj(base::Model* model) {
     return model->getCurrentObj();
 }
 
-/** SetupAfterReflection's texture name (script_func.cpp). */
-// FAKE: SetupAfterReflection's texture name (script_func.cpp). Out of
-// line so the name's address is formed only at the link, after that unit's loop is rotated: its
-// LICM then puts it in the loop preheader as in main, not with the early-hoisted InitArg fields
-// (a register differs).
+/** The name of `chr`, for SetupAfterReflection (script_func.cpp). */
+// FAKE: here and not in script_func.cpp, so that its loop is compiled around a real call.
 const char* SetupAfterReflectionGetName(Chr* chr) {
     return chr->m_Name;
 }
 
-/**
- * pera_model::ForEachPeraChara's current paper character: the current render object when it is a
- * gfx::models::PeraChara, or null.
- */
-// FAKE: pera_model::ForEachPeraChara's current paper character: the current render object when it is a
-// gfx::models::PeraChara, or null. Out of line here for the same reason as ForEachModelGetObj
-// (inlined at link time).
+/** The paper character `model` shows now, or null when it is another kind of model (pera_model::ForEachPeraChara). */
+// FAKE: here and not in pera_model_foreach.cpp, for the same reason as ForEachModelGetObj.
 gfx::models::PeraChara* ForEachPeraCharaGetObj(base::Model* model) {
     if (model->m_Objs.empty()) {
         return nullptr;

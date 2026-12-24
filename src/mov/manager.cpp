@@ -22,7 +22,7 @@
 
 namespace mov {
 
-/** A plane or colour texture of `width` x `height` in `format`. */
+/** Describes a plane or colour texture of `width` x `height` in `format`. */
 static nn::gfx::TextureInfo MovieTextureInfo(s32 width, s32 height, nn::gfx::ImageFormat format) {
     nn::gfx::TextureInfo info = {};
     info.SetDefault();
@@ -45,11 +45,13 @@ size_t AddTextureSize(size_t offset, s32 width, s32 height, nn::gfx::ImageFormat
 /** The heap the movie library allocates from. */
 static const s32 MOVIE_HEAP = 1;
 
+/** Hands the movie library its allocator and the cores it may use. */
 Manager::Manager() {
     movie::SetAllocator(MovieAllocate, MovieFree, MovieReallocate, nullptr);
     movie::SetCoreMask(nn::os::GetThreadAvailableCoreMask());
 }
 
+/** Stops the movies and releases the files. */
 Manager::~Manager() {
     stopForExit();
 }
@@ -117,10 +119,7 @@ void Manager::stop(const char* path) {
     }
 }
 
-/**
- * Loads the movie at `path` ahead; isReadyPreload tells whether it is loaded, isReadyPreloadAll whether every
- * one is.
- */
+/** Starts loading the file of the movie at `path` ahead, unless it was asked for before. */
 void Manager::preload(const char* path) {
     const std::map<std::string, fs::File*>& preloads = m_Preloads;
     if (preloads.find(path) != preloads.end()) {
@@ -151,7 +150,7 @@ bool Manager::isReadyPreloadAll() {
     return true;
 }
 
-/** Draws the movie `texture` on the character, or stops it. */
+/** Shows the movies on the character `handle`, in place of its texture `texture`. */
 void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
     if (std::find_if(m_RenderingTargets.begin(), m_RenderingTargets.end(),
                      [handle, texture](const RenderingTarget& target) {
@@ -165,10 +164,7 @@ void Manager::addRenderingTarget(wld::chr::ChrHandle handle, const char* texture
     }
 }
 
-/**
- * Gives the materials of the character `handle` that show the movie in place of `texture` their own texture
- * back.
- */
+/** Stops showing the movies on the character `handle`: its materials get their own texture `texture` back. */
 void Manager::removeRenderingTarget(wld::chr::ChrHandle handle, const char* texture) {
     wld::chr::Chr* chr = handle.get();
     if (chr != nullptr) {

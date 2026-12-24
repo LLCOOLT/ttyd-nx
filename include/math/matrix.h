@@ -252,7 +252,7 @@ inline Mtx44 Mtx43::ToMatrix4x4f(const Mtx43& value) {
 }
 
 /** The inverse of `m`; `pOutDeterminant` gets its determinant. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline float32x4x4_t Mtx44::InverseNeon(float* pOutDeterminant,
                                                                       const float32x4x4_t& m) {
     using namespace nn::util::neon;
@@ -273,9 +273,7 @@ __attribute__((always_inline)) inline float32x4x4_t Mtx44::InverseNeon(float* pO
     float32x4_t c2 = vzip1q_f32(xz0.val[1], yw0.val[1]);
     float32x4_t c3 = vzip2q_f32(xz0.val[1], yw0.val[1]);
 
-    // Columns 0 and 1 first, then 2 and 3 (column 3 as 2211, 1000, 3332): Reassociate ranks the tbl calls by
-    // position, so this order gives rcp*cof0, rcp*cof1, cof2*rcp, cof3*rcp as in the game (see MatrixInverse4x4).
-    // cof0 and cof1 right after the p23 products, before p01's: the game's schedule (Mtx44::Inverse).
+    // Each column with its elements in the orders the products below need. Named after those: 2211 is z, z, y, y.
     float32x4_t c0_1000 = VectorSwizzle(c0, SwizzleYX, SwizzleXX);
     float32x4_t c0_2211 = VectorSwizzle(c0, SwizzleZZ, detail::SwizzleYY);
     float32x4_t c0_3332 = VectorSwizzle(c0, detail::SwizzleWW, SwizzleWZ);
@@ -306,7 +304,6 @@ __attribute__((always_inline)) inline float32x4x4_t Mtx44::InverseNeon(float* pO
     float32x4_t cof3 = vmulq_f32(vfmaq_f32(vfmsq_f32(vmulq_f32(c2_1000, p01_1), c2_2211, p01_2), c2_3332, p01_3), sign1);
 
     float32x4_t prod = vmulq_f32(c0, cof0);
-    // High half first, as in the game.
     float32x2_t sum = vadd_f32(vget_high_f32(prod), vget_low_f32(prod));
     float32x2_t detPair = vpadd_f32(sum, sum);
     float det = vget_lane_f32(detPair, 0);

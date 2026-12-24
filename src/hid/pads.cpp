@@ -11,6 +11,7 @@
 #include "wld/system.h"
 
 namespace sys {
+/** Whether the console is out of its dock. */
 bool IsHandheld();
 }  // namespace sys
 
@@ -20,6 +21,39 @@ namespace {
 
 /** The controllers the game reads: the first player's and the handheld one. */
 const nn::hid::NpadIdType s_NpadIds[] = {nn::hid::NpadId_No1, nn::hid::NpadId_Handheld};
+
+/** The styles of nn::hid::NpadStyleSet the game reads: a Pro Controller, the handheld console, two Joy-Con. */
+const u32 STYLE_FULL_KEY = 1;
+const u32 STYLE_HANDHELD = 2;
+const u32 STYLE_JOY_DUAL = 4;
+
+/** The buttons of an npad state, by their bit. */
+enum NpadButton {
+    NPAD_A,
+    NPAD_B,
+    NPAD_X,
+    NPAD_Y,
+    NPAD_STICK_L,
+    NPAD_STICK_R,
+    NPAD_L,
+    NPAD_R,
+    NPAD_ZL,
+    NPAD_ZR,
+    NPAD_PLUS,
+    NPAD_MINUS,
+    NPAD_LEFT,
+    NPAD_UP,
+    NPAD_RIGHT,
+    NPAD_DOWN,
+    NPAD_LS_LEFT,
+    NPAD_LS_UP,
+    NPAD_LS_RIGHT,
+    NPAD_LS_DOWN,
+    NPAD_RS_LEFT,
+    NPAD_RS_UP,
+    NPAD_RS_RIGHT,
+    NPAD_RS_DOWN,
+};
 
 }  // namespace
 
@@ -35,10 +69,11 @@ void DebugPad::read(u32* hold, f32 (*sticks)[4]) {
 
 /** Sets up the controllers the game allows and their rumble. */
 // FAKE: noinline: the original calls it as a function from Manager::Manager.
-__attribute__((noinline)) JoyPad::JoyPad() : m_JoyVibration(nullptr), m_IsJoyDual(false), m_IsHandheld(false), m_IsFullKey(false) {
+__attribute__((noinline)) JoyPad::JoyPad()
+    : m_JoyVibration(nullptr), m_IsJoyDual(false), m_IsHandheld(false), m_IsFullKey(false) {
     nn::hid::InitializeNpad();
     nn::hid::SetSupportedNpadIdType(s_NpadIds, 2);
-    nn::hid::SetSupportedNpadStyleSet(7);
+    nn::hid::SetSupportedNpadStyleSet(STYLE_FULL_KEY | STYLE_HANDHELD | STYLE_JOY_DUAL);
     nn::hid::SetNpadJoyHoldType(nn::hid::NpadJoyHoldType_Horizontal);
     JoyVibration::initialize();
     JoyVibration* vibration = new JoyVibration;
@@ -47,7 +82,10 @@ __attribute__((noinline)) JoyPad::JoyPad() : m_JoyVibration(nullptr), m_IsJoyDua
     delete old;
 }
 
-/** Reads the handheld controller, two Joy-Con or a Pro Controller, whichever is connected. */
+/**
+ * Reads the handheld controller, two Joy-Con or a Pro Controller, whichever is connected, into the game's button
+ * mask (PAD_*) and the sticks (-1 to 1). Of two opposite directions only up or left counts.
+ */
 void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
     *hold = 0;
     (*sticks)[0] = 0.0f;
@@ -68,7 +106,7 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
     for (s32 i = 0; i < 2; i++) {
         id = i == 0 ? nn::hid::NpadId_No1 : nn::hid::NpadId_Handheld;
         nn::hid::NpadStyleSet styles = nn::hid::GetNpadStyleSet(id);
-        if ((styles & 2) != 0) {
+        if ((styles & STYLE_HANDHELD) != 0) {
             nn::hid::NpadHandheldState state = {};
             nn::hid::GetNpadState(&state, id);
             if ((state.attributes & nn::hid::NpadAttribute_IsConnected) != 0) {
@@ -79,11 +117,11 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
                 ry = state.analogStickR.y;
                 m_IsJoyDual = true;
                 m_IsHandheld = true;
-                m_JoyVibration->setNpad(id, 2);
+                m_JoyVibration->setNpad(id, STYLE_HANDHELD);
                 connected = true;
                 break;
             }
-        } else if ((styles & 4) != 0) {
+        } else if ((styles & STYLE_JOY_DUAL) != 0) {
             nn::hid::NpadJoyDualState state = {};
             nn::hid::GetNpadState(&state, id);
             const u32 both = nn::hid::NpadAttribute_IsLeftConnected | nn::hid::NpadAttribute_IsRightConnected;
@@ -94,11 +132,11 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
                 rx = state.analogStickR.x;
                 ry = state.analogStickR.y;
                 m_IsJoyDual = true;
-                m_JoyVibration->setNpad(id, 4);
+                m_JoyVibration->setNpad(id, STYLE_JOY_DUAL);
                 connected = true;
                 break;
             }
-        } else if ((styles & 1) != 0) {
+        } else if ((styles & STYLE_FULL_KEY) != 0) {
             nn::hid::NpadFullKeyState state = {};
             nn::hid::GetNpadState(&state, id);
             if ((state.attributes & nn::hid::NpadAttribute_IsConnected) != 0) {
@@ -109,92 +147,92 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
                 ry = state.analogStickR.y;
                 m_IsJoyDual = true;
                 m_IsFullKey = true;
-                m_JoyVibration->setNpad(id, 1);
+                m_JoyVibration->setNpad(id, STYLE_FULL_KEY);
                 connected = true;
                 break;
             }
         }
     }
     if (connected) {
-        if ((buttons & (1ULL << 0)) != 0) {
+        if ((buttons & (1ULL << NPAD_A)) != 0) {
             *hold |= PAD_A;
         }
-        if ((buttons & (1ULL << 1)) != 0) {
+        if ((buttons & (1ULL << NPAD_B)) != 0) {
             *hold |= PAD_B;
         }
-        if ((buttons & (1ULL << 2)) != 0) {
+        if ((buttons & (1ULL << NPAD_X)) != 0) {
             *hold |= PAD_X;
         }
-        if ((buttons & (1ULL << 3)) != 0) {
+        if ((buttons & (1ULL << NPAD_Y)) != 0) {
             *hold |= PAD_Y;
         }
-        if ((buttons & (1ULL << 6)) != 0) {
+        if ((buttons & (1ULL << NPAD_L)) != 0) {
             *hold |= PAD_L;
         }
-        if ((buttons & (1ULL << 7)) != 0) {
+        if ((buttons & (1ULL << NPAD_R)) != 0) {
             *hold |= PAD_R;
         }
-        if ((buttons & (1ULL << 8)) != 0) {
+        if ((buttons & (1ULL << NPAD_ZL)) != 0) {
             *hold |= PAD_ZL;
         }
-        if ((buttons & (1ULL << 9)) != 0) {
+        if ((buttons & (1ULL << NPAD_ZR)) != 0) {
             *hold |= PAD_ZR;
         }
         if (g_Manager->m_ReadStartSelect != 0) {
-            if ((buttons & (1ULL << 11)) != 0) {
+            if ((buttons & (1ULL << NPAD_MINUS)) != 0) {
                 *hold |= PAD_SELECT;
             }
-            if ((buttons & (1ULL << 10)) != 0) {
+            if ((buttons & (1ULL << NPAD_PLUS)) != 0) {
                 *hold |= PAD_START;
             }
         } else {
-            if ((buttons & (1ULL << 11)) != 0) {
+            if ((buttons & (1ULL << NPAD_MINUS)) != 0) {
                 *hold |= PAD_MINUS;
             }
-            if ((buttons & (1ULL << 10)) != 0) {
+            if ((buttons & (1ULL << NPAD_PLUS)) != 0) {
                 *hold |= PAD_PLUS;
             }
         }
-        if ((buttons & (1ULL << 13)) != 0) {
+        if ((buttons & (1ULL << NPAD_UP)) != 0) {
             *hold |= PAD_UP;
         }
-        if ((buttons & (1ULL << 15)) != 0) {
+        if ((buttons & (1ULL << NPAD_DOWN)) != 0) {
             *hold |= PAD_DOWN;
         }
-        if ((buttons & (1ULL << 12)) != 0) {
+        if ((buttons & (1ULL << NPAD_LEFT)) != 0) {
             *hold |= PAD_LEFT;
         }
-        if ((buttons & (1ULL << 14)) != 0) {
+        if ((buttons & (1ULL << NPAD_RIGHT)) != 0) {
             *hold |= PAD_RIGHT;
         }
-        if ((buttons & (1ULL << 17)) != 0) {
+        if ((buttons & (1ULL << NPAD_LS_UP)) != 0) {
             *hold |= PAD_LS_UP;
         }
-        if ((buttons & (1ULL << 19)) != 0) {
+        if ((buttons & (1ULL << NPAD_LS_DOWN)) != 0) {
             *hold |= PAD_LS_DOWN;
         }
-        if ((buttons & (1ULL << 16)) != 0) {
+        if ((buttons & (1ULL << NPAD_LS_LEFT)) != 0) {
             *hold |= PAD_LS_LEFT;
         }
-        if ((buttons & (1ULL << 18)) != 0) {
+        if ((buttons & (1ULL << NPAD_LS_RIGHT)) != 0) {
             *hold |= PAD_LS_RIGHT;
         }
-        if ((buttons & (1ULL << 21)) != 0) {
+        if ((buttons & (1ULL << NPAD_RS_UP)) != 0) {
             *hold |= PAD_RS_UP;
         }
-        if ((buttons & (1ULL << 23)) != 0) {
+        if ((buttons & (1ULL << NPAD_RS_DOWN)) != 0) {
             *hold |= PAD_RS_DOWN;
         }
-        if ((buttons & (1ULL << 20)) != 0) {
+        if ((buttons & (1ULL << NPAD_RS_LEFT)) != 0) {
             *hold |= PAD_RS_LEFT;
         }
-        if ((buttons & (1ULL << 22)) != 0) {
+        if ((buttons & (1ULL << NPAD_RS_RIGHT)) != 0) {
             *hold |= PAD_RS_RIGHT;
         }
-        if ((buttons & (1ULL << 4)) != 0) {
+        if ((buttons & (1ULL << NPAD_STICK_L)) != 0) {
             *hold |= PAD_STICK_L;
         }
-        if ((buttons & (1ULL << 5)) != 0) {
+        if ((buttons & (1ULL << NPAD_STICK_R)) != 0) {
             *hold |= PAD_STICK_R;
         }
         float32x4_t stickVec = {
@@ -217,14 +255,14 @@ void JoyPad::read(u32* hold, f32 (*sticks)[4]) {
 /** Whether npad `id` is connected; its buttons go to `outButtons` if that is not null. */
 static inline bool IsNpadConnected(const nn::hid::NpadIdType& id, u64* outButtons) {
     nn::hid::NpadStyleSet style = nn::hid::GetNpadStyleSet(id);
-    if ((style & 2) != 0) {
+    if ((style & STYLE_HANDHELD) != 0) {
         nn::hid::NpadHandheldState state = {};
         nn::hid::GetNpadState(&state, id);
         if (outButtons != nullptr) {
             *outButtons = state.buttons;
         }
         return (state.attributes & nn::hid::NpadAttribute_IsConnected) != 0;
-    } else if ((style & 4) != 0) {
+    } else if ((style & STYLE_JOY_DUAL) != 0) {
         nn::hid::NpadJoyDualState state = {};
         nn::hid::GetNpadState(&state, id);
         if (outButtons != nullptr) {
@@ -232,7 +270,7 @@ static inline bool IsNpadConnected(const nn::hid::NpadIdType& id, u64* outButton
         }
         const u32 both = nn::hid::NpadAttribute_IsLeftConnected | nn::hid::NpadAttribute_IsRightConnected;
         return (state.attributes & both) == both;
-    } else if ((style & 1) != 0) {
+    } else if ((style & STYLE_FULL_KEY) != 0) {
         nn::hid::NpadFullKeyState state = {};
         nn::hid::GetNpadState(&state, id);
         if (outButtons != nullptr) {
@@ -272,7 +310,11 @@ Manager::Manager() : m_Pads() {
     m_OperationMode = nn::oe::GetOperationMode() == nn::oe::OperationMode_Handheld;
 }
 
-/** One frame of the input: reads the pads and makes the button masks the game reads. */
+/**
+ * One frame of the input: reads the pads and makes the button masks the game reads. When a controller came or went,
+ * it shows the system's controller screen: at once, or after five seconds when the console was just put in its dock,
+ * so that a controller can still connect by itself.
+ */
 bool Manager::main() {
     m_Pads.m_DebugPad.update();
     JoyPad* joyPad = &m_Pads.m_JoyPad;
@@ -301,10 +343,11 @@ bool Manager::main() {
         }
     }
 
+    // Only one of the two Joy-Con is connected.
     bool oneJoyCon = false;
     {
         nn::hid::NpadIdType no1Id = nn::hid::NpadId_No1;
-        if ((nn::hid::GetNpadStyleSet(no1Id) & 4) != 0) {
+        if ((nn::hid::GetNpadStyleSet(no1Id) & STYLE_JOY_DUAL) != 0) {
             nn::hid::NpadJoyDualState state = {};
             nn::hid::GetNpadState(&state, no1Id);
             oneJoyCon = (state.attributes & nn::hid::NpadAttribute_IsLeftConnected) == 0

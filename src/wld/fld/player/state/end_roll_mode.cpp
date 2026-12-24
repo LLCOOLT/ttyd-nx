@@ -114,7 +114,7 @@ void EndRollMode::update(Player* player) {
         frame = ctrl->m_Frame;
         end = ctrl->m_EndFrame;
     }
-    f32 rate = intplGetValue(0, 1.0f, 0.0f, frame, end);
+    f32 rate = intplGetValue(math::MOVE_TYPE_LINEAR, 1.0f, 0.0f, frame, end);
     math::Vec3 base = normal->m_HitSize;
     math::Vec3 size = base + (roll->m_HitSize - base) * rate;
     size.set_y(base.get_y());
@@ -153,9 +153,9 @@ void EndRollMode::exit(Player* player) {
         ChangeMotionInline(player, "通常");
         player->changeAnime("静止", 0, 0.0f, false, false);
     }
-    player->updateDispModel(true);
+    player->playLanding(true);
     s32 type;
-    if (player->m_ModelLoads.m_ModelKind == 1 && player->m_ModelLoads.hasBackModel()) {
+    if (player->m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && player->m_ModelLoads.hasBackModel()) {
         type = chr::PeraType_HaveBackModel;
     } else {
         type = chr::PeraType_Normal;
@@ -163,14 +163,14 @@ void EndRollMode::exit(Player* player) {
     player->m_Direction.setPeraType(type);
     player->m_Direction.m_CheckFront = player->m_ModelLoads.hasBackModel();
     player->m_Direction.m_FrontOnly = player->m_ModelLoads.hasNoBackModel();
-    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_SystemCtrl->partyHelloPending = true;
     if (collision::dbg::g_DebugFlag.m_EllipseTest) {
         player->m_HitObj->slopeTime = 0.0f;
         player->m_HitObj->slopeSet = false;
     }
 }
 
-EndRollMode::EndRollMode(const char* name, s32 id) : State(name, id) {}
+EndRollMode::EndRollMode(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

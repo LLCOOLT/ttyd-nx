@@ -176,7 +176,7 @@ static s32 GetPartyLv(s32 id) {
 /** Sets the rank of partner `id`, 0 to 2. */
 static void SetPartyLv(s32 id, s32 lv) {
     pouch::PouchData* pouch = g_PouchData;
-    pouch->party[id].lv = std::max(std::min(lv, 2), 0);
+    pouch->party[id].lv = std::max(std::min(lv, pouch::PARTY_LV_MAX), 0);
     as::Context::current()->done();
 }
 

@@ -2,6 +2,7 @@
 
 namespace math {
 
+/** Sets the capsule from `pos1` to `pos2` with the radius `r`. */
 void HitCapsuleShape::SetParam(Vec3 pos1, Vec3 pos2, f32 r) {
     m_Pos = pos1;
     m_EndPos = pos2;
@@ -122,10 +123,15 @@ Vec3 HitCapsuleShape::Line_Pos_Length(Vec3 b_pos) {
     return Vec3(vsetq_lane_f32(0.0f, res._v, 3));
 }
 
+/** One end of the axis. */
 Vec3 HitCapsuleShape::GetPos() const { return m_Pos; }
+/** The other end of the axis. */
 Vec3 HitCapsuleShape::GetEndPos() const { return m_EndPos; }
+/** The way from one end of the axis to the other. */
 Vec3 HitCapsuleShape::GetVec() const { return m_Vec; }
+/** The square of the length of the axis. */
 f32 HitCapsuleShape::GetLenSquared() const { return m_LenSquared; }
+/** The radius. */
 f32 HitCapsuleShape::GetR() const { return m_R; }
 
 /** The length and direction of the axis, computed on first use. */
@@ -136,6 +142,7 @@ f32 HitCapsuleShape::GetLen() {
     return m_Len;
 }
 
+/** The direction of the axis, one unit long. */
 Vec3 HitCapsuleShape::GetUnitVec() {
     if (!m_LenValid) {
         UpdateLen();
@@ -143,8 +150,11 @@ Vec3 HitCapsuleShape::GetUnitVec() {
     return m_UnitVec;
 }
 
+/** The point of the axis closest to the other capsule in the last test. */
 Vec3 HitCapsuleShape::GetAnsPos() const { return m_AnsPos; }
+/** The way between the closest points of the last test. */
 Vec3 HitCapsuleShape::GetAnsVec() const { return m_AnsVec; }
+/** The distance between the axes in the last test. */
 f32 HitCapsuleShape::GetAnsLen() const { return m_AnsLen; }
 
 }  // namespace math

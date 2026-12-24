@@ -58,7 +58,7 @@ void WriteBlurParams(UniformBuffer& buffer, s32 level, bool horizontal, f32 step
 /** Gives `camera`'s view to `manager`: its view and projection matrices, or only its eye. */
 void SetElementView(element::Manager* manager, const Camera* camera, bool usesMatrices) {
     if (usesMatrices) {
-        manager->m_ViewMode = 0;
+        manager->m_ViewMode = element::Manager::VIEW_MODE_MATRIX;
         if (camera != nullptr) {
             nn::util::MatrixRowMajor4x4fType viewProj;
             viewProj._m = nn::util::neon::MatrixMultiply4x3(camera->m_ViewMtx._m, camera->m_ProjMtx._m);
@@ -66,7 +66,7 @@ void SetElementView(element::Manager* manager, const Camera* camera, bool usesMa
         }
     } else {
         const nn::util::Vector3f& eye = camera->m_View->m_Eye;
-        manager->m_ViewMode = 1;
+        manager->m_ViewMode = element::Manager::VIEW_MODE_EYE;
         manager->m_Eye = eye;
     }
 }
@@ -114,7 +114,7 @@ void GlowFilter::_applyStencilMask(CommandBuffer& buffer) {
                 // The view the shapes are drawn with.
                 {
                     Manager* manager = m_Manager;
-                    manager->m_Renderer->m_Views[11] = m_Camera->m_RenderView;
+                    manager->m_Renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = m_Camera->m_RenderView;
                 }
                 m_Manager->m_Renderer->clearDrawCache();
                 m_Elements[0]->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_GLOW_MASK);
@@ -255,8 +255,8 @@ GlowFilter::GlowFilter(Manager& manager)
             back.SetStencilRef(1);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_GlowBlend, 0xb, 1, 0xf, false);
-    util::InitializeBlendState(&m_CopyBlend, 2, 1, 0xf, false);
+    util::InitializeBlendState(&m_GlowBlend, util::BLEND_MODE_MAX_COLOR, 1, 0xf, false);
+    util::InitializeBlendState(&m_CopyBlend, util::BLEND_MODE_ADD, 1, 0xf, false);
     m_PointSampler.initialize(
         [](nn::gfx::SamplerInfo& info) { info.SetFilterMode(nn::gfx::FilterMode_MinPoint_MagPoint_MipPoint); });
 
@@ -404,11 +404,11 @@ void GlowFilter::draw(CommandBuffer& buffer) {
 }
 
 /**
- * Resizes the blur targets when the screen size changes (event 0, with the new size). True for that event
+ * Resizes the blur targets when the screen size changes (EVENT_RESIZE, with the new size). True for that event
  * only.
  */
 bool GlowFilter::onEvent(s32 event, const void* arg) {
-    if (event == 0) {
+    if (event == Renderer::EVENT_RESIZE) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
         s32 screenWidth = size->x;
         s32 screenHeight = size->y;
@@ -419,7 +419,7 @@ bool GlowFilter::onEvent(s32 event, const void* arg) {
             m_BlurWorkTargets[i].resize(width, height);
         }
     }
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 /** Writes the frame's constants: the glow's strength and the blur steps of the four sizes. */

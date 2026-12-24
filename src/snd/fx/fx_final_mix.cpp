@@ -8,8 +8,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A filter effect of the final mix called `name` for `type` channels; the back end's class adds
+ * the toolkit's effect.
+ */
 FxFinalMix::FxFinalMix(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxFinalMix::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -18,10 +23,12 @@ void FxFinalMix::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** Makes the filters; they do nothing until SetActive switches them on. */
 FxFinalMix::FxFinalMix() : m_IsActive(false) {
     m_Filters.reset(new (snd::Alloc(sizeof(BiQuad4), 0x20)) BiQuad4());
 }
 
+/** Frees the filters. */
 FxFinalMix::~FxFinalMix() { m_Filters.reset(nullptr); }
 
 /** Runs one block of the finished mix through the filters, while they are switched on. */
@@ -78,6 +85,7 @@ void FxFinalMix::UpdateSamples(int32_t* samples, const UpdateSamplesArg& arg) {
     }
 }
 
+/** Makes a filter for each band and gives it the renderer's sample rate. */
 FxFinalMix::BiQuad4::BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(new (snd::Alloc(sizeof(snd::coef::BiQuadCoef), 0x20)) snd::coef::BiQuadCoef());
@@ -85,7 +93,7 @@ FxFinalMix::BiQuad4::BiQuad4() {
     SetSampleRate(snd::g_Proxy->GetRendererSampleRate());
 }
 
-/** Sets the sample rate of every band and switches the bands off. */
+/** Sets the sample rate of every band. */
 void FxFinalMix::BiQuad4::SetSampleRate(uint16_t rate) {
     for (int i = 0; i < FILTER_COUNT; i++) {
         for (int type = 0; type < snd::coef::FILTER_TYPE_COUNT; type++) {
@@ -94,6 +102,7 @@ void FxFinalMix::BiQuad4::SetSampleRate(uint16_t rate) {
     }
 }
 
+/** Frees the filters of the bands. */
 FxFinalMix::BiQuad4::~BiQuad4() {
     for (int i = 0; i < FILTER_COUNT; i++) {
         m_Coefs[i].reset(nullptr);

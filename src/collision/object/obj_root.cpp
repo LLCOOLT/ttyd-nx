@@ -140,7 +140,7 @@ hit::ShapeObj* ShapeList::AddShape(std::unique_ptr<hit::ShapeObj>&& shape) {
 }
 
 /** The shape called `name`, or null. */
-// FAKE: noinline: the game calls it from other files.
+// FAKE: noinline: the original calls it from other files, where the compiler would copy it into them.
 __attribute__((noinline)) hit::ShapeObj* ShapeList::GetShape(std::string_view name) {
     auto it = FindByName(m_Items.begin(), m_Items.end(), name);
     if (it == m_Items.end()) {

@@ -30,6 +30,31 @@
 #include <random>
 #include <string>
 
+// The NPCs of the crowd, by their numbers: Mario's double (0) and nine more, then these three groups.
+const s32 SUIFU_FIRST = 10;  // the sailors
+const s32 SUIFU_NUM = 95;
+const s32 SUIFU_END = SUIFU_FIRST + SUIFU_NUM;
+const s32 CROWD2_FIRST = SUIFU_END;  // the second crowd
+const s32 CROWD2_NUM = 100;
+const s32 CROWD2_END = CROWD2_FIRST + CROWD2_NUM;
+const s32 DAI3_FIRST = CROWD2_END;  // the X-Naut minions
+const s32 DAI3_NUM = 100;
+const s32 DAI3_END = DAI3_FIRST + DAI3_NUM;
+const s32 CROWD_NPC_NUM = DAI3_END;
+
+// What the crowds do (nannpc_set_action_mode).
+const s32 NanNpcActionMode_Default = 0;
+const s32 NanNpcActionMode_LookShip = 1;
+const s32 NanNpcActionMode_Attack = 2;
+const s32 NanNpcActionMode_Event = 3;
+const s32 NanNpcActionMode_num = 4;
+// How far an NPC has come on its way from ship to ship (muj_00::GetCrowdPos).
+const s32 NanNpcPhase_None = 0;
+const s32 NanNpcPhase_Ground = 1;
+const s32 NanNpcPhase_Floating = 2;
+const s32 NanNpcPhase_Sail = 3;
+const s32 NanNpcPhase_num = 4;
+
 /** The update of a sailor. */
 static void suifu_update(wld::fld::nannpc::NanNpc* npc);
 
@@ -37,7 +62,7 @@ namespace muj_00 {
 
 // The state of the crowd of NPCs on the ship deck.
 // Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
-extern __attribute__((visibility("hidden"))) s32 g_ActionMode;
+extern __attribute__((visibility("hidden"))) s32 g_ActionMode;  // NanNpcActionMode_*
 extern __attribute__((visibility("hidden"))) s32 g_Dai3Anime;      // 0 afford, 1 fighting, 2 loser
 // The motion sequences that replace the minions' and the sailors' own (null: their default), as
 // set over the last frames: nannpc_main_func shifts each list by one every frame, [0] the newest.
@@ -105,13 +130,13 @@ void muj_00::suifu_lag_update(wld::fld::nannpc::NanNpc* npc) {
 static void SetRandomStep(wld::fld::nannpc::NanNpc* npc, const s16* table);
 
 /**
- * Starts the sailors (the crowd's NPCs 10 to 104) at once in the motion sequence `anime` (1 to 3), each at a
+ * Starts the sailors at once in the motion sequence `anime` (1 to 3), each at a
  * random step; any other value only stops their own behaviour.
  */
 static void suifu_set_anime(s32 anime) {
     switch (anime) {
     case 1:
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->mode = 0;
             npc->update = nullptr;
@@ -119,7 +144,7 @@ static void suifu_set_anime(s32 anime) {
         }
         break;
     case 2:
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->mode = 0;
             npc->update = nullptr;
@@ -127,7 +152,7 @@ static void suifu_set_anime(s32 anime) {
         }
         break;
     case 3:
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->mode = 0;
             npc->update = nullptr;
@@ -135,7 +160,7 @@ static void suifu_set_anime(s32 anime) {
         }
         break;
     default:
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->mode = 0;
             npc->update = nullptr;
@@ -146,11 +171,11 @@ static void suifu_set_anime(s32 anime) {
 }
 
 /**
- * Sets the sailors (the crowd's NPCs 10 to 104) to the motion `anime`, each after a random lag of up to
+ * Sets the sailors to the motion `anime`, each after a random lag of up to
  * `lag` * 0.06 seconds.
  */
 static void suifu_set_anime_lag(s32 lag, s32 anime) {
-    for (s32 i = 10; i < 105; i++) {
+    for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
         npc->mode = anime;
         f32 wait = math::Randf(0.0f, lag * 0.06f);
@@ -197,9 +222,9 @@ static void nannpc_change_anime_suifu_glad(s32 phase) {
     as::Context::current()->done();
 }
 
-/** Sends the sailors (the crowd's NPCs 10 to 104) running about in the motion `anime`. */
+/** Sends the sailors running about in the motion `anime`. */
 static void suifu_kyorokyoro_start(s32 anime) {
-    for (s32 i = 10; i < 105; i++) {
+    for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
         npc->mode = anime;
         npc->update = suifu_update;
@@ -226,7 +251,7 @@ static void nannpc_change_anime_suifu_default(s32 phase) {
 namespace {
 
 /**
- * The places of the sailors (the crowd's NPCs 10 to 104), in tenths from muj_00::g_SuifuOrigin, and their
+ * The places of the sailors, in tenths from muj_00::g_SuifuOrigin, and their
  * directions.
  */
 struct SuifuPlace {
@@ -236,7 +261,7 @@ struct SuifuPlace {
 
 }  // namespace
 
-static const SuifuPlace s_SuifuPlaces[95] = {
+static const SuifuPlace s_SuifuPlaces[SUIFU_NUM] = {
     {1289.0f, 35.0f, -419.0f, 270.0f},
     {1214.0f, 35.0f, -335.0f, 90.0f},
     {1264.0f, 35.0f, -358.0f, 270.0f},
@@ -355,7 +380,7 @@ static void muj_00_suifu_random_sub() {
     wld::fld::nannpc::g_Work.subFunc = wld::fld::nannpc::Separate;
     const f32* places = &s_SuifuPlaces[0].x;
     s64 idx = 0;
-    for (s64 i = 10; i < 105; i++) {
+    for (s64 i = SUIFU_FIRST; i < SUIFU_END; i++) {
         wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
         f32 x = places[idx] * 0.1f + muj_00::g_SuifuOrigin.get_x();
         npc->pos.set_x(x);
@@ -450,7 +475,7 @@ struct ShipGrid {
 extern __attribute__((visibility("hidden"))) ShipGrid g_ShipGrids[4];
 
 /**
- * Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's), and places the crowd's NPCs `first`
+ * Collects the cells of ship `ship` (2: Cortez's, 3: Lord Crump's), and places the crowd's NPCs `first`
  * to `first + count - 1` from `array` (`len` floats per NPC) clear of the ships, with the motion tables and
  * the override history.
  */
@@ -493,12 +518,12 @@ struct TobiWork {
 };
 static_assert(sizeof(TobiWork) == 0x60, "TobiWork layout");
 
-// The flying NPCs' works (305 of them from the script allocator).
+// The flying NPCs' works (CROWD_NPC_NUM of them from the script allocator).
 extern __attribute__((visibility("hidden"))) TobiWork* g_TobiWork;
 
 }  // namespace muj_00
 
-/** The motions of the second crowd (NPCs 105 to 204) and of the minions (205 to 304) by g_Dai3Anime. */
+/** The motions of the second crowd and of the minions by g_Dai3Anime. */
 static const s16 s_Crowd2Anime[] = {24, 24, 25, 25, 26, 26, 27, 27, 28, 28, 29, 29, 30, 30, 31, 31, 32, 32, 33, 33, -1};
 static s16 s_Dai3AnimeAfford[] = {34, 34, 34, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38,
                                         38, 39, 39, 39, 40, 40, 40, 41, 41, 41, 42, 42, 42, 43,
@@ -732,12 +757,12 @@ static const wld::fld::nannpc::Entry s_Entries[] = {
 };
 
 /**
- * Sets up the crowd of 305: Mario's double (0) and nine more (1 to 9), the sailors (10 to 104) in the
- * sailors' motion, the second crowd (105 to 204) and the minions (205 to 304), all hidden at first, without
+ * Sets up the crowd of 305: Mario's double (0) and nine more (1 to 9), the sailors in the
+ * sailors' motion, the second crowd and the minions, all hidden at first, without
  * their own behaviour; the motion overrides are cleared.
  */
 static void nannpc_mode_setup() {
-    wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, 305);
+    wld::fld::nannpc::Setup(s_Entries, nullptr, nullptr, nullptr, CROWD_NPC_NUM);
     wld::fld::nannpc::g_Work.mainFunc = wld::fld::nannpc::UpdateWithAnime;
     // FAKE: the game unrolls the first ten (Mario's double and his nine) and loops over the rest.
     // Each group keeps its own three ids: they live to the end of the function.
@@ -754,7 +779,7 @@ static void nannpc_mode_setup() {
         FindSuifu(i)->paper->flags &= ~1;
     }
     wld::fld::nannpc::Id crowdId, crowdAnimeId, crowdFlagId;
-    for (s64 i = 10; i < 105; i++) {
+    for (s64 i = SUIFU_FIRST; i < SUIFU_END; i++) {
         crowdId = {wld::fld::nannpc::ID_INDEX, {i}};
         wld::fld::nannpc::AddNpc(crowdId);
         crowdAnimeId = {wld::fld::nannpc::ID_INDEX, {i}};
@@ -765,7 +790,7 @@ static void nannpc_mode_setup() {
         FindSuifu(i)->paper->flags &= ~1;
     }
     wld::fld::nannpc::Id crowd2Id, crowd2AnimeId, crowd2FlagId;
-    for (s64 i = 105; i < 205; i++) {
+    for (s64 i = CROWD2_FIRST; i < CROWD2_END; i++) {
         crowd2Id = {wld::fld::nannpc::ID_INDEX, {i}};
         wld::fld::nannpc::AddNpc(crowd2Id);
         crowd2AnimeId = {wld::fld::nannpc::ID_INDEX, {i}};
@@ -776,7 +801,7 @@ static void nannpc_mode_setup() {
         FindSuifu(i)->paper->flags &= ~1;
     }
     wld::fld::nannpc::Id dai3Id, dai3AnimeId, dai3FlagId;
-    for (s64 i = 205; i < 305; i++) {
+    for (s64 i = DAI3_FIRST; i < DAI3_END; i++) {
         dai3Id = {wld::fld::nannpc::ID_INDEX, {i}};
         wld::fld::nannpc::AddNpc(dai3Id);
         dai3AnimeId = {wld::fld::nannpc::ID_INDEX, {i}};
@@ -797,33 +822,33 @@ static void nannpc_mode_setup() {
 }
 
 /**
- * The sailors (10 to 104) stop looking about and go back to their motion at a random step: facing the front
+ * The sailors stop looking about and go back to their motion at a random step: facing the front
  * (1), the back (2), a random way (3), or as they were (any other `nCode`).
  */
 static void suifu_kyorokyoro_end(s32 nCode) {
     if (nCode == 1) {
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->update = nullptr;
             SetRandomStep(npc, s_SuifuAnime1);
             npc->dir = 90.0f;
         }
     } else if (nCode == 3) {
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->update = nullptr;
             SetRandomStep(npc, s_SuifuAnime1);
             npc->dir = math::Randi(999) < 500 ? 90.0f : 270.0f;
         }
     } else if (nCode == 2) {
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->update = nullptr;
             SetRandomStep(npc, s_SuifuAnime1);
             npc->dir = 270.0f;
         }
     } else {
-        for (s32 i = 10; i < 105; i++) {
+        for (s32 i = SUIFU_FIRST; i < SUIFU_END; i++) {
             wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[i];
             npc->update = nullptr;
             SetRandomStep(npc, s_SuifuAnime1);
@@ -855,7 +880,7 @@ static inline std::string GetSailName(s32 row, s32 column) {
 }
 
 /**
- * Collects the cells of ship `ship` (2: Cortez's, 3: the Pirate King's): the matrices of its locators
+ * Collects the cells of ship `ship` (2: Cortez's, 3: Lord Crump's): the matrices of its locators
  * "Lct_CharacterEvnt" (cell 0) and then, row by row, "Lct_Sail<letter><n>" for the ship's rows A, B, C... of
  * columns 1 to n; a missing one is the identity.
  */
@@ -983,9 +1008,9 @@ s32 muj_00::GetCrowdPos(f32 u, f32 v, f32 h, s32 cell, std::vector<ShipCell>* ce
             *pos = math::Vec3(0.0f, -1000.0f, 0.0f);
             return 0;
         }
-        if (g_ActionMode != 3) {
+        if (g_ActionMode != NanNpcActionMode_Event) {
             math::Vec3 delta;
-            if (g_ActionMode == 0) {
+            if (g_ActionMode == NanNpcActionMode_Default) {
                 delta = (*cells)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 1.0f)) -
                         (*cells)[0].mtx.Transform(math::Vec3(0.0f, 0.0f, 0.0f));
             } else {
@@ -1302,7 +1327,7 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         f32 v = *static_cast<f32*>(array.At(base + 2));
         f32 h = *static_cast<f32*>(array.At(base + 3));
         // The second crowd on the deck closes in on the event by the adjustment rates.
-        if (adjusting && cell == -2 && static_cast<u32>(index - 105) < 100) {
+        if (adjusting && cell == -2 && static_cast<u32>(index - CROWD2_FIRST) < CROWD2_NUM) {
             s32 pick = i * 53 % 113 % 5;
             f32 nearU = u * 0.6f + 0.0f;
             f32 nearV = v * 0.6f + 6.0f;
@@ -1320,9 +1345,9 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         f32 dir;
         f32 rate;
         s32 where = GetCrowdPos(u, v, h, cell, cells, others, &pos, &dir, &rate);
-        if (where == 1) {
-            if (g_ActionMode != 3) {
-                if (g_ActionMode == 2) {
+        if (where == NanNpcPhase_Ground) {
+            if (g_ActionMode != NanNpcActionMode_Event) {
+                if (g_ActionMode == NanNpcActionMode_Attack) {
                     muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(npc->userWork);
                     math::Vec3 seat(0.0f, 0.0f, 0.0f);
                     f32 seatDir;
@@ -1442,9 +1467,9 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
                 SetRandomStep(npc, next);
             }
             ResetTilt(npc);
-        } else if (where == 2) {
-            if (g_ActionMode != 3) {
-                if (g_ActionMode == 2) {
+        } else if (where == NanNpcPhase_Floating) {
+            if (g_ActionMode != NanNpcActionMode_Event) {
+                if (g_ActionMode == NanNpcActionMode_Attack) {
                     muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(npc->userWork);
                     math::Vec3 seat(0.0f, 0.0f, 0.0f);
                     f32 seatDir;
@@ -1550,7 +1575,7 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
                 ChangeAnime(npc, anime);
             }
             ResetTilt(npc);
-        } else if (where == 3) {
+        } else if (where == NanNpcPhase_Sail) {
             // In a cell of a ship: tilted with the deck, seen from the camera.
             npc->dir = dir;
             npc->pos = pos;
@@ -1612,12 +1637,12 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         std::memmove(&muj_00::g_Dai3AnimeOverride[1], &muj_00::g_Dai3AnimeOverride[0],
                      sizeof(muj_00::g_Dai3AnimeOverride) - sizeof(muj_00::g_Dai3AnimeOverride[0]));
         if (!noCrtz & !noPkd) {
-            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 10, 95, s_SuifuAnime1, s_SuifuAnime1,
+            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, SUIFU_FIRST, SUIFU_NUM, s_SuifuAnime1, s_SuifuAnime1,
                                muj_00::g_SuifuAnimeOverride);
-            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, 105, 100, s_Crowd2Anime, s_Crowd2Anime,
+            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &crtz, &pkd, CROWD2_FIRST, CROWD2_NUM, s_Crowd2Anime, s_Crowd2Anime,
                                nullptr);
             u32 dai3 = muj_00::g_Dai3Anime;
-            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &pkd, &crtz, 205, 100,
+            muj_00::PlaceCrowd(nannpc_array, nannpc_array_len, &pkd, &crtz, DAI3_FIRST, DAI3_NUM,
                                s_Dai3Animes[dai3], s_Dai3Animes2[dai3],
                                muj_00::g_Dai3AnimeOverride);
         }
@@ -1635,7 +1660,7 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
         muj_00::TobiWork* tobi = static_cast<muj_00::TobiWork*>(g_ScriptAllocator.Allocate(0x7260, 0x20));
         muj_00::g_TobiWork = tobi;
         muj_00::g_AvoidCamera = false;
-        // The three crowds' npcs (from 10, 105 and 205) read their rows of the array in turn.
+        // The three groups of NPCs read their rows of the array in turn.
         auto initGroup = [&](s64 group, s32 first, s32 count, u32 start) {
             for (s32 i = 0; i < count; i++, tobi++) {
                 wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[first + i];
@@ -1650,9 +1675,9 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
                 tobi->m_Param[2] = *static_cast<f32*>(nannpc_array2.At(k + 3));
             }
         };
-        initGroup(0, 10, 95, 0);
-        initGroup(1, 105, 100, nannpc_array_len * 95);
-        initGroup(2, 205, 100, nannpc_array_len * 195);
+        initGroup(0, SUIFU_FIRST, SUIFU_NUM, 0);
+        initGroup(1, CROWD2_FIRST, CROWD2_NUM, nannpc_array_len * SUIFU_NUM);
+        initGroup(2, DAI3_FIRST, DAI3_NUM, nannpc_array_len * (SUIFU_NUM + CROWD2_NUM));
     }
 
     /**
@@ -1660,16 +1685,16 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
      * second crowd only stops.
      */
     static void tobikakaru_end() {
-        for (s32 i = 0; i < 95; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[10 + i];
+        for (s32 i = 0; i < SUIFU_NUM; i++) {
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[SUIFU_FIRST + i];
             npc->update = nullptr;
             SetRandomStep(npc, s_SuifuAnime1);
         }
-        for (s32 i = 0; i < 100; i++) {
-            wld::fld::nannpc::g_Work.table[105 + i].update = nullptr;
+        for (s32 i = 0; i < CROWD2_NUM; i++) {
+            wld::fld::nannpc::g_Work.table[CROWD2_FIRST + i].update = nullptr;
         }
-        for (s32 i = 0; i < 100; i++) {
-            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[205 + i];
+        for (s32 i = 0; i < DAI3_NUM; i++) {
+            wld::fld::nannpc::NanNpc* npc = &wld::fld::nannpc::g_Work.table[DAI3_FIRST + i];
             npc->update = nullptr;
             SetRandomStep(npc, s_Dai3AnimeAfford);
         }
@@ -1708,17 +1733,6 @@ void muj_00::PlaceCrowd(CScriptArray& array, s32 len, std::vector<ShipCell>* cel
             return;
         }
     }
-
-    const s32 NanNpcActionMode_Default = 0;
-    const s32 NanNpcActionMode_LookShip = 1;
-    const s32 NanNpcActionMode_Attack = 2;
-    const s32 NanNpcActionMode_Event = 3;
-    const s32 NanNpcActionMode_num = 4;
-    const s32 NanNpcPhase_None = 0;
-    const s32 NanNpcPhase_Ground = 1;
-    const s32 NanNpcPhase_Floating = 2;
-    const s32 NanNpcPhase_Sail = 3;
-    const s32 NanNpcPhase_num = 4;
 
     /** The script API of namespace `muj_00`. */
     static as::RegisterGlobalProperty s_NanNpcActionMode_Default("muj_00", "const as_s32 NanNpcActionMode_Default", &NanNpcActionMode_Default);

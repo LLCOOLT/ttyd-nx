@@ -19,7 +19,7 @@
 
 #define HIDDEN __attribute__((visibility("hidden")))
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 MOVE_FLOOR_MODE_YOKO = 0;
 static const s32 MOVE_FLOOR_MODE_TATE = 1;
 static const s32 MOVE_FLOOR_MODE_OKUTEMAE = 2;
@@ -86,7 +86,9 @@ static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& h
     return as::ContextHandle(context);
 }
 
-/** The same; the floor shakes for `qkmsec` before it goes. */
+/**
+ * Makes a floor that goes from side to side between `start` and `end` and shakes for `qkmsec` before it goes.
+ */
 static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& hitobj, f32 start, f32 end,
                                    s32 mvmsec, s32 stmsec, s32 qkmsec) {
     as::Context* context = Setup(mapobj, hitobj, start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
@@ -95,7 +97,10 @@ static as::ContextHandle SetupYoko(const as::string& mapobj, const as::string& h
     return as::ContextHandle(context);
 }
 
-/** The same for the map object `mobjname`, with sounds for moving and stopping. */
+/**
+ * Makes the map object `mobjname` a floor that goes from side to side between `start` and `end`, with sounds
+ * for moving and stopping.
+ */
 static as::ContextHandle SetupYoko(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop) {
     as::Context* context = Setup(mobjname, as::string("None"), start, end, mvmsec, stmsec, MOVE_FLOOR_MODE_YOKO,
@@ -113,7 +118,10 @@ static as::ContextHandle SetupTate(const as::string& mapobj, const as::string& h
     return as::ContextHandle(context);
 }
 
-/** The same for the map object `mobjname`, with its sounds. */
+/**
+ * Makes the map object `mobjname` a floor that goes up and down between `start` and `end`, with sounds for
+ * moving, stopping, going up and going down.
+ */
 static as::ContextHandle SetupTate(const as::string& mobjname, f32 start, f32 end, s32 mvmsec, s32 stmsec,
                                    const as::string& seid_move, const as::string& seid_stop,
                                    const as::string& seid_up, const as::string& seid_down) {

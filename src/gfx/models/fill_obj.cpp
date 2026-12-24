@@ -120,7 +120,7 @@ FillObj::FillObj(Manager* manager, SceneObj* scene, const char* const& name)
 
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = "Pool_FillObj";
-    memoryArg.m_PoolProperty = 0x22;
+    memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
     memoryArg.m_Size = 0x1000;
     Manager* gfxManager = g_Manager;
     GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);

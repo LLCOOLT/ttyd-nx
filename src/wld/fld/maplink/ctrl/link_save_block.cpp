@@ -1,4 +1,5 @@
-// What the links of the save blocks (セーブ): nothing, the block sets up its own case do (wld::fld::maplink::ctrl::LinkSaveBlock).
+// The links of the save blocks (セーブ), wld::fld::maplink::ctrl::LinkSaveBlock. They set nothing up: the block has a
+// case of its own.
 
 #include "wld/fld/maplink/ctrl/link_save_block.h"
 

@@ -1,7 +1,7 @@
 #pragma once
 
 // The states of the field map's state machine (RTTI wld::fld::gmap::state::*, each derived from
-// wld::base::State<wld::fld::gmap::Gmap>) and the machine itself (RTTI
+// wld::fld::gmap::GmapState, a wld::base::State<wld::fld::gmap::Gmap>) and the machine itself (RTTI
 // wld::fld::gmap::GmapStateManager).
 
 #include "types.h"
@@ -21,10 +21,18 @@ enum GmapStateId {
     GMAP_STATE_NUM,
 };
 
+/**
+ * What the states of the field map derive from (RTTI wld::fld::gmap::GmapState; it has no vtable of its own).
+ */
+class GmapState : public base::State<Gmap> {
+public:
+    GmapState(const char* name, s32 id) : State(name, id) {}
+};
+
 namespace state {
 
 /** The map is not started yet. */
-class Idle : public base::State<Gmap> {
+class Idle : public GmapState {
 public:
     Idle(const char* name, GmapStateId id);
     void enter(Gmap* gmap) override;          // empty
@@ -34,7 +42,7 @@ public:
 };
 
 /** The map's "start" script runs. */
-class Init : public base::State<Gmap> {
+class Init : public GmapState {
 public:
     Init(const char* name, GmapStateId id);
     void postCollision(Gmap* gmap) override;  // empty
@@ -44,7 +52,7 @@ public:
 };
 
 /** The map runs. */
-class Main : public base::State<Gmap> {
+class Main : public GmapState {
 public:
     Main(const char* name, GmapStateId id);
     void enter(Gmap* gmap) override;          // empty
@@ -54,7 +62,7 @@ public:
 };
 
 /** The map's "prepare" script runs and the extra textures load. */
-class Prepare : public base::State<Gmap> {
+class Prepare : public GmapState {
 public:
     Prepare(const char* name, GmapStateId id);
     void postCollision(Gmap* gmap) override;  // empty

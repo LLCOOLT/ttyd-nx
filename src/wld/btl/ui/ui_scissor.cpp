@@ -57,7 +57,6 @@ void UIScissor::update() {
         setup();
     }
     if (m_State == SCISSOR_STATE_SHOWN) {
-        // The stick is shown once the cursor can be moved.
         if (g_BattleWork->m_AC->m_ScissorStarStone.m_Step < SAC_SCISSOR_STAR_STONE_DRAW) {
             m_Base->hide();
             m_Stick->hide();
@@ -78,7 +77,7 @@ void UIScissor::draw() {
         } else {
             m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
         }
-        if (ac->m_ResultAC != 0) {
+        if (ac->m_ResultAC != ac::ACRESULT_NONE) {
             for (s32 i = 0; i < SCISSOR_CURSOR_COUNT; i++) {
                 m_Cursors[i]->changeAnime("SpSkill5_Cursor_Glow_Off", 2, 0, 0.0f);
             }
@@ -88,15 +87,15 @@ void UIScissor::draw() {
             }
         } else {
             UIModel* cursor0 = m_Cursors[0];
-            // FAKE: changeAnime called through the vtable by hand, with an empty asm before it: the compiler would
-            // share the lookup between the three arms.
+            // FAKE: changeAnime called through the vtable by hand, with an empty asm before it: otherwise the compiler
+            // shares this call with those of the other two cases.
             using ChangeAnimeFn = void (*)(UIModel*, const char*, s32, s32, f32);
             struct alignas(16) VTablePtr {
                 ChangeAnimeFn* ptr;
             };
             ChangeAnimeFn fn = reinterpret_cast<VTablePtr*>(cursor0)->ptr[14];
             const char* s = "SpSkill5_Cursor_Glow";
-            // FAKE: an empty asm hides `s` from the optimiser.
+            // FAKE: the empty asm.
             asm("" : "+r"(s) : : "d0");
             fn(cursor0, s, 2, 0, 0.0f);
         }
@@ -117,7 +116,7 @@ void UIScissor::draw() {
     UIBase::draw();
 }
 
-/** Each cursor's fade starts one frame later than the one before it, so the trail fades behind the cursor. */
+/** Shows the stick and the cursor. Each place behind the cursor is one step further faded than the one before it. */
 void UIScissor::open() {
     m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
     m_Base->m_Position = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -154,7 +153,8 @@ void UIScissor::hide() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIScissor::setup() {
-    if (m_Base->isReady() && m_Stick->isReady() && m_Cursors[0]->isReady() && m_Cursors[1]->isReady() && m_Cursors[2]->isReady() && m_Cursors[3]->isReady() && m_Cursors[4]->isReady()) {
+    if (m_Base->isReady() && m_Stick->isReady() && m_Cursors[0]->isReady() && m_Cursors[1]->isReady() &&
+        m_Cursors[2]->isReady() && m_Cursors[3]->isReady() && m_Cursors[4]->isReady()) {
         m_Base->createLocator("Lct_Stick");
         m_Ready = true;
     }

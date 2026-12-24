@@ -68,6 +68,7 @@ static_assert(sizeof(GpuMemory) == 0x1a0, "GpuMemory size");
 static_assert(sizeof(GpuMemory::InitArg) == 0x18, "GpuMemory::InitArg layout");
 static_assert(offsetof(GpuMemory::InitArg, m_Size) == 0x10, "GpuMemory::InitArg layout");
 
+/** An nn::gfx command buffer kept twice, so that one is recorded while the GPU reads the other. */
 class CommandBuffer {
 public:
     static const s32 BUFFER_COUNT = 2;
@@ -102,7 +103,7 @@ public:
      * Gives the buffer its next block of command memory, when nn::gfx reports that the one in use is full.
      */
     static void outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
-    /** Gives the buffer its next block of control memory, in the same way. */
+    /** Gives the buffer its next block of control memory, when nn::gfx reports that the one in use is full. */
     static void outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg);
 
     nn::gfx::CommandBuffer& current() { return m_Buffers[m_Current]; }

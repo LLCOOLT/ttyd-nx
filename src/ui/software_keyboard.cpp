@@ -60,18 +60,18 @@ nn::swkbd::TextCheckResult CheckName(void* outDialogText, size_t* outDialogTextL
     return nn::swkbd::TextCheckResult_ShowConfirmDialog;
 }
 
-/** The keyboard of a name typed in language `language` (s_KeyboardLanguage). */
+/** The keyboard for a name typed in the language `language`. */
 inline nn::swkbd::KeyboardMode GetKeyboardMode(s32 language) {
     switch (language) {
-    case 0:
+    case nn::settings::Language_Japanese:
         return nn::swkbd::KeyboardMode_Full;
-    case 6:
-    case 15:
+    case nn::settings::Language_Chinese:
+    case nn::settings::Language_SimplifiedChinese:
         return nn::swkbd::KeyboardMode_SimplifiedChinese;
-    case 7:
+    case nn::settings::Language_Korean:
         return nn::swkbd::KeyboardMode_Korean;
-    case 11:
-    case 16:
+    case nn::settings::Language_Taiwanese:
+    case nn::settings::Language_TraditionalChinese:
         return nn::swkbd::KeyboardMode_TraditionalChinese;
     default:
         return nn::swkbd::KeyboardMode_Alphabet;
@@ -120,7 +120,7 @@ SoftwareKeyboardResult ShowSoftwareKeyboard(s32 minLength, s32 maxLength) {
     nn::swkbd::String text = {string, stringSize};
 
     nn::Result shown = nn::swkbd::ShowKeyboard(&text, arg);
-    // The typed name is built apart and moved into the result, hence the std::move of a temporary.
+    // Kept (possibly original): the std::move of a temporary.
     SoftwareKeyboardResult result =
         nn::swkbd::IsResultCanceled(shown) ? SoftwareKeyboardResult{std::string(), false}
         : shown.IsSuccess()                ? SoftwareKeyboardResult{std::move(std::string(string)), true}

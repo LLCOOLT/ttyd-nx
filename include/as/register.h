@@ -6,7 +6,7 @@
 // namespace), the engine call for the kind, SetDefaultNamespace(""). Global functions are registered
 // with asCALL_CDECL.
 //
-// The record layouts are read off that walker; the class names are invented. The list heads are defined
+// The record layouts are those that walk reads; the class names are invented. The list heads are defined
 // with as::Manager. The constructors link the record first and fill it in afterwards.
 
 #include "angelscript.h"

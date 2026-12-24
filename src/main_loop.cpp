@@ -95,7 +95,7 @@ namespace fiber {
 Manager* g_Manager;
 }  // namespace fiber
 namespace time {
-// FAKE: weak: its empty definition must not be imported into other units.
+// FAKE: weak, so that other files don't take over its first value 0.
 __attribute__((weak)) Manager* g_TimeManager;
 }  // namespace time
 }  // namespace sys
@@ -182,7 +182,7 @@ u32 g_SystemFlagsIgnored;
 u32 g_SystemFlags;
 // Whether the console was in handheld mode at the last operation mode change.
 static bool g_IsHandheld;
-/** The controllers' unit asks through this. */
+/** Whether the console is in handheld mode, for the controller code. */
 bool IsHandheld() {
     return g_IsHandheld;
 }
@@ -198,8 +198,11 @@ alignas(0x1000) u8 g_NotificationStack[0x4000];
 namespace {
 
 /**
- * The script run control of the system flags in effect: the higher flags hold more of the
- * contexts' priorities.
+ * The run control of a frame for the system flags in effect: the AS_RUNCTRL_* bits (src/as/variable_api.cpp) whose
+ * scripts are held. STOP holds the field and its enemies (0x7), a map change or an event also the NPCs (0xf), an item
+ * the field's surroundings (0x1f), the menu the partner (0x3f), the pause also the menu and the battle (0x3ff) and the
+ * debug pause everything (0x7fff). A battle holds all of the field and the menu (0x7f), and with BTL_UNIT also the
+ * battle units (0x17f).
  */
 s32 GetRunCtrl(u32 flags) {
     s32 runCtrl = (flags & SYSTEM_FLAG_STOP) ? 7 : 0;
@@ -327,10 +330,14 @@ void NotificationThread(void* argument) {
     }
 }
 
-// FAKE: noinline: the game calls it.
+/**
+ * Sets or clears system flags (SYSTEM_FLAG_*). Set flags take effect at once; cleared ones stay in effect until the end
+ * of the frame.
+ */
+// FAKE: noinline: the original calls it, where the compiler would copy it into its callers.
 __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
     if (!on) {
-        // Cleared at the end of the frame, by MainLoop.
+        // MainLoop clears them at the end of the frame.
         g_SystemFlagsIgnored |= flags;
         return;
     }
@@ -341,10 +348,11 @@ __attribute__((noinline)) void SetSystemFlag(u32 flags, bool on) {
 
 }  // namespace sys
 
-// FAKE: constructors main has inlined in StartGame, defined here in local classes and not in their classes'
-// headers.
+// FAKE: constructors that the original has only as part of StartGame, defined here in local classes and not in their
+// classes' headers.
 namespace {
 
+/** The process manager with its members' initial values. */
 struct NewProcManager : sys::proc::Manager {
     NewProcManager() {
         m_IsRunning = false;
@@ -355,6 +363,7 @@ struct NewProcManager : sys::proc::Manager {
     }
 };
 
+/** The store of the scripts' saved values, with its unnamed bytes cleared. */
 struct NewSwitch : pouch::Switch {
     NewSwitch() { memset(pad_140, 0, sizeof(pad_140)); }
 };
@@ -375,6 +384,7 @@ struct NewCollisionMap {
 };
 static_assert(sizeof(NewCollisionMap) == sizeof(CollisionMap), "NewCollisionMap");
 
+/** The field's collision with an empty map and the tables of the shape tests. */
 struct NewCollisionWorld : CollisionWorld {
     NewCollisionWorld() {
         m_Scene = reinterpret_cast<CollisionMap*>(new NewCollisionMap);
@@ -386,11 +396,15 @@ struct NewCollisionWorld : CollisionWorld {
 
 }  // namespace
 
-/** Resumes every live fiber in turn and deletes the ones that have finished. */
+/** The frame task of the debug tools ("dbg->main"). Does nothing in this build. */
 bool dbg::Manager::main() {
     return true;
 }
 
+/**
+ * Starts the game: sets up the system services and the language, creates every manager and the processes that call them
+ * each frame. A process's number is its priority; the lower ones run first.
+ */
 void StartGame() {
     nn::oe::Initialize();
     nn::oe::SetPerformanceConfiguration(nn::oe::PerformanceMode_Normal, 0x20004);
@@ -534,7 +548,7 @@ void StartGame() {
     ui::hud::g_CounterReady = true;
     ui::hud::g_CounterEntries = static_cast<ui::hud::CounterEntry*>(
         operator new(sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT));
-    // FAKE: the flag read as one bit: main's flag is an i1, as in wld::fld::Manager::releaseMap.
+    // FAKE: the flag is read as one bit (as in wld::fld::Manager::releaseMap), which keeps the test of it.
     memset(ui::hud::g_CounterEntries, 0,
            *reinterpret_cast<const unsigned _ExtInt(1)*>(&ui::hud::g_CounterReady) ? sizeof(ui::hud::CounterEntry) * ui::hud::COUNTER_ENTRY_COUNT : 0);
     sys::proc::g_Manager->CreateFunctionChild("ui::hud::winMgrMain", 0x27, ui::hud::CounterMain);
@@ -557,6 +571,7 @@ void StartGame() {
     gfx::g_Manager->main();
 }
 
+/** The game's frame loop: runs every process, then clears the system flags that were switched off meanwhile. */
 void MainLoop() {
     for (;;) {
         sys::g_Counter++;

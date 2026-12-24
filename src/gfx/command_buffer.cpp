@@ -126,7 +126,9 @@ void CommandBuffer::outOfCommandMemory(nn::gfx::CommandBuffer* buffer, const nn:
     self->m_Buffers[self->m_Current].AddCommandMemory(&block->m_Pool, offset, size);
 }
 
-/** The same for the control memory. */
+/**
+ * Called when the control memory of a block runs out: hands `buffer` the next block, allocating it if needed.
+ */
 void CommandBuffer::outOfControlMemory(nn::gfx::CommandBuffer* buffer, const nn::gfx::OutOfMemoryEventArg& arg) {
     CommandBuffer* self = GetOwner(buffer);
     Memory& memory = self->m_Memory[self->m_Current];

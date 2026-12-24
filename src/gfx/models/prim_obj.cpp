@@ -46,7 +46,7 @@ __attribute__((always_inline)) inline PrimMaskObj::PrimMaskObj(Manager* manager,
 
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = "Pool_PrimMaskObj";
-    memoryArg.m_PoolProperty = 0x22;
+    memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
     // The triangles of a fan of the vertices: (vertexCount - 2) * 3 positions, twice.
     memoryArg.m_Size = (vertexCount * 0x48 + 0xf6f) & ~static_cast<size_t>(0xfff);
     Manager* gfxManager = m_Manager;
@@ -103,7 +103,7 @@ PrimObj::PrimObj(Manager& manager, SceneObj* scene, const CreateArg& arg)
     Manager* gfxManager = m_Manager;
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = "Pool_PrimObj";
-    memoryArg.m_PoolProperty = 0x22;
+    memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
     memoryArg.m_Size = (m_VertexCount * 0x48 + 0xfff) & ~static_cast<size_t>(0xfff);
     GpuMemory* memory = new GpuMemory(gfxManager, memoryArg);
     gfxManager->addGpuMemory(memory);
@@ -436,7 +436,7 @@ bool PrimMaskObj::collect(element::Manager& manager, CollectType type) const {
         arg.m_Name = m_Name;
         arg.m_CollectType = element::COLLECT_DEFAULT;
         arg.m_BlendType = element::BLEND_TYPE_OPAQUE;
-        arg.m_CullMode = 0;
+        arg.m_CullMode = ModelMaterial::CULL_NONE;
         arg.m_DepthMode = 1;
         arg.m_RenderCategory = RENDER_CATEGORY_OTHERS_NO_DRAW;
         manager.add(std::move(draw), arg);

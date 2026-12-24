@@ -19,7 +19,7 @@ s32 Length(const Trace::PointList& list) {
     return n;
 }
 
-/** Empties the way: all points are free again. */
+/** Empties the path: all points are free again. */
 void Reset(Trace* trace) {
     trace->m_Path.clear();
     trace->m_Free.clear();
@@ -51,7 +51,7 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
     // Not moved since the newest point (its height aside).
     if (!m_Path.empty()) {
         math::Vec3 newest = m_Path.front().pos;
-        if (chr->isDrawn()) {
+        if (chr->isGrounded()) {
             newest.set_y(pos.get_y());
             if (math::Vec3Static::DistanceSquared(pos, newest) < 0.01f) {
                 return;
@@ -61,20 +61,19 @@ void Trace::add(chr::Chr* chr, Party* party, bool force) {
     // Too near the newest point (unless forced or the path is short).
     if (!m_Forced && !m_Path.empty() && Length(m_Path) > 4 && !force) {
         math::Vec3 newest = m_Path.front().pos;
-        if (chr->isDrawn() && math::Vec3Static::DistanceSquared(pos, newest) < 10.0f) {
+        if (chr->isGrounded() && math::Vec3Static::DistanceSquared(pos, newest) < 10.0f) {
             return;
         }
     }
 
-    // Moves the point at `it` to the front of the path at the character's position.
-    // The path as a reference: push_front then uses the root address the list tests already hold.
     PointList& path = m_Path;
+    // Moves the point at `it` to the front of the path, at the character's position.
     auto push = [&](PointList::iterator it) {
         TracePoint& point = *it;
         it.GetNode()->Unlink();
         point.pos._v = pos._v;
-        if (chr->isDrawn()) {
-            point.mode = TracePoint::MODE_DRAWN;
+        if (chr->isGrounded()) {
+            point.mode = TracePoint::MODE_GROUND;
         } else if (chr->isFalling()) {
             point.mode = TracePoint::MODE_FALL;
         } else {

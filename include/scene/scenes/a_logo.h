@@ -19,7 +19,7 @@ public:
     explicit A_Logo(Manager* manager);
     /** Takes the logos, the camera and the scene down. */
     ~A_Logo() override;
-    /** Steps the logos. */
+    /** Shows the logos, loads the common data meanwhile, and goes on to the title or the demo. */
     bool exec() override;
 
     /** Creates the scene under the scene manager. */
@@ -38,16 +38,16 @@ public:
         STEP_LOAD_COMMON = 2,
         STEP_IS_LOGO = 3,
         STEP_IS_LOGO_WAIT = 4,
-        STEP_FADE_OUT = 7,
-        STEP_NEXT = 8,
-        STEP_SKIP = 9,
+        STEP_FADE_OUT = 7,  // the second logo fades out
+        STEP_NEXT = 8,      // waits for the data, then asks for the next scene
+        STEP_SKIP = 9,      // a button was pressed: the same, but always to the title
     };
 
     f32 m_Timer;                // 0x68: frames left to show the logo (70)
     u8 pad_6c[0x70 - 0x6c];
     s64 m_LoadStartTick;        // 0x70: when the common data began loading
     bool m_IsDemo;              // 0x78: the save's event is not "STG0_00": the demo follows
-    bool m_Started;             // 0x79: the first message file is loading
+    bool m_Started;             // 0x79: the first map's files are loading ahead
     u8 pad_7a[0x80 - 0x7a];
     gfx::SceneObj* m_Scene;    // 0x80: "logo_scene"
     gfx::Camera* m_Camera;     // 0x88: "logo_camera"

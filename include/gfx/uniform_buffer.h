@@ -30,9 +30,10 @@ public:
     void initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
                     const std::function<void(TextureInitArg&)>& textureSetup,
                     const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup);
-    /** The same without a texture setup, and without either. */
+    /** Creates the color buffer with the usual description, and a sampler changed by `samplerSetup`. */
     void initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory,
                     const std::function<void(nn::gfx::SamplerInfo&)>& samplerSetup);
+    /** Creates the color buffer and its sampler with the usual descriptions. */
     void initialize(s32 width, s32 height, nn::gfx::ImageFormat format, GpuMemory* memory);
 
     void finalize() {

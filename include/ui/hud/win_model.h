@@ -266,7 +266,7 @@ s32 winSoundChapterCursorMove(WinWork* wp, s32 dx, s32 dy, bool wrap);
 bool winSoundIsLocked(WinWork* wp, const wld::fld::data::UIGallerySoundData* sound);
 /** The player's next play mode, with its tunes sorted or shuffled for it. */
 void winSoundPlayModeChange(WinWork* wp);
-/** Plays `track` on the music box. */
+/** Plays the tune `sound` on the music box. */
 void winSoundTrackPlay(const wld::fld::data::UIGallerySoundData* sound);
 /** Moves the player `step` tunes on from the one playing. */
 void winSoundTrackChange(WinWork* wp, s32 step);
@@ -307,8 +307,7 @@ bool winCanOpen();
 /** The menu's frame, called by the field manager. */
 void winMain();
 /**
- * Where locator `lct` of part `part` of menu `menu`'s layout is. Where locator `lct` of part `part` of menu
- * `menu`'s layout is.
+ * Where locator `lct` of part `part` of menu `menu`'s layout is; where the part itself is without `lct`.
  */
 math::Vec3 winGetLocatorPos(WinWork* wp, s32 menu, const char* part, const char* lct);
 /** The width message `msgLabel` prints on node `node` of `part` of `layer`, with a text or two values. */
@@ -316,7 +315,7 @@ s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* no
                      const char* text);
 s32 winCalcTextWidth(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                      s32 value0, s32 value1);
-/** winCalcTextWidth with two values, 0 while the layer is not built. */
+/** winCalcTextWidth, but 0 while the layer is not built. */
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
                    const char* text);
 s32 winSetPartText(WinWork* wp, Layer* layer, const char* part, const char* node, const char* msgLabel,
@@ -381,12 +380,9 @@ void winBadgeBpGauge(WinWork* wp, s32 on, s32 off);
  */
 void winItemUnitSet(WinWork* wp, s32 index, math::Vec3 pos, s32 id, Layer* unit, const char* node,
                     const char* label, bool enabled);
-/** The name of the pouch's item in slot `slot`; inlined into the item menu at link time. */
+/** The name of the pouch's item in slot `slot`. */
 const std::string& winHaveItemName(s32 slot);
-/**
- * Shows item `id` at `pos` on unit `index` of the item menu's list `list`; inlined into the item menu at link
- * time.
- */
+/** Shows item `id` at `pos` on unit `index` of the item menu's list `list`. */
 void winItemListUnitSet(WinWork* wp, s32 list, s32 index, const math::Vec3& pos, s32 id);
 /** Shows or hides the badge units of the badge menu and the badge window. */
 void winBadgeUnitsShow(WinWork* wp, bool show);

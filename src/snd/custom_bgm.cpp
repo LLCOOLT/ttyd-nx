@@ -18,9 +18,11 @@ namespace snd {
 // The listener height of a listener that is switched off.
 static const f32 LISTENER_OFF_Y = -100000.0f;
 
+/** No voices to watch yet. */
 CustomBGM::CustomBGM() {}
 
-// FAKE: noinline: the deleting destructor calls it.
+/** Drops the voices that wait for their flag. */
+// FAKE: noinline: the original has it as a function of its own, called when a CustomBGM is deleted.
 __attribute__((noinline)) CustomBGM::~CustomBGM() {
     while (PendingVoice* voice = m_PendingVoices.front()) {
         delete voice;
@@ -61,7 +63,7 @@ void CustomBGM::Update() {
     }
 }
 
-/** Through GogoS, which merges the badge's channels. */
+/** Sets the volume of the music's channel `ch`, through GogoS, which merges the badge's channels. */
 void CustomBGM::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     g_GogoS->SetTrackVolume(ch, vol, fade);
 }
@@ -100,7 +102,7 @@ void CustomBGM::UpdateTrain(Entry& entry) {
     }
 }
 
-/** The same for a voice with a flag name only. */
+/** Remembers `voice` with the flag its music sets. */
 static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Voice* voice,
                                    const char* flag_name) {
     if (flag_name == nullptr || flag_name[0] == '\0') {
@@ -109,16 +111,17 @@ static inline void AddPendingVoice(std::list<CustomBGM::PendingVoice*>& list, Vo
     PushPendingVoice(list, voice, flag_name);
 }
 
-/** Keep each voice with its flag name, for Update to set the flag once it is heard. */
+/** Remembers a voice that was prepared, so that Update sets its flag once it is heard. */
 void CustomBGM::OnPrepare(Voice* voice, const char* flag_name) {
     AddPendingVoice(m_PendingVoices, voice, flag_name);
 }
 
+/** Remembers a voice that was started, so that Update sets its flag once it is heard. */
 void CustomBGM::OnPlay(Voice* voice, const char* flag_name) {
     AddPendingVoice(m_PendingVoices, voice, flag_name);
 }
 
-/** Pauses the music for the music box and resumes it. */
+/** Pauses the music while the music box plays. */
 void CustomBGM::PauseForMusicBox(f32 fade) {
     if (m_Stack.size() == 0) {
         return;
@@ -138,6 +141,7 @@ void CustomBGM::PauseForMusicBox(f32 fade) {
     entry.m_Keep = true;
 }
 
+/** Stops the music box and starts the music again where it was. */
 void CustomBGM::ResumeForMusicBox(f32 fade) {
     if (m_Stack.size() == 0) {
         return;

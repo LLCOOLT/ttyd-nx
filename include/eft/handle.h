@@ -8,6 +8,7 @@
 
 namespace eft {
 
+/** A reference to a running effect: the effect and the id it had when the handle was taken. */
 class Handle {
 public:
     /**
@@ -16,15 +17,18 @@ public:
      */
     Handle() : m_Effect(nullptr), m_Id(0) {}
     Handle(Effect* effect, s32 id) : m_Effect(effect), m_Id(id) {}
-    // FAKE: leaves the members as they are: eft::EffectTarget's handle is assigned before anything reads it.
+    /** Picks the constructor that sets nothing. */
     struct NoInit {};
+    /** Leaves the members as they are. */
+    // FAKE: eft::EffectTarget's handle is assigned before anything reads it.
     explicit Handle(NoInit) {}
 
     bool isValid() const { return m_Effect != nullptr && m_Effect->m_Id == m_Id; }
     /** The script's opEquals: the same effect object, whatever the ids. */
     bool operator==(const Handle& h) const { return m_Effect == h.m_Effect; }
 
-    // FAKE: the same as `*this = h`, copied in two pieces, which keeps the order of the two copies.
+    /** Copies `h`. */
+    // FAKE: `*this = h` in two pieces, which keeps the order of the two copies.
     void assignInPieces(const Handle& h) {
         __builtin_memcpy(this, &h, 0x10);
         __builtin_memcpy(reinterpret_cast<u8*>(this) + 0x10, reinterpret_cast<const u8*>(&h) + 0x10, 4);

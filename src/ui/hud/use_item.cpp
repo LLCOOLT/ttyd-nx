@@ -26,10 +26,6 @@
 namespace ui {
 namespace hud {
 
-/** UseItem::m_Busy: opening, and closing. */
-const s32 USE_ITEM_OPEN = 1;
-const s32 USE_ITEM_CLOSE = 5;
-
 UseItem::UseItem(Manager* manager) : Item(manager) {
     m_Node = g_SceneNodes->addNode("UseItem");
     m_Layer.setup("Wdw_Select_UseItem", m_Node, g_Wld->m_GfxObj->m_Scenes[0].m_SceneObj2d, false);
@@ -51,7 +47,8 @@ UseItem::UseItem(Manager* manager) : Item(manager) {
     });
 }
 
-// FAKE: noinline keeps the deleting destructor calling this one, as in the original.
+/** Frees the window's layouts and takes its node off the scene. */
+// FAKE: noinline: the original calls it as a function when the object is deleted.
 __attribute__((noinline)) UseItem::~UseItem() {
     m_Layer.finalize();
     m_Window.finalize();
@@ -94,14 +91,14 @@ void UseItem::open(bool fromMenu) {
 static const char* FullbodyTexture(s32 party) {
     const char* tex = "Fullbody_KURS";
     switch (party) {
-    case 2:
+    case pouch::PARTY_NOKOTARO:
         tex = "Fullbody_NOKT";
         break;
-    case 3:
+    case pouch::PARTY_BARREL:
         tex = "Fullbody_BOMB";
         break;
     case pouch::PARTY_YOSHI: {
-        // The Yoshi's picture follows its colour.
+        // Yoshi's picture in his colour: `color` counts from pouch::PARTY_COLOR_RED on, green is the default.
         u32 color = pouch::g_PouchData->party[pouch::PARTY_YOSHI].color - 1;
         switch (static_cast<s8>(color)) {
         case 0:
@@ -129,13 +126,13 @@ static const char* FullbodyTexture(s32 party) {
         }
         break;
     }
-    case 5:
+    case pouch::PARTY_CLOUD:
         tex = "Fullbody_CLDA";
         break;
-    case 6:
+    case pouch::PARTY_VIVIAN:
         tex = "Fullbody_VVA";
         break;
-    case 7:
+    case pouch::PARTY_CHUCHULINA:
         tex = "Fullbody_TYUR";
         break;
     }
@@ -171,18 +168,19 @@ void UseItem::setPartyStatus(s32 slot, const UseItemParty* party) {
     }
 }
 
+/** The locator of the window's slot `slot` (defined below). */
 std::string SlotLocator(s32 slot);
 
-
-/** wld::fld::data::GetItemData. */
-// FAKE: always_inline: the original has it inlined here.
+/** The item data of item number `index`, or null without the table. */
+// FAKE: a copy of wld::fld::data::GetItemData with always_inline, as the original has it inlined here.
 __attribute__((always_inline)) static inline const wld::fld::item::ItemData* UseItemData(s32 index) {
     const wld::fld::item::ItemData* table = static_cast<const wld::fld::item::ItemData*>(
         g_Wld->m_ItemData.getAs<wld::res::ResElf>()->getSymbol("wld::fld::data::s_Data"));
     return table != nullptr ? &table[index] : nullptr;
 }
 
-/** The steps of UseItem::update. Not static, so that update still ends in a jump to m_Cursor.update. */
+/** Opens the window: fills in Mario's HP and FP and the partners' HP, and selects Mario. */
+// FAKE: this and the other steps of UseItem::update are not static, as the original's code asks for.
 void UseItemUpdateOpen(UseItem* self, const UseItemParty* parties) {
     auto& cursor = self->m_CursorRow;
     auto& timer = self->m_Timer;
@@ -248,7 +246,7 @@ void UseItemUpdateOpen(UseItem* self, const UseItemParty* parties) {
     if (cursor >= 0) {
         self->playSlotAnim(cursor, "Select", 0, false);
     }
-    self->m_Busy = 2;
+    self->m_Busy = USE_ITEM_OPENING;
 }
 
 /** The sound of the finger's move. */
@@ -284,10 +282,10 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
         snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Cancel" : "SE_SYS_Cancel", snd::Fade(0.0f), 0.0f,
                       1.0f);
         self->m_Item = 0;
-        self->m_Busy = 0;
-        self->m_Result = 2;
+        self->m_Busy = USE_ITEM_CLOSED;
+        self->m_Result = USE_ITEM_RESULT_CANCEL;
     } else {
-        // FAKE: an empty use: the original keeps the address of g_PouchData in a register from here on.
+        // FAKE: an empty use, which only steers the compiler.
         FAKE_USE_VOLATILE(&pouch::g_PouchData);
         if (trigger & hid::PAD_A) {
             snd::se::Play("", self->m_FromMenu ? "SE_SYS_Menu_Item_Decide_Use" : "SE_SYS_Decide_Middle",
@@ -386,15 +384,14 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                 self->playSlotAnim(0, "Fp_Change", 4, true);
             }
             timer = 0;
-            self->m_Busy = 4;
-            self->m_Result = 1;
-            snd::se::Play("", UseItemData(self->m_Item)->useSE,
-                          snd::Fade(0.0f), 0.0f, 1.0f);
+            self->m_Busy = USE_ITEM_CHANGE;
+            self->m_Result = USE_ITEM_RESULT_USED;
+            snd::se::Play("", UseItemData(self->m_Item)->useSE, snd::Fade(0.0f), 0.0f, 1.0f);
             self->playSlotAnim(cursor, "Push", 0, false);
         } else {
             u32 repeat = pad->m_PadRepeat;
-            // FAKE: FAKE_VALUE hides the masks: the original reads the keys before it sets the masks up (also below).
-            u32 upMask = 0x88000;
+            // FAKE: FAKE_VALUE hides the values from the optimiser, here and below.
+            u32 upMask = hid::PAD_UP | hid::PAD_LS_UP;
             FAKE_VALUE2(upMask, repeat);
             u32 repUp = repeat & upMask;
             FAKE_VALUE(repUp);
@@ -404,13 +401,12 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                 cursor = next;
                 if (prev <= 0) {
                     next = self->m_PartyCount;
-                    // FAKE: an empty asm hides `trigger` from the optimiser.
                     FAKE_VALUE(trigger);
                     u32 trigUp = trigger & upMask;
                     FAKE_VALUE(trigUp);
                     cursor = next;
                     if (trigUp == 0 && next > prev) {
-                        // FAKE: keeps the store of `prev` from becoming a select.
+                        // FAKE: an empty asm, which only steers the compiler.
                         FAKE_BARRIER();
                         next = prev;
                         cursor = next;
@@ -419,7 +415,6 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                 MoveSlot(self, prev, next);
             } else {
                 u32 repDown = repeat & (hid::PAD_DOWN | hid::PAD_LS_DOWN);
-                // FAKE: an empty asm hides `repDown` from the optimiser.
                 FAKE_VALUE(repDown);
                 if (repDown != 0) {
                     u32 trigDown = trigger & (hid::PAD_DOWN | hid::PAD_LS_DOWN);
@@ -432,10 +427,10 @@ void UseItemUpdateSelect(UseItem* self, const UseItemParty* parties) {
                     MoveSlot(self, prev, next);
                 } else if (self->m_FromMenu) {
                     u32 btn = pouch::g_PouchData->buttonTrigger;
-                    // FAKE: keeps the 32-bit load (not a byte).
+                    // FAKE: keeps the load 32 bits wide.
                     FAKE_VALUE(btn);
-                    if (btn & 1) {
-                        self->m_Result = 3;
+                    if (btn & 1) {  // the menu button
+                        self->m_Result = USE_ITEM_RESULT_CLOSE_MENU;
                         self->m_Item = 0;
                         self->close();
                     }
@@ -472,7 +467,7 @@ void UseItemUpdateWaitChange(UseItem* self) {
         }
     }
     if (ended) {
-        self->m_Busy = 0;
+        self->m_Busy = USE_ITEM_CLOSED;
     }
 }
 
@@ -527,7 +522,7 @@ void UseItemUpdateBlink(UseItem* self, const UseItemParty* parties) {
     }
 }
 
-/** One frame of the window: opening, choosing who uses the item, closing. */
+/** One frame of the window: opening, choosing who gets the item, closing. */
 void UseItem::update() {
     const UseItemParty* parties = g_UseItemParties;
 
@@ -536,7 +531,7 @@ void UseItem::update() {
         case USE_ITEM_OPEN:
             UseItemUpdateOpen(this, parties);
             break;
-        case 2:
+        case USE_ITEM_OPENING:
             // Waits for the window to come in.
             if (!m_Window.m_Parts.empty()) {
                 gfx::ModelAnim* anim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
@@ -544,20 +539,20 @@ void UseItem::update() {
                     break;
                 }
             }
-            m_Busy = 3;
+            m_Busy = USE_ITEM_CHOOSE;
             break;
-        case 3:
+        case USE_ITEM_CHOOSE:
             UseItemUpdateSelect(this, parties);
             break;
-        case 4:
+        case USE_ITEM_CHANGE:
             UseItemUpdateWaitChange(this);
             break;
         case USE_ITEM_CLOSE:
             m_Cursor.hideOutOfLine();
             m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
-            m_Busy = 6;
+            m_Busy = USE_ITEM_CLOSING;
             break;
-        case 6:
+        case USE_ITEM_CLOSING:
             // Waits for the window to go out.
             if (!m_Window.m_Parts.empty()) {
                 gfx::ModelAnim* anim = m_Window.m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
@@ -567,20 +562,18 @@ void UseItem::update() {
             }
             m_Layer.hideOutOfLine();
             m_Window.hideOutOfLine();
-            m_Busy = 0;
+            m_Busy = USE_ITEM_CLOSED;
             break;
         }
     }
 
-    if (m_Busy != 0) {
+    if (m_Busy != USE_ITEM_CLOSED) {
         UseItemUpdateBlink(this, parties);
     }
 
     m_Window.update();
     m_Cursor.update();
 }
-
-std::string SlotLocator(s32 slot);
 
 /** Plays animation `anim` on channel `channel` of slot `slot`'s button. */
 void UseItem::playSlotAnim(s32 slot, const char* anim, s32 channel, bool force) {

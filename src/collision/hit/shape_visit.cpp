@@ -20,14 +20,15 @@ void ShapeObj::ClearShape() {
     }
 }
 
+/** Destroys the shape it holds. */
 ShapeObj::~ShapeObj() { ClearShape(); }
 
 /** The entry whose bounding sphere an instance of CalcShapeBounds sets, from its context. */
 static inline ShapeObj& BoundsOf(void* context) { return **static_cast<ShapeObj**>(context); }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+// CalcShapeBounds sets the bounding sphere of the shape's entry (`context` is a ShapeObj**), one for each kind.
+
+/** A mesh's bounding sphere is the one kept with it. */
 template <>
 void CalcShapeBounds(SMesh& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -38,9 +39,7 @@ void CalcShapeBounds(SMesh& shape, void* context) {
     obj.m_BoundsRadius = shape.m_Radius;
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** A segment's bounding sphere: around its middle, half its length. */
 template <>
 void CalcShapeBounds(shape::Segment& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -49,9 +48,7 @@ void CalcShapeBounds(shape::Segment& shape, void* context) {
     obj.m_BoundsRadius = half.Length();
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** A sphere is its own bounding sphere. */
 template <>
 void CalcShapeBounds(shape::Sphere& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -61,9 +58,7 @@ void CalcShapeBounds(shape::Sphere& shape, void* context) {
     obj.m_BoundsRadius = shape.radius;
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The bounding sphere of a box without rotation: out to its corners. */
 template <>
 void CalcShapeBounds(shape::AABB& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -73,9 +68,7 @@ void CalcShapeBounds(shape::AABB& shape, void* context) {
     obj.m_BoundsRadius = shape.extent.Length();
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The bounding sphere of an upright cylinder: around its middle, out to the edges of its caps. */
 template <>
 void CalcShapeBounds(shape::AACylinder& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -86,9 +79,7 @@ void CalcShapeBounds(shape::AACylinder& shape, void* context) {
     obj.m_BoundsRadius = extent.Length();
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The bounding sphere of a box turned about y: out to its corners. */
 template <>
 void CalcShapeBounds(shape::YAOBB& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -96,9 +87,7 @@ void CalcShapeBounds(shape::YAOBB& shape, void* context) {
     obj.m_BoundsRadius = shape.extent.Length();
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The bounding sphere of a turned box: out to its corners. */
 template <>
 void CalcShapeBounds(shape::OBB& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -106,9 +95,7 @@ void CalcShapeBounds(shape::OBB& shape, void* context) {
     obj.m_BoundsRadius = shape.extent.Length();
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The bounding sphere of an elliptic cylinder: around its foot, from both radii and the height. */
 template <>
 void CalcShapeBounds(shape::Ellipse& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -119,9 +106,7 @@ void CalcShapeBounds(shape::Ellipse& shape, void* context) {
     obj.m_BoundsRadius = radii.Length();
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The bounding sphere of a point has the smallest radius above 0. */
 template <>
 void CalcShapeBounds(shape::Point& shape, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -131,9 +116,7 @@ void CalcShapeBounds(shape::Point& shape, void* context) {
     obj.m_BoundsRadius = 1.1920929e-7f;
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The hammer's bounding sphere: a fixed radius around the owner's position. */
 template <>
 void CalcShapeBounds(user::HammerShape&, void* context) {
     ShapeObj& obj = BoundsOf(context);
@@ -141,16 +124,13 @@ void CalcShapeBounds(user::HammerShape&, void* context) {
     obj.m_BoundsRadius = 6.0f;
 }
 
-/**
- * Sets the bounding sphere of the shape's entry (`context` is a ShapeObj**).
- */
+/** The spinning hammer's bounding sphere: a fixed radius around the owner's position. */
 template <>
 void CalcShapeBounds(user::HammerKaitenShape&, void* context) {
     ShapeObj& obj = BoundsOf(context);
     obj.m_BoundsCenter = math::Vec3(0.0f, 0.0f, 0.0f);
     obj.m_BoundsRadius = 6.0f;
 }
-
 
 /**
  * The owner's matrix with every axis scaled to length 1 (an axis without length becomes the
@@ -225,12 +205,14 @@ private:
     math::Vec3 m_W;
 };
 
-/** The placing of each shape by its owner's frame (the four visits share these bodies). */
+// PlaceOnOwner puts a shape in the world by its owner's frame; the four Place visits below share these bodies.
+
+/** Places a mesh in the world: moves its offset by the owner's position. */
 static inline void PlaceOnOwner(SMesh& shape, const PlaceContext& place) {
     shape.m_Offset += place.obj->m_Owner->m_Matrix.get_axis_w();
 }
 
-/** The shapes that start with their position (the point and the hammers). */
+/** Places a shape that starts with its position (the point and the hammers). */
 template <class T>
 static inline void PlaceAtStart(T& shape, const PlaceContext& place) {
     math::Vec3& pos = *reinterpret_cast<math::Vec3*>(&shape);
@@ -290,7 +272,7 @@ static inline void PlaceOnOwner(shape::Ellipse& shape, const PlaceContext& place
     shape.radiusZ += margin;
 }
 
-/** The shapes with a centre and a radius, which grows by the margin. */
+/** Places a shape with a centre and a radius, which grows by the margin. */
 template <class T>
 static inline void PlaceRound(T& shape, const PlaceContext& place) {
     shape.center = OwnerFrame(place).Place(shape.center);
@@ -371,16 +353,24 @@ void CheckShapePairs(T&, void* context) {
     }
 }
 
-/** Only the hammers test meshes: the others' visits are empty. */
+// CollisionStep::checkMeshes visits its hammers with one of four functions: A in the first pass and B in the second
+// when the shapes come from the grid, C and D when they are all the step's shapes. Only the hammers do something, and
+// only in the second pass (B and D); `context` is a HammerContext.
+
+/** First pass, shapes from the grid: does nothing. */
 template <class T>
 void CheckHitMeshA(T&, void*) {}
+/** Second pass, shapes from the grid: does nothing for a shape that is not a hammer. */
 template <class T>
 void CheckHitMeshB(T&, void*) {}
+/** First pass, all shapes: does nothing. */
 template <class T>
 void CheckHitMeshC(T&, void*) {}
+/** Second pass, all shapes: does nothing for a shape that is not a hammer. */
 template <class T>
 void CheckHitMeshD(T&, void*) {}
 
+/** Second pass, shapes from the grid: tests the hammer's swing against them. */
 template <>
 void CheckHitMeshB(user::HammerShape& shape, void* context) {
     HammerContext* hammer = static_cast<HammerContext*>(context);
@@ -389,6 +379,7 @@ void CheckHitMeshB(user::HammerShape& shape, void* context) {
     }
 }
 
+/** Second pass, all shapes: tests the hammer's swing against them. */
 template <>
 void CheckHitMeshD(user::HammerShape& shape, void* context) {
     HammerContext* hammer = static_cast<HammerContext*>(context);
@@ -397,12 +388,14 @@ void CheckHitMeshD(user::HammerShape& shape, void* context) {
     }
 }
 
+/** Second pass, shapes from the grid: tests the spinning hammer against them. */
 template <>
 void CheckHitMeshB(user::HammerKaitenShape& shape, void* context) {
     HammerContext* hammer = static_cast<HammerContext*>(context);
     wld::col::HitHammerKaitenMesh(shape, hammer->m_Hammer, *hammer->m_Others, hammer->m_Step->m_Results);
 }
 
+/** Second pass, all shapes: tests the spinning hammer against them. */
 template <>
 void CheckHitMeshD(user::HammerKaitenShape& shape, void* context) {
     HammerContext* hammer = static_cast<HammerContext*>(context);

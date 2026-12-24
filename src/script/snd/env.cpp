@@ -11,7 +11,7 @@ static void Play(const as::string& flag_name) {
     as::Context::current()->done();
 }
 
-/** The same, faded in over `fade`. */
+/** Starts the environment sound `flag_name`, faded in over `fade`. */
 static void Play(const as::string& flag_name, f32 fade) {
     snd::env::Play(flag_name.c_str(), fade);
     as::Context::current()->done();

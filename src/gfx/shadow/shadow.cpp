@@ -46,17 +46,17 @@ static inline void InitializeFrameBuffers(Shadow& shadow, int size, bool second)
     std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
     std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
     info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
-    info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
+    info.m_DepthFormat = nn::gfx::ImageFormat_D32_Float;
     info.m_HasColor = true;
     info.m_HasDepth = true;
     info.m_ColorCount = 1;
-    info.m_ViewKind = 1;
+    info.m_ArrayLength = 1;
     info.m_MipCounts[0] = 1;
     if (shadow.m_UsesAltFormat) {
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R32_G32_Float;
     } else {
         info.m_HasColor = false;
-        info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
+        info.m_DepthFormat = nn::gfx::ImageFormat_D32_Float;
     }
     {
         Manager* manager = shadow.m_Manager;
@@ -107,8 +107,8 @@ void Shadow::initialize(int index, int size, bool second, bool usesAltFormat, bo
     }
     InitializeFrameBuffers(*this, size, second);
     m_SamplerSlot = m_Manager->registerSampler(&m_Sampler);
-    util::InitializeBlendState(&m_BlendState, 0, 1, 0xf, false, this);
-    util::InitializeBlendState(&m_SecondBlendState, 10, 1, 0xf, false, this);
+    util::InitializeBlendState(&m_BlendState, util::BLEND_MODE_OPAQUE, 1, 0xf, false, this);
+    util::InitializeBlendState(&m_SecondBlendState, util::BLEND_MODE_MIN, 1, 0xf, false, this);
     util::InitializeDepthStencilState(&m_DepthStencilState, nullptr, this);
     GpuMemory* memory = m_Manager->m_BufferMemory;
     m_Params.initialize(memory, sizeof(Params));
@@ -607,7 +607,8 @@ inline void SetAabb(nn::g3d::Aabb* box, const nn::util::Vector3fType* points, in
                           std::max(vgetq_lane_f32(max, 1), vgetq_lane_f32(point, 1)),
                           std::max(vgetq_lane_f32(max, 2), vgetq_lane_f32(point, 2)));
     }
-    // FAKE: FAKE_USE_FP_VOLATILE has no effect; it decides which value is kept in which register.
+    // FAKE: FAKE_USE_FP_VOLATILE has no effect on what the code does; it settles the order the values are
+    // handled in.
     float32x4_t zero = vdupq_n_f32(0.0f);
     FAKE_USE_FP_VOLATILE(zero);
     box->min._v = min;
@@ -982,7 +983,7 @@ __attribute__((noinline)) static bool CalcLiSPSMMatrices(LiSPSMState* state, s32
     float32x4_t far2 = TransformPoint(VectorSet(-1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t far3 = TransformPoint(VectorSet(1.0f, -1.0f, 1.0f, 0.0f), worldFromClip);
     float32x4_t eyePosition = eye[0]._v;
-    // FAKE: FAKE_BARRIER has no effect; it decides which value is kept in which register.
+    // FAKE: FAKE_BARRIER has no effect on what the code does; it settles the order the values are handled in.
     FAKE_BARRIER();
     float32x4_t eyeDirection = eye[1]._v;
     // The view depths of the volume's near and far sides, taken at the first edge.

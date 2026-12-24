@@ -283,7 +283,7 @@ static inline __attribute__((always_inline)) void GatherStencilCasters(SceneObj*
     arg->m_Type = type;
     arg->m_Boxes.clear();
     arg->m_BoxMtxs.clear();
-    arg->m_BoxShapes.clear();
+    arg->m_BoxLengths.clear();
     arg->m_BoxDarkness.clear();
     arg->m_BoxBlurs.clear();
     arg->m_BoxRadii.clear();
@@ -401,10 +401,10 @@ void StencilShadowObj::calc() {
     models::CalcViewArg* ellipseArg = &m_CasterArgs[KIND_ELLIPSE];
     models::CalcViewArg* richBoxArg = &m_CasterArgs[KIND_RICHBOX];
 
-    GatherStencilCasters(m_Scene, ellipseArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_2);
-    GatherStencilCasters(m_Scene, boxArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_3);
-    GatherStencilCasters(m_Scene, circleArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_4);
-    GatherStencilCasters(m_Scene, richBoxArg, models::CalcViewArg::TYPE_STENCIL_SHADOW_5);
+    GatherStencilCasters(m_Scene, ellipseArg, models::CalcViewArg::TYPE_STENCIL_ELLIPSE);
+    GatherStencilCasters(m_Scene, boxArg, models::CalcViewArg::TYPE_STENCIL_BOX);
+    GatherStencilCasters(m_Scene, circleArg, models::CalcViewArg::TYPE_STENCIL_CIRCLE);
+    GatherStencilCasters(m_Scene, richBoxArg, models::CalcViewArg::TYPE_STENCIL_RICH_BOX);
 
     m_Box.m_Skeleton.m_Current ^= 1;
     m_Circle.m_Skeleton.m_Current ^= 1;
@@ -427,7 +427,7 @@ void StencilShadowObj::calc() {
                 break;
             }
             const nn::util::MatrixRowMajor4x3fType& mtx = arg->m_BoxMtxs[i];
-            const f32& length = arg->m_BoxShapes[i];
+            const f32& length = arg->m_BoxLengths[i];
             const f32& darkness = arg->m_BoxDarkness[i];
             const f32& blur = arg->m_BoxBlurs[i];
             const f32* radii = isRichBox ? &arg->m_BoxRadii[i] : nullptr;
@@ -522,7 +522,7 @@ void StencilShadowObj::calc() {
                 break;
             }
             const nn::util::MatrixRowMajor4x3fType& mtx = boxArg->m_BoxMtxs[i];
-            const f32& length = boxArg->m_BoxShapes[i];
+            const f32& length = boxArg->m_BoxLengths[i];
             math::Vec3 casterMin;
             math::Vec3 casterMax;
             ComputeCasterBounds(&casterMin, &casterMax, mtx);
@@ -554,7 +554,7 @@ void StencilShadowObj::calc() {
                 break;
             }
             const nn::util::MatrixRowMajor4x3fType& mtx = circleArg->m_BoxMtxs[i];
-            const f32& length = circleArg->m_BoxShapes[i];
+            const f32& length = circleArg->m_BoxLengths[i];
             const f32& darkness = circleArg->m_BoxDarkness[i];
             const f32& blur = circleArg->m_BoxBlurs[i];
             math::Vec3 casterMin;
@@ -782,7 +782,7 @@ void StencilShadowObj::_initializeVolumePrimitive() {
         m_IndexBuffer.Unmap();
     }
 
-    util::InitializeBlendState(&m_VolumeBlendState, 0, 1, 0xf, false);
+    util::InitializeBlendState(&m_VolumeBlendState, util::BLEND_MODE_OPAQUE, 1, 0xf, false);
 
     util::InitializeRasterizerState(&m_Rasterizer, nullptr);
     util::InitializeRasterizerState(&m_VolumeRasterizer, [](nn::gfx::RasterizerStateInfo& info) {
@@ -879,9 +879,9 @@ void StencilShadowObj::_initializeVolumePrimitive() {
     });
 }
 
-/** Event 0 (the screen size changed) is the only one that is reported as handled. */
+/** EVENT_RESIZE is the only one that is reported as handled. */
 bool StencilShadowObj::onEvent(s32 event, const void* arg) {
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 }  // namespace gfx

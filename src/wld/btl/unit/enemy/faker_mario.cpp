@@ -57,7 +57,7 @@ __attribute__((always_inline)) static inline FakerParam* GetFakerParam(BTLUNIT* 
 
 /**
  * The partner `partyId` takes back its size, statuses, disabled commands, HP and FP from the fake Mario `id`'s
- * table (the native _load_param).
+ * table (the script function _load_param).
  */
 void FakerMarioLoadParam(u32 id, u32 partyId) {
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);
@@ -77,7 +77,7 @@ void FakerMarioLoadParam(u32 id, u32 partyId) {
 
 /**
  * The partner `partyId` gives its size, statuses, disabled commands, HP and FP to the fake Mario `id`'s table
- * (the native _save_param).
+ * (the script function _save_param).
  */
 void FakerMarioSaveParam(u32 id, u32 partyId) {
     BTLUNIT* unit = BattleGetUnitPtr(g_BattleWork, id);

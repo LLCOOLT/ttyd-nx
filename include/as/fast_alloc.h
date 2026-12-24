@@ -1,7 +1,7 @@
 #pragma once
 
 // as::FastAlloc<T, N> (RTTI name): the script manager's pools of scripts, contexts, variables
-// and memory streams (as::Manager, 0x1360 onward). The same design as snd::fnd::FastAlloc: a
+// and memory streams (as::Manager::m_StreamAlloc and the members after it). The same design as snd::fnd::FastAlloc: a
 // buffer of T-sized slots and a table of slot indices, guarded by a recursive mutex.
 
 #include "mem/manager.h"
@@ -43,7 +43,7 @@ public:
             s32 index = m_Indices[m_Used];
             m_Indices[m_Used++] = -1;
             nn::os::UnlockMutex(&m_Mutex);
-            // FAKE: integer arithmetic: from `&m_Buffer[index]` clang forms the address again at each use.
+            // FAKE: integer arithmetic: with `&m_Buffer[index]` the compiler computes the address again at each use.
             return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(m_Buffer) + index * sizeof(T));
         }
 

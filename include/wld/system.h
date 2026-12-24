@@ -20,8 +20,8 @@ const s32 SEQ_LOAD = 6;       // any other scene, or none
 const s32 SEQ_BOOT = 7;       // A_Boot
 
 /**
- * Steps the count-down of the sub natives: its slide in and out, its clock and display, and in the mri area
- * the count's sounds.
+ * Steps the count-down that the script functions of namespace sub start: its slide in and out, its clock and
+ * display, and in the maps "mri" the count's sounds.
  */
 void CountDownMain();
 /** Stops the count-down's ticking sound. */
@@ -57,9 +57,8 @@ f32 GetCamDir();
 // The size of each of the two node heaps' buffers (g_ScriptAllocator's and the second one's).
 const size_t NODE_HEAP_SIZE = 0x200000;
 
-// The buffer of g_ScriptAllocator. Hidden: main reaches it directly from
-// wld::fld::Manager::releaseMap.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// The buffer of g_ScriptAllocator.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) void* g_ScriptHeap;
 
 // How long a block of g_WorkBlocks lives.
@@ -67,8 +66,8 @@ const s32 WORK_BLOCK_FREE = 0;
 const s32 WORK_BLOCK_MAP = 1;     // freed when the field releases its map (fld::Manager::releaseMap)
 const s32 WORK_BLOCK_BATTLE = 2;  // freed when a battle ends (fld::StateBattle::update)
 /**
- * A block of work memory a native took from mem::g_Manager (0x10 bytes): the table of 0x800 of them that the
- * natives search for a free slot.
+ * A block of work memory a script function took from mem::g_Manager (0x10 bytes): the table of 0x800 of them that the
+ * script functions search for a free slot.
  */
 struct WorkBlock {
     void* ptr;

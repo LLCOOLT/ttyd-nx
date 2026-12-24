@@ -71,7 +71,7 @@ util::HandleBase HandleOf(HandlePtr* object) {
     return handle;
 }
 
-/** The same for an object already tested for null (the item and mobj setters). */
+/** The handle of `object`, which is not null (the item and mobj setters test it before). */
 util::HandleBase HandleOfObject(HandlePtr* object) {
     HandlePtr* cached = nullptr;
     u64 serial = 0;
@@ -95,7 +95,7 @@ util::HandleBase HandleOfObject(HandlePtr* object) {
     return handle;
 }
 
-/** HandleOfObject, written another way, for setFollowParts. */
+/** The handle of a unit's part (setFollowParts). */
 util::HandleBase HandleOfParts(HandlePtr* object) {
     HandlePtr* cached = nullptr;
     u64 serial = 0;
@@ -228,7 +228,7 @@ __attribute__((always_inline, flatten)) inline const math::Mtx43& IdentityFlat()
 }
 
 /** The matrix of an effect that follows `world`: its offset, its scale and its turn on top. */
-// FAKE: always_inline.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 template <bool InlineIdentity>
 inline math::Mtx43 __attribute__((always_inline)) CalcFollowMatrix(const Effect* self,
                                                                    math::Mtx43 world) {
@@ -251,7 +251,7 @@ inline void __attribute__((always_inline)) SetMtx43(math::Mtx43& dst, math::Mtx4
 }
 
 /** Runs the model's animation unless it already ran this frame. */
-// FAKE: always_inline.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline void __attribute__((always_inline)) CalcAnimOnce(gfx::models::DefaultObj* obj) {
     if (!obj->m_SkipsAnim) {
         obj->calcAnim();
@@ -271,7 +271,7 @@ inline void __attribute__((always_inline)) SetVec3(math::Vec3& dst, math::Vec3 s
 }
 
 /** `deg` in 0 to 360. */
-// FAKE: always_inline.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline f32 __attribute__((always_inline)) WrapDeg360(f32 deg) {
     return 0.0f + std::fmod(std::fmod(deg, 360.0f) + 360.0f, 360.0f);
 }
@@ -899,6 +899,10 @@ void Effect::setFollowParts(unit::UNITPARTS* parts, const char* locator, bool po
     m_FollowPartsCalcAnim = calcAnim;
 }
 
+/**
+ * Has the effect follow the locator `locator` of a battle item: only its place with `posOnly`, and also while the item
+ * is hidden with `ignoreVisible`.
+ */
 void Effect::setFollowItem(item::Item* item, const char* locator, bool posOnly, bool ignoreVisible) {
     if (item == nullptr) {
         return;
@@ -916,6 +920,10 @@ void Effect::setFollowItem(item::Item* item, const char* locator, bool posOnly, 
     m_FollowItemOn = true;
 }
 
+/**
+ * Has the effect follow the locator `locator` of a battle map object: only its place with `posOnly`, and also while the
+ * object is hidden with `ignoreVisible`.
+ */
 void Effect::setFollowMobj(mobj::Mobj* mobj, const char* locator, bool posOnly, bool ignoreVisible) {
     if (mobj == nullptr) {
         return;

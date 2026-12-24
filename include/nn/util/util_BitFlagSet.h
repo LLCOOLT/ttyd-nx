@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::util::BitFlagSet: a set of N flags named by a tag type, stored in 32-bit words. Only what
-// the game uses is declared. It is passed and returned by value in a register.
+// the game uses is declared.
 
 #include <stdint.h>
 

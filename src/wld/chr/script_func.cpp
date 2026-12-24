@@ -80,11 +80,12 @@ Chr* FindByName(M* manager, const char* name) {
     return nullptr;
 }
 
-/** The action flag of action `type` (ActionScripts::m_RunWords). */
+/** Marks action `type` as asked for (ActionScripts::m_RunWords). */
 inline void SetRunFlag(ActionScripts& scripts, u32 type) {
     auto& word = scripts.m_RunWords[type >> 3];
     word |= 1u << (type & 7);
 }
+/** Takes the mark of action `type` away. */
 inline void ClearRunFlag(ActionScripts& scripts, u32 type) {
     scripts.m_RunWords[type >> 3] &= ~(1u << (type & 7));
 }
@@ -138,9 +139,9 @@ void ScriptFunc::set(const char* category, const char* funcName, const as::Scrip
     m_Category.assign(category);
 }
 
-// FAKE: whether one of `actions`' running scripts is held (paused, stopped by the run control or
-// held by its flags; the native npc::IsPausedAction): inlined only at the link after the native's
-// handle lookup, its accesses keep the lookup's null path in front of them.
+/** Whether one of `actions`' running scripts is held: paused, stopped by the run control or held by its flags. */
+// FAKE: what npc::IsPausedAction does, in this file and not in the script function's, so that its test for a missing
+// character stays in front.
 bool IsActionPaused(const ActionScripts* actions) {
     for (u32 i = 0; i < actions->m_Num; i++) {
         as::Context* context = actions->m_Funcs[i].m_Context.get();
@@ -251,7 +252,8 @@ void ActionScripts::start(s32 mode) {
     m_Last = nullptr;
 }
 
-/** The copies are by-value arguments. */
+/** A copy of a script variable. */
+// FAKE: a function that returns the copy, so that each argument of RequestWithArgs is a copy of its own.
 static as::Variable CopyVariable(const as::Variable& variable) {
     as::Variable copy;
     copy.setVariable(variable);
@@ -265,8 +267,8 @@ static void RequestWithArgs(ActionScripts& scripts, u32 type, bool force, void* 
         ScriptFunc* f = &scripts.m_Funcs[type];
         scripts.m_Last = f;
         f->m_Started = true;
-        FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: a use of the address, so that the store forms it
-        // (pre-indexed, as in main)
+        // FAKE: an empty asm uses the flag's address, so that the store works it out.
+        FAKE_USE_VOLATILE(&f->m_Started);
         scripts.m_LastType = type;
         SetRunFlag(scripts, type);
         scripts.m_Args[0].setVariable(var0);
@@ -277,8 +279,9 @@ static void RequestWithArgs(ActionScripts& scripts, u32 type, bool force, void* 
         words[1] = 0;
         words[2] = 0;
     }
-    FAKE_USE_VOLATILE(&scripts);  // FAKE: keep this in x19 before destructors
-    FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above thirdArg
+    // FAKE: two empty asms that use `scripts` and `type` once more; they only set where the two are kept.
+    FAKE_USE_VOLATILE(&scripts);
+    FAKE_USE_VOLATILE(type);
 }
 
 void ActionScripts::request(u32 type, bool force, const as::Variable& firstArg, const as::Variable& secondArg,
@@ -302,21 +305,23 @@ void ActionScripts::request(u32 type, bool force, const as::Variable& firstArg, 
             ScriptFunc* f = &m_Funcs[type];
             m_Last = f;
             f->m_Started = true;
-            FAKE_USE_VOLATILE(&f->m_Started);  // FAKE: a use of the address, so that the store
-            // forms it (pre-indexed, as in main)
+            // FAKE: an empty asm uses the flag's address, so that the store works it out.
+            FAKE_USE_VOLATILE(&f->m_Started);
             m_LastType = type;
             SetRunFlag(*this, type);
             m_Args[0].setVariable(firstArg);
-            FAKE_USE_VOLATILE(&firstArg);  // FAKE: bump firstArg regalloc priority above force
+            // FAKE: an empty asm that uses `firstArg` once more; it only sets where it is kept.
+            FAKE_USE_VOLATILE(&firstArg);
             m_Args[1].setVariable(secondArg);
             m_Args[2].setVariable(thirdArg);
         }
-        FAKE_USE_VOLATILE(type);  // FAKE: bump type regalloc priority above thirdArg
+        // FAKE: an empty asm that uses `type` once more; it only sets where it is kept.
+        FAKE_USE_VOLATILE(type);
         std::memset(&m_Pending, 0, sizeof(m_Pending));
     }
 }
 
-/** The empty variables are by-value arguments of a helper. */
+/** Asks for the script function of action `type`, replacing one that runs; the callers pass three empty variables. */
 static void RequestNoArgs(ActionScripts& scripts, u32 type, as::Variable firstArg, as::Variable secondArg, as::Variable thirdArg) {
     scripts.request(type, true, firstArg, secondArg, thirdArg);
 }
@@ -333,7 +338,7 @@ void ActionScripts::stop(s32 mode) {
             m_Stopped = m_Funcs[i].m_Context;
             as::g_Manager->stopContext(m_Funcs[i].m_Context, true);
         }
-        // Cleared the index first, as in as::Handle's constructor.
+        // The index is cleared first, as in as::Handle's constructor.
         as::ContextHandle& context = m_Funcs[i].m_Context;
         context.m_Index = as::HandlePtr::INVALID_INDEX;
         context.m_Serial = 0;
@@ -350,7 +355,7 @@ void ActionScripts::reset() {
             m_Stopped = m_Funcs[i].m_Context;
             as::g_Manager->stopContext(m_Funcs[i].m_Context, true);
         }
-        // Cleared the index first, as in as::Handle's constructor.
+        // The index is cleared first, as in as::Handle's constructor.
         as::ContextHandle& context = m_Funcs[i].m_Context;
         context.m_Index = as::HandlePtr::INVALID_INDEX;
         context.m_Serial = 0;
@@ -393,9 +398,8 @@ ChrHandle GetFieldHandle(const char* name, ChrHandle owner) {
 }
 
 /**
- * FindHandleByName with the search ending at the first match and the handle built after the
- * loop: the found path then comes after the loop in block order, which keeps the empty handle's
- * stale path from tail-merging with the not-found path (see GetManagerHandle).
+ * FindHandleByName with the search ending at the first match and the handle made after the loop, which keeps the
+ * empty handle apart from "not found".
  */
 template <class M>
 ChrHandle FindManagerHandleByName(M* manager, const char* name) {
@@ -412,6 +416,7 @@ ChrHandle FindManagerHandleByName(M* manager, const char* name) {
     return ChrHandle(found);
 }
 
+/** The character `name`; "me" is `owner` when there is one. A null handle without a name. */
 ChrHandle GetManagerHandle(const char* name, ChrHandle owner) {
     if (name == nullptr) {
         return ChrHandle();
@@ -453,12 +458,8 @@ math::Vec3 Param::getDirVec() const {
     return dir;
 }
 
-/**
- * Element count taken from the raw byte span. The shift is then not known to be exact, so the loop guard
- * compares the shifted span with 0x100000000. See docs/
- */
-// FAKE: the element count taken from the raw byte span. The shift is then not known to be exact, so the
-// loop guard compares the shifted span with 0x100000000 as in main.
+/** How many elements `v` has. */
+// FAKE: the number of elements is worked out from the size in bytes, which only changes how the loop's end is tested.
 template <typename T>
 static inline s32 RawCount(const std::vector<T>& v) {
     return static_cast<s32>((reinterpret_cast<uintptr_t>(v.data() + v.size()) -
@@ -542,10 +543,10 @@ void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 prior
 
         gfx::AfterReflectionCore::InitArg reflectArg = {};
         reflectArg.m_Link = reinterpret_cast<gfx::AfterReflectionCore::Link*>(combine);
-        reflectArg.m_Flag = true;
+        reflectArg.m_HasHeight = true;
         reflectArg.m_Kind = std::string_view(kind, category);
-        reflectArg.m_Flags = flags;
-        reflectArg.m_Priority = renderHeight;
+        reflectArg.m_Order = flags;
+        reflectArg.m_Height = renderHeight;
         reflect->attach(unit->obj, firstReflect, reflectArg);
         if (firstReflect == nullptr) {
             firstReflect = reflect;
@@ -558,6 +559,7 @@ void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 prior
     }
 }
 
+/** Gives an item's model the drawing after the reflections, switched off for now. */
 void SetupItemAfterReflection(Chr* chr) {
     SetupAfterReflection(chr, "item", 4, 0, 0x14);
     gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model->getCurrentObj();
@@ -572,17 +574,17 @@ void SetupItemAfterReflection(Chr* chr) {
     }
 }
 
-/**
- * Gives every model of the character a field-kind pera shadow on channel 1, unless the first one has one
- * already. `castShadow` turns on the darkness-fade variant of its receive draw
- * (PeraShadowComponent::m_UsesDarknessFade). The render object `model` shows now.
- */
+/** The render object `model` shows now. */
 static gfx::models::DefaultObj* GetShownObj(base::Model* model) {
     base::ModelUnit* const* objs = model->m_Objs.data();
     base::ModelUnit* unit = objs[model->m_CurrentObj];
     return unit->obj;
 }
 
+/**
+ * Gives every model of the character a paper shadow for the field, unless the first one has one already.
+ * `castShadow` has the shadows that fall on it fade with the darkness (PeraShadowComponent::m_UsesDarknessFade).
+ */
 void EnablePeraShadow(Chr* chr, bool castShadow) {
     base::Model* model = chr->m_ModelLoads.m_Model.get();
     gfx::models::DefaultObj* first = GetShownObj(model);
@@ -605,7 +607,7 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
         component->m_Channel = 1;
         component->m_UsesDarknessFade = castShadow;
         component->m_Model = owner;
-        component->m_Kind = 2;
+        component->m_Kind = gfx::PeraShadowComponent::CASTER_SCRIPT;
         component->m_FitsCircle = false;
         component->m_CastsAfterReflection = true;
     }
@@ -613,6 +615,7 @@ void EnablePeraShadow(Chr* chr, bool castShadow) {
 
 static void ReplaceMapTexture(nn::g3d::MaterialObj* mat, int index);
 
+/** Puts the field's own versions of the textures whose names end in "_MM" and "_DM" on the character's model. */
 void SetupMapTextures(Chr* chr) {
     gfx::models::DefaultObj* obj = chr->m_ModelLoads.m_Model.get()->getObj();
     nn::g3d::ModelObj* modelObj = static_cast<nn::g3d::ModelObj*>(obj->getG3dModel());
@@ -716,9 +719,8 @@ static void ReplaceMapTexture(nn::g3d::MaterialObj* mat, int index) {
     }
 }
 
-// FAKE: opaque pre-link guard for SetAlbedoAndEmission_Internal (src/script/chr_model.cpp); ThinLTO
-// folds it to false before post-link GVN/PostGenericScheduler, keeping each(model) virtual via
-// mem::Manager::Alloc non-noalias without leaving an inline asm in bb.9.
+// FAKE: a condition that is never true, for SetAlbedoAndEmission_Internal (src/script/chr_model.cpp): defined here, so
+// that that file's code is compiled as if it could be.
 bool IsAlbedoPrelinkGuard() {
     return false;
 }
@@ -727,9 +729,9 @@ bool IsAlbedoPrelinkGuard() {
 
 namespace mobj {
 
-void MobjBase::updateChildren() {
+void MobjBase::updateModel() {
     if (m_UpdateEnabled) {
-        Chr::updateChildren();
+        Chr::updateModel();
     }
 }
 

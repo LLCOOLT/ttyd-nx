@@ -47,18 +47,15 @@ class StateManager;
 /** The field: the managers of its characters, maps, links, cases and collision, its scripts and its states. */
 class Manager {
 public:
-    /**
-     * Creates the managers of the field's characters, maps, links, cases and collision, and the state machine.
-     */
+    /** Creates the state machine; setup creates the other managers. */
     Manager();
     virtual ~Manager();
 
-    /**
-     * The field's set-up after its constructor, its frame and the part of the frame after it, all called by
-     * wld::Manager.
-     */
+    /** Creates the managers of the field's characters, maps, links, cases and collision. */
     void setup();
+    /** The field's frame: in a battle only the HUD, the collision and the cases; else everything on the map. */
     void update();
+    /** The part of the frame before the drawing: every character's last step, and where the sounds are heard from. */
     void updateLate();
 
     /**
@@ -82,47 +79,45 @@ public:
     /** Keeps the files of the map `name` in the field's cache. */
     void cacheLoad(const char* name);
 
-    /**
-     * The map change. The map's script, camera, collision, cases, map
-     * character and gfx; whether the map and the queued loads are done; its characters, objects and items
-     * from the dispos tables; the next map's data from the map link; the cache's load of a map's data
-     * modules; the switch groups, NPC groups and death-group log of the map left; the last stage and course;
-     * the placed effects.
-     */
+    /** Sets the loaded map up: its script, camera, collision, cases, map object and graphics. */
     void setupMap();
+    /** Whether the map or one of the queued loads is NOT done yet, in spite of the name. */
     bool isMapReady();
+    /** Places the map's characters, objects and items. */
     void disposMap();
+    /** Loads the data of the map that the exit's link leads to. */
     void loadNextMap();
+    /** Loads the data modules of the map `name` into the cache. */
     void cacheLoadMapData(const char* name);
+    /** Clears the switch groups of the map that is left. */
     void clearSwitchGroups();
+    /** Clears the NPC groups of the map that is left. */
     void clearNpcGroups();
+    /** Keeps which death groups the map that is left has (gmap::DisablePushDeathGroupLog turns it off). */
     void pushDeathGroupLog();
+    /** Keeps the stage and the course that are left. */
     void recordMapChange();
+    /** Starts the effects that the module `elf` places on the map. */
     void disposEffects(fs::ElfFile* elf);
-    /**
-     * The field's loaders (declared here for the map-change code above). The map's data modules data_Npc.elf,
-     * data_Mobj.elf, ..., its messages (m_MapData's slots) and the battle setups of its course, with the test
-     * map's own data (`map` is not read).
-     */
+    /** Loads the map's data modules, data_Npc.elf, data_Mobj.elf and so on. */
     void loadMapData(const char* map);
+    /** Loads the map's messages (m_MapData's slots). */
     void loadMapMessage();
+    /** Loads the battle setups of the course `course`, and the test map's own data. `map` is not read. */
     void loadBattleSetup(const char* map, const char* course);
     /** Changes the field's state. */
     void changeState(StateId id);
     /** The letterbox and house fades of the frame. */
     void updateFade();
-    /**
-     * Leaves the map: its scripts, effects, cases and the field's procs; drops the map's model modules, and
-     * with `all` the area's too; drops the map's data modules.
-     */
+    /** Ends the map: its scripts, effects, cases and the field's procs. */
     void releaseMap();
+    /** Drops the map's model modules, and with `all` the area's too. */
     void releaseMapModels(bool all);
+    /** Drops the map's data modules. */
     void releaseMapData();
-    /**
-     * Loads the field's scripts (fld_map_default, party_util, npc_default, the partners', the map's and its
-     * NPCs') and the models of the field's characters.
-     */
+    /** Loads the scripts: fld_map_default, party_util, npc_default, the partners', the map's and those of its NPCs. */
     void loadScripts();
+    /** Loads the models of the map's characters and objects. */
     void loadModels();
 
     // Set by setup, cleared by finalize.

@@ -1,6 +1,6 @@
 // The battle unit data file enemy/chorobon_gundan (the Fuzzy Horde): fixed data for the battle data module, and the
-// horde's thousand Fuzzies, drawn as the large crowd's poses (fld::nannpc::SetupWithCount, started by the native
-// chorogun_entry). The names follow the GameCube game's unit_chorobon_gundan.c.
+// horde's thousand Fuzzies, drawn as the large crowd's poses (fld::nannpc::SetupWithCount, started by the script
+// function chorogun_entry). The names follow the GameCube game's unit_chorobon_gundan.c.
 
 #include <cmath>
 #include <random>
@@ -356,7 +356,7 @@ void ChorogunExtMain() {
     }
 }
 
-/** The same as GetChorogunUnit, for ChorogunDiveTarget, which does not use the result. */
+/** The unit of the Fuzzy Horde, or null (GetChorogunUnit once more, for ChorogunDiveTarget, which ignores the result). */
 static inline BTLUNIT* GetChorogunUnitDive() {
     u32 i = 0;
     for (;;) {
@@ -375,7 +375,7 @@ static inline BTLUNIT* GetChorogunUnitDive() {
             }
         }
         i++;
-        // FAKE: as above.
+        // FAKE: hides the next index too, so that the loop's end is tested here.
         u32 next = __builtin_annotation(i, "fake");
         if (next != UNIT_MAX) {
             continue;

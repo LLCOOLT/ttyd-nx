@@ -265,7 +265,7 @@ ShadowReceiver::ShadowReceiver(Manager& manager)
             face->SetStencilRef(1);
         }
     }, &m_Finalizer);
-    util::InitializeBlendState(&m_MaskBlend, 5, 1, 0xf, false, &m_Finalizer);
+    util::InitializeBlendState(&m_MaskBlend, util::BLEND_MODE_SET_BITS, 1, 0xf, false, &m_Finalizer);
     m_HasLocalLights = true;
     m_SunShadowDarkness = 40;
     m_PointLightShadowDarkness = 100;
@@ -465,7 +465,7 @@ inline s32 LocalLightOptions(const ShadowReceiver& receiver, s32 index, bool loc
         if (receiver.m_UsesSpotLight[1]) {
             index |= 0x20;
         }
-        if (omniMode == 2) {
+        if (omniMode == Renderer::LOCAL_SHADOW_MODE_VSM) {
             index |= 0x40;
         }
     }
@@ -537,7 +537,7 @@ void ShadowReceiver::drawEx(CommandBuffer& buffer, s32 taskIndex, bool afterRefl
             localShadows = true;
         }
     }
-    s32 omniMode = renderer->m_StartupMode;
+    s32 omniMode = renderer->m_LocalShadowMode;
     bool hasDepthShadow = renderer->m_HasDepthShadow;
     bool receivesSunDynamic = m_ReceivesSunDynamicOnBase;
     bool sunDynamic = false;
@@ -692,7 +692,7 @@ void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunD
         if (m_UsesSpotLight[1]) {
             index |= 0x20;
         }
-        if (omniMode == 2) {
+        if (omniMode == Renderer::LOCAL_SHADOW_MODE_VSM) {
             index |= 0x40;
         }
     }
@@ -712,12 +712,12 @@ void ShadowReceiver::loadShader(CommandBuffer& buffer, bool sunStatic, bool sunD
     program->Load(&buffer.current());
 }
 
-/** Event 10 marks the next draw as the one after the reflection. */
+/** EVENT_AFTER_REFLECTION_SHADOW marks the next draw as the one after the reflection. */
 bool ShadowReceiver::onEvent(s32 event, const void* arg) {
-    if (event == 10) {
+    if (event == Renderer::EVENT_AFTER_REFLECTION_SHADOW) {
         m_IsAfterReflection = true;
     }
-    return event == 10;
+    return event == Renderer::EVENT_AFTER_REFLECTION_SHADOW;
 }
 
 /** Exchanges the "receiveShadow" parameters with `archive`. Three of them are the renderer's. */

@@ -16,6 +16,10 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// The steps of the command (src/wld/btl/ac/gauge_timing.cpp) that keep the display up for a while and close it.
+static const s32 GAUGE_TIMING_STEP_STOP = 1004;
+static const s32 GAUGE_TIMING_STEP_CLOSE_WAIT = 1005;
+
 UIGaugeTiming::~UIGaugeTiming() {}
 
 /** Loads the gauges, the star, the stick and the check mark. */
@@ -63,13 +67,13 @@ void UIGaugeTiming::update() {
     }
     if (m_State == GAUGE_TIMING_STATE_SHOWN) {
         switch (g_BattleWork->m_AC->m_Timer) {
-        case 99:
+        case AC_STEP_READY:
             m_PressDelay = 15.0f;
             // fall through
-        case 100:
-        case 1000:
-        case 1001:
-        case 1003:
+        case AC_STEP_START:
+        case AC_STEP_WAIT:
+        case AC_STEP_HOLD:
+        case AC_STEP_JUDGED:
             if (m_PressDelay > 0.0f) {
                 m_PressDelay = std::max(m_PressDelay - pouch::g_PouchData->fieldTimeStep, 0.0f);
                 if (g_BtlPads[0].m_Hold[0] & BTLPAD_STICK_LEFT) {
@@ -137,14 +141,14 @@ void UIGaugeTiming::draw() {
                 }
             }
             switch (ac->m_Timer) {
-            case 99:
-            case 100:
+            case AC_STEP_READY:
+            case AC_STEP_START:
                 if (ac->m_Params[0] == 2) {
                     m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
                 }
                 break;
-            case 1000:
-            case 1001: {
+            case AC_STEP_WAIT:
+            case AC_STEP_HOLD: {
                 bool stick = ac->m_Params[0] == 2;
                 if (ac->m_StickReleased == 0) {
                     if (!ac->m_StickHeld) {
@@ -154,13 +158,13 @@ void UIGaugeTiming::draw() {
                             } else {
                                 m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
                             }
-                            if (ac->m_Timer == 1001) {
+                            if (ac->m_Timer == AC_STEP_HOLD) {
                                 m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
                             }
                         }
                     } else if (stick) {
                         m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
-                        if (ac->m_Timer == 1001) {
+                        if (ac->m_Timer == AC_STEP_HOLD) {
                             m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
                         }
                     }
@@ -173,9 +177,9 @@ void UIGaugeTiming::draw() {
                 }
                 break;
             }
-            case 1003:
-            case 1004:
-            case 1005:
+            case AC_STEP_JUDGED:
+            case GAUGE_TIMING_STEP_STOP:
+            case GAUGE_TIMING_STEP_CLOSE_WAIT:
                 if (ac->m_Params[0] == 2) {
                     if (ac->m_StickHeld) {
                         m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
@@ -185,12 +189,12 @@ void UIGaugeTiming::draw() {
                 }
                 break;
             }
-            if (ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
                 m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
                 m_Check->m_FollowOffset = math::Vec3(0.0f, 100.0f, 0.0f);
                 m_Check->show();
-            } else if (ac->m_Result == AC_RESULT_MISS) {
+            } else if (ac->m_Result == ac::ACSTATUS_FAILED) {
                 m_Check->isShow();
                 m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
             }
@@ -261,7 +265,8 @@ void UIGaugeTiming::hide() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIGaugeTiming::setup() {
-    if (m_Base->isReady() && m_Gauge->isReady() && m_Gauge2->isReady() && m_Star->isReady() && m_Stick->isReady() && m_Check->isReady()) {
+    if (m_Base->isReady() && m_Gauge->isReady() && m_Gauge2->isReady() && m_Star->isReady() &&
+        m_Stick->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");
         m_Base->hide();
         m_Gauge->createLocator("Lct_Redstar");

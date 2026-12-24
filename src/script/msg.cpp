@@ -50,7 +50,7 @@ template msg::Handle<msg::Message>& msg::Handle<msg::Message>::operator=(const m
 
 namespace msg {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 TogeDir_Up = 0;
 const s32 TogeDir_Down = 1;
 const s32 TogeDir_Left = 2;
@@ -74,7 +74,7 @@ const s32 TogeFix_UpMiddleRight = 13;
 namespace msg {
 namespace x {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 LEFT = -350;
 const s32 CENTER = 0;
 const s32 RIGHT = 350;
@@ -85,7 +85,7 @@ const s32 RIGHT = 350;
 namespace msg {
 namespace y {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 UP = 350;
 const s32 CENTER = 0;
 const s32 DOWN = -300;
@@ -1334,7 +1334,7 @@ void OpenNotification(const as::string& baseMsg, const as::string& itemMsg, cons
             explain->updateTexts();
             explain->m_InRequested = true;
             explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-            explain->m_Ending = false;
+            explain->m_HeldByMenu = false;
             explain->m_Shown = true;
         }
         // FAKE: no code at the end of the explanation's block; it decides where the item and `quick` are

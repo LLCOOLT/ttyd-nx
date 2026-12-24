@@ -20,6 +20,7 @@ std::shared_ptr<MeshData> MeshData::CreateEmpty() {
 
 namespace hit {
 
+/** Has nothing to free. */
 CheckNwMesh::~CheckNwMesh() {}
 
 }  // namespace hit

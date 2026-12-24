@@ -46,7 +46,7 @@ const f32 FAR_DISTANCE = 10000.0f;
 const f32 START_DISTANCE = 9999.0f;
 const f32 ZONE_DISTANCE = 999.0f;
 
-/** The voices of an element that still exist. */
+/** Calls `func` for every voice of an element that still exists. */
 template <typename F>
 inline void ForEachVoice(EnvBGM::Element*& element, F func) {
     for (s32 i = 0; i < EnvBGM::VOICE_COUNT; i++) {
@@ -60,7 +60,7 @@ inline void ForEachVoice(EnvBGM::Element*& element, F func) {
 inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::EnvBGMElementData& elementData) {
     for (s32 j = 0; j < 32; j++) {
         const data::EnvPosData& posData = elementData.m_Pos[j];
-        if (posData.m_Type == 0) {
+        if (posData.m_Type == Env::POS_NONE) {
             continue;
         }
         EnvBGM::Pos* pos = envBGM->m_PosAlloc.Create(posData.m_Type,
@@ -71,7 +71,7 @@ inline void AddPositions(EnvBGM* envBGM, EnvBGM::Element* element, const data::E
 }
 
 /** A new element for `elementData`. */
-// FAKE: always_inline: the game has copies in Play and Change.
+// FAKE: always_inline: the original has copies in Play and Change.
 __attribute__((always_inline)) inline EnvBGM::Element* NewElement(EnvBGM* envBGM, const data::EnvBGMElementData& elementData) {
     EnvBGM::Element* element = envBGM->m_ElementAlloc.Alloc();
     element->m_Type = elementData.m_Type;
@@ -88,12 +88,14 @@ __attribute__((always_inline)) inline EnvBGM::Element* NewElement(EnvBGM* envBGM
 
 }  // namespace
 
+/** Makes room for the groups, the elements and their places. */
 EnvBGM::EnvBGM() : m_Current(nullptr), m_Last(nullptr) {
     m_PosAlloc.Setup(256);
     m_ElementAlloc.Initialize(64);
     m_GroupAlloc.Initialize(4);
 }
 
+/** Stops every group and frees its elements. */
 EnvBGM::~EnvBGM() {
     for (Group* group : m_Groups) {
         StopGroup(group, 0.0f, false);
@@ -301,7 +303,7 @@ void EnvBGM::UpdateGroup(Group* group) {
     fnd::Vec3 listenerPos = listener.Get<Listener>()->GetPos();
     fnd::Vec3 pos = GetListenerPos();
 
-    // The marks first. A mark of mode 1 the listener enters also gives every voice of the group
+    // The marks first. A mark of the mode MIX_LAYERS the listener enters also gives every voice of the group
     // its volume (m_Value) and fade (m_InnerRadius) below; -1 leaves the voices alone.
     f32 voiceVolume = -1.0f;
     f32 voiceFade = -1.0f;
@@ -596,7 +598,7 @@ void EnvBGM::UpdateGroup(Group* group) {
     }
 }
 
-/** Adds the group `name`, removes it, removes them all. */
+/** Adds an empty group called `name`, unless there is one. */
 void EnvBGM::AddGroup(const char* name) {
     if (FindGroup(name) != nullptr) {
         return;
@@ -637,6 +639,7 @@ void EnvBGM::StopGroup(Group* group, f32 fade, bool keep) {
     }
 }
 
+/** Stops and removes every group, and forgets the last music. */
 void EnvBGM::RemoveAllGroups() {
     while (m_Groups.size() != 0) {
         RemoveGroup(m_Groups.back()->m_Name);
@@ -644,7 +647,7 @@ void EnvBGM::RemoveAllGroups() {
     m_Last = nullptr;
 }
 
-/** Plays the environment music of `data`; Change switches to it from the playing one. */
+/** Plays the environment music `data`. */
 void EnvBGM::Play(const data::EnvBGMData* data) {
     if (m_Groups.size() == 0) {
         return;
@@ -781,6 +784,7 @@ void EnvBGM::AddElement(const char* name, Element* element, const Handle& slot) 
     m_Groups.back()->m_Elements.emplace_back(element);
 }
 
+/** Stops the environment music at once and plays `data` instead. */
 void EnvBGM::Change(const data::EnvBGMData* data) {
     for (Group* group : m_Groups) {
         StopGroup(group, 0.0f, false);
@@ -914,7 +918,7 @@ void EnvBGM::ClearGroup(Group* group) {
     group->m_Elements.shrink_to_fit();
 }
 
-/** Kills every voice, those of a group. */
+/** Ends the environment music of every group at once. */
 void EnvBGM::Kill() {
     for (Group* group : m_Groups) {
         KillGroup(group);
@@ -936,7 +940,7 @@ void EnvBGM::KillGroup(Group* group) {
     ClearGroup(group);
 }
 
-/** Silences every playing group to `rate`, one group. */
+/** Turns the environment music of every group down to `rate` of its volume. */
 void EnvBGM::Silent(f32 rate, f32 fade) {
     for (Group* group : m_Groups) {
         SilentGroup(group, rate, fade);
@@ -950,7 +954,7 @@ void EnvBGM::SilentGroup(Group* group, f32 rate, f32 fade) {
     }
 }
 
-/** The mute volume of a group's voices. */
+/** Sets the volume stage that muting uses for the voices of a group. */
 void EnvBGM::SetMuteVolumeGroup(Group* group, f32 vol, f32 fade) {
     for (Element*& element : group->m_Elements) {
         ForEachVoice(element, [vol, fade](Voice* voice) { voice->ApplyMuteVolume(vol, fade); });
@@ -1051,6 +1055,7 @@ f32 EnvBGM::GetActiveVolume() {
     return volume;
 }
 
+/** Stops the element called `name` until PlayElement. */
 void EnvBGM::StopElement(const char* name, f32 fade) {
     for (Group* group : m_Groups) {
         for (Element*& element : group->m_Elements) {
@@ -1064,7 +1069,7 @@ void EnvBGM::StopElement(const char* name, f32 fade) {
     }
 }
 
-/** The element `name` of the playing music. */
+/** Starts the element called `name` again after StopElement. */
 void EnvBGM::PlayElement(const char* name, f32 fade) {
     fnd::Vec3 pos = GetListenerPos();
     for (Group* group : m_Groups) {
@@ -1117,6 +1122,7 @@ void EnvBGM::PlayElement(const char* name, f32 fade) {
     }
 }
 
+/** Sets the volume of the voices of the element `name`. */
 void EnvBGM::SetVolumeElement(const char* name, f32 vol, f32 fade) {
     for (Group* group : m_Groups) {
         for (Element*& element : group->m_Elements) {
@@ -1129,6 +1135,7 @@ void EnvBGM::SetVolumeElement(const char* name, f32 vol, f32 fade) {
     }
 }
 
+/** Sets the low-pass filter of the voices of the element `name`. */
 void EnvBGM::SetLPFElement(const char* name, f32 lpf, f32 fade) {
     // The fade is not used: the filter moves at once.
     for (Group* group : m_Groups) {
@@ -1144,8 +1151,8 @@ void EnvBGM::SetLPFElement(const char* name, f32 lpf, f32 fade) {
 }
 
 /**
- * The level of an ELEMENT_MIX element at `pos`: 1 within the inner radius, falling to 0 at the
- * edge of its nearest circle.
+ * How much of its volume a blended mark (ELEMENT_MARK_2) gives the listener, `pos` being the mark's nearest point: 1
+ * within the inner radius of its nearest circle, falling to 0 at the circle's edge.
  */
 f32 EnvBGM::CalcMixRate(Element* element, const fnd::Vec3& pos, const fnd::Vec3& listener) {
     f32 rate = 0.0f;
@@ -1237,7 +1244,7 @@ bool EnvBGM::IsInside(Element* element, const fnd::Vec3& pos) {
     return inside;
 }
 
-/** The place on the line of a track that is nearest to the listener. */
+/** The point of the line `pos` that is nearest to the listener. */
 void EnvBGM::CalcLinePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& out) {
     f32 x1 = pos->m_Pos1.x;
     f32 y1 = pos->m_Pos1.y;
@@ -1279,7 +1286,7 @@ void EnvBGM::CalcLinePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& o
     }
 }
 
-/** The place in the circle of a track that is nearest to the listener. */
+/** The point of the circle `pos` that is nearest to the listener. */
 void EnvBGM::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3& out) {
     f32 x = pos->m_Pos1.x;
     f32 y1 = pos->m_Pos1.y;
@@ -1313,7 +1320,7 @@ void EnvBGM::CalcCirclePos(const Pos* pos, const fnd::Vec3& listener, fnd::Vec3&
 
 namespace envbgm {
 
-/** The library's Env: created, destroyed. */
+/** Makes the library's player of environment music. */
 EnvBGM* Create() {
     EnvBGM* envBGM = new EnvBGM();
     s_Instance = envBGM;
@@ -1326,11 +1333,12 @@ void Destroy() {
     s_Instance = nullptr;
 }
 
+/** The player of environment music. */
 EnvBGM* GetInstance() {
     return s_Instance;
 }
 
-/** Environment music (snd::EnvBGM). */
+/** Plays the environment music `flag_name`. */
 void Play(const char* flag_name) {
     EnvBGM* envBGM = s_Instance;
     if (const data::EnvBGMData* data = data::GetEnvBGMData(flag_name)) {
@@ -1338,6 +1346,7 @@ void Play(const char* flag_name) {
     }
 }
 
+/** Switches to the environment music `flag_name` at once. */
 void Change(const char* flag_name) {
     EnvBGM* envBGM = s_Instance;
     if (const data::EnvBGMData* data = data::GetEnvBGMData(flag_name)) {
@@ -1345,6 +1354,7 @@ void Change(const char* flag_name) {
     }
 }
 
+/** Stops the environment music over `fade` milliseconds. */
 void Stop(f32 fade) {
     s_Instance->Stop(fade, false);
 }
@@ -1362,7 +1372,7 @@ void Silent(f32 rate, f32 fade) {
     s_Instance->Silent(rate, fade);
 }
 
-/** The mute volume of every voice. */
+/** Sets the volume stage that muting uses, for every voice. */
 void SetMuteVolume(f32 vol, f32 fade) {
     EnvBGM* envBGM = s_Instance;
     for (EnvBGM::Group* group : envBGM->m_Groups) {
@@ -1390,10 +1400,12 @@ void ResumeMute(f32 fade) {
     s_Instance->ResumeMute(fade);
 }
 
+/** Sets the volume of the environment music. */
 void SetVolume(f32 vol, f32 fade) {
     s_Instance->SetVolume(vol, fade);
 }
 
+/** Sets the volume of voice `ch` of every element. */
 void SetVolume(s32 ch, f32 vol, f32 fade) {
     if (static_cast<u32>(ch) >= EnvBGM::VOICE_COUNT) {
         return;
@@ -1439,7 +1451,8 @@ void ResetBGM(f32 fade) {
 
 }  // namespace envbgm
 
-// FAKE: noinline: the game calls it.
+/** Makes room for the groups, the elements and their places. */
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) Wind::Wind() : m_Current(nullptr), m_Last(nullptr), m_SpeedScale(1.0f), m_Paused(false) {
     m_PosAlloc.Setup(128);
     m_ElementAlloc.Initialize(64);

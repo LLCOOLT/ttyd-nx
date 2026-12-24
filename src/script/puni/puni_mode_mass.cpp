@@ -60,7 +60,7 @@ void puniModeMass(Puni* puni) {
         return;
     }
 
-    // The wind is checked for one Puni in 16 each frame (every Puni at once in the area 18).
+    // The wind is checked for one Puni in 16 each frame (every Puni at once in mri_17, whose area code is 18).
     u32 frame = static_cast<u32>(g_PuniRetraceCount) & 0xf;
     u32 slot = puni->m_Number & 0xf;
     if (system->m_AreaCode == 18) {
@@ -81,8 +81,9 @@ void puniModeMass(Puni* puni) {
 
     PuniTarget& mass = system->m_Targets[target];
     f32 distance = puni->m_MassTargetDistance;
+    // In mri_17 and mri_12 (an area code is the number of the map plus one) they come closer.
     if ((system->m_AreaCode == 18 || system->m_AreaCode == 13) ? distance > 0.2f : distance > PUNI_MASS_DIST) {
-        if (distance < PUNI_MASS_DIST_REV && static_cast<u32>(system->Random()) % 3 == 0 /* unsigned remainder, as main */) {
+        if (distance < PUNI_MASS_DIST_REV && static_cast<u32>(system->Random()) % 3 == 0) {
             // Now and then a Puni near the target backs off.
             math::Vec3 offset;
             offset = puni->m_Pos - mass.m_Pos;
@@ -116,7 +117,7 @@ void puniModeMass(Puni* puni) {
     case 0:  // starts
         puni->m_Dir = puni->m_Velocity.get_x() < 0.0f ? 270.0f : 90.0f;
         puni->m_SubMode = 1;
-        puni->m_SubMode = system->m_AreaCode == 13 ? 10 : 1;
+        puni->m_SubMode = system->m_AreaCode == 13 ? 10 : 1;  // 13 is mri_12
         if (system->m_AreaCode == 18) {
             puni->m_SubMode = 10;
         }

@@ -58,7 +58,7 @@ static void AddNames(snd::bgm::NameList& names, CScriptArray& list) {
     }
 }
 
-/** The same for several tracks that play together. */
+/** Loads several tracks that play together, which Start then starts. */
 static void Prepare(CScriptArray& list, f32 fade, f32 dly, f32 vol, s32 skip_time) {
     snd::bgm::NameList names;
     AddNames(names, list);
@@ -253,7 +253,7 @@ static void SetPan(f32 pan, f32 fade) {
     as::Context::current()->done();
 }
 
-/** The same for track `ch`. */
+/** Sets how far left or right track `ch` of the music is heard. */
 static void SetPan(s32 ch, f32 pan, f32 fade) {
     snd::bgm::SetPan(ch, pan, fade);
     as::Context::current()->done();
@@ -265,7 +265,7 @@ static void SetSurroundPan(f32 pan, f32 fade) {
     as::Context::current()->done();
 }
 
-/** The same for track `ch`. */
+/** Sets how far to the front or back track `ch` of the music is heard. */
 static void SetSurroundPan(s32 ch, f32 pan, f32 fade) {
     snd::bgm::SetSurroundPan(ch, pan, fade);
     as::Context::current()->done();
@@ -301,7 +301,7 @@ static void SetLPF(f32 lpf, f32 fade) {
     as::Context::current()->done();
 }
 
-/** The same for track `ch`. */
+/** Sets the low-pass filter of track `ch` of the music. */
 static void SetLPF(s32 ch, f32 lpf, f32 fade) {
     snd::bgm::SetLPF(ch, lpf, fade);
     as::Context::current()->done();
@@ -506,11 +506,11 @@ static void StopBattle(f32 fade) {
 /** Pauses the battle music. */
 static void PauseBattle(f32 fade) {
     snd::Battle* battle = snd::g_Battle;
-    if (battle->m_Voice.isValid()) {
-        battle->m_Voice.Get<snd::Voice>()->Pause(fade, false);
+    if (battle->m_CommandVoice.isValid()) {
+        battle->m_CommandVoice.Get<snd::Voice>()->Pause(fade, false);
     }
-    if (battle->m_SubVoice.isValid()) {
-        battle->m_SubVoice.Get<snd::Voice>()->Pause(fade, false);
+    if (battle->m_MainVoice.isValid()) {
+        battle->m_MainVoice.Get<snd::Voice>()->Pause(fade, false);
     }
     as::Context::current()->done();
 }
@@ -518,11 +518,11 @@ static void PauseBattle(f32 fade) {
 /** Goes on with the paused battle music. */
 static void ResumePauseBattle(f32 fade) {
     snd::Battle* battle = snd::g_Battle;
-    if (battle->m_Voice.isValid()) {
-        battle->m_Voice.Get<snd::Voice>()->ResumePause(fade);
+    if (battle->m_CommandVoice.isValid()) {
+        battle->m_CommandVoice.Get<snd::Voice>()->ResumePause(fade);
     }
-    if (battle->m_SubVoice.isValid()) {
-        battle->m_SubVoice.Get<snd::Voice>()->ResumePause(fade);
+    if (battle->m_MainVoice.isValid()) {
+        battle->m_MainVoice.Get<snd::Voice>()->ResumePause(fade);
     }
     as::Context::current()->done();
 }

@@ -17,6 +17,7 @@
 namespace gfx {
 
 namespace {
+/** Takes a function object and does nothing with it. */
 template <class F>
 inline void StandIn(F) {}
 }  // namespace
@@ -53,7 +54,7 @@ void CombineAlbedoComponent::calc() {
     if (found != model->m_Components.end() && found->second != nullptr) {
         TessellationComponent* tess = static_cast<TessellationComponent*>(found->second);
         if (tess->m_Enabled &&
-            (!tess->m_Model->isBatched() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+            (!tess->m_Model->isPeraChara() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
             nn::util::VectorSetX(&core->m_ViewSize, nn::util::VectorGetX(core->m_ViewSize) * 1.5f);
         }
     }
@@ -204,17 +205,18 @@ void CombineAlbedoCore::setup(::util::PtrHolder<models::DefaultObj> model, const
     info.SetHeight(height);
     info.SetDepth(1);
     info.SetArrayLength(1);
-    info.SetImageStorageDimension(2);
+    info.SetImageStorageDimension(nn::gfx::ImageStorageDimension_2d);
     info.SetMipCount(mipCount);
     info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
-    info.SetGpuAccessFlags(0xa0);
+    info.SetGpuAccessFlags(nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer);
     size = nn::gfx::Texture::CalculateMipDataSize(device, info);
     nn::gfx::Texture::CalculateMipDataAlignment(device, info);
     }
     {
     GpuMemory::InitArg memoryArg;
     memoryArg.m_Name = arg.m_Name;
-    memoryArg.m_PoolProperty = 0xa1;
+    memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached |
+                               nn::gfx::MemoryPoolProperty_Compressible;
     memoryArg.m_Size = size;
     Manager* manager = g_Manager;
     memory = new GpuMemory(manager, memoryArg);
@@ -288,7 +290,7 @@ void CombineAlbedoComponent::bindConstants(CommandBuffer& buffer, models::Defaul
     if (found != model->m_Components.end() && found->second != nullptr) {
         TessellationComponent* tess = static_cast<TessellationComponent*>(found->second);
         if (tess->m_Enabled &&
-            (!tess->m_Model->isBatched() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+            (!tess->m_Model->isPeraChara() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
             nn::gfx::GpuAddress domainAddress;
             camera->m_Uniform.getGpuAddress(&domainAddress);
             buffer.current().SetConstantBuffer(2, nn::gfx::ShaderStage_Domain, domainAddress, 0x1f0);

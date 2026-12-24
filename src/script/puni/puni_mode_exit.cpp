@@ -14,8 +14,8 @@ namespace mri {
 namespace {
 
 /**
- * `v` with w cleared (float lane, so the normalize multiplies v by the root), scaled to length 1 (y counts)
- * and then flattened: y and w cleared.
+ * The direction of `v` on the ground: `v` scaled to length 1, its height included, and then its height taken
+ * away.
  */
 inline math::Vec3 FlatDirection(const math::Vec3& v) {
     f32 lengthSquared;
@@ -27,12 +27,12 @@ inline math::Vec3 FlatDirection(const math::Vec3& v) {
     return math::Vec3(flat);
 }
 
-/** `v` times `f`, w cleared. */
+/** `v` times `f`, with the unused fourth component cleared. */
 inline math::Vec3 Scale(const math::Vec3& v, f32 f) {
     return math::Vec3(nn::util::neon::VectorZeroW(vmulq_n_f32(v._v, f)));
 }
 
-/** As Scale, with w cleared through the float lane (the step comes first in the add). */
+/** `v` times `f`, with the fourth component cleared in another way than Scale does, as the game has both. */
 inline math::Vec3 ScaleF(const math::Vec3& v, f32 f) {
     return math::Vec3(vsetq_lane_f32(0.0f, vmulq_n_f32(v._v, f), 3));
 }

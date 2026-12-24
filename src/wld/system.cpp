@@ -35,7 +35,7 @@
 #include "wld/manager.h"
 
 
-// The allocator the map scripts' natives take their work from and the second node heap after it. The
+// The allocator the script functions of the maps take their work from and the second node heap after it. The
 // static initialiser constructs both.
 nn::mem::StandardAllocator g_ScriptAllocator;
 
@@ -71,7 +71,7 @@ void StopCountDownSe() {
 namespace {
 
 /** The beat for the seconds left: faster below 60, 30 and 10 seconds; `half` is the half-second beat. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 __attribute__((always_inline)) inline void PlayCountDownSe(s32 sec, bool half, f32 volume) {
     if (sec >= 60) {
         if (!half) {
@@ -106,10 +106,7 @@ inline bool IsTimerVisible(bool shown, bool fading, bool active) {
     return shown && !fading && active;
 }
 
-/**
- * Always 1: `value` rotated left by 16 and by 48 bits is itself again. A division by it stays in the IR
- * up to there.
- */
+/** Always 1, but worked out in a way the compiler does not see through: a division by it stays in the code. */
 inline s32 GetHiddenOne(s64 value) {
     u64 bits = static_cast<u64>(value);
     u64 turned = (bits << 16) | (bits >> 48);
@@ -119,9 +116,18 @@ inline s32 GetHiddenOne(s64 value) {
 
 }  // namespace
 
+// pouch::CountDown::state.
+const s32 COUNTDOWN_STATE_IN = 0;   // slides in
+const s32 COUNTDOWN_STATE_RUN = 1;
+const s32 COUNTDOWN_STATE_OUT = 2;  // asked to end: slides out
+const s32 COUNTDOWN_STATE_DONE = 3;
+
+// pouch::CountDown::flags: the clock is not shown and does not count (sub::COUNTDOWN_FLAG_DispOff).
+const s32 COUNTDOWN_DISP_OFF = 4;
+
 /**
- * Steps the count-down of the sub natives: its slide in and out, its clock and display, and in the mri
- * area the count's sounds.
+ * Steps the count-down that the script functions of namespace sub start: its slide in and out, its clock and
+ * display, and in the Great Tree (the maps "mri") the count's sounds.
  */
 void CountDownMain() {
     pouch::CountDown& work = pouch::g_PouchData->countDown;
@@ -129,26 +135,26 @@ void CountDownMain() {
         return;
     }
     switch (work.state) {
-    case 0:
-        // Sliding in: after 30 frames it runs.
+    case COUNTDOWN_STATE_IN:
+        // After 30 frames it runs.
         work.result += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
         if (work.result >= 30) {
-            work.state = 1;
+            work.state = COUNTDOWN_STATE_RUN;
             work.result = 0;
         }
         break;
-    case 1:
-        // Running: once it has ended, its ticking sound stops.
+    case COUNTDOWN_STATE_RUN:
+        // Once it has ended, its ticking sound stops.
         if ((work.flags & pouch::COUNTDOWN_ENDED) != 0) {
             snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
             g_CountDownSe = snd::Handle();
         }
         break;
-    case 2:
-        // Asked to end: slides out over 30 frames, then stops.
+    case COUNTDOWN_STATE_OUT:
+        // After 30 frames it stops.
         work.result += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
         if (work.result >= 30) {
-            work.state = 3;
+            work.state = COUNTDOWN_STATE_DONE;
             work.result = 0;
             work.flags &= ~pouch::COUNTDOWN_RUNNING;
             snd::se::Stop(g_CountDownSe, snd::Fade(0.0f));
@@ -158,7 +164,7 @@ void CountDownMain() {
     // The clock: counts the field time since the last frame unless stopped or paused.
     u16 flags = work.flags;
     bool active = true;
-    if ((flags & (pouch::COUNTDOWN_STOPPED | 4)) == 0) {
+    if ((flags & (pouch::COUNTDOWN_STOPPED | COUNTDOWN_DISP_OFF)) == 0) {
         s64 step = pouch::g_PouchData->fieldTime - work.startTime;
         active = step != 0;
         if ((sys::GetActiveSystemFlags() & (sys::SYSTEM_FLAG_ITEMGET | sys::SYSTEM_FLAG_MENU)) != 0) {
@@ -182,9 +188,9 @@ void CountDownMain() {
     s32 sec = remain / 1000;
     s32 msec = remain % 1000;
     if (ui::g_Manager != nullptr && ui::g_Manager->m_Timer != nullptr) {
-        ui::g_Manager->m_Timer->setTime(sec, msec / 10, visible && (cd.flags & 4) == 0);
+        ui::g_Manager->m_Timer->setTime(sec, msec / 10, visible && (cd.flags & COUNTDOWN_DISP_OFF) == 0);
     }
-    if ((cd.flags & 5) != pouch::COUNTDOWN_RUNNING) {
+    if ((cd.flags & (pouch::COUNTDOWN_RUNNING | COUNTDOWN_DISP_OFF)) != pouch::COUNTDOWN_RUNNING) {
         return;
     }
     static_cast<void>(math::Mtx43::Identity());
@@ -200,8 +206,8 @@ void CountDownMain() {
     if (std::strcmp(pouch::g_PouchData->courseName.c_str(), "mri") != 0) {
         return;
     }
-    // FAKE: `one` is always 1. Dividing by it freezes the hundredths (DivRemPairs), so they are sign-extended
-    // before the remainder by 10, and its rotation keeps the remainder by 100 as `asr #16; lsr #3`.
+    // FAKE: `one` is always 1. The division by it, and the remainder added below, which is always 0, keep the
+    // compiler from joining the remainders by 100 and by 10.
     s32 one = GetHiddenOne(remain);
     s32 hundredths = msec % 100;
     s32 rest = sec % 100;
@@ -238,7 +244,7 @@ void CountDownMain() {
 
 }  // namespace wld
 
-/** The value between `start` and `end` at `time` of `duration`, along the curve `type`. */
+/** The value between `start` and `end` at `time` of `duration`, along the curve `type` (math::MOVE_TYPE_*). */
 f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) {
     if (duration == 0 || (!loop && time >= duration)) {
         return end;
@@ -246,44 +252,44 @@ f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) 
     f32 t = static_cast<f32>(time);
     f32 total = static_cast<f32>(duration);
     switch (type) {
-    case 0:
+    case math::MOVE_TYPE_LINEAR:
         return start + (end - start) * t / total;
-    case 1:
+    case math::MOVE_TYPE_ACCEL:
         return start + (t * t) * (end - start) / (total * total);
-    case 2:
+    case math::MOVE_TYPE_DOUBLE_ACCEL:
         return start + (end - start) * (t * t * t) / (total * total * total);
-    case 3:
+    case math::MOVE_TYPE_TRIPLE_ACCEL:
         return start + (end - start) * (t * t * t * t) / (total * total * total * total);
-    case 4: {
+    case math::MOVE_TYPE_DECEL: {
         f32 left = total - t;
         return start + (end - start) - (end - start) * (left * left) / (total * total);
     }
-    case 5: {
+    case math::MOVE_TYPE_DOUBLE_DECEL: {
         f32 left = total - t;
         return start + (end - start) - (end - start) * (left * (left * left)) / (total * total * total);
     }
-    case 6: {
+    case math::MOVE_TYPE_TRIPLE_DECEL: {
         f32 left = total - t;
         return start + (end - start) - (end - start) * (left * (left * (left * left))) / (total * total * total * total);
     }
-    case 7: {
+    case math::MOVE_TYPE_GEMINI: {
         f32 range = end - start;
         f32 wave = nn::util::CosEst(t / total * 3.141592f * 4.0f);
         f32 left = total - t;
         return end - left * (left * (range * wave)) / (total * total);
     }
-    case 8: {
+    case math::MOVE_TYPE_BURURUN: {
         f32 range = end - start;
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 15.0f / 100.0f));
         f32 left = total - t;
         return end - left * (left * (range * wave)) / (total * total);
     }
-    case 9: {
+    case math::MOVE_TYPE_BURURUN_DECEL: {
         f32 range = end - start;
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 15.0f / 100.0f));
         return end - range * wave * t * t / (total * total);
     }
-    case 10: {
+    case math::MOVE_TYPE_BOUND: {
         f32 wave = nn::util::CosEst(t * t / total * 3.141592f * 4.0f / (total * 40.0f / 100.0f));
         f32 left = total - t;
         f32 bounce = left * (left * wave) / (total * total);
@@ -292,23 +298,23 @@ f32 IntplValue(f32 start, f32 end, s32 type, s32 time, s32 duration, bool loop) 
         }
         return end - (end - start) * bounce;
     }
-    case 11: {
+    case math::MOVE_TYPE_SIN: {
         f32 range = end - start;
         f32 c = nn::util::CosEst(t * 3.141592f / total);
         return start + range * (1.0f - c) * 0.5f;
     }
-    case 12: {
+    case math::MOVE_TYPE_DOUBLE_SIN: {
         f32 range = end - start;
         f32 c1 = 1.0f - nn::util::CosEst(t * 3.141592f / total);
         f32 c2 = (1.0f - nn::util::CosEst(c1 * 0.5f * 3.141592f)) * 0.5f;
         return start + range * c2;
     }
-    case 13: {
+    case math::MOVE_TYPE_TRIPLE_SIN: {
         f32 range = end - start;
         f32 s = nn::util::SinEst(t * 1.570796f / total);
         return start + range * s;
     }
-    case 14: {
+    case math::MOVE_TYPE_SIN_ACCEL: {
         f32 range = end - start;
         f32 c = nn::util::CosEst(t * 1.570796f / total);
         return start + range * (1.0f - c);
@@ -449,8 +455,7 @@ static inline u32 ConvertPadButtons(u32 pad) {
 
 /**
  * Sets the bits `dirMask` in `dir` when `key` has a button of `keyMask` (the menu's direction buttons
- * counted as stick directions; name invented). Main has no copy of its own: it is only seen inlined at the
- * link, in ui::hud::winMain.
+ * counted as stick directions). The name is invented.
  */
 void SetKeyDir(u32& dir, u32 key, u32 keyMask, u32 dirMask) {
     if (key & keyMask) {

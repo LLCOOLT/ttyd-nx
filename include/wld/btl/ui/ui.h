@@ -97,8 +97,7 @@ public:
         return &s_Type;
     }
 
-    // Enters `child` and adds it to the children. Not inline here, so that the constructors of new objects come
-    // before the calls.
+    // Enters `child` and adds it to the children.
     void addChild(UIBase* child);
     // Takes `child` out of the list of children.
     void removeChild(UIBase* child);
@@ -150,6 +149,10 @@ static_assert(offsetof(UIBase, m_Manager) == 0x10, "UIBase layout");
 static_assert(offsetof(UIBase, m_Scale) == 0xa0, "UIBase layout");
 static_assert(offsetof(UIBase, m_ParentRotate) == 0x130, "UIBase layout");
 static_assert(offsetof(UIBase, m_Name) == 0x1b0, "UIBase layout");
+
+/** The m_State of the displays that only tell whether setup has run (UIAudience, UIDamage, UIScript ...). */
+const s32 UI_STATE_NONE = 0;
+const s32 UI_STATE_READY = 1;
 
 /**
  * UIBase::m_MoveState: no move, showing (shown on its first frame), shown, hiding (hidden at its end),
@@ -353,8 +356,6 @@ const u32 TEXT_FLAG_BLACK = 1 << 17;
 /** A UI object drawn with a layout (vtable). */
 class UILayer : public UIModel {
 public:
-    // Out of line beside the destructor, so that the vtable stays local to its file (inlined at
-    // link time).
     explicit UILayer(Manager* manager);
     ~UILayer() override;
 
@@ -429,8 +430,7 @@ public:
         }
     }
 
-    // Stops every object following a locator (part of clearFollowAll; inlined into
-    // UISignalTiming::update).
+    // Stops every object following a locator (a part of clearFollowAll).
     void clearFollows() {
         while (!m_Follows.empty()) {
             std::unique_ptr<Follow>& follow = m_Follows.front();
@@ -520,6 +520,7 @@ static_assert(offsetof(UICommandListButton, m_PointSet) == 0xe5b, "UICommandList
 // number of entries).
 typedef CommandCursor UICommandListEntries;
 
+/** The list of commands that opens from an entry of the ring (src/wld/btl/ui/ui_command_list.cpp). */
 class UICommandList : public UIBase {
 public:
     static const UIType* GetStaticType() {
@@ -576,6 +577,7 @@ public:
     union {
         std::string m_SelectIcon;  // 0x66c0
     };
+    // What the command at the cursor costs (COMMAND_COST_TYPE_*) and how much of it.
     s32 m_SelectCostType;      // 0x66d8
     s32 m_SelectCost;          // 0x66dc
     // COMMAND_LIST_STATE_*
@@ -644,13 +646,19 @@ const s32 COMMAND_LIST_SCROLL_DOWN = 10;
 const s32 COMMAND_LIST_SCROLL_UP = 11;
 const s32 COMMAND_LIST_SCROLL_TOP = 12;
 const s32 COMMAND_LIST_SCROLL_BOTTOM = 13;
+/** UICommandList::m_SelectCostType, also the frame of Btn_Sub_Type that shows it. */
+const s32 COMMAND_COST_TYPE_NONE = 0;        // no command chosen
+const s32 COMMAND_COST_TYPE_FP = 1;
+const s32 COMMAND_COST_TYPE_STAR_POWER = 2;
+const s32 COMMAND_COST_TYPE_FREE = 3;
 
-/**
- * The names of the units (RTTI wld::btl::ui::UIEnemyName; src/wld/btl/ui/ui_enemy_name.cpp). The names and
- * cursors UIEnemyName shows at once.
- */
+/** The names and cursors UIEnemyName shows at once. */
 const s32 ENEMY_NAME_MAX = 16;
 
+/**
+ * The names of the targets, the fingers over them and the chosen command (RTTI wld::btl::ui::UIEnemyName;
+ * src/wld/btl/ui/ui_enemy_name.cpp).
+ */
 class UIEnemyName : public UIBase {
 public:
     explicit UIEnemyName(Manager* manager);
@@ -789,7 +797,10 @@ struct StatusIconDisp;
 // Whether the unit shows the icon of `def`; if so, fills in `disp`.
 typedef bool (*StatusIconCheck)(unit::BTLUNIT* unit, const StatusIconDef* def, StatusIconDisp* disp);
 
-/** One entry of the status icon table (ended by type -1). */
+/** StatusIconDef::m_Type of the table's end. */
+const s32 STATUS_ICON_TYPE_END = -1;
+
+/** One entry of the status icon table (ended by STATUS_ICON_TYPE_END). */
 struct StatusIconDef {
     // STATUS_*
     s32 m_Type;
@@ -1134,11 +1145,8 @@ public:
     // Moves the selection between the three stat objects (_lvup_object_select_move).
     void startSelectMove();
 
-    // One of the three stat objects (HP, FP, BP) the level-up screen offers: its block
-    // (Result_LvUp_Unit) and the stage's panel (lvup_panel_*).
-    // As FlyStar above: a defaulted constructor and no pad members, so the constructor sets each
-    // object's members itself (m_SelectObjects{}): the memset of the texts then moves below the next object's
-    // first stores.
+    // One of the three stat objects (HP, FP, BP) the level-up screen offers: its block (Result_LvUp_Unit) and
+    // the stage's panel (lvup_panel_*).
     struct SelectObject {
         SelectObject() = default;
         UILayer* m_Layer = nullptr;  // 0x0
@@ -1188,7 +1196,13 @@ const s32 LEVEL_UP_STATE_SELECT = 2;
 /** Defined in wld/btl/ui/ui_monosiri_view.h. */
 class UIMonosiriView;
 
-/** RTTI wld::btl::ui::UIElementAP (src/wld/btl/ui/ui_element_ap.cpp). */
+/** The stars UIElementAP flies at once. */
+const s32 ELEMENT_AP_STAR_MAX = 100;
+
+/**
+ * The stars that fly from the audience to the star power gauge (RTTI wld::btl::ui::UIElementAP;
+ * src/wld/btl/ui/ui_element_ap.cpp).
+ */
 class UIElementAP : public UIBase {
 public:
     using UIBase::UIBase;
@@ -1233,7 +1247,7 @@ public:
     };
 
 
-    Star m_Stars[100];             // 0x1f0
+    Star m_Stars[ELEMENT_AP_STAR_MAX];  // 0x1f0
     math::Vec3 m_Target;           // 0x46b0
     snd::VoiceHandle m_StarGetSe;  // 0x46c0
     snd::VoiceHandle m_VortexSe;   // 0x46d0
@@ -1295,6 +1309,14 @@ const s32 HELP_AC_STATE_END = 3;
 const s32 ACHELP_STATE_LIST = 4;
 const s32 ACHELP_STATE_LIST_PARTY = 5;
 const s32 ACHELP_STATE_LIST_SPECIAL = 6;
+
+/**
+ * The steps of the running action command (ACWork::m_Timer) that the displays read, after AC_STEP_START. Each command
+ * names its own steps from 1000 on (src/wld/btl/ac); these mean the same in every command whose display reads them.
+ */
+const s32 AC_STEP_WAIT = 1000;    // takes input; a command with a held button or stick waits for it here
+const s32 AC_STEP_HOLD = 1001;    // the button or stick is held
+const s32 AC_STEP_JUDGED = 1003;  // the result of a held gauge is out (UIGaugeTiming, UIPowerGauge)
 
 /** UIAC::m_State: before and after its layouts are loaded. */
 const s32 AC_STATE_NONE = 0;
@@ -1438,7 +1460,7 @@ public:
     Effect m_Effects[AC_EFFECT_MAX];  // 0x1f0
     // 20 less the effects showing when the last one started (not read again here).
     f32 m_Depth = 0.0f;  // 0x268
-    // 1 once setup has run.
+    // UI_STATE_*
     s32 m_State = 0;  // 0x26c
 };
 static_assert(sizeof(UIACEffect) == 0x270, "UIACEffect layout");
@@ -1568,7 +1590,7 @@ public:
     // The count's text and its thickness.
     char16_t m_NumText[0x100] = {};       // 0x228
     char16_t m_NumThickText[0x100] = {};  // 0x428
-    // 1 once setup has run.
+    // UI_STATE_*
     s32 m_State = 0;  // 0x628
 };
 static_assert(sizeof(UIAudience) == 0x630, "UIAudience layout");
@@ -1650,7 +1672,7 @@ public:
         return &s_Type;
     }
 
-    // 1 once setup has run.
+    // UI_STATE_*
     s32 m_State = 0;  // 0x1f0
     u8 pad_1f4[0x1f8 - 0x1f4];
     // One struct in the original: start addresses it as one block.
@@ -1733,9 +1755,14 @@ public:
     void end();
 
     UIEnemyHPGauge m_Gauges[ENEMY_HP_GAUGE_MAX];
-    // 1 once StartEnemyHP has reset the gauges.
+    // ENEMY_HP_STATE_*
     s32 m_State;
 };
+
+/** UIEnemyHP::m_State: off until StartEnemyHP has reset the gauges, shown, taken away. */
+const s32 ENEMY_HP_STATE_NONE = 0;
+const s32 ENEMY_HP_STATE_SHOWN = 1;
+const s32 ENEMY_HP_STATE_END = 2;
 
 /** The numbers UIDamage shows at once. */
 const s32 DAMAGE_NUMBER_MAX = 32;
@@ -1749,8 +1776,6 @@ const s32 DAMAGE_NUMBER_KIND_HEAL_FP = 5;
 /** The numbers that rise from a unit (src/wld/btl/ui/ui_damage.cpp). */
 class UIDamage : public UIBase {
 public:
-    // In ui_damage.cpp: Manager::createUIs has it inlined at the link only, with the loop over the numbers
-    // kept.
     explicit UIDamage(Manager* manager);
     ~UIDamage() override;
 
@@ -1797,7 +1822,7 @@ public:
     Number m_Numbers[DAMAGE_NUMBER_MAX] = {};  // 0x1f0
     // The depth the next number is drawn at (50 to 80).
     f32 m_Depth = 0.0f;  // 0x49f0
-    // 1 once setup has run.
+    // UI_STATE_*
     s32 m_State = 0;  // 0x49f4
 };
 static_assert(sizeof(UIDamage) == 0x4a00, "UIDamage layout");
@@ -1828,11 +1853,16 @@ public:
     }
 
     UILayer* m_Button = nullptr;  // 0x1f0: Action_XY
-    // 0: off, 1: started by AudienceAttackButtonStart, 3: ended.
+    // AUDIENCE_ATTACK_STATE_*
     s32 m_State = 0;
 };
 static_assert(sizeof(UIAudienceAttack) == 0x200, "UIAudienceAttack layout");
 static_assert(offsetof(UIAudienceAttack, m_Button) == 0x1f0, "UIAudienceAttack layout");
+
+/** UIAudienceAttack::m_State: off, started by AudienceAttackButtonStart, ended. */
+const s32 AUDIENCE_ATTACK_STATE_NONE = 0;
+const s32 AUDIENCE_ATTACK_STATE_SHOWN = 1;
+const s32 AUDIENCE_ATTACK_STATE_END = 3;
 
 /** The buttons of the ring. */
 const s32 RING_COMMAND_BUTTON_MAX = 5;
@@ -2003,14 +2033,14 @@ public:
         return &s_Type;
     }
 
-    // 0 until setup has run, then 1.
+    // UI_STATE_*
     s32 m_State = 0;  // 0x1f0
 };
 static_assert(sizeof(UIScript) == 0x200, "UIScript layout");
 static_assert(offsetof(UIScript, m_State) == 0x1f0, "UIScript layout");
 
-// FAKE: src/wld/btl/ui/types.cpp refers to the GetStaticType functions, so that the type nodes are reached as from
-// another file, as in the original.
+// The GetStaticType functions are also referred to in src/wld/btl/ui/types.cpp, which makes the type nodes shared ones,
+// as in the original.
 
 /** `ui` as a T, or null when it is null or of another class. */
 template <class T>
@@ -2256,7 +2286,7 @@ public:
     Mark m_Marks[MARK_NUM];  // 0x1f0
     // The text draw builds a mark's number in.
     char16_t m_TextBuffer[0x100] = {};  // 0x790
-    // 1 while the marks follow their units.
+    // UI_STATE_*
     s32 m_Mode = 0;  // 0x990
 };
 static_assert(offsetof(UIUpDown, m_Marks) == 0x1f0, "UIUpDown layout");

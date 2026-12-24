@@ -36,6 +36,10 @@ namespace gfx {
 /** Element::FILTER_FLAG_NO_SUN_SHADOW in the whole flag word (Shape::SPECIAL_MASK_DISABLE_SUN_SHADOW). */
 static const u32 ELEMENT_FLAG_NO_SUN_SHADOW = static_cast<u32>(element::Element::FILTER_FLAG_NO_SUN_SHADOW) << 8;
 
+/**
+ * Makes the command buffer, the cube the volumes are drawn with, the maps of the four sizes, the states, the
+ * samplers, the constants of every caster slot and the shaders. The second channel starts without fades.
+ */
 PeraObjShadow::PeraObjShadow(Manager& manager)
     : RenderObj(manager),
       m_CasterScene(nullptr),
@@ -130,28 +134,29 @@ PeraObjShadow::PeraObjShadow(Manager& manager)
         fbInfo.m_HasColor = true;
         fbInfo.m_HasDepth = true;
         fbInfo.m_ColorCount = 1;
-        fbInfo.m_ViewKind = 1;
+        fbInfo.m_ArrayLength = 1;
         fbInfo.m_Width = size;
         fbInfo.m_Height = size;
         std::memset(fbInfo.m_ColorFormats, 0, sizeof(fbInfo.m_ColorFormats));
-        fbInfo.m_ColorFormats[0] = static_cast<nn::gfx::ImageFormat>(0x1505);
+        fbInfo.m_ColorFormats[0] = nn::gfx::ImageFormat_R16_G16_B16_A16_Float;
         std::memset(fbInfo.m_MipCounts, 0, sizeof(fbInfo.m_MipCounts));
         fbInfo.m_MipCounts[0] = 1;
-        fbInfo.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1407);
+        fbInfo.m_DepthFormat = nn::gfx::ImageFormat_D32_Float;
 
         level.m_BlurBuffer = std::make_unique<FrameBuffer>(m_Manager);
         level.m_BlurBuffer->initialize(fbInfo, nullptr);
         std::fill(level.m_BlurBuffer->m_ClearColor, level.m_BlurBuffer->m_ClearColor + 4, 1.0f);
 
         s32 halfSize = static_cast<s32>(size * 0.5f);
-        level.m_Maps[0].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr, nullptr);
-        level.m_Maps[1].initialize(halfSize, halfSize, static_cast<nn::gfx::ImageFormat>(0x1505), nullptr, nullptr);
+        level.m_Maps[0].initialize(halfSize, halfSize, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr, nullptr);
+        level.m_Maps[1].initialize(halfSize, halfSize, nn::gfx::ImageFormat_R16_G16_B16_A16_Float, nullptr, nullptr);
         m_Finalizer += level.m_BlurBuffer.get();
         level.m_Gaussian.reset(new GaussianFilter(manager));
     }
 
-    util::InitializeBlendState(&m_Blend, 0, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
-    util::InitializeBlendState(&m_MaskBlend, 10, 1, nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Alpha, false,
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_OPAQUE, 1, nn::gfx::ChannelMask_All, false, &m_Finalizer);
+    util::InitializeBlendState(&m_MaskBlend, util::BLEND_MODE_MIN, 1,
+                               nn::gfx::ChannelMask_Red | nn::gfx::ChannelMask_Alpha, false,
                                &m_Finalizer);
     _initializeDepthStencilState();
 
@@ -252,7 +257,7 @@ __attribute__((always_inline)) inline PeraObjShadow::Mesh::~Mesh() {
     }
 }
 
-/** The volumes finalize their buffers in their own destructors. */
+/** Releases the casters, the maps and the mesh; the volumes finalize their buffers themselves. */
 PeraObjShadow::~PeraObjShadow() {
     m_Casters.clear();
     m_Levels[0].m_Maps[0].finalize();
@@ -278,7 +283,7 @@ const s32 MIDDLE_TEXTURE_INDEX = 2;
 const s32 LARGE_TEXTURE_INDEX = 3;
 
 /**
- * Casters of the field kind (PeraShadowComponent kind 2) are sized by the area of their shadow volume: a
+ * Casters of PeraShadowComponent::CASTER_SCRIPT are sized by the area of their shadow volume: a
  * small one gets the 128 map, a large one the 512 map.
  */
 const f32 SMALL_VOLUME_AREA = 75.0f;
@@ -332,8 +337,9 @@ void SetBlur(GaussianFilter* filter, s32 count, f32 intensity, f32 bias) {
     }
 }
 
-/** The inverse of the 4x3 matrix `m`: nn::util::neon::MatrixInverse4x3 with its steps in another order. */
-// FAKE: `rankLast` only turns round the operands of one multiplication, for the second inverse.
+/** The inverse of the 4x3 matrix `m`, zero when it has none. */
+// FAKE: nn::util::neon::MatrixInverse4x3 written out with its steps in another order. `rankLast` only turns
+// round the operands of one multiplication, for the second inverse.
 template <bool rankLast>
 inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
@@ -352,7 +358,7 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
                            __builtin_annotation(vgetq_lane_u64(r0Bits, 1), "fake")};
     float32x4_t r0 = vreinterpretq_f32_u64(r0Ranked);
     uint64x2_t r2Bits = vreinterpretq_u64_f32(r2_yzxw);
-    // FAKE: as above.
+    // FAKE: __builtin_annotation has no effect.
     uint64x2_t r2Ranked = {__builtin_annotation(vgetq_lane_u64(r2Bits, 0), "fake"),
                            __builtin_annotation(vgetq_lane_u64(r2Bits, 1), "fake")};
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), rankLast ? vreinterpretq_f32_u64(r2Ranked) : r2_yzxw);
@@ -404,8 +410,9 @@ inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-/** nn::util::neon::MatrixInverse4x4 with the four rows scaled before the test of the determinant. */
-// FAKE: `row0Last` only decides whether the first row is scaled last, as in calc's first inverse.
+/** The inverse of the 4x4 matrix `matrix`, zero when it has none; also gives its determinant. */
+// FAKE: nn::util::neon::MatrixInverse4x4 written out with its steps in another order. `row0Last` only decides
+// whether the first row is scaled last, as in calc's first inverse.
 template <bool row0Last>
 inline float32x4x4_t MatrixInverse4x4Local(float* pOutDeterminant, const float32x4x4_t& matrix) {
     using namespace nn::util::neon;
@@ -518,13 +525,13 @@ nn::util::MatrixRowMajor4x4fType MakeLightRotation(const nn::util::Vector3fType&
     return rotation;
 }
 
-/** The camera's position and direction. */
+/** Where a camera stands and the direction it looks in. */
 struct EyeAndDir {
     nn::util::Vector3fType m_Eye;
     nn::util::Vector3fType m_Dir;
 };
 
-/** The camera's position and the direction it looks in, together. */
+/** Reads both from `view`. */
 inline EyeAndDir GetEyeAndDir(const cam::View* view) {
     EyeAndDir result;
     view->getEyeAndDir(static_cast<math::Vec3*>(&result.m_Eye), static_cast<math::Vec3*>(&result.m_Dir));
@@ -547,7 +554,7 @@ void PeraObjShadow::calc() {
     m_CasterCounts[0] = 0;
     m_CasterCounts[1] = 0;
     m_MaxCasterCount = MAX_CASTERS;
-    m_ElementManager->m_ViewMode = 0;
+    m_ElementManager->m_ViewMode = element::Manager::VIEW_MODE_MATRIX;
     m_Casters.clear();
     SceneObj* scene = m_CasterScene;
     scene->waitUpdateTask();
@@ -568,12 +575,13 @@ void PeraObjShadow::calc() {
         // A model of the mass-instanced kind (ExtObj, like the Moamoa crowd) gathers its bounds
         // through the caster's bounds instead of its shapes.
         bool isMassInstanced = std::string(entry->m_Name).find("ExtObj") != std::string::npos;
-        // Kind 1, the NPCs, casts only in the limit break mode.
+        // The NPCs cast only in the limit break mode.
         s32 kind = component->kind();
         s32 channel = component->m_Channel;
         bool castsAfterReflection = component->m_CastsAfterReflection;
         bool usesDarknessFade = component->m_UsesDarknessFade;
-        if (kind != 0 && kind != 2 && !m_LimitBreakMode) {
+        if (kind != PeraShadowComponent::CASTER_MAIN && kind != PeraShadowComponent::CASTER_SCRIPT &&
+            !m_LimitBreakMode) {
             continue;
         }
 
@@ -585,7 +593,8 @@ void PeraObjShadow::calc() {
         m_Casters[name].m_Index = slot;
         m_Casters[name].m_Slot = slot;
         m_Casters[name].m_Enable = true;
-        m_Casters[name].m_IsMainKind = kind == 0 || kind == 2;
+        m_Casters[name].m_IsMainKind =
+            kind == PeraShadowComponent::CASTER_MAIN || kind == PeraShadowComponent::CASTER_SCRIPT;
         m_Casters[name].m_Kind = kind;
         m_Casters[name].m_Channel = channel;
         m_Casters[name].m_CastsAfterReflection = castsAfterReflection;
@@ -632,11 +641,13 @@ void PeraObjShadow::calc() {
 
         if (!caster.m_IsMassInstanced) {
             // A model outside the camera's view (or without a bounding sphere) casts nothing this
-            // frame: its sphere is tested against the camera's view, copied into view 11.
+            // frame: its sphere is tested against the camera's view, copied into the view of the filter masks.
             Renderer* viewRenderer = m_Manager->m_Renderer;
-            viewRenderer->m_Views[11] = m_Camera->m_RenderView;
+            viewRenderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = m_Camera->m_RenderView;
             const models::DefaultObj* model = static_cast<const models::DefaultObj*>(caster.m_Model);
-            caster.m_Enable = model->m_HasWorldSphere && model->m_Renderer->m_Views[11].TestIntersection(model->m_WorldSphere);
+            caster.m_Enable =
+                model->m_HasWorldSphere &&
+                model->m_Renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK].TestIntersection(model->m_WorldSphere);
             if (!caster.m_Enable) {
                 continue;
             }
@@ -664,7 +675,7 @@ void PeraObjShadow::calc() {
         } else {
             bool hasShapes = false;
             component->m_ClipsToRay = m_Channels[caster.m_Channel].m_EnableCutY;
-            if (component->kind() == 1) {
+            if (component->kind() == PeraShadowComponent::CASTER_NPC) {
                 // The NPC kind fits its volume as a circle unless the parameters turn that off.
                 component->m_FitsCircle = !m_DisableScaleOffsetVolumeForNpc;
             }
@@ -816,10 +827,10 @@ void PeraObjShadow::calc() {
             buffer.unmap();
         }
 
-        // The map size: a field caster by its volume's area, the others the 256 map when a skinned
+        // The map size: a caster of a script by its volume's area, the others the 256 map when a skinned
         // shape casts, else by the two NPC switches.
         s32 sizeIndex;
-        if (caster.m_Kind == 2) {
+        if (caster.m_Kind == PeraShadowComponent::CASTER_SCRIPT) {
             PeraShadowComponent* comp = FindComponent<PeraShadowComponent>(caster.m_Model);
             f32 area = comp->m_ShadowWidth * comp->m_ShadowHeight;
             sizeIndex = area > LARGE_VOLUME_AREA ? LARGE_TEXTURE_INDEX : 0;
@@ -863,7 +874,7 @@ bool PeraObjShadow::drawMain(CommandBuffer& buffer, int taskIndex) {
     return true;
 }
 
-/** Draws the elements with the no-sun-shadow flag into the depth buffer's stencil. */
+/** Marks the elements that take no sun shadow in the stencil, so that they take no paper shadow either. */
 void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afterReflection) {
     s32 picked = m_CasterScene->m_ElementManager->pickup(
         element::MakeFilter([afterReflection](const element::Element* elem) {
@@ -882,7 +893,7 @@ void PeraObjShadow::_createDisableSunShadowMask(CommandBuffer& buffer, bool afte
         std::shared_ptr<FrameBuffer>(m_Manager->m_FrameBuffer)->setDepthTarget(buffer);
         m_Manager->setScreenViewport(buffer);
         static_cast<Camera*>(m_Camera)->setConstantBuffer(buffer, true, true, false, false);
-        buffer.current().SetDepthStencilState(&m_ReceiverDs);
+        buffer.current().SetDepthStencilState(&m_NoShadowDs);
         buffer.current().SetBlendState(&m_Blend);
         m_Manager->m_Renderer->clearDrawCache();
         m_CasterScene->m_ElementManager->drawPicked(buffer, element::KEEP_BLEND_AND_DEPTH, MODEL_SHADER_SHADOW);
@@ -925,7 +936,7 @@ void PeraObjShadow::_drawReceive(CommandBuffer& buffer, DepthBuffer* sceneDepth,
             usesPoint ? m_BorderPointSampler.m_Slot : m_BorderLinearSampler.m_Slot;
         buffer.m_Buffers[current].SetTextureAndSampler(3, nn::gfx::ShaderStage_Pixel, mapSlot, mapSampler);
     }
-    // The last caster's draw also clears the receivers' bit.
+    // The last caster's draw also clears the marks of the elements without a shadow.
     buffer.current().SetDepthStencilState(!isLast ? &m_ReceiveDs[afterReflection] : &m_LastReceiveDs[afterReflection]);
     buffer.current().SetRasterizerState(&m_Rasterizer);
     {
@@ -979,7 +990,7 @@ bool PeraObjShadow::_drawCore(CommandBuffer& buffer, s32 taskIndex, bool afterRe
 
         // The map size, chosen as calc does for the blur's scale.
         s32 sizeIndex;
-        if (caster.m_Kind == 2) {
+        if (caster.m_Kind == PeraShadowComponent::CASTER_SCRIPT) {
             PeraShadowComponent* component = FindComponent<PeraShadowComponent>(caster.m_Model);
             f32 area = component->m_ShadowWidth * component->m_ShadowHeight;
             sizeIndex = area > LARGE_VOLUME_AREA ? LARGE_TEXTURE_INDEX : 0;
@@ -1178,34 +1189,33 @@ static inline nn::gfx::DepthStencilState* GetState(PeraObjShadow* object, size_t
 }
 
 /** The finalizer at `offset` of `object`. */
-// FAKE: the same; `index` (0 or 1) adds nothing to the address.
+// FAKE: reached by its byte offset for the same reason; `index` (0 or 1) adds nothing to the address.
 static inline Finalizer* GetFinalizer(PeraObjShadow* object, size_t offset, s32 index) {
     return reinterpret_cast<Finalizer*>(reinterpret_cast<uintptr_t>(object) + (offset + (index & 2)));
 }
 
 /**
- * Eight depth-stencil states over the stencil buffer's bits. Six come in pairs, for the passes before and
- * after the reflection (the second of each pair also takes the bit 8): m_VolumeMaskDs marks the shadow
- * volume's cube, m_ReceiveDs and m_LastReceiveDs are the two receive draws; m_ReceiverDs and m_ClearDs are
- * the unpaired ones.
+ * Builds the depth-stencil states of the passes. The stencil says who takes the shadow: the elements marked by
+ * _createDisableSunShadowMask and the paper characters themselves do not. Three states come in pairs, for the
+ * passes before and after the reflection.
  */
 void PeraObjShadow::_initializeDepthStencilState() {
-    static const u8 AFTER_REFLECTION_BIT[2] = {0, 8};
+    static const u8 AFTER_REFLECTION_BIT[2] = {0, element::RENDER_FLAG_AFTER_REFLECTION};
     for (s32 i = 0; i < 2; i++) {
-        u8 receiverBit = 2;
+        u8 noShadowBit = 2;
         u8 shadowBit = 1;
-        u8 maskBit = 0x40;
+        u8 charaBit = element::RENDER_FLAG_CHARA;
         u8 reflectionBit = AFTER_REFLECTION_BIT[i];
         // The volume's cube: written where it is in front of the depth.
         *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
             GetState(this, offsetof(PeraObjShadow, m_VolumeMaskDs), i),
-            [receiverBit, shadowBit, maskBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
+            [noShadowBit, shadowBit, charaBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 u8 stencilRef = shadowBit | reflectionBit;
                 info.SetDepthTestEnabled(true);
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
                 info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-                info.SetStencilReadMask(receiverBit | maskBit | reflectionBit);
+                info.SetStencilReadMask(noShadowBit | charaBit | reflectionBit);
                 info.SetStencilWriteMask(shadowBit);
                 nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
                 front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
@@ -1237,12 +1247,12 @@ void PeraObjShadow::_initializeDepthStencilState() {
             });
         *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), i) += util::InitializeDepthStencilState(
             GetState(this, offsetof(PeraObjShadow, m_LastReceiveDs), i),
-            [shadowBit, receiverBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
+            [shadowBit, noShadowBit, reflectionBit](nn::gfx::DepthStencilStateInfo& info) {
                 info.SetDepthTestEnabled(false);
                 info.SetDepthWriteEnabled(false);
                 info.SetStencilTestEnabled(true);
                 info.SetStencilReadMask(shadowBit);
-                info.SetStencilWriteMask(shadowBit | receiverBit);
+                info.SetStencilWriteMask(shadowBit | noShadowBit);
                 nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
                 front.SetStencilFailOperation(nn::gfx::StencilOperation_Zero);
                 front.SetDepthFailOperation(nn::gfx::StencilOperation_Zero);
@@ -1257,24 +1267,24 @@ void PeraObjShadow::_initializeDepthStencilState() {
                 back.SetStencilRef(shadowBit | reflectionBit);
             });
     }
-    u8 receiverBit = 2;
+    u8 noShadowBit = 2;
     *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), 0) += util::InitializeDepthStencilState(
-        GetState(this, offsetof(PeraObjShadow, m_ReceiverDs), 0),
-        [receiverBit](nn::gfx::DepthStencilStateInfo& info) {
+        GetState(this, offsetof(PeraObjShadow, m_NoShadowDs), 0),
+        [noShadowBit](nn::gfx::DepthStencilStateInfo& info) {
             info.SetDepthTestEnabled(true);
             info.SetDepthWriteEnabled(false);
             info.SetStencilTestEnabled(true);
             info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_LessEqual);
-            info.SetStencilReadMask(receiverBit);
-            info.SetStencilWriteMask(receiverBit);
+            info.SetStencilReadMask(noShadowBit);
+            info.SetStencilWriteMask(noShadowBit);
             nn::gfx::StencilStateInfo& front = info.EditFrontStencilStateInfo();
             front.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-            front.SetStencilRef(receiverBit);
+            front.SetStencilRef(noShadowBit);
             nn::gfx::StencilStateInfo& back = info.EditBackStencilStateInfo();
             back.SetDepthPassOperation(nn::gfx::StencilOperation_Replace);
             back.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
-            back.SetStencilRef(receiverBit);
+            back.SetStencilRef(noShadowBit);
         });
     *GetFinalizer(this, offsetof(PeraObjShadow, m_Finalizer), 0) += util::InitializeDepthStencilState(
         GetState(this, offsetof(PeraObjShadow, m_ClearDs), 0),
@@ -1291,13 +1301,13 @@ void PeraObjShadow::prepareDraw() {
     std::vector<ModelObj*> models;
     models.reserve(1);
     Renderer* renderer = m_Manager->m_Renderer;
-    renderer->m_Views[11] = m_Camera->m_RenderView;
+    renderer->m_Views[COLLECT_TYPE_GFX_FILTER_MASK] = m_Camera->m_RenderView;
     for (std::map<std::string, Caster>::iterator it = m_Casters.begin(); it != m_Casters.end(); ++it) {
         Caster& caster = it->second;
         if (!caster.m_Enable) {
             continue;
         }
-        m_Manager->m_Renderer->m_Views[21] = caster.m_View;
+        m_Manager->m_Renderer->m_Views[COLLECT_TYPE_PERA_SHADOW] = caster.m_View;
         models.clear();
         models.emplace_back(caster.m_Model);
         util::Collect(models, m_ElementManager.get(), COLLECT_TYPE_PERA_SHADOW, false);
@@ -1382,14 +1392,14 @@ void PeraObjShadow::exchangeParams(ParamArchive& archive) {
     archive.popPrefix();
 }
 
-/** Event 1 forgets every caster and resets each channel's occlusion. */
+/** EVENT_RESET_SCRIPT_SETTINGS forgets every caster and resets each channel's occlusion. */
 bool PeraObjShadow::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_Casters.clear();
         m_Channels[0].m_SunShadowToOcclusion = 1.0f;
         m_Channels[1].m_SunShadowToOcclusion = 1.0f;
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 }  // namespace gfx

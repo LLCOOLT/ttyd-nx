@@ -1,5 +1,4 @@
-// UILayer: a UIModel with a layout. A file of its own: the original's ~UILayer reaches UIModel's vtable as from
-// another file.
+// UILayer: a UIModel with a layout.
 #include "wld/btl/ui/ui.h"
 
 #include "gfx/model_obj.h"
@@ -129,7 +128,7 @@ inline void SetTextAlign(msg::TextWriter* writer, u32 flags) {
     } else {
         writer->SetDrawFlag(msg::DRAW_FLAG_CENTERED);
     }
-    // FAKE: the cursor through the writer's own address, not its font base, as in the original.
+    // FAKE: sets the cursor (m_CursorX, m_CursorY) through its offset in the writer, as the original does.
     f32* cursor = reinterpret_cast<f32*>(reinterpret_cast<u8*>(writer) + 0x1c);
     cursor[0] = writer->m_OriginX;
     cursor[1] = writer->m_OriginY;
@@ -159,7 +158,7 @@ inline void PrintText(msg::TextWriter* writer, const char16_t* text, s32 length)
 }
 
 /** Expands `label` with `values` into `buffer` and prints it in the text pane `pane` of `layout`. */
-// FAKE: always_inline: the original has it inlined in all four UILayer::setText overloads.
+// FAKE: always_inline: the original has it inlined in all four UILayer::setText.
 __attribute__((always_inline)) inline void SetExpandedText(UILayer* layer, const char* label,
                                                            const msg::pm2::InsertValues& values, char16_t* buffer,
                                                            s32 size, const char* pane, u32 flags, f32 scale) {
@@ -236,8 +235,7 @@ void UILayer::draw() {
         if (entry->m_Locator != nullptr && entry->m_Object != nullptr) {
             nn::util::MatrixRowMajor4x3fType mtx =
                 entry->m_Locator->m_Skeleton->GetWorldMtxArray()[entry->m_Locator->m_BoneIndex];
-            // Inline Srt::setWorldMatrix's natural struct copy (Srt::setWorldMatrix uses a
-            // word-copy fake for its out-of-line match).
+            // Srt::setWorldMatrix written out.
             gfx::Srt* srt = entry->m_Object;
             srt->m_IsDirty = true;
             srt->m_IsMatrixSet = true;
@@ -291,7 +289,7 @@ void UILayer::load(const char* name, const char* folder, const char* layout) {
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
-/** Loads the layout like load, in scene 3 or as a model in scene 5 with its light. */
+/** Loads the layout like load, into the scene in front of everything, where the fades are. */
 void UILayer::loadFront(const char* name, const char* folder, const char* layout) {
     UIModel::loadFront(name, folder, layout);
     if (!m_ModelCreated) {
@@ -301,7 +299,7 @@ void UILayer::loadFront(const char* name, const char* folder, const char* layout
     m_Layout->addUIs(m_Model->getCurrentObj());
 }
 
-/** Loads the layout like load, and makes its text nodes at once if the model is ready. */
+/** Loads the layout like load, but into the battle's 3D scene, with its lights. */
 void UILayer::loadModel(const char* name, const char* folder, const char* layout) {
     UIModel::load(name, folder, layout);
     if (!m_ModelCreated) {
@@ -331,7 +329,7 @@ void UILayer::setFollow(const char* name, UIBase* target, bool posOnly) {
     m_Follows.push_back(std::unique_ptr<Follow>(follow));
 }
 
-/** Makes `target` follow the locator `name` in the second list of followers, which draw places first. */
+/** Makes `target` follow the locator `name` in the second list of followers, which draw places last. */
 void UILayer::setFollowLocator(const char* name, UIBase* target) {
     for (std::list<std::unique_ptr<LocatorText> >::iterator it = m_LocatorTexts.begin();
          it != m_LocatorTexts.end(); ++it) {
@@ -406,14 +404,13 @@ void UILayer::setText(const char* label, s32 value0, s32 value1, char16_t* buffe
 }
 
 /** Sets value `index` of a message to `text`. */
-// FAKE: a function of its own: the text Value then lies below the insert values on the stack, as in the original.
+// FAKE: a function of its own, for the original's place of its variables.
 static inline void SetTextValue(msg::pm2::InsertValues& values, s32 index, const char* text) {
     values.values[index] = text;
 }
 
 /** Sets a value of a message to a number. */
-// FAKE: a function of its own: the Value's old text is then cleared through a pointer to the slot, as in the
-// original.
+// FAKE: a function of its own, which gives the original's code for clearing the value's old text.
 static inline void SetIntValue(msg::Value& slot, s32 value) {
     slot = value;
 }

@@ -192,10 +192,6 @@ s32 winItemListCount(WinWork* wp, s32 list) {
     }
 }
 
-namespace {
-
-}  // namespace
-
 /** The important things the item menu does not list. */
 extern const char* g_HiddenKeyItems[19] = {
     "ITEM_KEY_HAMMER_LV1",   "ITEM_KEY_KAITEN_HAMMER", "ITEM_KEY_HAMMER_LV3",   "ITEM_KEY_BOOTS_LV1",
@@ -269,7 +265,7 @@ void winItemInit(WinWork* wp) {
     Explain* explain = g_Manager->m_Explain;
     explain->m_InRequested = true;
     explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-    explain->m_Ending = true;
+    explain->m_HeldByMenu = true;
     explain->m_Shown = true;
     Layer* unit = g_WinModel.m_ItemUnits[WIN_ITEM_LIST_KEY];
     size_t i = 0;
@@ -492,7 +488,7 @@ void winItemListMake(WinWork* wp) {
     wp->mailCursor = 0;
     wp->mailTop = 0;
     wp->mails.clear();
-    wp->sortTypes[7] = 3;
+    wp->sortTypes[WIN_SORT_KIND_MAIL] = 3;  // by arrival, the last first
 
     for (s32 i = 0; i < wp->mailCount; i++) {
         WinMailEntry entry;
@@ -630,6 +626,7 @@ void winItemDisp(WinWork* wp, s32 list, f32 x, f32 y) {
 
 namespace {
 
+/** The pages of Luigi's five books, two to an opening, each list ended by null. */
 const char* const s_LugBook1Messages[] = {
     "msg_luigi_book1_txt1", "msg_luigi_book1_txt2", "msg_luigi_book1_txt3",  "msg_luigi_book1_txt4",
     "msg_luigi_book1_txt5", "msg_luigi_book1_txt6", "msg_luigi_book1_txt7",  "msg_luigi_book1_txt8",
@@ -827,7 +824,10 @@ s32 winItemMain(WinWork* wp) {
             }
             break;
         } else if ((trigger & WIN_KEY_X) != 0) {
-            winSortEntry(wp, list == WIN_ITEM_LIST_MAIL ? 7 : (list == WIN_ITEM_LIST_KEY ? 1 : 0), -310.0f, 150.0f);
+            winSortEntry(wp,
+                         list == WIN_ITEM_LIST_MAIL ? WIN_SORT_KIND_MAIL
+                                                    : (list == WIN_ITEM_LIST_KEY ? WIN_SORT_KIND_KEY : WIN_SORT_KIND_ITEM),
+                         -310.0f, 150.0f);
             wp->sortReturnState = wp->itemState;
             wp->itemState = WIN_ITEM_STATE_SORT;
             goto update_tabs;
@@ -901,7 +901,7 @@ s32 winItemMain(WinWork* wp) {
             break;
         }
         s32 list = wp->itemList;
-        if (g_WinWork.sheets[WIN_MENU_MARIO].timer == 100) {
+        if (g_WinWork.sheets[0].state == WIN_SHEET_STATE_SHOWN) {
             u32 stick = wp->stickRepeat;
             if ((stick & WIN_KEY_STICK_LEFT) != 0 && (wp->itemCursor[list] & 1) == 0) {
                 winItemCursorMove(wp, wp->itemCursor[list], -1);
@@ -1050,8 +1050,11 @@ s32 winItemMain(WinWork* wp) {
                     snd::se::Play("", "SE_SYS_Menu_Cursor_S", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
             } else if ((trigger & WIN_KEY_X) != 0) {
-                winSortEntry(wp, list == WIN_ITEM_LIST_MAIL ? 7 : (list == WIN_ITEM_LIST_KEY ? 1 : 0), -310.0f,
-                             150.0f);
+                winSortEntry(wp,
+                             list == WIN_ITEM_LIST_MAIL
+                                 ? WIN_SORT_KIND_MAIL
+                                 : (list == WIN_ITEM_LIST_KEY ? WIN_SORT_KIND_KEY : WIN_SORT_KIND_ITEM),
+                             -310.0f, 150.0f);
                 wp->sortReturnState = wp->itemState;
                 wp->itemState = WIN_ITEM_STATE_SORT;
             } else if ((trigger & (WIN_KEY_CLOSE | WIN_KEY_B)) != 0) {
@@ -1182,7 +1185,7 @@ s32 winItemMain(WinWork* wp) {
             if ((trigger & WIN_KEY_X) != 0) {
                 pouch::g_PouchData->lookMail(wp->mails[select].name);
                 winMailStatesUpdate(wp, wp->mailCursor);
-                winSortEntry(wp, 7, -310.0f, 150.0f);
+                winSortEntry(wp, WIN_SORT_KIND_MAIL, -310.0f, 150.0f);
                 wp->sortReturnState = wp->itemState;
                 wp->itemState = WIN_ITEM_STATE_SORT;
                 winMailUnitSelect(wp, -1);
@@ -1320,16 +1323,16 @@ s32 winItemMain(WinWork* wp) {
         UseItem* use = g_Manager->m_UseItem;
         if (use->m_Busy == 0) {
             switch (use->m_Result) {
-            case 2:
+            case USE_ITEM_RESULT_CANCEL:
                 wp->itemState = WIN_ITEM_STATE_LIST;
                 wp->useItem = 0;
                 winItemUseClose(wp);
                 break;
-            case 3:
+            case USE_ITEM_RESULT_CLOSE_MENU:
                 wp->useItem = 0;
                 winItemUseClose(wp);
                 return -2;
-            case 1: {
+            case USE_ITEM_RESULT_USED: {
                 pouch::g_PouchData->removeItemIndex(
                     std::string(pouch::g_PouchData->haveItems[wp->useItemSlot]).c_str(), wp->useItemSlot);
                 wp->itemState = WIN_ITEM_STATE_LIST;

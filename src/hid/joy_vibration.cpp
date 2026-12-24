@@ -13,6 +13,7 @@ namespace {
 /** The gain of both motor bands for setStrength's levels -2 to 1. */
 const f32 STRENGTH_GAINS[4] = {0.0f, 0.5f, 1.0f, 5.0f};
 
+/** The stack size and priority of the thread that updates the vibration nodes. */
 const s32 THREAD_STACK_SIZE = 0x2000;
 const s32 THREAD_PRIORITY = 1;
 
@@ -34,6 +35,7 @@ void JoyVibration::Player::destroy() {
     delete self;
 }
 
+/** Deletes the players and writers still connected. */
 JoyVibration::Motor::~Motor() {
     while (!m_Players.empty()) {
         Player* player = m_Players.back();
@@ -105,8 +107,8 @@ void JoyVibration::setStrength(s32 level) {
     m_Right.m_Connection.SetModulation(m_Modulation);
 }
 
-/** setStrength for the options menu's test rumble (ui::hud::winSettingVibeMain). */
-// FAKE: a second version of setStrength, which takes the gain's address before it reads the vibration.
+/** setStrength(index - 2), for the options menu's test rumble (ui::hud::winSettingVibeMain). */
+// FAKE: a second version of setStrength, for the order of the original's code there.
 void JoyVibration::setStrengthIndex(JoyVibration* const& vibration, s32 index) {
     const f32* gain = &STRENGTH_GAINS[index];
     JoyVibration* self = vibration;

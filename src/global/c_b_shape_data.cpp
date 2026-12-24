@@ -14,6 +14,7 @@
 #include "global/c_tree_wii_u.h"
 #include "math/vec3.h"
 
+/** Exchanges two hits. */
 // FAKE: the library's swap, always inlined for the sort of the hits; it only changes places on the stack.
 __attribute__((always_inline)) inline void swap(CFaceHitQuery::Hit& a, CFaceHitQuery::Hit& b) {
     CFaceHitQuery::Hit t(std::move(a));
@@ -33,7 +34,8 @@ static __attribute__((always_inline)) inline void hit_swap_x12(CFaceHitQuery::Hi
     b = std::move(t);
 }
 
-// FAKE: always_inline: the game has a copy at every use.
+/** Sorts four hits by their time. */
+// FAKE: always_inline: the original has a copy at every use.
 static __attribute__((always_inline)) inline unsigned __sort4_ins(
     CFaceHitQuery::Hit* __x1, CFaceHitQuery::Hit* __x2, CFaceHitQuery::Hit* __x3, CFaceHitQuery::Hit* __x4,
     std::__less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>& __c) {
@@ -54,6 +56,7 @@ static __attribute__((always_inline)) inline unsigned __sort4_ins(
 }
 
 _LIBCPP_BEGIN_NAMESPACE_STD
+/** Sorts a list of hits by insertion, but gives up after eight moves. Whether it is sorted then. */
 template <>
 inline bool __insertion_sort_incomplete<__less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>&, CFaceHitQuery::Hit*>(
     CFaceHitQuery::Hit* __first, CFaceHitQuery::Hit* __last,
@@ -101,7 +104,8 @@ inline bool __insertion_sort_incomplete<__less<CFaceHitQuery::Hit, CFaceHitQuery
 _LIBCPP_END_NAMESPACE_STD
 
 namespace std {
-// FAKE: always_inline: the game has a copy at every use.
+/** Sorts four hits by their time, for the library's sort. */
+// FAKE: always_inline: the original has a copy at every use.
 template <>
 __attribute__((always_inline)) inline unsigned __sort4<__less<CFaceHitQuery::Hit, CFaceHitQuery::Hit>&, CFaceHitQuery::Hit*>(
     CFaceHitQuery::Hit* __x1, CFaceHitQuery::Hit* __x2, CFaceHitQuery::Hit* __x3, CFaceHitQuery::Hit* __x4,
@@ -136,6 +140,7 @@ CBShapeData* CBShapeDataWiiU::GetDefault() {
     return &s_Default;
 }
 
+/** Frees the shapes, their names and what else belongs to them. */
 CBShapeData::~CBShapeData() {
     m_Obbs.Free();
     m_Aabbs.Free();
@@ -147,6 +152,7 @@ CBShapeData::~CBShapeData() {
     delete[] m_NamePool;
 }
 
+/** Frees the planes and points. */
 ConvexHull::~ConvexHull() {
     delete[] m_Planes;
     delete[] m_Points;
@@ -154,7 +160,7 @@ ConvexHull::~ConvexHull() {
     m_Points = nullptr;
 }
 
-/** The matrix of the rotations about x, then y, then z by the angles `angles`. */
+/** The matrix of the rotations about x, then y, then z by the three angles in `value`. */
 static inline math::Mtx43 MakeRotation(const nn::util::Vector3fType& value) {
     math::Vec3 angles(value._v);
     math::Mtx43 rotateX;
@@ -191,7 +197,7 @@ static inline void ReadRows(CCollisionReader* reader, nn::util::Vector3fType* ou
     StoreRows(out, rows);
 }
 
-/** The little endian word `b`, made as CMeshWiiU::Load reads its version. */
+/** The word made of the bytes `b`, the lowest first. */
 // FAKE: the annotations keep the order in which the bytes are put together.
 static inline u32 MakeWord(const u8 (&b)[4]) {
     u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
@@ -427,7 +433,10 @@ void SetDisableMeshCollision(const char* name, CCollisionScene* scene, bool disa
     }
 }
 
-/** Shape `index` of each list, counting this data's shapes first, then each child's. */
+/**
+ * Straight box `index` with its name, attribute and group, counting this data's boxes first, then each child's; an
+ * empty shape when there is none.
+ */
 CBShapeData::Shape CBShapeData::GetAabb(u64 index) const {
     if (index < m_Aabbs.m_Count) {
         Shape shape;
@@ -539,7 +548,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     u32 count = data.CountAabbs();
     for (u32 i = 0; i < count; i++) {
         CBShapeData::Shape shape = data.GetAabb(i);
-        if (*shape.m_Mark != 0xff) {
+        if (*shape.m_Mark != CBShapeData::MARK_ON) {
             continue;
         }
         const CBShapeData::Aabb* aabb = shape.m_Aabb;
@@ -566,7 +575,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     count = data.CountObbs();
     for (u32 i = 0; i < count; i++) {
         CBShapeData::Shape shape = data.GetObb(i);
-        if (*shape.m_Mark != 0xff) {
+        if (*shape.m_Mark != CBShapeData::MARK_ON) {
             continue;
         }
         const CBShapeData::Obb* obb = shape.m_Obb;
@@ -600,7 +609,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     count = data.CountHulls();
     for (u32 i = 0; i < count; i++) {
         CBShapeData::Shape shape = data.GetHull(i);
-        if (*shape.m_Mark != 0xff) {
+        if (*shape.m_Mark != CBShapeData::MARK_ON) {
             continue;
         }
         const ConvexHull* hull = shape.m_Hull;
@@ -638,7 +647,7 @@ u32 FindShapesAt(const math::Vec3& pos, CCollisionScene* scene, ShapeHit* hits, 
     return found;
 }
 
-/** The face filters of the segment checks (CheckSegmentFiltered): true skips the face. */
+/** True for a face that is no floor. Like the next two, a filter for CheckSegmentFiltered: true skips the face. */
 bool IsNotFloorFace(const math::Vec3& normal) {
     f32 y = normal.get_y();
     return collision::dbg::g_DebugFlag.m_FloorNormalY >= y;
@@ -656,7 +665,7 @@ bool IsNotWallFace(const math::Vec3& normal) {
     return !(limit >= y) || !(y >= -limit);
 }
 
-/** Lowers the corner `min` / raises the corner `max` of a box to hold `pos`. */
+/** Lowers the corner `min` of a box to hold `pos`. */
 static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
     min->set_x((pos.get_x() < min->get_x() ? pos : *min).get_x());
     min->set_y((pos.get_y() < min->get_y() ? pos : *min).get_y());
@@ -818,7 +827,8 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                     }
                     math::Vec3 localDelta = localStart - localEnd;
                     bool hasFilter = filter != nullptr;
-                    // FAKE: the comparison is always true; it and the other annotations keep the test of the flags in the loop.
+                    // FAKE: the comparison is always true; it and the other annotations keep the test of the flags in
+                    // the loop.
                     bool both = twoSided & (__builtin_annotation(index, "fake") == index);
                     u32 side = static_cast<u32>(both);
                     u32 bit = static_cast<u32>(__builtin_annotation(meshAttr << 58, "fake") >> 63);
@@ -912,15 +922,15 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                     s32 plane = static_cast<s32>(tree->m_Dimension);
                     bool inRoot;
                     switch (plane) {
-                    case 2:
+                    case COcTree::DIMENSION_ZY:
                         inRoot = root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z &&
                                  root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y;
                         break;
-                    case 1:
+                    case COcTree::DIMENSION_XY:
                         inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
                                  root->m_Center.get_y() - r <= y && root->m_Center.get_y() + r >= y;
                         break;
-                    case 0:
+                    case COcTree::DIMENSION_XZ:
                         inRoot = root->m_Center.get_x() - r <= x && root->m_Center.get_x() + r >= x &&
                                  root->m_Center.get_z() - r <= z && root->m_Center.get_z() + r >= z;
                         break;
@@ -972,7 +982,7 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                         u32 b = face.m_Indices[1];
                         u32 c = face.m_Indices[2];
                         const math::Vec3* faceNormal = reinterpret_cast<const math::Vec3*>(face.m_Normal);
-                        bool reversible = twoSided || (attr & 0x20) != 0;
+                        bool reversible = twoSided || (attr & CCollisionScene::ATTRIBUTE_TWO_SIDED) != 0;
                         if (reversible) {
                             if (back.Dot(*faceNormal) < 0.0f) {
                                 normal = -*faceNormal;
@@ -1025,7 +1035,7 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
                     math::Vec3 nextPos;
                     extent.set_z(extentVal);
                     extent._v = __builtin_shufflevector(extent._v, extent._v, 2, 2, 2, 3);
-                    if (tree->m_Dimension != 3) {
+                    if (tree->m_Dimension != COcTree::DIMENSION_XYZ) {
                         extent.set_y(extentVal * 99999.0f);
                     }
                     if (!IntersectRayAABB(&walkPos, &walkDir, &leaf->m_Center, &extent, &nextPos)) {
@@ -1058,7 +1068,7 @@ bool HitSegmentMeshes(const math::Vec3* startPos, const math::Vec3* endPos,
 }
 
 /** The body of IntersectSegmentTriangle. */
-// FAKE: always_inline, for the two tests where the game has a copy; for the back faces HitSegmentMeshes calls
+// FAKE: always_inline, for the two tests where the original has a copy; for the back faces HitSegmentMeshes calls
 // IntersectSegmentTriangle.
 inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
     const math::Vec3& start, const math::Vec3& delta, const math::Vec3& a, const math::Vec3& b,
@@ -1090,7 +1100,7 @@ inline __attribute__((always_inline)) bool IntersectSegmentTriangleInline(
 }
 
 /** The segment start + t * delta against the triangle a, b, c; `t` gets the fraction. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) bool IntersectSegmentTriangle(const math::Vec3& start, const math::Vec3& delta,
                                                         const math::Vec3& a, const math::Vec3& b,
                                                         const math::Vec3& c, f32* t) {
@@ -1150,7 +1160,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         const CFaceHitQuery::Face& face = faces->m_Faces[static_cast<s32>(i)];
         math::Vec3 normal(face.m_Normal._v);
         // A normal x of 2 marks a face that was taken out.
-        // FAKE: the branch weight only chooses registers.
+        // FAKE: the hint about how often this is true changes nothing in what the code does.
         if (__builtin_expect_with_probability(normal.get_x() == 2.0f, 0, 0.65)) {
             continue;
         }
@@ -1163,7 +1173,7 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
         }
         if (!twoSided) {
             f32 facing = delta.Dot(normal);
-            if ((attribute & 0x20) == 0 && facing > 0.0f) {
+            if ((attribute & CCollisionScene::ATTRIBUTE_TWO_SIDED) == 0 && facing > 0.0f) {
                 continue;
             }
         }
@@ -1195,13 +1205,8 @@ bool HitSegmentFaceList(const math::Vec3& start, const math::Vec3& end, CFaceHit
     return true;
 }
 
-/** The segment-triangle test of the next unit: `start` may be moved, `t` gets the fraction. */
-bool HitSegmentTriangle(math::Vec3* start, const math::Vec3& end, const nn::util::Vector3fType& a,
-                        const nn::util::Vector3fType& b, const nn::util::Vector3fType& c,
-                        const nn::util::Vector3fType& normal, f32* t, bool twoSided);
-
 /** The nearest face that the segment hits among those of `faces` listed in `indices` (ended by -1). */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const math::Vec3& end, CFaceHitQuery* result,
                      CFaceList faces, const void* unused, const s32* indices, u64 exclude, u64 mask) {
     f32 nearest = 1e11f;
@@ -1216,8 +1221,8 @@ __attribute__((noinline)) bool HitSegmentFaces(const math::Vec3& start, const ma
             continue;
         }
         from = start;
-        if (HitSegmentTriangle(&from, end, face.m_Vertices[0], face.m_Vertices[1], face.m_Vertices[2],
-                               face.m_Normal, &t, (face.m_Info.m_Attribute >> 5) & 1) &&
+        if (IntersectSegmentTriangle(&from, &end, &face.m_Vertices[0], &face.m_Vertices[1], &face.m_Vertices[2],
+                                     &face.m_Normal, &t, (face.m_Info.m_Attribute >> 5) & 1) &&
             t < nearest && t > 0.0f) {
             nearest = t;
             hit = &face;
@@ -1503,8 +1508,8 @@ static inline bool IsInSpan(f32 v, f32 center, f32 size) {
 }
 
 /**
- * The leaf of the tree below `node` that holds the point, looking at two axes for the planes 0 (x, z), 1
- * (x, y) and 2 (y, z), and at all three otherwise.
+ * The leaf of the tree below `node` that holds the point, looking at the axes that `plane` (a
+ * COcTree::Dimension) names.
  */
 void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** leaf) {
     if (*leaf != nullptr) {
@@ -1518,17 +1523,17 @@ void FindTreeLeaf(f32 x, f32 y, f32 z, s32 plane, CTreeNode* node, CTreeNode** l
         }
         f32 size = child->m_Size;
         const math::Vec3& center = child->m_Center;
-        if (plane == 2) {
+        if (plane == COcTree::DIMENSION_ZY) {
             if (!IsInSpan(z, center.get_z(), size) || !IsInSpan(y, center.get_y(), size)) {
                 hasChild = true;
                 continue;
             }
-        } else if (plane == 1) {
+        } else if (plane == COcTree::DIMENSION_XY) {
             if (!IsInSpan(x, center.get_x(), size) || !IsInSpan(y, center.get_y(), size)) {
                 hasChild = true;
                 continue;
             }
-        } else if (plane == 0) {
+        } else if (plane == COcTree::DIMENSION_XZ) {
             if (!IsInSpan(x, center.get_x(), size) || !IsInSpan(z, center.get_z(), size)) {
                 hasChild = true;
                 continue;

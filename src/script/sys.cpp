@@ -23,7 +23,7 @@ static std::list<wld::fld::npc::Npc*> GetNpcList(wld::fld::npc::Manager* manager
     for (wld::chr::Chr& chr : manager->m_ChrList) {
         bool active = chr.m_ExistState != wld::chr::EXIST_STATE_REMOVED && chr.m_StateReady;
         if (active) {
-            const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr.getDefaultParam());
+            const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr.getChrType());
             wld::fld::npc::Npc* npc = nullptr;
             if (type->isKindOf(wld::fld::npc::Npc::GetStaticType())) {
                 npc = static_cast<wld::fld::npc::Npc*>(&chr);

@@ -50,7 +50,7 @@ void MeshFogRenderer::draw(CommandBuffer& buffer) {
 
 MeshFogRenderer::MeshFogRenderer(Manager& manager) : RenderObj(manager) {
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {});
-    util::InitializeBlendState(&m_Blend, 1, 1, 0xf, false);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_ALPHA, 1, 0xf, false);
     util::InitializeDepthStencilState(&m_DepthTest, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthComparisonFunction(nn::gfx::ComparisonFunction_Less);

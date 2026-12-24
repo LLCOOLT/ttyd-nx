@@ -4,7 +4,7 @@ namespace snd {
 namespace coef {
 
 /** The estimated sine of an angle in radians. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline, nodebug)) static inline f32 HighShelfSinEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -18,6 +18,10 @@ __attribute__((always_inline, nodebug)) static inline f32 HighShelfSinEst(f32 ra
     return x * y;
 }
 
+/**
+ * Works out the coefficients of a filter that raises or lowers everything above its frequency by
+ * its gain.
+ */
 void HighShelf::Calc() {
     f32 omega = GetOmega(m_Frequency);
     f32 cos = nn::util::CosEst(omega);

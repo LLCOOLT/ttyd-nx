@@ -114,7 +114,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
         }
         {
             SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
-            m_Manager->m_Renderer->sendEvent(12, &event);
+            m_Manager->m_Renderer->sendEvent(Renderer::EVENT_BIND_TILE_LIGHTS, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         {
@@ -174,7 +174,7 @@ void DeferredCoating::draw(CommandBuffer& buffer) {
         }
         {
             SceneDrawEvent event = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}, 0, &buffer};
-            m_Manager->m_Renderer->sendEvent(12, &event);
+            m_Manager->m_Renderer->sendEvent(Renderer::EVENT_BIND_TILE_LIGHTS, &event);
         }
         ExtraMaterials* materials = m_Manager->m_Renderer->m_ExtraMaterials.get();
         {
@@ -236,10 +236,11 @@ void DeferredCoating::foremostCoating(CommandBuffer& buffer) {
 }
 
 DeferredCoating::DeferredCoating(Manager& manager) : RenderObj(manager) {
-    util::InitializeBlendState(&m_Opaque, 0, 1, 0xf, false);
-    util::InitializeBlendState(&m_Add, 2, 1, 0xf, false);
-    util::InitializeBlendState(&m_Multiply, 3, 1, 0xf, false);
-    util::InitializeBlendState(&m_AddTwoTargets, 2, 2, 0xf, true, [](nn::gfx::BlendTargetStateInfo& info, int index) {
+    util::InitializeBlendState(&m_Opaque, util::BLEND_MODE_OPAQUE, 1, 0xf, false);
+    util::InitializeBlendState(&m_Add, util::BLEND_MODE_ADD, 1, 0xf, false);
+    util::InitializeBlendState(&m_Multiply, util::BLEND_MODE_MULTIPLY, 1, 0xf, false);
+    util::InitializeBlendState(&m_AddTwoTargets, util::BLEND_MODE_ADD, 2, 0xf, true,
+                               [](nn::gfx::BlendTargetStateInfo& info, int index) {
         if (index == 1) {
             info.SetDefault();
             info.SetChannelMask(nn::gfx::ChannelMask_Red);

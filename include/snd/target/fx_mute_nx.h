@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxMuteNX: the mute in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of the sound library.
+// snd::target::FxMuteNX: the mute in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of the
+// sound library.
 
 #include "snd/fx/fx_mute.h"
 

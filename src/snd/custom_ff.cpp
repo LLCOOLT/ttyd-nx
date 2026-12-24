@@ -5,8 +5,10 @@
 
 namespace snd {
 
+/** Has no state of its own. */
 CustomFF::CustomFF() {}
 
+/** Has nothing to free. */
 CustomFF::~CustomFF() {}
 
 /** Sets the game flag `flag_name`. */

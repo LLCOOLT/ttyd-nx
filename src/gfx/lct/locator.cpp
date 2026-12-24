@@ -62,7 +62,7 @@ Locator::Locator(Manager* manager, s32 boneIndex)
     m_BoundsMax = {};
     m_Scale = createSrtOrder_MulScaleVec3(nullptr);
     m_Scale->m_Name = "スケール";
-    m_Rotate = createSrtOrder_MulRotateVec3(0, nullptr);
+    m_Rotate = createSrtOrder_MulRotateVec3(SrtOrderRotateVec3::AXIS_ORDER_XYZ, nullptr);
     m_Rotate->m_Name = "回転（１）";
     m_Translate = createSrtOrder_MulTranslateVec3(nullptr);
     m_Translate->m_Name = "座標";
@@ -156,7 +156,7 @@ __attribute__((noinline)) void Locator::getShapeBounds(nn::util::Vector3fType* m
     }
 }
 
-/** The same bounds as getShapeBounds. */
+/** The bounds of the locator's shape, for TextPane::draw: the kept ones, or worked out from the model. */
 // FAKE: getShapeBounds without the noinline, so that it is inlined into TextPane::draw at the link.
 void Locator::getShapeBoundsLate(nn::util::Vector3fType* min, nn::util::Vector3fType* max) const {
     if (!m_KeepsBounds) {

@@ -40,7 +40,7 @@ struct ScriptThread {
 class Scene : public sys::proc::Proc {
 public:
     explicit Scene(Manager* manager) : m_Manager(manager), m_IsActive(true), m_Step(0) {}
-    /** C_Load's constructor leaves m_Step unset (it runs its own m_LoadStep). */
+    /** For the scenes whose constructors don't clear m_Step: C_Load has its own m_LoadStep, A_Boot sets it itself. */
     struct NoStep {};
     Scene(Manager* manager, NoStep) : m_Manager(manager), m_IsActive(true) {}
 

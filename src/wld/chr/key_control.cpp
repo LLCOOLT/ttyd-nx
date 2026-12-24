@@ -69,8 +69,7 @@
 namespace wld {
 namespace chr {
 
-// FAKE: the empty statement makes the body non-trivial, so clang keeps the vtable store the
-// original has (as FxBase's destructor).
+// FAKE: the empty statement makes the body count as code, so that the vtable is still stored.
 KeyControl::~KeyControl() { ; }
 
 // No function of this file reads it; the player makes it on first use.
@@ -80,64 +79,67 @@ void KeyField::update(KeyState* state) {
     u32 pad = hid::g_Manager->m_PadHold;
     f32 stickX = hid::g_Manager->m_Sticks[0];
     f32 stickY = hid::g_Manager->m_Sticks[1];
-    // The pad's buttons as the character's keys.
+    // The pad's buttons as the character's keys (wld/fld/player/player.h names them).
+    using namespace fld::player;
     u32 keys = stickX * stickX + stickY * stickY > 0.01f ? KEY_STICK : 0;
     if (pad & hid::PAD_A) {
-        keys |= 0x1;
+        keys |= KEY_JUMP;
     }
     if (pad & hid::PAD_A) {
-        keys |= 0x2;
+        keys |= KEY_ACCESS & ~KEY_ACCESS_NO_JUMP;
     }
     if (pad & hid::PAD_A) {
-        keys |= 0x8;
+        keys |= KEY_ACCESS_NO_JUMP;
     }
     if (pad & hid::PAD_B) {
-        keys |= 0x80000;
+        keys |= KEY_MODE_END;
     }
     if (pad & hid::PAD_A) {
-        keys |= 0x40000;
+        keys |= KEY_HIP_ATTACK;
     }
     u32 keys9 = 0;
     if (pad & hid::PAD_ZL) {
-        keys9 |= 0x20;
+        keys9 |= KEY_PARTY_HINT;
     }
+    // X: KEY_PARTY_ABILITY and KEY_PARTY_ABILITY_HOLD.
     {
         u32 x = pad & hid::PAD_X;
         u64 x64 = static_cast<u64>(x) | (static_cast<u64>(x >> 2) << 12);
-        // FAKE: the annotation hides `x64` from the optimiser.
+        // FAKE: the annotation hides `x64` from the compiler, so that it isn't joined with the test above.
         keys9 |= static_cast<u32>(__builtin_annotation(x64, "fake")) << 5;
     }
+    // B: KEY_HAMMER and KEY_KOOPA_BREATH.
     keys9 += (pad & hid::PAD_B) * 0x80002u;
     keys |= keys9;
     if (pad & (hid::PAD_MINUS | hid::PAD_PLUS | hid::PAD_SELECT)) {
-        keys |= 0x40;
+        keys |= KEY_MENU;
     }
     if (pad & hid::PAD_LEFT) {
-        keys |= 0x1000;
+        keys |= KEY_SHORTCUT_1;
     }
     if (pad & hid::PAD_UP) {
-        keys |= 0x2000;
+        keys |= KEY_SHORTCUT_2;
     }
     if (pad & hid::PAD_RIGHT) {
-        keys |= 0x4000;
+        keys |= KEY_SHORTCUT_3;
     }
     if (pad & hid::PAD_DOWN) {
-        keys |= 0x8000;
+        keys |= KEY_SHORTCUT_4;
     }
     if (pad & hid::PAD_R) {
-        keys |= 0x10000;
+        keys |= KEY_STATUS;
     }
     if (pad & hid::PAD_L) {
-        keys |= 0x100;
+        keys |= KEY_QUICK_MENU;
     }
     if (pad & hid::PAD_Y) {
-        keys |= 0x200;
+        keys |= KEY_PLANE_MODE;
     }
     if (pad & hid::PAD_ZR) {
-        keys |= 0x400;
+        keys |= KEY_SLIT_MODE;
     }
     if (pad & hid::PAD_Y) {
-        keys |= 0x800;
+        keys |= KEY_SHIP_MODE;
     }
     u32 mask = state->mask;
     u32 hold = (~state->keep & ~mask & keys) | (state->hold & state->keep);

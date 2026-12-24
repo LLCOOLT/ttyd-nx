@@ -33,7 +33,7 @@ Gmap* Manager::find(const char* name) {
     for (chr::Chr& chr : m_ChrList) {
         if (std::strcmp(chr.m_Name, name) == 0) {
             // The character's type node, then its bases, until Gmap's.
-            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+            const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getChrType());
             const chr::ChrType* target = Gmap::GetStaticType();
             if (type != target) {
                 do {
@@ -55,7 +55,7 @@ Gmap* Manager::getGmap() {
     Gmap* gmap = nullptr;
     if (count != 0) {
         chr::Chr& chr = m_ChrList.front();
-        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getDefaultParam());
+        const chr::ChrType* type = static_cast<const chr::ChrType*>(chr.getChrType());
         const chr::ChrType* target = Gmap::GetStaticType();
         gmap = static_cast<Gmap*>(&chr);
         if (type != target) {

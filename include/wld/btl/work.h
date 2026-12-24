@@ -1,8 +1,7 @@
 #pragma once
 
 // Accessors of the battle's work.
-// FAKE: src/wld/btl/work.cpp defines them out of line, so that they are inlined only when the program is
-// linked.
+// FAKE: defined out of line in src/wld/btl/work.cpp, so that the compiler inlines them late.
 
 #include "types.h"
 
@@ -38,7 +37,9 @@ enum {
     SEQ_END = 7,
 };
 
-/** The state of sequence `type` of the battle, and its setter (GameCube TTYD's BattleGetSeq and BattleSetSeq). */
+/**
+ * The state of sequence `type` of the battle, and its setter (GameCube TTYD's BattleGetSeq and BattleSetSeq).
+ */
 s32 BattleGetSeq(BattleWork* work, s32 type);
 void BattleSetSeq(BattleWork* work, s32 type, s32 seq);
 

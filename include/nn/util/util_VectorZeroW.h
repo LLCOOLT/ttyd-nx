@@ -9,9 +9,8 @@ namespace util {
 namespace neon {
 
 /**
- * `v` with w set to 0 through the integer view of the lanes. The float `operator=` that follows
- * cannot fold its own lane-3 zero into this one, which gives the game's doubled
- * `mov v.s[3], wzr` after one `ldr q`.
+ * `v` with w set to 0, as a whole number. The original clears w a second time when it stores the vector, which would
+ * be left out if this were the number 0.0f.
  */
 inline float32x4_t VectorZeroW(float32x4_t v) {
     return vreinterpretq_f32_u32(vsetq_lane_u32(0, vreinterpretq_u32_f32(v), 3));

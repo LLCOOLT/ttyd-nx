@@ -61,6 +61,7 @@
 #include "wld/btl/ui/ui_caption.h"
 #include "wld/chr/color.h"
 #include "wld/chr/pera_model.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/data.h"
 #include "wld/fld/gmap/manager.h"
 #include "wld/fld/item/manager.h"
@@ -105,29 +106,32 @@ namespace {
 sys::fiber::Fiber* NoFiber() { return nullptr; }
 }  // namespace
 
-// FAKE: the original clears the pointer in the static initializer (a dynamic store), which a
-// constant initializer would put in .bss instead.
+// FAKE: set by a call, since the game clears the pointer in code as it starts.
 sys::fiber::Fiber* g_ExitFiber = NoFiber();
 
 namespace {
-/** Built by the static initializer and read by nothing that remains. */
-npc::NpcHandle s_BattleNpcHandles[64];
+// The enemies of the battle that starts. Only StateFieldEncount fills the names and the data; nothing reads them, and
+// nothing uses the handles.
+const s32 BATTLE_NPC_MAX = 64;
+npc::NpcHandle s_BattleNpcHandles[BATTLE_NPC_MAX];
 // FAKE: the array's destructor, an empty function. The game's compiler lists it in a record of the static
 // objects, which ours does not write.
 __attribute__((used)) void s_BattleNpcHandlesDtor() __asm__("__cxx_global_array_dtor");
 void s_BattleNpcHandlesDtor() {}
-as::ContextHandle s_MajinaiContext;
+as::ContextHandle s_MajinaiContext;  // the event of the charm's extra coins
 s32 s_BattleNpcCount = 0;
-const char* s_BattleNpcNames[64];
-npc::NpcData* s_BattleNpcData[64];
-snd::fnd::Vec3 s_SavedListenerPos;
-// FAKE: `used`: nothing sets it, and it would become the constant 0.
+const char* s_BattleNpcNames[BATTLE_NPC_MAX];
+npc::NpcData* s_BattleNpcData[BATTLE_NPC_MAX];
+snd::fnd::Vec3 s_SavedListenerPos;  // where the sounds were heard from before the battle
+// Whether Mario stays stopped after the battle (PouchData::battleEntryFlag).
+// FAKE: `used`, so that it stays a variable.
 s32 s_BattleEncountStop = 0;
-bool s_BattleHideParty = false;
-math::Vec3 s_SavedPartyPos;
+bool s_BattleHideParty = false;  // the partner was hidden before the battle
+math::Vec3 s_SavedPartyPos;      // and where it was
 f32 s_SavedSeVolume = 0.0f;
-bool s_HasStolenItem = false;
+bool s_HasStolenItem = false;  // an item was stolen in the battle
 
+// The battle stages from the smallest to the largest (pouch::PouchData::batStageSet).
 const char* const s_BattleStageNames[4] = {"bti_01", "bti_02", "bti_03", "bti_04"};
 }  // namespace
 
@@ -140,9 +144,6 @@ as::ContextHandle RunEvent(const char* name, const char* func, s32 priority);
 }  // namespace wld
 
 namespace {
-
-// The bit of btl::BattleSetData::m_Flags of a battle that may be lost: no game over (name invented).
-const u32 BATTLESET_FLAG_LOSS_ALLOWED = 0x40;
 
 /** The steps of StateEnterField. */
 enum EnterFieldStep {
@@ -278,7 +279,7 @@ void StateGameOverForBattle::update() {
         EndBattle();
         g_Manager->m_InBattle = false;
         g_Manager->m_NpcManager->m_BattleEntries.clear();
-        g_BattleEntryPending = false;
+        g_IsInBattle = false;
         snd::bgm::Stop(0.0f);
         snd::envbgm::Stop(0.0f);
         snd::env::Stop(0.0f, false);
@@ -375,9 +376,7 @@ static inline bool IsAllLoaded(const std::vector<gfx::TextureLibrary::Entry>& en
                        [](const gfx::TextureLibrary::Entry& entry) { return entry.m_IsLoaded; });
 }
 
-/**
- * Helpers of their own: a lambda in StateEnterField::update itself would take the number $_0 of StateExitField::update's.
- */
+/** Whether all message files are loaded. */
 static inline bool IsAllReady(const std::vector<msg::MessageFile*>& messages) {
     return std::all_of(messages.begin(), messages.end(),
                        [](msg::MessageFile* file) { return file->isFlag(fs::File::FLAG_READY); });
@@ -654,7 +653,7 @@ void StateEnterField::update() {
         {
             gfx::Manager* graphics = gfx::g_Manager;
             gfx::SceneDrawEvent ev;
-            graphics->m_Renderer->sendEvent(static_cast<gfx::Renderer::Event>(20), &ev);
+            graphics->m_Renderer->sendEvent(gfx::Renderer::EVENT_END_FILTERS, &ev);
         }
         nn::oe::SetCpuBoostMode(nn::oe::CpuBoostMode_Normal);
         gfx::g_Manager->startup();
@@ -696,11 +695,11 @@ void StateEnterField::update() {
     }
     // fallthrough
     case ENTER_STEP_WAIT_FADE: {
-        if ((fade::g_Manager->m_Fades[0] != nullptr && fade::g_Manager->m_Fades[0]->m_IsWaiting != 0) ||
-            (fade::g_Manager->m_Fades[1] != nullptr && fade::g_Manager->m_Fades[1]->m_IsWaiting != 0) ||
-            (fade::g_Manager->m_Fades[3] != nullptr && fade::g_Manager->m_Fades[3]->m_IsWaiting != 0) ||
-            (fade::g_Manager->m_Fades[4] != nullptr && fade::g_Manager->m_Fades[4]->m_IsWaiting != 0) ||
-            (fade::g_Manager->m_Fades[5] != nullptr && fade::g_Manager->m_Fades[5]->m_IsWaiting != 0)) {
+        if ((fade::g_Manager->m_Fades[0] != nullptr && fade::g_Manager->m_Fades[0]->m_Type != fade::FADE_TYPE_IN) ||
+            (fade::g_Manager->m_Fades[1] != nullptr && fade::g_Manager->m_Fades[1]->m_Type != fade::FADE_TYPE_IN) ||
+            (fade::g_Manager->m_Fades[3] != nullptr && fade::g_Manager->m_Fades[3]->m_Type != fade::FADE_TYPE_IN) ||
+            (fade::g_Manager->m_Fades[4] != nullptr && fade::g_Manager->m_Fades[4]->m_Type != fade::FADE_TYPE_IN) ||
+            (fade::g_Manager->m_Fades[5] != nullptr && fade::g_Manager->m_Fades[5]->m_Type != fade::FADE_TYPE_IN)) {
             f32& wait = m_Wait;
             wait -= 1.0f;
             if (wait > 0.0f) {
@@ -737,6 +736,7 @@ void StateEnterField::update() {
 
 namespace {
 
+// The link asks for a real save (its option), with the "saving" mark on the screen.
 bool s_SaveEffectOption = false;
 
 }  // namespace
@@ -913,7 +913,7 @@ void StateExitField::update() {
             if (!s_SaveEffectOption) {
                 return;
             }
-            // Timed on the root timer.
+            // Timed by the first timer, which has the real time.
             s64 startTick = sys::time::g_TimeManager->m_Timers[0].m_TotalTicks;
             ui::hud::Manager* manager = ui::g_Manager;
             ui::hud::SaveEffect* current = manager->m_SaveEffect;
@@ -1006,7 +1006,7 @@ static inline bool canOpenFieldMenu() {
     if ((ui::hud::g_WinWork.flags & ui::hud::WIN_HIDDEN) != 0) {
         return true;
     }
-    if (ui::hud::g_WinWork.openTimer != 0 && ui::hud::g_WinWork.openTimer < 200) {
+    if (ui::hud::g_WinWork.openStep != 0 && ui::hud::g_WinWork.openStep < 200) {
         return false;
     }
     if (ui::hud::g_WinWork.openRequested) {
@@ -1089,7 +1089,7 @@ void StateFieldMain::update() {
     }
     if (player->isEnableMenu() && canOpenFieldMenu()) {
         ui::hud::Incoming* incoming = ui::g_Manager->m_MailNotice;
-        // The mail's item while its notice is up (openItemMenu stores it as a std::string).
+        // While the notice of a new mail is up, the menu opens at that mail.
         std::string item =
             (incoming->m_State & ~1) == 2 ? incoming->m_Items[0].m_Id : std::string("");
         if (!item.empty()) {
@@ -1134,7 +1134,7 @@ void StateFieldEncount::update() {
 
         npc::Manager* npcMgr = m_Field->m_NpcManager;
         s32 count = npc::GetBattleEntryNum(npcMgr);
-        s_BattleNpcCount = count < 64 ? count : 64;
+        s_BattleNpcCount = count < BATTLE_NPC_MAX ? count : BATTLE_NPC_MAX;
         for (s32 i = 0; i < s_BattleNpcCount; i++) {
             npc::Npc* npc = static_cast<npc::Npc*>(npc::GetBattleEntry(npcMgr, i).get());
             s_BattleNpcNames[i] = npc->m_BattleSetId.c_str();
@@ -1305,7 +1305,7 @@ void EndBattle() {
                 player->m_ModelLoads.reload();
             }
             player->changeAnime("静止", 0, 0.0f, false, false);
-            player->m_Direction.setPeraType(3);
+            player->m_Direction.setPeraType(chr::PeraType_NoFlip);
             player->m_Rot.set_y(0.0f);
             player::RollWork& roll = player->getStateManager()->m_Roll;
             roll.lctAngleX = 0.0f;
@@ -1325,11 +1325,10 @@ void EndBattle() {
     if (party != nullptr && !s_BattleHideParty) {
         party->show();
     }
-    g_BattleEntryPending = false;
+    g_IsInBattle = false;
 
     snd::g_GogoS->RestoreSurround();
     snd::g_GogoS->RestoreEffect();
-    // The effect handles are copied from the game's sound manager (Game::s_Instance) first.
     snd::Handle(snd::g_GogoS->m_FxEQ).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
     snd::Handle(snd::g_GogoS->m_FxEQ2).DynamicCast<snd::fx::FxEQ>()->SetData("FXEQ");
     snd::Handle(snd::g_GogoS->m_FxFFT).DynamicCast<snd::fx::FxFFT>()->Apply();
@@ -1408,7 +1407,7 @@ void EndBattle() {
     gfxObj->m_Scenes[1].m_Scene2dEarly->m_MemoryPoolSet = nullptr;
 
     pouch::PouchData* pouchData = pouch::g_PouchData;
-    // Slot 0 is not a partner (the partners are 1-7).
+    // A partner beaten in the battle comes out of it with 1 HP; place 0 is no partner.
     for (s32 i = 1; i < pouch::PARTY_COUNT; i++) {
         if (pouchData->party[i].hp < 1) {
             s16 maxHp = pouchData->party[i].maxHp;
@@ -1460,7 +1459,7 @@ void EndBattle() {
     }
 
     f32 dir = party->m_Dir;
-    math::Vec3 pos = (statusFlags & 1) ? s_SavedPartyPos : player->m_Position;
+    math::Vec3 pos = (statusFlags & chr::STATUS_GROUND) ? s_SavedPartyPos : player->m_Position;
 
     g_Manager->m_PartyManager->removeParty(party);
 
@@ -1497,7 +1496,7 @@ void EndBattle() {
 
     g_Manager->m_PartyManager->m_ScriptEntry = true;
     party::Manager* partyMgr = g_Manager->m_PartyManager;
-    const char* partyName = static_cast<u32>(partyKind) > 7 ? "不明" : party::g_PartyNames[partyKind];
+    const char* partyName = static_cast<u32>(partyKind) >= pouch::PARTY_COUNT ? "不明" : party::g_PartyNames[partyKind];
     auto* partyData = data::FindPartyData(partyName);
     party::PartyHandle newPartyHandle = partyMgr->create(party::EntryParam{partyName, partyData});
     g_Manager->m_PartyManager->addParty(newPartyHandle.get(), false);
@@ -1505,8 +1504,8 @@ void EndBattle() {
 
     {
         party::Party* newParty = newPartyHandle.get();
-        // FAKE: keep the dead read of m_Position.z and the shufflevector chain for m_Position/m_SetPos/m_SetPosPrev
-        // (as in party::Manager::create); a plain chained Vec3 assignment drops the read and the handle's null checks.
+        // FAKE: the position is put together in the order in which the game does it, with a read of m_Position.z that
+        // it does not need (as in party::Manager::create).
         math::Vec3 tmp = pos;
         tmp.set_z(newParty->m_Position.get_z());
         FAKE_VALUE_FP(tmp._v);
@@ -1524,7 +1523,7 @@ void EndBattle() {
     newPartyHandle->m_Dir = dir;
     newPartyHandle->applyDir(true, false);
 
-    // Roll, plane and ship mode hide the new partner.
+    // The new partner stays away while Mario is a tube, a plane or a boat, or when the last one was not seen.
     if (player->m_Pera->m_Type == chr::PERA_ROLL ||
         (player->m_StateManager->m_Current != nullptr &&
          player->m_StateManager->m_Current->m_Id == player::STATE_PLANE_MODE) ||
@@ -1583,7 +1582,7 @@ static inline s32 GetFirstAttack(const pouch::EncountEntry& encount) {
     }
 }
 
-/** Whether the map's and the disposed objects' textures of group 1 are loaded, as in Manager::isMapReady. */
+/** Whether the textures of group 1, the map's and those of the objects on it, are loaded. */
 static inline bool IsQueueReady(const gfx::TextureLibrary* texLib) {
     auto isQueueReady = [](const std::vector<gfx::TextureLibrary::Entry>& entries) {
         return std::all_of(entries.begin(), entries.end(), [](const gfx::TextureLibrary::Entry& entry) {
@@ -1624,7 +1623,7 @@ void StateBattle::update() {
         }
 
         npc::Npc* encountNpc = static_cast<npc::Npc*>(pouchData->encount.entry.handle.get());
-        // FAKE: CompareNo/get_no work on the global pouch and never read the object; the game passes none.
+        // FAKE: CompareNo and get_no work on the global pouch and never read their object; the game passes none.
         const pouch::GswEvent* event;
         if (static_cast<u32>(event->CompareNo(as::string("STG2_23").c_str())) <= 1 &&
             event->CompareNo(as::string("STG2_24").c_str()) == -1) {
@@ -1699,9 +1698,10 @@ void StateBattle::update() {
         g_Manager->m_BattleStarting = false;
         pouch::g_PouchData->inBattle = true;
         g_Manager->m_InBattle = true;
-        g_BattleEntryPending = true;
+        g_IsInBattle = true;
 
         as::Manager* scripts = as::g_Manager;
+        // The scripts of every kind (bit 0 to RUN_CTRL_MENU) rest during the battle.
         scripts->m_FrameRunCtrl = 0x7f;
         for (s32 i = 0; i < as::PRIORITY_COUNT; i++) {
             scripts->m_ScriptMutex.Lock();
@@ -1745,31 +1745,31 @@ void StateBattle::update() {
         // The battle stage's render settings and map objects: the ones of the stage set, or of its variant
         // "<stage>_<id>" where the start-up data has one.
         auto setupStage = [&]() {
-    char defaultStage[0x100];
-    char stageBuf[0x100];
-    stageBuf[0] = '\0';
-    const char* baseName = s_BattleStageNames[pouchData->batStageSet];
-    std::memcpy(defaultStage, baseName, std::strlen(baseName) + 1);
-    const char* optStage = nullptr;
-    if (bgSet->m_StageId != nullptr && bgSet->m_StageId[0] != '\0') {
-        std::sprintf(stageBuf, "%s_%s", s_BattleStageNames[pouchData->batStageSet], bgSet->m_StageId);
-        bool exists;
-        {
-            std::string customStage(stageBuf);
-            exists = scene::g_StartupData->hasProperty(scene::StartupData::KIND_RENDER_PARAMS,
-                                                       customStage.c_str(), customStage.size());
-        }
-        if (exists) {
-            g_Wld->m_GfxObj->loadSettings(GfxObj::CATEGORY_BTL, stageBuf, nullptr, true);
-        } else {
-            g_Wld->m_GfxObj->loadSettings(GfxObj::CATEGORY_BTL, defaultStage, nullptr, true);
-        }
-        optStage = stageBuf;
-    } else {
-        g_Wld->m_GfxObj->loadSettings(GfxObj::CATEGORY_BTL, defaultStage, nullptr, true);
-    }
-    g_Wld->m_GfxObj->setupMapGfx(GfxObj::CATEGORY_BTL, s_BattleStageNames[pouchData->batStageSet],
-                                 defaultStage, optStage);
+            char defaultStage[0x100];
+            char stageBuf[0x100];
+            stageBuf[0] = '\0';
+            const char* baseName = s_BattleStageNames[pouchData->batStageSet];
+            std::memcpy(defaultStage, baseName, std::strlen(baseName) + 1);
+            const char* optStage = nullptr;
+            if (bgSet->m_StageId != nullptr && bgSet->m_StageId[0] != '\0') {
+                std::sprintf(stageBuf, "%s_%s", s_BattleStageNames[pouchData->batStageSet], bgSet->m_StageId);
+                bool exists;
+                {
+                    std::string customStage(stageBuf);
+                    exists = scene::g_StartupData->hasProperty(scene::StartupData::KIND_RENDER_PARAMS,
+                                                               customStage.c_str(), customStage.size());
+                }
+                if (exists) {
+                    g_Wld->m_GfxObj->loadSettings(GfxObj::CATEGORY_BTL, stageBuf, nullptr, true);
+                } else {
+                    g_Wld->m_GfxObj->loadSettings(GfxObj::CATEGORY_BTL, defaultStage, nullptr, true);
+                }
+                optStage = stageBuf;
+            } else {
+                g_Wld->m_GfxObj->loadSettings(GfxObj::CATEGORY_BTL, defaultStage, nullptr, true);
+            }
+            g_Wld->m_GfxObj->setupMapGfx(GfxObj::CATEGORY_BTL, s_BattleStageNames[pouchData->batStageSet],
+                                         defaultStage, optStage);
         };
         setupStage();
         m_Step = BATTLE_STEP_WAIT_TEXTURES;
@@ -1879,7 +1879,7 @@ void StateBattle::update() {
         if (g_Manager->m_RequestGameOver) {
             btl::BattleSetData* set =
                 pouch::g_PouchData->encount.battleInfo.m_SetData;
-            if ((set->m_Flags & BATTLESET_FLAG_LOSS_ALLOWED) != 0) {
+            if ((set->m_Flags & btl::BATTLESET_FLAG_LOSS_ALLOWED) != 0) {
                 m_Wait = 0.0f;
                 m_Step = BATTLE_STEP_END;
                 return;
@@ -1933,7 +1933,7 @@ void StateBattle::update() {
         }
         g_Manager->m_InBattle = false;
         g_Manager->m_NpcManager->m_BattleEntries.clear();
-        g_BattleEntryPending = false;
+        g_IsInBattle = false;
         m_Field->m_NpcManager->onBattleEnd();
         sys::SetSystemFlag(sys::SYSTEM_FLAG_BTL, true);
         m_Step = BATTLE_STEP_WAIT_FIELD;
@@ -1957,7 +1957,8 @@ void StateBattle::update() {
             pouchData->countDown.flags &= ~(pouch::COUNTDOWN_STOPPED | pouch::COUNTDOWN_PAUSED);
         }
         bool runMajinai = false;
-        if (pouchData->majinaiUsed == 4 && pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_WIN &&
+        if (pouchData->majinaiUsed == btl::MAJINAI_COIN_UP &&
+            pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_WIN &&
             !s_HasStolenItem) {
             if (pouchData->encount.flags.majinaiCoinUpDisabled) {
                 pouchData->encount.flags.majinaiCoinUpDisabled = false;
@@ -2032,7 +2033,7 @@ void StateBattle::update() {
         }
         g_Manager->m_InBattle = false;
         g_Manager->m_NpcManager->m_BattleEntries.clear();
-        g_BattleEntryPending = false;
+        g_IsInBattle = false;
         m_Field->m_StateManager->change(STATE_IDLE);
         break;
     }
@@ -2062,7 +2063,7 @@ void StateBattle::update() {
         }
         StateId next;
         if (g_Manager->m_RequestGameOver ||
-            (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_LOSE && (set->m_Flags & BATTLESET_FLAG_LOSS_ALLOWED) == 0)) {
+            (pouchData->encount.battleInfo.m_Result == btl::BATTLERESULT_LOSE && (set->m_Flags & btl::BATTLESET_FLAG_LOSS_ALLOWED) == 0)) {
             next = STATE_GAME_OVER_FOR_BATTLE;
         } else {
             next = STATE_FIELD_MAIN;

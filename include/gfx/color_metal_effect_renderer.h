@@ -22,6 +22,7 @@ struct FrameRateSource {
 };
 static_assert(offsetof(FrameRateSource, m_FrameRate) == 0x10, "FrameRateSource layout");
 
+/** Draws the shapes with the colour-metal coating. */
 class ColorMetalEffectRenderer : public RenderObj {
 public:
 

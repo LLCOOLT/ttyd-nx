@@ -76,10 +76,12 @@ const char* GetNextMapName() {
     u32 state = links->m_ArriveSide;
     if (state <= 5) {
         u32 bit = 1u << state;
+        // The bits of ARRIVE_LINK, ARRIVE_SAVE and ARRIVE_NONE: the player arrives.
         if ((bit & 0x32) != 0) {
             if (links->m_EnterName.c_str_or_null() != nullptr) {
                 return links->m_EnterName.c_str_or_null();
             }
+            // The bits of SIDE_FRONT and SIDE_BACK: the player leaves by that side of a link.
         } else if ((bit & 0xc) == 0) {
             return nullptr;
         }
@@ -236,7 +238,10 @@ bool IsMergedEntry(BGM::Entry& entry) {
 
 }  // namespace
 
-/** Lowers the volumes for a cinematic and inside a house over `fade` milliseconds. */
+/**
+ * Lowers the music, the environment and the sounds as the constants for cinematics say, unless a script has turned that
+ * off.
+ */
 void SilentCinemaIn(f32 fade) {
     GogoS* gogo = g_GogoS;
     if (!gogo->m_DisableSilentCinemaIn) {
@@ -257,7 +262,7 @@ void SilentHouseIn(f32 fade) {
     silent.Start(fade);
 }
 
-/** The members' initialisers set the silences, the mono rates and the handles. */
+/** Everything starts at full volume, with the effects on. */
 GogoS::GogoS()
     : m_SilentTalkField{false, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 0.0f}},
       reserved_284{0, 0},
@@ -285,6 +290,7 @@ GogoS::GogoS()
     SetInstance(this);
 }
 
+/** Destroys the game's own players and then the library's. */
 GogoS::~GogoS() {
     delete g_RayVoice;
     g_RayVoice = nullptr;
@@ -304,8 +310,8 @@ GogoS::~GogoS() {
 }
 
 /**
- * Makes the game's players (the custom music, the fanfares, the battle music and the two
- * objects below) on top of the library's, and destroys them.
+ * Makes the game's players: its music, its fanfares and its battle music in place of the
+ * library's, the sounds of the map's objects and the muffling behind walls.
  */
 void GogoS::Initialize() {
     Game::Initialize();
@@ -327,6 +333,7 @@ void GogoS::Initialize() {
     m_RayVoice = g_RayVoice;
 }
 
+/** Destroys the game's own players and then the library's. */
 void GogoS::Finalize() {
     delete g_RayVoice;
     g_RayVoice = nullptr;
@@ -537,7 +544,7 @@ void GogoS::UpdateEnv() {
             }
         }
     } else {
-        // In a battle only the battle's voices (flag 4) take the battle's talk.
+        // In a battle only the battle's voices (VOICE_FLAG_BATTLE) take the battle's talk.
         f32 bgm = m_SilentTalkBattle.m_BGM.m_Value;
         f32 amb = m_SilentTalkBattle.m_Amb.m_Value;
         f32 se = m_SilentTalkBattle.m_SE.m_Value;
@@ -586,7 +593,7 @@ void GogoS::ReleaseMap() {
 }
 
 /** Puts the volumes, the silences and the pause back. */
-// FAKE: noinline: wld::fld::Manager::exitMap calls it.
+// FAKE: noinline: the original has it as a function of its own, called from wld::fld::Manager::exitMap.
 __attribute__((noinline)) void GogoS::Reset() {
     RayVoice* work = m_RayVoice;
     for (RayVoice::Entry& entry : work->m_Entries) {
@@ -620,6 +627,7 @@ __attribute__((noinline)) void GogoS::Reset() {
     m_DisposName.assign("");
 }
 
+/** Lets everything go on after the pause menu. */
 void GogoS::ResumeMenuOut(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -635,6 +643,7 @@ void GogoS::ResumeMenuOut(f32 fade) {
     m_SilentPause.m_Active = true;
 }
 
+/** Lets everything go on after the world was paused. */
 void GogoS::ResumeWorldOut(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -655,8 +664,8 @@ void GogoS::ResumeWorldOut(f32 fade) {
 }
 
 /**
- * Leaving the field: the music, unless the next map plays the same; the rest, over
- * "SND_FADE_CHANGEMAP_SAME_AMB" within the same course in that mode.
+ * Stops the music over `fade` milliseconds when the field is left. It goes on when the next map
+ * plays the same.
  */
 void GogoS::ExitField(f32 fade) {
     if (GetBGM()->IsActiveTimer()) {
@@ -678,6 +687,10 @@ void GogoS::ExitField(f32 fade) {
     GetBGM()->Clear(fade);
 }
 
+/**
+ * Ends the field's sounds but its music. Within one course they can fade over a length of their
+ * own ("SND_FADE_CHANGEMAP_SAME_AMB").
+ */
 void GogoS::ExitFieldSE(f32 fade) {
     // Within one course the ambience changes over its own length in that mode.
     if (m_MapChangeFadeSameCourceMode) {
@@ -696,10 +709,7 @@ void GogoS::ExitFieldSE(f32 fade) {
     slot::SetVolume("SE_Vib", 0.0f, fade);
 }
 
-/**
- * Pauses every voice that is not paused already and does not ignore pauses (option 0xf), stops
- * the field's and the battle's (flag 4) voices, and resumes them.
- */
+/** Pauses the field's sound effects while a battle runs, except those whose data ignores pauses. */
 void GogoS::PauseFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -713,6 +723,7 @@ void GogoS::PauseFieldSE(f32 fade) {
     ForEachSignal([](SoundSignal* signal) { SoundSignal::Pause(signal); });
 }
 
+/** Stops the field's sound effects that are not paused. */
 void GogoS::StopFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -722,6 +733,7 @@ void GogoS::StopFieldSE(f32 fade) {
     });
 }
 
+/** Stops the battle's sound effects that are not paused. */
 void GogoS::StopBattleSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -731,6 +743,7 @@ void GogoS::StopBattleSE(f32 fade) {
     });
 }
 
+/** Lets the field's sound effects go on after a battle. */
 void GogoS::ResumeFieldSE(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -744,7 +757,8 @@ void GogoS::ResumeFieldSE(f32 fade) {
 }
 
 /**
- * Not while a battle runs or starts, nor while NPCs wait to enter one.
+ * Moves the listener in the field. Not while a battle runs or starts, nor while characters wait to
+ * enter one.
  */
 void GogoS::SetFieldListener(f32 x, f32 y, f32 z, f32 dir) {
     wld::fld::Manager* field = wld::fld::g_Manager;
@@ -847,8 +861,7 @@ void GogoS::ChangeFxEQ(const char* id) {
 }
 
 /**
- * The mono effect on the music: its rate and the low-pass filter at its maximum, over `fade`
- * milliseconds.
+ * Makes the music sound mono, by `rate` from 0 to 1, with a low-pass filter of at most `lpf_max`.
  */
 void GogoS::SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     Mono& mono = m_MonoBGM;
@@ -866,6 +879,10 @@ void GogoS::SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     }
 }
 
+/**
+ * Makes the music sound mono, by `rate` from 0 to 1, with a low-pass filter of at most `lpf_max`.
+ * It is a second request besides SetMonoBgmEffectParam; the larger rate counts.
+ */
 void GogoS::SetMonoPeraEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     Mono& mono = m_MonoBGM;
     if (fade == 0.0f) {
@@ -884,7 +901,7 @@ void GogoS::SetMonoPeraEffectParam(f32 rate, f32 lpf_max, f32 fade) {
 
 static inline BGM::Entry* TopEntry(CustomBGM* bgm);
 
-/** The cross-fade volume of music channel `ch`. */
+/** Sets the volume that channel `ch` of the music has in a cross-fade. */
 void GogoS::SetVolumeForCrossFade(s32 ch, f32 vol, f32 fade) {
     CustomBGM* bgm = GetBGM();
     if (m_BadgeBGMPM2 && bgm->m_Stack.size() != 0) {
@@ -954,7 +971,7 @@ static inline BGM::Entry* TopEntry(CustomBGM* bgm) {
 
 /** The track volume of channel `ch`, through the merged first channel in the badge's set. */
 void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
-    // FAKE: only chooses the register of `ch`.
+    // FAKE: `ch` passes through an empty asm, which does nothing.
     FAKE_VALUE(ch);
     if (!m_BadgeBGMPM2 || GetBGM()->m_Stack.size() == 0) {
         GetBGM()->BGM::SetTrackVolume(ch, vol, fade);
@@ -963,7 +980,7 @@ void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     {
         BGM::Entry& entry = *TopEntry(GetBGM());
         if (IsMergedEntry(entry)) {
-            // FAKE: entry.GetChannel(ch), spelled as an address from the entry.
+            // FAKE: entry.GetChannel(ch), written as an address counted from the entry.
             reinterpret_cast<BGM::Channel*>(reinterpret_cast<u8*>(entry.m_Channels) +
                                             static_cast<u32>(ch) * sizeof(BGM::Channel))
                 ->m_TrackVolume = vol;
@@ -985,6 +1002,7 @@ void GogoS::SetTrackVolume(s32 ch, f32 vol, f32 fade) {
     GetBGM()->BGM::SetTrackVolume(ch, vol, fade);
 }
 
+/** Pauses everything but the music for the pause menu, and turns the music down to `bgm_vol`. */
 void GogoS::PauseMenuIn(f32 fade, f32 bgm_vol) {
     if (!m_Initialized) {
         return;
@@ -1000,6 +1018,10 @@ void GogoS::PauseMenuIn(f32 fade, f32 bgm_vol) {
     m_SilentPause.m_Active = true;
 }
 
+/**
+ * Pauses the world: everything but the music, the environment sounds, the fanfares and the slot
+ * that plays on. The music is turned down to `bgm_vol`.
+ */
 void GogoS::PauseWorldIn(f32 fade, f32 bgm_vol, f32 bgm_fade) {
     if (!m_Initialized) {
         return;
@@ -1019,7 +1041,7 @@ void GogoS::PauseWorldIn(f32 fade, f32 bgm_vol, f32 bgm_fade) {
     m_SilentPause.m_Active = true;
 }
 
-/** The music around a skipped scene, the pause menu and the world pause. */
+/** Stops the sounds left over from a skipped scene. */
 void GogoS::StopAfterSkip(f32 fade) {
     if (!m_Initialized) {
         return;
@@ -1031,8 +1053,8 @@ void GogoS::StopAfterSkip(f32 fade) {
 }
 
 /**
- * Updates the voices of the music channels and switches the music to the badge's set over
- * "SND_FADE_CHANGE_BADGE_BGM"; the badge natives call both.
+ * Remembers what every music channel plays and pauses it, before ChangeBadgeBGM starts the version
+ * the badges ask for.
  */
 void GogoS::RefreshBGMChannels() {
     CustomBGM* bgm = GetBGM();
@@ -1117,9 +1139,8 @@ void GogoS::ChangeBadgeBGM() {
 }
 
 /**
- * A map is entered: the library's set-up, the object sounds', Mario's sound trigger and action
- * set from the map's disposition, and the slot the world pause leaves playing ("SE_Special")
- * (wld::fld::Manager::setupViewerMap, StateEnterField::update).
+ * Sets the field's sounds up when a map is entered: those of the library, those of the map's
+ * objects and the triggers that Mario carries.
  */
 void GogoS::PrepareField() {
     snd::PrepareField();
@@ -1141,15 +1162,19 @@ void GogoS::PrepareField() {
     m_PauseSlot = g_Manager->GetSlotHandle("SE_Special");
 }
 
-/** The names of the four master slots: "BGM_Master", "FF_Master", "SE_Master" and "AMB_Master". */
+/** The name of the slot all music goes through. */
 const char* Game::GetBGMSlotName() { return "BGM_Master"; }
 
+/** The name of the slot all fanfares go through. */
 const char* Game::GetFFSlotName() { return "FF_Master"; }
 
+/** The name of the slot all sound effects go through. */
 const char* Game::GetSESlotName() { return "SE_Master"; }
 
+/** The name of the slot all environment sounds go through. */
 const char* Game::GetAmbSlotName() { return "AMB_Master"; }
 
+/** The effect behind the handle if it is a simple limiter, else null. */
 template <>
 fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>() {
     if (GetPtr() == nullptr) {
@@ -1161,6 +1186,7 @@ fx::FxSimpleLimiter* Handle::DynamicCast<fx::FxSimpleLimiter>() {
     return Get<fx::FxSimpleLimiter>();
 }
 
+/** The effect behind the handle if it is a final mix effect, else null. */
 template <>
 fx::FxFinalMix* Handle::DynamicCast<fx::FxFinalMix>() {
     if (GetPtr() == nullptr) {
@@ -1194,7 +1220,7 @@ fx::FxMSEQ* GogoS::GetFxMSEQ(Handle& handle) {
     return handle.Get<fx::FxMSEQ>();
 }
 
-/** The game's speed: the rate of the time manager's second timer. */
+/** The game's speed: the rate of the time manager's base timer. */
 f32 GogoS::GetPlaySpeed() { return sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_Rate; }
 
 /** Puts the music back from the Paper Mario 2 badge's set, if it is on. */
@@ -1209,7 +1235,7 @@ void GogoS::ResetBadgeBGM() {
     }
 }
 
-/** Stops, pauses and resumes the music box voice of the music player. */
+/** Stops the music box. */
 void GogoS::StopMusicBox(f32 fade) {
     Handle& handle = GetBGM()->m_MusicBox;
     if (handle.isValid()) {
@@ -1217,7 +1243,7 @@ void GogoS::StopMusicBox(f32 fade) {
     }
 }
 
-/** Pauses the music of the sound test. */
+/** Pauses the music box. */
 void GogoS::PauseMusicBox(f32 fade) {
     Handle& handle = GetBGM()->m_MusicBox;
     if (handle.isValid()) {
@@ -1225,7 +1251,7 @@ void GogoS::PauseMusicBox(f32 fade) {
     }
 }
 
-/** Lets the music of the sound test go on. */
+/** Lets the music box go on. */
 void GogoS::ResumeMusicBox(f32 fade) {
     Handle& handle = GetBGM()->m_MusicBox;
     if (handle.isValid()) {

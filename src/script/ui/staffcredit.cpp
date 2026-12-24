@@ -29,7 +29,7 @@ static Manager* FindManager() {
 namespace ui {
 namespace staffcredit {
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 const s32 CREDIT_NONE = 0;
 const s32 CREDIT_PART = 1;
 const s32 CREDIT_COMPANY = 2;

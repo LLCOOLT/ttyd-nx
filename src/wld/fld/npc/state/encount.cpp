@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Encount::Encount(const char* name, s32 id) : State(name, id) {}
+Encount::Encount(const char* name, s32 id) : NpcState(name, id) {}
 
 void Encount::update(Npc* npc) {}
 

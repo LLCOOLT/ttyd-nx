@@ -4,7 +4,7 @@
 // the CBShapeDataWiiU that reads the Wii U format, and the ConvexHull it holds). The data keeps
 // three lists of shapes (oriented boxes, axis-aligned boxes and convex hulls), then a hash, a name
 // offset and a word for every shape and the pool of names; wld::fld::col::Manager looks shapes up
-// by name. Member and slot names are invented (NAME_PROVENANCE.md).
+// by name. Member names are invented (docs/NAME_PROVENANCE.md).
 
 #include <string.h>
 
@@ -16,8 +16,7 @@
 #include "types.h"
 
 /**
- * A convex volume given by planes (0x90 bytes, 16-byte aligned: arrays of hulls carry the 16-byte
- * cookie).
+ * A convex volume given by planes (0x90 bytes).
  */
 class alignas(16) ConvexHull {
 public:
@@ -49,6 +48,10 @@ static_assert(sizeof(ConvexHull) == 0x90, "ConvexHull layout");
 
 class CBShapeData {
 public:
+    // The marks of a shape: whether it counts in the tests (List::SetDisable).
+    static const u8 MARK_OFF = 0;
+    static const u8 MARK_ON = 0xff;
+
     /** A box with its matrix, built from three rotations when it is read (0x80 bytes). */
     struct Obb {
         Obb() : m_Center(), m_Extent(), m_HalfSize() {}
@@ -81,7 +84,7 @@ public:
         u8 pad_34[0x40 - 0x34];
     };
 
-    /** A counted array of shapes with a byte per shape that the loader sets to 0xff. */
+    /** A counted array of shapes with a mark per shape (MARK_ON or MARK_OFF). */
     template <typename T>
     struct List {
         List() : m_Count(0), m_Items(nullptr), m_Marks(nullptr) {}
@@ -94,7 +97,7 @@ public:
             m_Items = new T[count];
             m_Marks = new u8[count];
             for (u32 i = 0; i < count; i++) {
-                m_Marks[i] = 0xff;
+                m_Marks[i] = MARK_ON;
             }
             m_Count = count;
         }
@@ -107,10 +110,10 @@ public:
             m_Count = 0;
         }
 
-        /** Marks entry `index` switched off (0) or on (0xff). */
+        /** Switches shape `index` off or on. */
         void SetDisable(s32 index, bool disable) {
             if (index < (s32)m_Count) {
-                m_Marks[index] = disable ? 0 : 0xff;
+                m_Marks[index] = disable ? MARK_OFF : MARK_ON;
             }
         }
 
@@ -144,9 +147,9 @@ public:
         : m_Obbs(), m_Aabbs(), m_Hulls(), m_NameOffsets(nullptr), m_Attributes(nullptr),
           m_Groups(nullptr), m_NamePoolSize(0), m_NamePool(nullptr), m_Children(), m_Name() {}
     virtual ~CBShapeData();
-    /** The default data of the class (slot 2). */
+    /** The empty data that a scene without shapes uses. */
     virtual CBShapeData* GetDefault() { return nullptr; }
-    /** Reads the shapes from the collision file (slot 3). */
+    /** Reads the shapes from the collision file. */
     virtual void Load(void* stream) = 0;
 
     /** The name of shape `index` of the per-shape arrays, or null. */

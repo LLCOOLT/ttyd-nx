@@ -7,7 +7,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-WaitOrder::WaitOrder(const char* name, s32 id) : State(name, id) {}
+WaitOrder::WaitOrder(const char* name, s32 id) : ItemState(name, id) {}
 
 void WaitOrder::enter(Item* item) {}
 

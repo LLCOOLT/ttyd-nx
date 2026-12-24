@@ -6,8 +6,13 @@
 namespace snd {
 namespace fx {
 
+/**
+ * A waveform recorder called `name` for `type` channels; the back end's class adds the toolkit's
+ * effect.
+ */
 FxWaveform::FxWaveform(Manager* owner, const char* name, s32 type, s32 option) : FxBase(owner, name, type, option) {}
 
+/** Gives the effect back to its manager. */
 void FxWaveform::Release() { FxBase::Release(); }
 
 }  // namespace fx
@@ -16,8 +21,10 @@ void FxWaveform::Release() { FxBase::Release(); }
 namespace nn {
 namespace atk {
 
+/** No samples collected yet. */
 FxWaveform::FxWaveform() : m_Samples(), m_Count(0) {}
 
+/** Has nothing to free. */
 FxWaveform::~FxWaveform() {}
 
 /** Collects one block of sound for display. Sound that no longer fits is dropped. */

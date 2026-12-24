@@ -71,12 +71,12 @@ void PartySelect::open() {
     if (m_Count < 2) {
         return;
     }
-    m_State = 2;
+    m_State = PARTY_SELECT_STATE_OPEN;
     wld::fld::player::Player* mario = wld::fld::g_Manager->m_PlayerManager->find("mario");
     if (mario == nullptr) {
         return;
     }
-    sys::SetSystemFlag(0x10, true);
+    sys::SetSystemFlag(sys::SYSTEM_FLAG_MENU, true);
     mario->m_StopWait->silhouette = true;
     gfx::filters::Silhouette* silhouette = g_Wld->m_GfxObj->m_PlayerSilhouette;
     if (silhouette->isHidden()) {
@@ -95,7 +95,8 @@ static bool InParty(const pouch::PouchParty& member) { return member.joined && !
 /** Lists the partners that joined and are not away, in the window's order. */
 void PartySelect::collectParty() {
     // The wheel's order of the partners.
-    static const s32 ORDER[] = {1, 2, 5, 4, 6, 3, 7};
+    static const s32 ORDER[] = {pouch::PARTY_CHRISTINE, pouch::PARTY_NOKOTARO, pouch::PARTY_CLOUD, pouch::PARTY_YOSHI,
+                                pouch::PARTY_VIVIAN,    pouch::PARTY_BARREL,   pouch::PARTY_CHUCHULINA};
     m_Count = 0;
     pouch::PouchData* pouch = pouch::g_PouchData;
     for (s32 i = 0; i < 7; i++) {
@@ -144,9 +145,6 @@ inline const nn::util::Vector3f& LocatorPlace(Layer& layer, const char* name) {
 
 }  // namespace
 
-void TurnLeft(PartySelect& p);
-void TurnRight(PartySelect& p);
-
 /** Moves the cursor to the partner before and turns the wheel to it. */
 void TurnLeft(PartySelect& p) {
     s32 prev = p.m_Cursor;
@@ -168,14 +166,14 @@ void TurnLeft(PartySelect& p) {
                     p.m_TurnFrom = shifted;
                     p.m_TurnTo = shifted;
                     p.m_Angle = shifted;
-                    p.m_TurnInterp = 4;
+                    p.m_TurnInterp = math::MOVE_TYPE_DECEL;
                 }
                 if (p.m_TurnTo != targetAngle) {
                     p.m_TurnFrame = 0.0f;
                     p.m_TurnFrames = 6.0f;
                     p.m_TurnFrom = p.m_Angle;
                     p.m_TurnTo = targetAngle;
-                    p.m_TurnInterp = 4;
+                    p.m_TurnInterp = math::MOVE_TYPE_DECEL;
                 }
             }
         }
@@ -203,28 +201,27 @@ void TurnRight(PartySelect& p) {
                     p.m_TurnFrom = shifted;
                     p.m_TurnTo = shifted;
                     p.m_Angle = shifted;
-                    p.m_TurnInterp = 4;
+                    p.m_TurnInterp = math::MOVE_TYPE_DECEL;
                 }
                 if (p.m_TurnTo != targetAngle) {
                     p.m_TurnFrame = 0.0f;
                     p.m_TurnFrames = 6.0f;
                     p.m_TurnFrom = p.m_Angle;
                     p.m_TurnTo = targetAngle;
-                    p.m_TurnInterp = 4;
+                    p.m_TurnInterp = math::MOVE_TYPE_DECEL;
                 }
             }
         }
     }
 }
 
-
 /** Moves the cursor with the sticks or the buttons while L is held, or closes the wheel. */
 void UpdateCursor(PartySelect& p) {
     if ((hid::g_Manager->m_PadHold & hid::PAD_L) == 0) {
         if (p.m_Party[p.m_Cursor] == pouch::g_PouchData->followingParty) {
-            p.m_State = 6;
+            p.m_State = PARTY_SELECT_STATE_CLOSE;
         } else {
-            p.m_State = 4;
+            p.m_State = PARTY_SELECT_STATE_DECIDE;
         }
         return;
     }
@@ -268,10 +265,8 @@ void UpdateCursor(PartySelect& p) {
     }
 }
 
-
-/** Opens the wheel around Mario. */
+/** Opens the wheel around Mario with an icon for each partner, turned to the one following him. */
 void OpenWheel(PartySelect& p) {
-    // Opens the wheel around Mario.
     f32 volume = snd::data::GetDefineData("SND_VOLUME_MENU_BGM")->value.f;
     snd::g_GogoS->PauseMenuIn(0.0f, volume);
     p.collectParty();
@@ -334,7 +329,7 @@ void OpenWheel(PartySelect& p) {
                 p.m_TurnFrames = 0.0f;
                 p.m_TurnFrom = p.m_Angle;
                 p.m_TurnTo = angle;
-                p.m_TurnInterp = 4;
+                p.m_TurnInterp = math::MOVE_TYPE_DECEL;
             }
         }
     }
@@ -342,21 +337,20 @@ void OpenWheel(PartySelect& p) {
     p.m_Layer.playAnim("Info_PartyChange_In", 0, true, false, false);
     p.m_Fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
     snd::se::Play("", "SE_SYS_PartyChange_Open", snd::Fade(0.0f), 0.0f, 1.0f);
-    p.m_State = 3;
+    p.m_State = PARTY_SELECT_STATE_CHOOSE;
     p.m_UseLeftStick = false;
     p.m_UseRightStick = false;
     p.m_UseButtons = false;
     p.m_HadInput = false;
 }
 
-
 /** Plays the decision of the partner chosen. */
 void DecidePartner(PartySelect& p) {
-    p.m_Layer.playPartAnim(PARTY_LOCATORS[p.m_Party[p.m_Cursor]], "Info_PartyChange_Icon_Decide", 3, true, false, false);
+    p.m_Layer.playPartAnim(PARTY_LOCATORS[p.m_Party[p.m_Cursor]], "Info_PartyChange_Icon_Decide", 3, true, false,
+                         false);
     snd::se::Play("", "SE_SYS_PartyChange_Deside", snd::Fade(0.0f), 0.0f, 1.0f);
-    p.m_State = 5;
+    p.m_State = PARTY_SELECT_STATE_DECIDED;
 }
-
 
 /** Closes the wheel. */
 void CloseWheel(PartySelect& p) {
@@ -366,9 +360,8 @@ void CloseWheel(PartySelect& p) {
     p.m_Layer.playAnim("Info_PartyChange_Out", 0, true, false, false);
     p.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
     snd::se::Play("", "SE_SYS_PartyChange_Close", snd::Fade(0.0f), 0.0f, 1.0f);
-    p.m_State = 7;
+    p.m_State = PARTY_SELECT_STATE_CLOSING;
 }
-
 
 /**
  * The place at angle `deg` of the wheel, `w` by `h` and `h` below the middle, in whole units: the cosine's
@@ -425,8 +418,7 @@ void UpdateWheel(PartySelect& p) {
     p.m_Layer.update();
 }
 
-
-/** Swaps the partner in a script context. */
+/** Changes the partner to the one with party id `id`, by the script function party::ui_party_change. */
 void ChangeParty(u32 id) {
     as::ContextHandle context = as::g_Manager->createNamedContext(
         "ui_party_change", as::ScriptHandle(), "void party::ui_party_change()", 0, 0x40, 2);
@@ -437,28 +429,27 @@ void ChangeParty(u32 id) {
     }
 }
 
-
 /** Runs the step the wheel is at. */
 void UpdateStep(PartySelect& p) {
     switch (p.m_State) {
-    case 0:
+    case PARTY_SELECT_STATE_LOAD:
         if (!p.prepare()) {
             break;
         }
         p.m_State++;
         break;
-    case 2: {
+    case PARTY_SELECT_STATE_OPEN: {
         OpenWheel(p);
         break;
     }
-    case 3: {
+    case PARTY_SELECT_STATE_CHOOSE: {
         UpdateCursor(p);
         break;
     }
-    case 4:
+    case PARTY_SELECT_STATE_DECIDE:
         DecidePartner(p);
         break;
-    case 5: {
+    case PARTY_SELECT_STATE_DECIDED: {
         // Waits for the decision animation of the partner's icon.
         BindModel* model = p.m_Layer.findPartModel(PARTY_LOCATORS[p.m_Party[p.m_Cursor]]);
         if (model != nullptr) {
@@ -467,19 +458,19 @@ void UpdateStep(PartySelect& p) {
                 break;
             }
         }
-        p.m_State = 6;
+        p.m_State = PARTY_SELECT_STATE_CLOSE;
         break;
     }
-    case 6:
+    case PARTY_SELECT_STATE_CLOSE:
         CloseWheel(p);
         break;
-    case 7:
+    case PARTY_SELECT_STATE_CLOSING:
         if (IsAnimPlaying(p.m_Layer, 0)) {
             break;
         }
-        p.m_State = 8;
+        p.m_State = PARTY_SELECT_STATE_CHANGE;
         break;
-    case 8: {
+    case PARTY_SELECT_STATE_CHANGE: {
         u32 id = p.m_Party[p.m_Cursor];
         if (static_cast<u32>(pouch::g_PouchData->followingParty) != id) {
             ChangeParty(id);
@@ -493,7 +484,7 @@ void UpdateStep(PartySelect& p) {
             mario->m_StopWait->restart(mario, "Menu", true);
         }
         sys::g_SystemFlagsIgnored |= sys::SYSTEM_FLAG_MENU;
-        p.m_State = 1;
+        p.m_State = PARTY_SELECT_STATE_CLOSED;
         break;
     }
     default:

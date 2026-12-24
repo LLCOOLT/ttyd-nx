@@ -24,9 +24,8 @@ class Manager;
 }
 
 /**
- * What a model is collected for: the pass whose elements collect gives. 64 bits wide: the collect overrides
- * compare the whole register (PrimMaskObj, ExtObj). The names follow the render objects that collect with
- * each value and what DefaultObj::collect lets through for it.
+ * What a model is collected for: the pass whose elements collect gives. The names follow the render objects
+ * that collect with each value and what DefaultObj::collect lets through for it.
  */
 enum CollectType : u64 {
     // gfx::DepthShadowObj's three cascades: the shapes of the shadow draw passes.
@@ -36,7 +35,7 @@ enum CollectType : u64 {
     // Only the "StaticShadow" shapes of a model that keeps static shadows.
     COLLECT_TYPE_STATIC_SHADOW_0 = 3,
     COLLECT_TYPE_STATIC_SHADOW_1 = 4,
-    // The shadow-casting shapes of draw pass 10 and 11.
+    // The shapes of Shape::DRAW_PASS_SHADOW_10 and DRAW_PASS_SHADOW_11.
     COLLECT_TYPE_SHADOW_DRAW_PASS_10 = 5,
     COLLECT_TYPE_SHADOW_DRAW_PASS_11 = 6,
     // gfx::OmniShadow's point and spot light shadows.
@@ -44,7 +43,7 @@ enum CollectType : u64 {
     COLLECT_TYPE_SPOT_SHADOW = 8,
     // The scenes' own pass (SceneObj::m_Pass): the G-buffer and forward elements.
     COLLECT_TYPE_DEFAULT = 9,
-    // The scenes that draw unsorted (the fades and the logo set SceneObj::m_Pass 10).
+    // The scenes that draw unsorted (the 2D scenes, the fades and the logo).
     COLLECT_TYPE_UNSORTED = 10,
     // What the mask elements of models masked from the filters draw with.
     COLLECT_TYPE_GFX_FILTER_MASK = 0xb,
@@ -75,9 +74,10 @@ enum CollectType : u64 {
     COLLECT_TYPE_DEPTH_WRITE_TRANSLUCENT = 0x18,
 };
 
+/** The base of the render objects that show a model. */
 class ModelObj : public HandlePtr, public RenderObj {
 public:
-    /** What a model is created from (BatchObj's constructor takes one; only the name is read so far). */
+    /** What a model is created from. Only the name is known. */
     struct InitArg {
         const char* m_Name;  // 0x00: "<noname>" when null
     };
@@ -85,14 +85,11 @@ public:
     /** Registers the handle, names the render object and enters `scene`. */
     ModelObj(Manager* manager, SceneObj* scene, const char* name)
         : HandlePtr(0), RenderObj(*manager, name), m_Scene(scene), m_ElementDepth(0.0f) {
-        // FAKE: the byte at 0x5d0 (the first byte after ModelObj: DefaultObj's m_MaskFromGfxFilter, the
-        // others' reserved_5d0) is cleared here, before the subclass's vptr stores, as every subclass
-        // constructor in the original shows. Written through `this` so that ModelObj's type (and so
-        // DefaultObj's) stays as it was: making it a ModelObj member changes how
-        // DefaultObj's users are compiled.
+        // FAKE: clears the byte behind ModelObj, a member of the subclasses (DefaultObj's
+        // m_MaskFromGfxFilter, the others' reserved_5d0), before their own constructors run.
         reinterpret_cast<bool*>(this)[0x5d0] = false;
     }
-    /** The same from the model's description. */
+    /** Registers the handle, names the render object as `arg` says and enters `scene`. */
     ModelObj(Manager& manager, SceneObj* scene, const InitArg& arg)
         : HandlePtr(0), RenderObj(manager, arg.m_Name), m_Scene(scene), m_ElementDepth(0.0f) {
         // FAKE: the same store as in the other constructor.
@@ -107,7 +104,7 @@ public:
     virtual void drawShapes(CommandBuffer& buffer, s32 count) {}
     /** Adds the model's draw elements of `type` to the manager. */
     virtual bool collect(element::Manager& manager, CollectType type) const { return false; }
-    /** Slot 7. */
+    /** Adds the model's bounds to a bounds query (`view` is a models::CalcViewArg). */
     virtual void calcView(const void* view) {}
     /** True when the bone of shape `shapeIndex` is visible. */
     virtual bool isShapeVisible(s32 shapeIndex) const { return false; }
@@ -115,9 +112,7 @@ public:
     virtual nn::util::MatrixRowMajor4x3fType getShapeMatrix(s32 shapeIndex) const {
         return nn::util::MatrixRowMajor4x3f::ConstantIdentity;
     }
-    /**
-     * The alpha of shape `shapeIndex` (slot 10; GrassDrawObj::calc passes the shape of an instance's run).
-     */
+    /** The opacity of shape `shapeIndex`. */
     virtual f32 getAlpha(s32 shapeIndex) const { return 1.0f; }
     /** The name of the bone of shape `shapeIndex`. */
     virtual const char* getShapeBoneName(s32 shapeIndex) const { return nullptr; }
@@ -126,13 +121,14 @@ public:
         float32x4_t sphere = {0.0f, 0.0f, 0.0f, 1.0f};
         return sphere;
     }
-    /** Slots 13-14: flags of the model resource. */
+    /** Whether the model is part of the scenery: a map or a battle stage. */
     virtual bool isScenery() const { return false; }
     virtual u32 getTriangleCount() const { return 0; }
-    /** Slot 15. */
+    /** The number of shapes of the model. */
     virtual s32 getShapeCount() const { return 1; }
-    /** The model's resource file and its g3d model (slots 16-17, null in the base). */
+    /** The model's resource file, null in the base. */
     virtual void* getResFile() const { return nullptr; }
+    /** The model's g3d model, null in the base. */
     virtual void* getG3dModel() { return nullptr; }
 
     /**
@@ -157,7 +153,7 @@ static_assert(offsetof(ModelObj, m_Components) == 0x5b8, "ModelObj layout");
 
 /**
  * The component of type T of `model`, or null when it has none (T::KIND is its key). A free function: the
- * natives call it on a model they have not tested for null.
+ * scripts' functions call it on a model they have not tested for null.
  */
 template <class T>
 T* FindComponent(const ModelObj* model) {
@@ -166,11 +162,11 @@ T* FindComponent(const ModelObj* model) {
 }
 
 namespace util {
-/** include/gfx/util/model.h. */
+/** Has every shown model of `models` add its elements to `manager` (see gfx/util/model.h). */
 void Collect(const std::vector<ModelObj*>& models, element::Manager* manager, CollectType type, bool clear);
 }  // namespace util
 
-/** The name gfx::util::Collect had before RTTI gave it, kept for the callers not renamed yet. */
+/** Calls gfx::util::Collect with `pass` as the collect type. */
 inline void CollectModels(const std::vector<ModelObj*>& models, element::Manager* manager, size_t pass, bool clear) {
     util::Collect(models, manager, static_cast<CollectType>(pass), clear);
 }

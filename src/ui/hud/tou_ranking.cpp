@@ -114,6 +114,7 @@ bool TouRanking::prepare() {
 
 namespace {
 
+/** The rows there are layouts for. */
 const s32 ROW_COUNT = 21;
 /** The rows the window shows at once. */
 const s32 ROWS_SHOWN = 7;
@@ -127,7 +128,10 @@ inline bool IsWindowAnimEnd(const Layer& window) {
     return anim == nullptr || anim->isEnd();
 }
 
-/** Whether fighter `fighter` is a row of the ranking list. */
+/**
+ * Whether `fighter` is a row of the ranking list; an inactive one is there from the event STG3_04 until STG3_32
+ * (phase 1) and once Mario may fight again (phase 4).
+ */
 inline bool IsRankingRow(const tou_main::Fighter& fighter) {
     if (!fighter.inactive) {
         return !fighter.excluded;
@@ -172,7 +176,7 @@ inline u32 MaskPad(u32 pad, u32 mask) {
     return keys;
 }
 
-/** Shows every part of `layer` (Layer::show inlined). */
+/** Shows every part of `layer`. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
@@ -186,7 +190,7 @@ inline __attribute__((always_inline)) void ShowLayer(Layer& layer) {
     }
 }
 
-/** Hides every part of `layer` (Layer::hide inlined). */
+/** Hides every part of `layer`. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
@@ -200,7 +204,7 @@ inline __attribute__((always_inline)) void HideLayer(Layer& layer) {
     }
 }
 
-/** The place of locator `part` of `layer`, zero when there is none (Layer::getLocatorPos inlined). */
+/** The place of locator `part` of `layer`, zero when there is none. */
 // FAKE: always_inline, so that it is inlined at every use, as in the original.
 inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer& layer, const char* part) {
     gfx::lct::Locator* locator = layer.findLocator(part);
@@ -212,9 +216,9 @@ inline __attribute__((always_inline)) const nn::util::Vector3f& LocatorPos(Layer
 
 }  // namespace
 
-/** Has every row's layout set up once it has loaded. */
+/** Starts loading the layout of every row; once loaded, a row waits hidden behind the screen. */
 void TouRanking::buildModel() {
-    const char* name = m_Type != 0 ? "Btn_Select_Arena" : "Unit_Select_Arena";
+    const char* name = m_Type != TOU_RANKING_TYPE_RANKING ? "Btn_Select_Arena" : "Unit_Select_Arena";
     // FAKE: a count of its own, hidden from the compiler: the original counts down before it moves to the next row.
     s64 n = ROW_COUNT;
     for (s32 i = 0; n != 0; --n, i++) {
@@ -236,10 +240,10 @@ void TouRanking::openList() {
     if (!prepare()) {
         return;
     }
-    if (m_Type == 0) {
+    if (m_Type == TOU_RANKING_TYPE_RANKING) {
         m_Layer.setText("Txt_Title", "Wdw_Select_Arena_Title_Ranking");
         m_Layer.setText("Txt_Key", "Wdw_Select_Arena_Key_Ranking");
-    } else if (m_Type == 1) {
+    } else if (m_Type == TOU_RANKING_TYPE_EXHIBITION) {
         m_Layer.setText("Txt_Title", "Wdw_Select_Arena_Title_Exh");
         m_Layer.setText("Txt_Key", "Wdw_Select_Arena_Key_Exh");
     }
@@ -247,7 +251,7 @@ void TouRanking::openList() {
         m_Layer.m_Model->m_Translate = math::Vec3()._v;
     }
     m_Window.attach("Lct_IO", &m_Layer, math::Vec3Static::Zero());
-    if (m_Type == 1) {
+    if (m_Type == TOU_RANKING_TYPE_EXHIBITION) {
         // The exhibition list: the fighters who take part in exhibition matches.
         s32 count = tou_main::GetListFighterCount(true);
         m_Count = std::min(count, ROW_COUNT);
@@ -261,7 +265,7 @@ void TouRanking::openList() {
         m_Layer.playAnim("Wdw_Select_Arena_Type_Exh", 0, false, false, false);
         m_Layer.playAnim("Wdw_Select_Arena_Member_Open", 2, false, false, false);
         m_Layer.playAnim(tou_main::GetListFighterSelectMsg(m_Choice, true), 1, false, false, false);
-    } else if (m_Type == 0) {
+    } else if (m_Type == TOU_RANKING_TYPE_RANKING) {
         // The ranking: the player against each fighter, by rank.
         s32 count = 0;
         for (s32 i = 0; i < tou_main::g_Ranking.count; i++) {
@@ -318,7 +322,7 @@ void TouRanking::openList() {
     } else {
         m_Layer.playPartAnim("Lct_Scroll", "Scroll_S_Off", 0, false, false, false);
     }
-    m_State = 2;
+    m_State = TOU_RANKING_STATE_OPENING;
 }
 
 /**
@@ -354,9 +358,9 @@ void TouRanking::selectRow() {
             m_Choice = m_Count - 1;
         }
     } else if (trigger & hid::PAD_A) {
-        if (m_Type == 1) {
+        if (m_Type == TOU_RANKING_TYPE_EXHIBITION) {
             // An exhibition fighter is chosen: the question follows.
-            m_State = 4;
+            m_State = TOU_RANKING_STATE_QUESTION;
             m_Units[prev].playAnim("Btn_Select_Push", 0, false, false, false);
             snd::se::Play("", "SE_SYS_Arena_Menu_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
@@ -364,7 +368,7 @@ void TouRanking::selectRow() {
             HideLayer(m_Cursor);
         }
     } else if (trigger & hid::PAD_B) {
-        m_State = 7;
+        m_State = TOU_RANKING_STATE_CLOSING;
         m_Window.playAnim("Wdw_Common_Out", 0, false, false, false);
         snd::se::Play("", "SE_SYS_Arena_Window_Close", snd::Fade(0.0f), 0.0f, 1.0f);
     }
@@ -387,7 +391,7 @@ void TouRanking::selectRow() {
         Layer& unit = m_Units[m_Choice];
         Layer& last = m_Units[prev];
         s32 type = m_Type;
-        if (type == 0) {
+        if (type == TOU_RANKING_TYPE_RANKING) {
             unit.playAnim("Unit_Select_Arena_Select", 0, false, false, false);
             last.playAnim("Unit_Select_Arena_Default", 0, false, false, false);
             m_Layer.playAnim(MemberAnim(m_Choice), 2, false, false, false);
@@ -409,11 +413,10 @@ void TouRanking::selectRow() {
 
 /** Once the window has closed, opens the message that asks about the chosen fighter. */
 void TouRanking::openQuestion() {
-    // The window closed: the question about the chosen fighter.
     if (!IsWindowAnimEnd(m_Window)) {
         return;
     }
-    m_State = 5;
+    m_State = TOU_RANKING_STATE_ANSWER;
     {
         msg::MessageParam param = {};
         param.clipScroll = true;
@@ -453,7 +456,7 @@ void TouRanking::openAnswer() {
     if (message->m_State != msg::Message::STATE_IDLE) {
         return;
     }
-    m_State = 6;
+    m_State = TOU_RANKING_STATE_DECIDE;
     Manager* manager = g_Manager;
     Selector* selector = new Selector(manager);
     manager->m_Items.push_back(*selector);
@@ -466,8 +469,8 @@ void TouRanking::openAnswer() {
         cell->m_Pos = math::Vec3(p.get_x(), p.get_y(), p.get_z());
     }
     Selector* s2 = m_Selector;
-    s2->m_NoDefault = true;
-    s2->m_DefaultChoice = ((s2->m_Choices & 1) + ((s2->m_Choices >> 1) & 1)) - 1;
+    s2->m_CanCancel = true;
+    s2->m_CancelRow = ((s2->m_Choices & 1) + ((s2->m_Choices >> 1) & 1)) - 1;
     Selector* s3 = m_Selector;
     if (!s3->m_Cells.empty()) {
         s3->m_CursorRow = std::min<s32>(static_cast<s32>(s3->m_Cells.size()) - 1, 0);
@@ -499,19 +502,19 @@ void TouRanking::decideAnswer() {
         message->m_CloseRequest = true;
     }
     message->m_StopOnFinish = true;
-    m_State = 8;
+    m_State = TOU_RANKING_STATE_REOPEN;
 }
 
 /** Ends the window when a fighter was chosen, and opens the list again otherwise. */
 void TouRanking::reopen() {
     if (m_Result >= 0) {
         m_Finished = true;
-        m_State = 9;
+        m_State = TOU_RANKING_STATE_CLOSED;
         return;
     }
     m_Window.playAnim("Wdw_Common_In", 0, false, false, false);
     snd::se::Play("", "SE_SYS_Arena_Window_Open", snd::Fade(0.0f), 0.0f, 1.0f);
-    m_State = 2;
+    m_State = TOU_RANKING_STATE_OPENING;
 }
 
 /** Updates the cursor and the rows, and places the rows by how far the list has scrolled. */
@@ -537,40 +540,40 @@ void TouRanking::updateLayers() {
 /** One frame of the window. */
 void TouRanking::update() {
     switch (m_State) {
-    case 0:
+    case TOU_RANKING_STATE_LOAD:
         buildModel();
-        m_State = 1;
+        m_State = TOU_RANKING_STATE_FILL;
         break;
-    case 1:
+    case TOU_RANKING_STATE_FILL:
         openList();
         break;
-    case 2:
+    case TOU_RANKING_STATE_OPENING:
         // The window opening.
         if (IsWindowAnimEnd(m_Window)) {
-            m_State = 3;
+            m_State = TOU_RANKING_STATE_CHOOSE;
             ShowLayer(m_Cursor);
         }
         break;
-    case 4:
+    case TOU_RANKING_STATE_QUESTION:
         openQuestion();
         break;
-    case 5:
+    case TOU_RANKING_STATE_ANSWER:
         openAnswer();
         break;
-    case 6:
+    case TOU_RANKING_STATE_DECIDE:
         decideAnswer();
         break;
-    case 7:
+    case TOU_RANKING_STATE_CLOSING:
         if (!IsWindowAnimEnd(m_Window)) {
             break;
         }
         m_Finished = true;
-        m_State = 9;
+        m_State = TOU_RANKING_STATE_CLOSED;
         break;
-    case 8:
+    case TOU_RANKING_STATE_REOPEN:
         reopen();
         break;
-    case 3:
+    case TOU_RANKING_STATE_CHOOSE:
         selectRow();
         break;
     }
@@ -579,7 +582,7 @@ void TouRanking::update() {
         m_Layer.update();
     }
     // The ranking's background scrolls with the rows.
-    if (m_Type == 0) {
+    if (m_Type == TOU_RANKING_TYPE_RANKING) {
         gfx::lct::Locator* bg = m_Layer.findLocator("Lct_BG_Pos");
         if (bg != nullptr) {
             bg->m_Translate->setY(-m_Scroll);

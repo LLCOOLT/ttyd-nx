@@ -39,16 +39,31 @@
 
 using pouch::g_PouchData;
 
+// The runners of the race without Mario, and the crowd's NPCs.
+const s32 SENSYU_NUM = 700;
+const s32 EXT_NUM = 700;
+
 namespace yuu_03 {
 
 // The kinds of runner (Runner::m_Kind; the order of setRunner and of the "Runner" data).
-const s32 RUNNER_KINO = 0;  // キノピオ
-const s32 RUNNER_CHU = 1;   // チューさん
-const s32 RUNNER_BOM = 2;   // ボムへい
-const s32 RUNNER_L = 3;     // ルイージ
-const s32 RUNNER_N = 4;     // ノコリン
-const s32 RUNNER_J = 5;     // 情報屋
+const s32 RUNNER_KINO = 0;  // a Toad (キノピオ)
+const s32 RUNNER_CHU = 1;   // a mouse (チューさん)
+const s32 RUNNER_BOM = 2;   // a Bob-omb (ボムへい)
+const s32 RUNNER_L = 3;     // Luigi (ルイージ)
+const s32 RUNNER_N = 4;     // Koopie Koo (ノコリン)
+const s32 RUNNER_J = 5;     // Ishnail, who sells news (情報屋)
 const s32 RUNNER_KIND_NUM = 6;
+/** The course is a grid of squares of 5 by 5: six lanes side by side, each 78 squares long. */
+const s32 COURSE_LANE_NUM = 6;
+const s32 COURSE_LENGTH = 78;
+/** The height of a hole in g_Course, and of everything off the course. */
+const s32 COURSE_HOLE = -50;
+/** The characters of one row of s_Course: two for each square. */
+const s32 COURSE_ROW_SIZE = COURSE_LENGTH * 2;
+
+// What a runner does with a hole right in front of it (m_Dodge of its pattern has the same numbers).
+const s32 DODGE_STOP = 1;  // stops
+const s32 DODGE_TURN = 2;  // runs aside
 
 /**
  * The parameters of one kind of runner (data::minigame::paper::s_data of the data module "Runner", 0x28
@@ -84,7 +99,7 @@ struct RunnerAIData {
     f32 m_PaceTime[2];     // 0x38: how long (msec) a pace is kept
     f32 m_CalmTime[2];     // 0x40: how long in a fan's box before it cheers
     f32 m_CheerTime[2];    // 0x48: how long out of the boxes before it stops
-    s32 m_Dodge;           // 0x50: while cheering at a hole: 1 stop, 2 turn aside
+    s32 m_Dodge;           // 0x50: DODGE_*, what it does at a hole while it cheers
     u8 pad_54[0x58 - 0x54];
 };
 
@@ -183,10 +198,10 @@ struct Runners {
 
 extern HIDDEN Runners g_Runners;
 /**
- * The course: six lanes of 78 heights the runners follow (initRace fills them from s_Course, -50 where the
+ * The course: the heights of its squares, lane by lane (initRace fills them from s_Course, COURSE_HOLE where the
  * course has a hole 'X').
  */
-extern HIDDEN s16 g_Course[6][78];
+extern HIDDEN s16 g_Course[COURSE_LANE_NUM][COURSE_LENGTH];
 // Pending controller shakes of runners brushing past Mario (two per brush, one
 // played every other frame).
 extern HIDDEN s32 g_TouchCount;
@@ -236,9 +251,6 @@ std::unordered_map<std::string, Fan> g_Fans;
 
 }  // namespace yuu_03
 
-const s32 SENSYU_NUM = 700;
-const s32 EXT_NUM = 700;
-
 namespace yuu_03 {
 
 void initRace();
@@ -249,7 +261,11 @@ void setupRunner(wld::fld::nannpc::MassNpc* npc, Runner* runner, s32 kind, const
 
 }  // namespace yuu_03
 
-/** The runners and the fans of the race, the entries of the crowd. */
+/**
+ * The pictures of the runners and the fans: a character and a frame of one of its animations each. MassNpc::texId
+ * is an index of this list, and so are the numbers in setupRunner, SetRunAnime, SetWaitAnime, SetExciteAnime and
+ * SetCheerAnime.
+ */
 static const wld::fld::nannpc::Entry s_RaceEntries[] = {
     {"キノピオ", "N_WaitA1", 0.0f},
     {"キノピオ", "N_WaitA1", 4.0f},
@@ -390,17 +406,18 @@ void initRace() {
     g_Race.m_Runners = static_cast<Runner*>(g_ScriptAllocator.Allocate(num * sizeof(Runner), 0x20));
     memset(g_Race.m_Runners, 0, num * sizeof(Runner));
     resetRace();
-    for (s32 i = 0; i < 78; i++) {
-        s16 height = (static_cast<s8>(s_Course[0x9c + i * 2]) * -10 - static_cast<s8>(s_Course[0x9d + i * 2])) + 0x210;
-        for (s32 lane = 5; lane >= 0; lane--) {
+    for (s32 i = 0; i < COURSE_LENGTH; i++) {
+        s16 height = (static_cast<s8>(s_Course[COURSE_ROW_SIZE + i * 2]) * -10 -
+                      static_cast<s8>(s_Course[COURSE_ROW_SIZE + 1 + i * 2])) + '0' * 11;
+        for (s32 lane = COURSE_LANE_NUM - 1; lane >= 0; lane--) {
             g_Course[lane][i] = height;
         }
     }
-    for (s32 lane = 0; lane < 6; lane++) {
-        const char* row = &s_Course[0x138 + lane * 0x9c];
-        for (s32 i = 0; i < 78; i++) {
+    for (s32 lane = 0; lane < COURSE_LANE_NUM; lane++) {
+        const char* row = &s_Course[COURSE_ROW_SIZE * 2 + lane * COURSE_ROW_SIZE];
+        for (s32 i = 0; i < COURSE_LENGTH; i++) {
             if (row[i * 2] == 'X' && row[i * 2 + 1] == 'X') {
-                g_Course[lane][i] = -50;
+                g_Course[lane][i] = COURSE_HOLE;
             }
         }
     }
@@ -582,11 +599,11 @@ void resetRace() {
     f32 c1 = g_AIShare.m_Shares[1].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[1].m_Per / 100.0f) * 700.0f) : 0.0f;
     f32 c2 = g_AIShare.m_Shares[2].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[2].m_Per / 100.0f) * 700.0f) : 0.0f;
     f32 c3 = g_AIShare.m_Shares[3].m_Per > 0.0f ? std::roundf((g_AIShare.m_Shares[3].m_Per / 100.0f) * 700.0f) : 0.0f;
-    // The kinds of the 700 runners: the counts of setRunner (all Toads unless they add up to
-    // 700) laid out in order, the plain runners shuffled.
+    // The kinds of the runners: the counts of setRunner (all Toads unless they add up to SENSYU_NUM) laid
+    // out in order, the plain runners shuffled.
     s32 total = g_Runners.m_Kino + g_Runners.m_Chu + g_Runners.m_Bom + g_Runners.m_L + g_Runners.m_N + g_Runners.m_J;
-    if (total != 700) {
-        g_Runners.m_Kino = 700;
+    if (total != SENSYU_NUM) {
+        g_Runners.m_Kino = SENSYU_NUM;
         g_Runners.m_Chu = 0;
         g_Runners.m_Bom = 0;
         g_Runners.m_L = 0;
@@ -599,7 +616,7 @@ void resetRace() {
     s32 chu = g_Runners.m_Chu;
     s32 bom = g_Runners.m_Bom;
     s32 kino = g_Runners.m_Kino;
-    u8* kinds = static_cast<u8*>(mem::g_Manager->Alloc(700, 0x10, 0));
+    u8* kinds = static_cast<u8*>(mem::g_Manager->Alloc(SENSYU_NUM, 0x10, 0));
     s32 n = 0;
     const s32 runnerNum[RUNNER_KIND_NUM] = {kino, chu, bom, luigi, nokorin, joho};
     for (s32 kind = 0; kind < RUNNER_KIND_NUM; kind++) {
@@ -780,11 +797,11 @@ void resetRace() {
 /** The height of the course at (x, z): g_Course's cell, in tenths, or -50 off the course and in its holes. */
 static inline f32 GetCourseHeight(f32 x, f32 z) {
     if (x < -43.0f || x >= 347.0f || z < -15.0f || z >= 15.0f) {
-        return -50.0f;
+        return COURSE_HOLE;
     }
-    f32 cell = static_cast<s32>(std::floor((x + 43.0f) / 5.0f)) + static_cast<s32>(std::floor((z + 15.0f) / 5.0f)) * 78;
+    f32 cell = static_cast<s32>(std::floor((x + 43.0f) / 5.0f)) + static_cast<s32>(std::floor((z + 15.0f) / 5.0f)) * COURSE_LENGTH;
     s16 height = (&g_Course[0][0])[static_cast<s32>(cell)];
-    if (height == -50 || height == 0) {
+    if (height == COURSE_HOLE || height == 0) {
         return height;
     }
     return height * 0.1f;
@@ -1121,6 +1138,8 @@ void updateRace() {
                         }
                         math::Vec3 dir(1.0f, 0.0f, 0.0f);
                         s32 dodge = 0;
+                        // The tiles that warn of a hole come in fours, the last one right in front of it; m_Move
+                        // is at which of the four the runner turns towards the free lanes.
                         f32 lane = side / 30.0f;
                         switch (tile) {
                         case 0:
@@ -1128,7 +1147,7 @@ void updateRace() {
                                 dir = GetSteer(now, runner->m_StartPos.get_z() + 0.0f, runner->m_Stamina);
                             }
                             break;
-                        case 2:
+                        case 2:  // the hole leaves the outermost lanes
                         case 3:
                         case 4:
                         case 5:
@@ -1139,9 +1158,9 @@ void updateRace() {
                                     dir = GetSteer(now, lane * 10.0f - 10.0f + 0.5f, runner->m_Stamina);
                                 }
                             }
-                            dodge = 2;
+                            dodge = DODGE_TURN;
                             break;
-                        case 10:
+                        case 10:  // some runners change their lanes
                         case 29:
                             if (runner->m_Tile != 10 && runner->m_Tile != 29) {
                                 s32 pick = std::uniform_int_distribution<s32>(0, 2)(math::g_RandomEngine);
@@ -1152,7 +1171,7 @@ void updateRace() {
                                 runner->m_StartPos = start;
                             }
                             break;
-                        case 12:
+                        case 12:  // the way on is on the right
                         case 13:
                         case 14:
                         case 15:
@@ -1163,7 +1182,7 @@ void updateRace() {
                                 }
                             }
                             break;
-                        case 16:
+                        case 16:  // the way on is in the middle
                         case 17:
                         case 18:
                         case 19:
@@ -1174,7 +1193,7 @@ void updateRace() {
                                 }
                             }
                             break;
-                        case 20:
+                        case 20:  // the way on is on the left
                         case 21:
                         case 22:
                         case 23:
@@ -1185,7 +1204,7 @@ void updateRace() {
                                 }
                             }
                             break;
-                        case 24:
+                        case 24:  // the hole leaves the two outer lanes of each side
                         case 25:
                         case 26:
                         case 27:
@@ -1196,23 +1215,24 @@ void updateRace() {
                                     dir = GetSteer(now, lane * 20.0f - 5.0f + 0.0f, runner->m_Stamina);
                                 }
                             }
-                            dodge = 2;
+                            dodge = DODGE_TURN;
                             break;
                         default:
                             break;
                         }
                         if (dodge == 0 && runner->m_Cheer) {
-                            dodge = pattern->m_Dodge == 1 ? 1 : (pattern->m_Dodge == 2 ? 2 : 0);
+                            dodge = pattern->m_Dodge == DODGE_STOP ? DODGE_STOP
+                                                                   : (pattern->m_Dodge == DODGE_TURN ? DODGE_TURN : 0);
                         }
                         // Off the course or over a hole ahead: stop, or turn aside.
                         math::Vec3 next = now + dir * runner->m_Speed;
                         if (GetCourseHeight(next.get_x(), next.get_z()) <= -10.0f) {
                             math::Vec3 turn;
                             switch (dodge) {
-                            case 1:
+                            case DODGE_STOP:
                                 turn = math::Vec3(0.0f, 0.0f, 0.0f);
                                 break;
-                            case 2:
+                            case DODGE_TURN:
                                 switch (tile) {
                                 case 2:
                                 case 3:

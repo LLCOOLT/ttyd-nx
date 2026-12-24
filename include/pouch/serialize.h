@@ -1,7 +1,8 @@
 #pragma once
 
 // How the pouch is saved: the serialize templates of its parts, for the save archives
-// (save/data/archive.h). Each field goes to the archive with its key in the save file.
+// (save/data/archive.h). Each field goes to the archive with its key in the save file; the same function reads and
+// writes. The keys that differ from the field names are the game's own names for the fields.
 
 #include "font/manager.h"
 #include "pouch/pouch.h"

@@ -10,6 +10,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's I3DL2 reverb for `type` channels, gives it its memory and the settings
+ * `param` and switches it on.
+ */
 FxI3dl2ReverbNX::FxI3dl2ReverbNX(Manager* owner, const char* name, s32 type, const fx::I3dl2ReverbParam* param) : fx::FxI3dl2Reverb(owner, name, type) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Effect.reset(new (snd::Alloc(sizeof(nn::atk::EffectI3dl2Reverb), 0x20)) nn::atk::EffectI3dl2Reverb());
@@ -27,6 +31,7 @@ FxI3dl2ReverbNX::FxI3dl2ReverbNX(Manager* owner, const char* name, s32 type, con
     static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxI3dl2ReverbNX::~FxI3dl2ReverbNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -37,6 +42,7 @@ FxI3dl2ReverbNX::~FxI3dl2ReverbNX() {
     }
 }
 
+/** Hands the settings `param` to the effect; `rate` scales how much of the sound goes into it. */
 void FxI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     // The room gains are taken at the full rate.
     static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())
@@ -64,18 +70,21 @@ void FxI3dl2ReverbNX::SetParam(f32 rate, const fx::I3dl2ReverbParam* param) {
     static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetDryGain(param->dryGain * rate);
 }
 
+/** Switches the effect on if it is off. */
 void FxI3dl2ReverbNX::Enable() {
     if (!static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxI3dl2ReverbNX::Disable() {
     if (static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->IsEnabled()) {
         static_cast<nn::atk::EffectI3dl2Reverb*>(m_Target->m_Effect.get())->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxI3dl2ReverbNX::IsRemovable() { return m_Target->m_Effect.get()->IsRemovable(); }
 
 }  // namespace target

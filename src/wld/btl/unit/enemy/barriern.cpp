@@ -246,7 +246,7 @@ static inline s32 MoveSatellites(BTLUNIT* unit) {
 }
 
 /**
- * The satellites fly back to the Yux, each along the way back of the path it flew out along (the native
+ * The satellites fly back to the Yux, each along the way back of the path it flew out along (the script function
  * barriernSatelliteToInside).
  */
 s32 BarriernSatelliteToInside(bool isFirstCall, s32 unitId) {
@@ -281,7 +281,7 @@ static inline s32 SendSatellite(BTLUNIT* unit, s32 i, math::Vec3* path) {
 }
 
 /**
- * The first `num` satellites (1 to 4) fly out from the Yux along their paths out (the native
+ * The first `num` satellites (1 to 4) fly out from the Yux along their paths out (the script function
  * barriernSatelliteToOutside).
  */
 s32 BarriernSatelliteToOutside(bool isFirstCall, s32 unitId, s32 num) {
@@ -323,7 +323,7 @@ static inline void SetOutPath(BattleWork* wp, BTLUNIT* unit, s32 n, math::Vec3* 
 
 /**
  * The first `num` satellites (1 to 4) are tagged with the paths out they would fly, so that they fly back
- * along the matching ways back (the native outSplineTableSet). The last satellite of each count is tagged once
+ * along the matching ways back (the script function outSplineTableSet). The last satellite of each count is tagged once
  * after the switch.
  */
 void BarriernOutSplineTableSet(s32 unitId, s32 num) {

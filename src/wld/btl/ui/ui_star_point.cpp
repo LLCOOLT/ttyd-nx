@@ -10,10 +10,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
-/** Defined in ui_result_star_point.cpp. */
+/** Moves the shown star points by `delta` (ui_result_star_point.cpp). */
 void AddShownExp(BattleWork* work, s32 delta);
 
-/** The stars take their zeros and ones from UIStarPointStar's member initializers. */
 UIStarPoint::UIStarPoint(Manager* manager) : UIBase(manager), m_Base(nullptr) {
     m_State = STAR_POINT_STATE_NONE;
 }
@@ -137,7 +136,7 @@ static inline void HideStar(UILayer*& star) {
     }
 }
 
-/** One small star per point and one large star per ten. */
+/** Shows the star points gained so far: a large star for each ten and a small one for each point over them. */
 void UIStarPoint::draw() {
     UIBase::draw();
     if (m_State != STAR_POINT_STATE_READY) {
@@ -168,7 +167,6 @@ void UIStarPoint::draw() {
     f32 smallStep = small2.get_x() - small1.get_x();
     f32 largeStep = large2.get_x() - large1.get_x();
     s32 slot = 0;
-    // The index moves on at the top of the body, as in the original.
     while (slot < ones) {
         s32 cur = slot++;
         m_Stars[cur].m_Layer->m_Position =

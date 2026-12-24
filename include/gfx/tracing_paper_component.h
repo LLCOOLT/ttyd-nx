@@ -17,6 +17,7 @@ namespace models {
 struct CalcViewArg;
 }
 
+/** Lets gfx::TracingPaperObj draw the tracing paper layers of a model. */
 class TracingPaperComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x20;
@@ -31,7 +32,7 @@ public:
     /** Adds the bounding box of every visible layer shape to `arg` (called by TracingPaperObj::calc). */
     void addLayerBounds(models::CalcViewArg* arg);
 
-    /** The shader the layers are drawn with while gfx::TracingPaperObj draws them. */
+    /** Sets the shader the layers are drawn with while gfx::TracingPaperObj draws them. */
     void setShader(std::shared_ptr<Shader> shader) { m_Shader = shader; }
 
     s32 m_Mode = 0;                                  // 0x08: 1 draws the layer shapes with m_Shaders

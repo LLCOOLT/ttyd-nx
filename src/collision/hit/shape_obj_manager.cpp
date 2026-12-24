@@ -30,6 +30,7 @@
 namespace collision {
 namespace hit {
 
+/** Makes the pool of shape objects and the functions for each kind of shape. */
 ShapeObjManager::ShapeObjManager() {
     m_ObjAlloc.Initialize(OBJ_MAX, 0x20);
     m_NoShapeCtrl = new NoShapeCtrl;
@@ -45,6 +46,7 @@ ShapeObjManager::ShapeObjManager() {
     m_Ctrls[SHAPE_KIND_HAMMER_KAITEN - 1] = new UndefinedCtrl;
 }
 
+/** Frees the functions of the kinds of shapes. */
 ShapeObjManager::~ShapeObjManager() {
     delete m_NoShapeCtrl;
     m_NoShapeCtrl = nullptr;
@@ -57,7 +59,7 @@ ShapeObjManager::~ShapeObjManager() {
     m_ObjAlloc.Finalize();
 }
 
-/** A character without a collision shape. */
+/** Does nothing: the character has no collision shape. */
 void NoShapeCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
 /** Does nothing: there is no shape. */
@@ -74,7 +76,7 @@ void NoShapeCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {}
 /** Does nothing: there is no shape. */
 void NoShapeCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
-/** The controller of the shape kinds without one of their own. */
+/** Does nothing: the kind has no shape. */
 void UndefinedCtrl::Attach(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
 
 /** Does nothing: the kind has no shape. */
@@ -90,7 +92,6 @@ void UndefinedCtrl::Move(object::ObjRoot* obj, f32 x, f32 y, f32 z) {}
 
 /** Does nothing: the kind has no shape. */
 void UndefinedCtrl::Move(object::ObjRoot* obj, const wld::chr::Chr& chr) {}
-
 
 /** The attribute of the mesh the point of place `place` hit, or 0. */
 u32 GetRelayMeshAttribute(u32 place) {
@@ -213,7 +214,7 @@ void ShapeObjManager::cleanup() {
 
 namespace object {
 
-// FAKE: noinline: ShapeObjManager::cleanup calls it.
+// FAKE: noinline: the original calls it, where the compiler would copy it into ShapeObjManager::cleanup.
 __attribute__((noinline)) ObjRoot::~ObjRoot() {}
 
 }  // namespace object

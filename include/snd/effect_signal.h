@@ -84,8 +84,8 @@ public:
     char m_DebugName[0x40];   // 0x8c4
     char m_Suffix[0x40];      // 0x904
     bool m_IsTriggerDisabled;  // 0x944
-    // Starts the effects for both consoles' modes.
-    bool m_IgnoresConsole;
+    // Starts the effects for the field and those for battles alike.
+    bool m_IgnoresPlayMode;
     // Being given back to the manager.
     bool m_IsReleasing;
     // A bit for each channel that is playing.

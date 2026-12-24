@@ -1,3 +1,6 @@
+// scene::scenes::D_GamePlay: the game itself. The scene starts the field on a map and stays until the field asks to
+// leave; the field manager runs everything in between, battles included.
+
 #include "scene/scenes/d_game_play.h"
 
 #include <string.h>
@@ -45,11 +48,9 @@ SceneRegistrar s_Registrar(&s_Entry);
 char g_MapId[0x100];
 char g_LinkId[0x100];
 
-// The side pouch::PouchData::requestSide names for Peach.
-static const u8 SIDE_PEACH = 1;
-
+/** Takes the map and the entrance to start at from the scene parameters ("aaa_00" if there are none). */
 D_GamePlay::D_GamePlay(Manager* manager) : Scene(manager) {
-    // FAKE: the base constructor has cleared the step already; the game stores it twice.
+    // FAKE: the base constructor has cleared the step already; the original stores it twice.
     m_Step = STEP_INIT;
     const char* mapId = manager->m_Params->get("mapId");
     const char* linkId = m_Manager->m_Params->get("linkId");
@@ -66,9 +67,11 @@ D_GamePlay::D_GamePlay(Manager* manager) : Scene(manager) {
     strcpy(g_LinkId, linkId);
     snd::GogoS* gogo = snd::g_GogoS;
     gogo->m_MasterVolume =
-        pouch::g_PouchData->requestSide == SIDE_PEACH ? snd::data::GetDefineData("SND_VOLUME_PEACH")->value.f : 1.0f;
+        pouch::g_PouchData->requestSide == pouch::SIDE_PEACH ? snd::data::GetDefineData("SND_VOLUME_PEACH")->value.f
+                                                             : 1.0f;
 }
 
+/** Ends the game, unless the game over has done so. */
 D_GamePlay::~D_GamePlay() {
     msg::g_Manager->deleteMessages();
     wld::Manager* world;
@@ -126,7 +129,9 @@ bool D_GamePlay::exec() {
         wld::fld::Manager* field = wld::fld::g_Manager;
         if (field->m_ExitRequest || field->m_GameOverEnd) {
             m_Step = STEP_END;
-        } else if (*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) ||  // FAKE: a volatile access, so that it stays where it is.
+            // FAKE: volatile reads, here and in the test inside: the original reads both flags twice, although the
+            // second test can't succeed.
+        } else if (*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) ||
                    *reinterpret_cast<const volatile bool*>(&field->m_ReturnStaffCredit)) {
             if (!*reinterpret_cast<const volatile bool*>(&field->m_ReturnTitle) &&
                 !*reinterpret_cast<const volatile bool*>(&field->m_ReturnStaffCredit)) {
@@ -153,7 +158,7 @@ bool D_GamePlay::exec() {
         if (field->isBattle()) {
             field->m_InBattle = false;
             field->m_NpcManager->m_BattleEntries.clear();
-            wld::fld::g_BattleEntryPending = false;
+            wld::fld::g_IsInBattle = false;
             wld::fld::EndBattle();
             pouch::g_PouchData->battleEntryFlag = false;
         }

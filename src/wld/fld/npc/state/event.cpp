@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Event::Event(const char* name, s32 id) : State(name, id) {}
+Event::Event(const char* name, s32 id) : NpcState(name, id) {}
 
 void Event::exit(Npc* npc) {}
 

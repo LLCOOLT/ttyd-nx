@@ -40,7 +40,6 @@ void NotificationNews::close() {
     m_State = NEWS_STATE_CLOSING;
 }
 
-
 namespace {
 
 /** The music's volume once a jingle is over, and the fade back to it in milliseconds. */
@@ -104,35 +103,32 @@ inline bool IsPartAnimPlaying(Layer& layer, const char* part) {
     return model != nullptr && IsObjAnimPlaying(model->m_Obj);
 }
 
-/**
- * The look of the key star the item `item` gets (null: none found). The costume key items (their icons keep
- * the key item's scale).
- */
+/** Whether item `id` is one of the costumes. */
 inline bool IsCostume(const std::string& id) {
     return id == "X_COSTUME_KUR" || id == "X_COSTUME_SAM" || id == "X_COSTUME_DON";
 }
 
 /**
- * Which look the star behind a received item has: 2 for key items, 5 for the kind after the immediate ones,
- * otherwise by where the item can be used. 1 without an item.
+ * The look of the star behind an item (NotificationItem::m_KeyStarKind), which also chooses the frame of the corner
+ * window.
  */
 inline s32 GetKeyStarKind(const wld::fld::item::ItemData* item) {
     if (item == nullptr) {
-        return 1;
+        return KEY_STAR_FIELD;
     }
     switch (item->kind) {
     case wld::fld::item::ITEM_KIND_KEY_NORMAL:
     case wld::fld::item::ITEM_KIND_KEY_KEY:
     case wld::fld::item::ITEM_KIND_KEY_STAGE:
     case wld::fld::item::ITEM_KIND_KEY_STARSTONE:
-        return 2;
-    case wld::fld::item::ITEM_KIND_IMMEDIATELY + 1:
-        return 5;
+        return KEY_STAR_KEY_ITEM;
+    case wld::fld::item::ITEM_KIND_ICON:
+        return KEY_STAR_ICON;
     }
     if (!item->statField) {
-        return 0;
+        return KEY_STAR_NONE;
     }
-    return item->fieldUse != 0 ? 1 : 6;
+    return item->fieldUse != 0 ? KEY_STAR_FIELD : KEY_STAR_FIELD_NO_USE;
 }
 
 /** The writer of the text locator `node` of the layout's own model; it must exist. */
@@ -178,7 +174,6 @@ inline void SetOpacity(gfx::models::DefaultObj* obj, f32 alpha) {
     s32 count = model.GetMaterialCount();
     for (s32 i = 0; i < count; i++) {
         nn::g3d::MaterialObj* material = model.GetMaterial(i);
-        // MaterialObj::FindShaderParamIndex, inlined.
         const nn::g3d::ResDic* dic = material->GetResource()->GetShaderParamDic();
         if (dic == nullptr) {
             continue;
@@ -282,10 +277,8 @@ void NotificationItem::close() {
     }
 }
 
-/**
- * Opens the window of `self`: the sound, the message, the look by the item's kind and the waits. Not static, so
- * that update still ends in a jump to its last call.
- */
+/** Opens the window of `self`: the sound, the message, the look by the item's type and the waits. */
+// FAKE: not static, as the original's code asks for.
 void ShowItem(NotificationItem* self) {
     if (!self->m_SE.empty()) {
         snd::se::Play("", self->m_SE.c_str(), snd::Fade(0.0f), 0.0f, 1.0f);
@@ -305,22 +298,21 @@ void ShowItem(NotificationItem* self) {
     self->m_Layer.show();
 
     const wld::fld::item::ItemData* item = wld::fld::item::GetData(self->m_ItemId.c_str());
-    // The kind of the window: 4 key item, 5 badge, 3 usable, 6 trash, 1 immediate, 2, 0.
-    s32 kind = item != nullptr ? wld::fld::item::GetItemType(item) : 0;
+    s32 kind = item != nullptr ? wld::fld::item::GetItemType(item) : wld::fld::item::ITEM_TYPE_NONE;
     // Every kind GetItemType returns has its case.
     const char* typeAnim = nullptr;
     switch (kind) {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    case 6:
+    case wld::fld::item::ITEM_TYPE_NONE:
+    case wld::fld::item::ITEM_TYPE_IMMEDIATELY:
+    case wld::fld::item::ITEM_TYPE_ICON:
+    case wld::fld::item::ITEM_TYPE_POUCH:
+    case wld::fld::item::ITEM_TYPE_TRASH:
         typeAnim = "Info_GetItem_Type_Item";
         break;
-    case 5:
+    case wld::fld::item::ITEM_TYPE_BADGE:
         typeAnim = "Info_GetItem_Type_Badge";
         break;
-    case 4:
+    case wld::fld::item::ITEM_TYPE_KEY_ITEM:
         typeAnim = "Info_GetItem_Type_KeyItem";
         break;
     }
@@ -331,7 +323,7 @@ void ShowItem(NotificationItem* self) {
     self->m_Layer.playPartAnim("Lct_KeyStar", "Info_KeyStar_Off", 0, false, false, false);
     self->m_KeyStarKind = GetKeyStarKind(item);
 
-    if (kind == 5) {
+    if (kind == wld::fld::item::ITEM_TYPE_BADGE) {
         self->m_Badge = true;
         self->m_MuteTimer = GetJingleWait("SND_WAIT_BADGE");
     } else {
@@ -339,12 +331,12 @@ void ShowItem(NotificationItem* self) {
         self->m_MuteTimer = GetJingleWait("SND_WAIT_NORMAL");
     }
     if (item != nullptr) {
-        if (kind == 5) {
+        if (kind == wld::fld::item::ITEM_TYPE_BADGE) {
             self->m_IconScale = 5.0f;
         } else {
             self->m_IconScale = 4.0f;
             // The costumes keep the key item's scale.
-            if (kind == 4 && IsCostume(self->m_ItemId)) {
+            if (kind == wld::fld::item::ITEM_TYPE_KEY_ITEM && IsCostume(self->m_ItemId)) {
                 self->m_IconScale = 4.0f;
             }
         }
@@ -486,17 +478,14 @@ NotificationNews::~NotificationNews() {
     m_IconFile->m_Manager->release(m_IconFile);
 }
 
-/**
- * Moves the notice a quarter of the way to its target and fades it to shown, or to hidden while the menu is
- * open. Starts a fade of the opacity to `to` unless it is already headed there.
- */
+/** Starts a fade of the opacity to `to`, unless it is already headed there. */
 static inline void FadeTo(NotificationNews::Fade& fade, f32 to) {
     if (fade.to != to) {
         fade.frame = 0.0f;
         fade.frames = 6.0f;
         fade.from = fade.value;
         fade.to = to;
-        fade.type = 11;
+        fade.type = math::MOVE_TYPE_SIN;
     }
 }
 
@@ -516,7 +505,7 @@ void NotificationNews::step() {
 /** One frame of the notice: loads it, slides it in, keeps it for its time and takes it away. */
 void NotificationNews::update() {
     switch (m_State) {
-    case 0: {
+    case NEWS_STATE_LOAD: {
         if (!m_Layer.isLoaded() || !m_IconFile->isFlag(fs::File::FLAG_READY)) {
             break;
         }
@@ -525,10 +514,10 @@ void NotificationNews::update() {
             icon->m_Translate = (float32x4_t){-100.0f, 0.0f, 0.0f, 0.0f};
         }
         m_Layer.hide();
-        m_State = 1;
+        m_State = NEWS_STATE_SHOW;
         break;
     }
-    case 1: {
+    case NEWS_STATE_SHOW: {
         step();
         msg::TextWriter* writer = GetWriter(m_Layer, "Txt_");
         writer->SetDrawFlag(msg::DRAW_FLAG_CENTERED);
@@ -559,15 +548,15 @@ void NotificationNews::update() {
         SetLocatorVisible(accessory, false);
         gfx::lct::Locator* frame = weapon;
         switch (kind) {
-        case 1:
-        case 6:
+        case KEY_STAR_FIELD:
+        case KEY_STAR_FIELD_NO_USE:
             frame = normal;
             break;
-        case 2:
-        case 5:
+        case KEY_STAR_KEY_ITEM:
+        case KEY_STAR_ICON:
             frame = keyItem;
             break;
-        case 3:
+        case KEY_STAR_ACCESSORY:
             frame = accessory;
             break;
         }
@@ -586,7 +575,8 @@ void NotificationNews::update() {
         } else {
             nn::gfx::ResTextureFile* file = nn::gfx::ResTextureFile::ResCast(m_IconFile->getData());
             gfx::models::DefaultObj* icon = FindPartModel(m_Layer, "l_KeyIcon")->m_Obj;
-            SetIconTexture(static_cast<nn::g3d::ModelObj*>(icon->getG3dModel()), file, file->FindTextureIndex(GetIconTextureName(file, item)));
+            SetIconTexture(static_cast<nn::g3d::ModelObj*>(icon->getG3dModel()), file,
+                           file->FindTextureIndex(GetIconTextureName(file, item)));
         }
 
         UI* title = nullptr;
@@ -595,10 +585,10 @@ void NotificationNews::update() {
         }
         SetLocatorVisible(title, false);
         m_Layer.hideLocator("Txt_Get");
-        m_State = 2;
+        m_State = NEWS_STATE_OPENING;
         break;
     }
-    case 2:
+    case NEWS_STATE_OPENING:
         step();
         if (m_Timer > 0) {
             m_Timer--;
@@ -606,9 +596,9 @@ void NotificationNews::update() {
         if (IsAnimPlaying(m_Layer)) {
             break;
         }
-        m_State = 3;
+        m_State = NEWS_STATE_WAIT;
         break;
-    case 3:
+    case NEWS_STATE_WAIT:
         step();
         // The notice waits while the menu is open.
         if (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_MENU) {
@@ -617,9 +607,9 @@ void NotificationNews::update() {
         if (m_Timer > 0 && --m_Timer != 0) {
             break;
         }
-        m_State = 4;
+        m_State = NEWS_STATE_LEAVE;
         break;
-    case 4:
+    case NEWS_STATE_LEAVE:
         m_TargetPos.set_x(1200.0f);
         step();
         close();
@@ -630,7 +620,7 @@ void NotificationNews::update() {
             break;
         }
         m_Destroy = true;
-        m_State = 6;
+        m_State = NEWS_STATE_END;
         break;
     default:
         break;
@@ -650,7 +640,7 @@ void NotificationNews::update() {
     }
 }
 
-/** The kind of the notice. */
+/** The kind of the notice: the window in the middle. */
 s32 NotificationItem::getNotificationKind() {
     return 1;
 }
@@ -665,7 +655,7 @@ NotificationItem::~NotificationItem() {
     }
 }
 
-/** The kind of the notice. */
+/** The kind of the notice: a corner window. */
 s32 NotificationNews::getNotificationKind() {
     return 2;
 }

@@ -43,8 +43,7 @@ namespace unit {
 namespace boss {
 
 /**
- * The crowd entries the swarm of small hands is set up from (defined in
- * src/wld/btl/unit/boss/black_peach.cpp).
+ * The poses the swarm of small hands is set up with (defined in src/wld/btl/unit/boss/black_peach.cpp).
  */
 // Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntries[15];
@@ -54,13 +53,13 @@ extern __attribute__((visibility("hidden"))) fld::nannpc::Entry g_QueenHandEntri
 }  // namespace btl
 }  // namespace wld
 
-/** Fills the table of the Shadow Queen's thousand small hands. */
+/** Puts the swarm of the Shadow Queen's small hands on the stage, shown by 100 models. */
 static void shadow_queen_1000() {
-    // The swarm's crowd entries: seven waiting hands and seven stopped ones, 8 frames apart.
+    // The poses: seven moments of the waiting animation and seven of the still one, 8 frames apart.
     fld::nannpc::Entry* entry = g_QueenHandEntries;
 // Kept (possibly original): the loop stays rolled, as in the game.
 #pragma clang loop unroll(disable)
-    for (s32 frame = 0; frame < 0x38; frame += 8) {
+    for (s32 frame = 0; frame < 7 * 8; frame += 8) {
         entry->chr = "c_s_hand";
         entry->anime = "N_Small_WaitA1";
         entry->frame = static_cast<f32>(frame);
@@ -68,7 +67,7 @@ static void shadow_queen_1000() {
     }
 // Kept (possibly original): the loop stays rolled, as in the game.
 #pragma clang loop unroll(disable)
-    for (s32 frame = 0; frame < 0x38; frame += 8) {
+    for (s32 frame = 0; frame < 7 * 8; frame += 8) {
         entry->chr = "c_s_hand";
         entry->anime = "N_Small_StopA1";
         entry->frame = static_cast<f32>(frame);
@@ -137,8 +136,7 @@ static void queen_hp_drain_1_evt() {
 
 /** The second step of the draining. */
 static void queen_hp_drain_2_evt() {
-    // The native's work variable holds the count (an int, kept between calls).
-    // The first lookup tests the thread's slot but not the proxy.
+    // The native's own work variable keeps the count between its calls.
     as::Manager* manager = as::g_Manager;
     u32 thread = as::g_ProxyAS->GetThreadIndex();
     asIScriptContext* slot = manager->m_CurrentContexts[thread];
@@ -414,14 +412,13 @@ static void zakogun_escape2() {
     context->done();
 }
 
-/** Lets the third group flee and waits for it. */
+/** Lets the third group flee and waits until all are gone. */
 static void zakogun_escape3() {
-    // Every member of the third formation leaves; done once all have gone.
     if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
             ZakoGun* zako = &zakogun[i];
             zako->state = ZAKO_STATE_ESCAPE;
-            zako->poseBase = 0x16;
+            zako->poseBase = ZAKO_POSE_RUN;
             zako->poseNum = 10;
             zako->poseDiv = 1;
             zako->poseCount = 0;
@@ -441,21 +438,20 @@ static void zakogun_escape3() {
     context->done();
 }
 
-/** Lets the crowd flinch. */
+/** Lets the crowd flinch: every member shows the damage pose of its formation. */
 static void zakogun_damage_pose() {
-    // The members show their damage pose (0x21 for formations 0 and 2, 0x2d for formation 1).
     if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_MAX;) {
             s32 index = i++;
             if (zakogun == nullptr) continue;
             ZakoGun* zako = &zakogun[index];
             switch (zakogun_work->flag) {
-            case 0:
-            case 2:
-                ZakogunSetPose(zako, 0x21, 3, 3);
+            case ZAKOGUN_FORMATION_TOWER:
+            case ZAKOGUN_FORMATION_CROWD:
+                ZakogunSetPose(zako, ZAKO_POSE_DAMAGE, 3, 3);
                 break;
-            case 1:
-                ZakogunSetPose(zako, 0x2d, 3, 2);
+            case ZAKOGUN_FORMATION_CEILING:
+                ZakogunSetPose(zako, ZAKO_POSE_HANG_DAMAGE, 3, 2);
                 break;
             default:
                 break;
@@ -465,7 +461,7 @@ static void zakogun_damage_pose() {
     as::Context::current()->done();
 }
 
-/** Opens a gap in the crowd. */
+/** The members of the tower that are not defeated hold still; with `arg` 1 they shake as well. */
 static void zakogun_start_sukima(s32 arg) {
     wld::btl::unit::boss::ZakogunStartSukima(arg);
     as::Context::current()->done();
@@ -477,12 +473,11 @@ static void zakogun_damage_pose_cancel() {
     as::Context::current()->done();
 }
 
-/** Closes the gap in the first group. */
+/** The members of the tower that are not defeated bob in their places again after zakogun_start_sukima. */
 static void zakogun_end_sukima() {
-    // The soldiers not dead (ZAKO_STATE_DEAD to 89) take their place in line again.
     for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
         ZakoGun* zako = &zakogun[i];
-        if (!(static_cast<u8>(zako->state) >= 80 && static_cast<u8>(zako->state) <= 89)) {
+        if (!(static_cast<u8>(zako->state) >= ZAKO_STATE_DEAD && static_cast<u8>(zako->state) <= ZAKO_STATE_ESCAPE - 1)) {
             zako->state = ZAKO1_STATE_STAND;
         }
     }
@@ -519,9 +514,8 @@ static void zakogun_set_target_id(s32 id) {
     as::Context::current()->done();
 }
 
-/** The attack of the first group; waits until all are back. */
+/** The attack of the first group; waits until all six are back in their places. */
 static void zakogun_attack1() {
-    // The first formation attacks; done once all six are back in line.
     if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_GROUP1_NUM; i++) {
             zakogun[i].state = ZAKO1_STATE_ATTACK;
@@ -596,7 +590,7 @@ static void shake_ceil() {
     context->wait();
 }
 
-/** The index of the unit of UNITKIND_ENEMY_KANBU3 (the last one), or -1. */
+/** The index of Lord Crump's unit in the third battle (the last one, should there be several), or -1. */
 static inline s32 FindKanbu3() {
     s32 found = -1;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -614,9 +608,8 @@ static s32 zakogun_get_kanbu_id_evtcmd() {
     return FindKanbu3();
 }
 
-/** The first step of the third group's attack: the crowd gathers to a ball. */
+/** The first step of the third group's attack: the crowd gathers into a ball. Waits until all are in it. */
 static void zakogun_attack3_1() {
-    // The third formation gathers into the ball; done once all are in it.
     if (as::Context::running()->isFirstCall()) {
         ZakoGunWork* work = zakogun_work;
         work->pos = math::Vec3(0.0f, 55.0f, 0.0f);
@@ -641,7 +634,7 @@ static void zakogun_attack3_1() {
     context->done();
 }
 
-/** The second step of the third group's attack. */
+/** The second step of the third group's attack: the ball rolls over the target. Waits until it has stopped. */
 static void zakogun_attack3_2() {
     s32 result = wld::btl::unit::boss::ZakogunAttack32(as::Context::running()->isFirstCall());
     as::Context* context = as::Context::current();
@@ -652,9 +645,8 @@ static void zakogun_attack3_2() {
     context->done();
 }
 
-/** The last step of the third group's attack: waits until all are back. */
+/** The last step of the third group's attack: the ball breaks apart. Waits until all are back in place. */
 static void zakogun_attack3_3() {
-    // The ball breaks apart; done once every member is back.
     if (as::Context::running()->isFirstCall()) {
         for (s32 i = 0; i < ZAKOGUN_GROUP3_NUM; i++) {
             zakogun[i].state = ZAKO3_STATE_SCATTER;
@@ -674,9 +666,8 @@ static void zakogun_attack3_3() {
     context->done();
 }
 
-/** Puts Lord Crump on top of the ball. */
+/** Puts Lord Crump on top of the ball, 45 above its middle. */
 static void zakogun_kanbu_on_ball() {
-    // The X-Naut leader stands 45 above the ball. The search is FindKanbu3's, written out.
     BattleWork* work = g_BattleWork;
     s32 found = -1;
     for (s32 i = 0; i < UNIT_MAX; i++) {
@@ -692,9 +683,9 @@ static void zakogun_kanbu_on_ball() {
 }
 
 /** The partners the fake Mario copies (enemy::FakerParam's order): Goombella, Koops, Flurrie and Yoshi. */
-static const s32 s_GulliblePartyIds[4] = {1, 2, 5, 4};
+static const s32 s_GulliblePartyIds[4] = {pouch::PARTY_CHRISTINE, pouch::PARTY_NOKOTARO, pouch::PARTY_CLOUD, pouch::PARTY_YOSHI};
 
-/** Makes the values of the four partners the false Mario copies: full HP and FP without badges. */
+/** Sets up the values of the four partners the fake Mario copies: full HP and FP without badges. */
 static void _gullible_party_init() {
     u32 id = as::Context::running()->m_BattleUnitId;
     pouch::PouchData* pouch = pouch::g_PouchData;
@@ -703,7 +694,7 @@ static void _gullible_party_init() {
     unit->m_KindWork = params;
     // FAKE: the annotation hides the address, so that this clearing is not joined with the loop's.
     std::memset(reinterpret_cast<void*>(__builtin_annotation(reinterpret_cast<uintptr_t>(params) + 0x90, "fake")), 0, sizeof(enemy::FakerParam) * 4 - 0x90);
-    // Each starts at the partner's and Mario's maxima without the badges (maxHpBase, maxFpBase).
+
     for (s32 i = 0; i < 4; i++) {
         enemy::FakerParam& param = params[i];
         param.m_Size = 1.0f;
@@ -717,7 +708,7 @@ static void _gullible_party_init() {
     as::Context::current()->done();
 }
 
-/** Loads the values of one of the false Mario's partners into unit `id`. */
+/** Loads the values of one of the fake Mario's partners into unit `id`. */
 static void _load_param(s32 data_unit_id, s32 id) {
     as::Context* context = as::Context::current();
     u32 dataUnit = BattleTransID(context, data_unit_id);
@@ -726,7 +717,7 @@ static void _load_param(s32 data_unit_id, s32 id) {
     as::Context::current()->done();
 }
 
-/** Saves unit `id` as one of the false Mario's partners. */
+/** Saves the values of unit `id`, one of the fake Mario's partners. */
 static void _save_param(s32 data_unit_id, s32 id) {
     as::Context* context = as::Context::current();
     u32 dataUnit = BattleTransID(context, data_unit_id);

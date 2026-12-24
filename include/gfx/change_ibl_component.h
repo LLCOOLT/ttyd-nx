@@ -13,6 +13,7 @@ namespace gfx {
 
 class EnvObj;
 
+/** Draws chosen shapes of a model with image-based lighting textures of their own. */
 class ChangeIblComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x21;

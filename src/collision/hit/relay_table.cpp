@@ -45,7 +45,7 @@ bool RelayPoint::isHit(const char* path) const {
     return isHit(std::string(path));
 }
 
-/** Whether the point hit the mesh or shape `path`. */
+/** Whether the point is the one `path` names; the name "map" stands for whichever map is loaded. */
 bool RelayPoint::isHit(const std::string& path) const {
     size_t slash = path.find("/");
     if (slash != std::string::npos && (m_Info->getType() == HIT_TYPE_SHAPE || m_Info->getType() == HIT_TYPE_MESH)) {
@@ -176,7 +176,7 @@ static inline void AddPoint(RelayTable* table, const HitInfo* info, const wld::c
     point->m_Prev = nullptr;
     point->m_Next = nullptr;
     point->m_Info = info;
-    // The character of the other side and its shape.
+    // The character of the other side and its shape, first for the partner's hits, then for Mario's.
     ShapeObj* shape = nullptr;
     if (GetShapeChr(info->m_Other) == partner) {
         point->m_Chr = GetShapeChr(info->m_Self);
@@ -286,7 +286,7 @@ void RelayTable::update() {
     AddPoints(this, infos, mario, partner);
 }
 
-/** The first point of place `place` that `path` names. */
+/** The last point of place `place` that `path` names, or the first lasting one (RELAY_FLAG_STAY) of them. */
 RelayPoint* RelayTable::find(u32 place, const wld::chr::Chr* chr, const char* path) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = m_Lists[place]; point != nullptr; point = point->m_Next) {
@@ -300,7 +300,7 @@ RelayPoint* RelayTable::find(u32 place, const wld::chr::Chr* chr, const char* pa
     return found;
 }
 
-/** The next such point after `prev`, or the first when `prev` is null. */
+/** The next point after `prev` that find would accept, from the start of the list when `prev` is null. */
 RelayPoint* RelayTable::findNext(const RelayPoint* prev, u32 place, const wld::chr::Chr* chr, const char* path) {
     RelayPoint* const* first = prev != nullptr ? &prev->m_Next : &m_Lists[place];
     RelayPoint* found = nullptr;
@@ -351,7 +351,7 @@ static inline s32 GetObjTypeInline(const RelayPoint* point) {
     return HITOBJTYPE_NOOBJ;
 }
 
-/** The first point of place `place` whose other side is of the kind `objType`. */
+/** The last point of place `place` whose other side is of the kind `objType`, or the first lasting one of them. */
 RelayPoint* RelayTable::findObjType(u32 place, s32 objType) {
     RelayPoint* found = nullptr;
     for (RelayPoint* point = m_Lists[place]; point != nullptr; point = point->m_Next) {

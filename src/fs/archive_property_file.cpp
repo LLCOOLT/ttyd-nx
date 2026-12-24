@@ -1,3 +1,5 @@
+// fs::ArchivePropertyFile: reads the property sets of an archive (its settings, as "key:value" lines).
+
 #include "fs/archive_property_file.h"
 
 #include <stdarg.h>
@@ -44,7 +46,7 @@ void ArchiveProperties::Value::set(const char* format, ...) {
     setText(text);
 }
 
-/** Adds a value under a hashed key. */
+/** Adds an empty value under the hashed key `key`. */
 ArchiveProperties::Value* ArchiveProperties::Property::add(s32 key) {
     std::unique_ptr<Value> value(new Value());
     Value* result = value.get();
@@ -98,6 +100,7 @@ void ArchiveProperties::Property::pushPrefix(const char* format, ...) {
     m_Prefix.append("/");
 }
 
+/** Has nothing to free but its members. */
 ArchivePropertyFile::~ArchivePropertyFile() {}
 
 /**
@@ -165,14 +168,10 @@ ArchiveProperties::Property* LoadProperty(char* body, u32 length) {
     return property;
 }
 
-/**
- * Parses the file's data. It is not in the anonymous namespace, so that it is inlined into _setupTask only at the
- * link.
- */
 void ParseArchiveProperties(ArchivePropertyFile* self);
 /**
- * Reads the property list: a count, a line "id:length" (hexadecimal) for each property, then their data
- * one after the other.
+ * Reads the property list: 3 bytes that are skipped, a count, a line "id:length" for each property, then their data one
+ * after the other. The numbers are hexadecimal.
  */
 void ParseArchiveProperties(ArchivePropertyFile* self) {
     char* data = reinterpret_cast<char*>(self->m_Data.get());
@@ -194,12 +193,13 @@ void ParseArchiveProperties(ArchivePropertyFile* self) {
     }
 }
 
-/** Parses the data. */
+/** Reads the property list once the file is loaded. */
 void ArchivePropertyFile::_setupTask() {
     ParseArchiveProperties(this);
     onFlag(FLAG_READY);
 }
 
+/** The file is ready only after _setupTask. */
 bool ArchivePropertyFile::_needsSetup() { return true; }
 
 }  // namespace fs

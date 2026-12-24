@@ -16,6 +16,7 @@ namespace snd {
 
 Archive* Archive::s_Instance;
 
+/** Closes the archives. */
 Archive::~Archive() {
     if (m_Initialized) {
         Finalize();
@@ -100,6 +101,10 @@ void Archive::Update() {
     UpdateGroup(m_Groups[1]);
 }
 
+/**
+ * Hands the additional archives of `group` that have loaded to the back end, once its main archive
+ * is open.
+ */
 void Archive::UpdateGroup(Group& group) {
     if (group.GetMain().m_State != Entry::STATE_OPEN) {
         return;

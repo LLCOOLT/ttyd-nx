@@ -101,7 +101,7 @@ inline bool CanGetNow(Item* item) {
     }
     const ui::hud::WinWork& win = ui::hud::g_WinWork;
     if ((win.flags & ui::hud::WIN_HIDDEN) == 0) {
-        if (win.openTimer != 0 && win.openTimer < 200) {
+        if (win.openStep != 0 && win.openStep < 200) {
             return false;
         }
         if (win.openRequested) {

@@ -142,16 +142,17 @@ void ModelTranslucentCtrl::initialize(models::DefaultObj* model) {
             info.SetHeight(0x200);
             info.SetDepth(1);
             info.SetArrayLength(1);
-            info.SetImageStorageDimension(2);
+            info.SetImageStorageDimension(nn::gfx::ImageStorageDimension_2d);
             info.SetImageFormat(nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm);
-            info.SetGpuAccessFlags(0xa0);
+            info.SetGpuAccessFlags(nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer);
             info.SetMipCount(1);
             size = nn::gfx::Texture::CalculateMipDataSize(device, info);
             nn::gfx::Texture::CalculateMipDataAlignment(device, info);
         }
         GpuMemory::InitArg memoryArg;
         memoryArg.m_Name = "ModelTranslucent";
-        memoryArg.m_PoolProperty = 0xa1;
+        memoryArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached |
+                                   nn::gfx::MemoryPoolProperty_Compressible;
         memoryArg.m_Size = size;
         Manager* manager = g_Manager;
         memory = new GpuMemory(manager, memoryArg);
@@ -296,7 +297,7 @@ void ModelTranslucentComponent::calc() {
         if (it != model->m_Components.end() && it->second != nullptr) {
             TessellationComponent* tess = static_cast<TessellationComponent*>(it->second);
             if (tess->m_Enabled &&
-                (!tess->m_Model->isBatched() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
+                (!tess->m_Model->isPeraChara() || static_cast<models::PeraChara*>(tess->m_Model)->m_YFlipBits[4])) {
                 scaleX *= 1.5f;
             }
         }

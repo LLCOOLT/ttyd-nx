@@ -12,6 +12,7 @@ namespace gfx {
 
 class ReflectionObj;
 
+/** Marks the shapes of a model that show screen-space reflections. */
 class SsrFaceComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

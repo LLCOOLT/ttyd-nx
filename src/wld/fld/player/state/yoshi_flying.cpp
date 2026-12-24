@@ -1,5 +1,4 @@
-// The flight on Yoshi (wld::fld::player::state::YoshiFlying). The link placed it after the spin
-// hammer's charge.
+// The flight on Yoshi (wld::fld::player::state::YoshiFlying).
 
 #include <algorithm>
 #include <cmath>
@@ -26,9 +25,6 @@ namespace fld {
 namespace player {
 
 namespace state {
-
-// hid::Manager::m_PadHold bit of the jump button.
-static const u32 PAD_JUMP = 0x1;
 
 /** Every emitter of `effect`. */
 template <typename F>
@@ -87,7 +83,7 @@ void YoshiFlying::update(Player* player) {
     // or after a second.
     StopWait* stop = player->m_StopWait.get();
     if ((player->m_StatusFlags & chr::STATUS_NO_CTRL) || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_BERO) ||
-        stop->isStop() || stop->request || !(hid::g_Manager->m_PadHold & PAD_JUMP) || m_Time > 60.0f) {
+        stop->isStop() || stop->request || !(hid::g_Manager->m_PadHold & hid::PAD_A) || m_Time > 60.0f) {
         const chr::JumpData* data = player->m_Jump.data;
         std::memcpy(player->m_Jump.params, data->fallParams, sizeof(data->fallParams));
         player->m_Jump.step = 0;
@@ -115,7 +111,7 @@ void YoshiFlying::postCollision(Player* player) {
     if (player->isOnGround()) {
         player->m_Flags->action &= ~ACTION_JUMP;
         player->m_StateManager->change(STATE_STAY);
-        player->updateDispModel(false);
+        player->playLanding(false);
         // The slippery grounds keep the slide of the last frames.
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
         bool ice = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
@@ -138,7 +134,7 @@ void YoshiFlying::postCollision(Player* player) {
             f32 speed = move.Length();
             f32 scale = 0.1f;
             if (speed > 0.1f) {
-                scale = intplGetValue(2, 0.3f, 1.0f, speed, player->getRunSpeed());
+                scale = intplGetValue(math::MOVE_TYPE_DOUBLE_ACCEL, 0.3f, 1.0f, speed, player->getRunSpeed());
             }
             player->setSlideVec(player->m_SlideVecPrev * scale);
         }
@@ -163,7 +159,7 @@ void YoshiFlying::exit(Player* player) {
     player->m_YoshiFlyEndTime = 10.0f;
 }
 
-YoshiFlying::YoshiFlying(const char* name, s32 id) : State(name, id) {}
+YoshiFlying::YoshiFlying(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

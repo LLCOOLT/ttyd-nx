@@ -33,12 +33,20 @@ class Camera;
 class Renderer;
 class SceneObj;
 
+/** The cascaded depth shadow that the moving objects cast in the sun. */
 class DepthShadowObj : public RenderObj {
 public:
     static const s32 CASCADE_COUNT = 2;
 
     /** Hands the object to the manager's delayed deletion. */
     bool destroy() override;
+
+    /** What the shadow maps hold and how they are filtered (m_MapFlags). */
+    enum MapFlag : u32 {
+        MAP_MOMENTS = 1 << 0,    // the maps hold the depth and its square (two channels)
+        MAP_BLUR = 1 << 1,       // the maps are blurred
+        MAP_LATE_BLUR = 1 << 2,  // with MAP_MOMENTS: a colour map is drawn; also asks for the late blur pass
+    };
 
     /**
      * Makes the shadow maps. `mapFlags` becomes m_MapFlags (wld::GfxObj passes 7: moment maps, blurred); the
@@ -69,7 +77,7 @@ public:
     /** Draws both cascades' maps. */
     bool drawMain(CommandBuffer& buffer, int taskIndex) override;
     /**
-     * Event 0 (the map size preset changed): resizes the cascades' maps, the caster frames and the blur
+     * EVENT_RESIZE resizes the cascades' maps, the caster frames and the blur
      * textures.
      */
     bool onEvent(s32 event, const void* arg) override;
@@ -144,6 +152,7 @@ public:
         bool m_UsesMapAabbForSceneAabb;  // 0x23
     };
 
+    /** A box by its centre and its size. */
     struct Aabb {
         nn::util::Vector3fType m_Center;  // 0x00
         nn::util::Vector3fType m_Size;    // 0x10
@@ -175,11 +184,9 @@ public:
     };
 
     /**
-     * The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle". Kept (possibly original): the hidden
-     * visibility decides how the other files reach it.
+     * The boxes "fixedSceneAabbPreset" picks: "Manual" and "Battle".
      */
-    // Kept (possibly original): hidden visibility: the original reads the vector's data pointer directly
-    // (adrp+ldr) from other units, not through the GOT.
+    // Kept (possibly original): hidden visibility, which decides how the other files reach it.
     __attribute__((visibility("hidden"))) static std::vector<FixedSceneAabb> s_FixedSceneAabbs;
 
     Renderer* m_Renderer;             // 0x598: the manager's
@@ -238,7 +245,7 @@ public:
         // What calc carries over through calcView (in the same layout as models::CalcViewArg).
         std::vector<nn::g3d::Aabb> m_Boxes;                       // 0x30
         std::vector<nn::util::MatrixRowMajor4x3fType> m_BoxMtxs;  // 0x48
-        std::vector<f32> m_BoxShapes;                             // 0x60
+        std::vector<f32> m_BoxLengths;                            // 0x60
         std::vector<f32> m_BoxDarkness;                           // 0x78
         std::vector<f32> m_BoxBlurs;                              // 0x90
         std::vector<f32> m_BoxRadii;                              // 0xa8
@@ -254,7 +261,7 @@ public:
             m_BoxMtxs.clear();
             m_Min._v = nn::util::neon::VectorSet(FLT_MAX, FLT_MAX, FLT_MAX, 0.0f);
             m_Max._v = nn::util::neon::VectorSet(-FLT_MAX, -FLT_MAX, -FLT_MAX, 0.0f);
-            m_BoxShapes.clear();
+            m_BoxLengths.clear();
             m_BoxDarkness.clear();
             m_BoxBlurs.clear();
             m_BoxRadii.clear();
@@ -309,8 +316,7 @@ public:
     // Given to the cascades beside m_ShadowCloseReceiverOffset; nothing known sets it.
     f32 m_ReceiverParam = 1.0f;          // 0xea4
     f32 m_ExtShadowBias = 0.0f;          // 0xea8
-    // Bit 0 picks the cascades' other map format, bits 0 and 2 together the colour map.
-    u32 m_MapFlags;                      // 0xeac
+    u32 m_MapFlags;                      // 0xeac: MAP_*
     std::unique_ptr<GaussianFilter> m_GaussianFilter;  // 0xeb0
     // The program of the blur passes that do not go through m_GaussianFilter.
     std::shared_ptr<Shader> m_BlurShader;  // 0xeb8
@@ -367,7 +373,7 @@ static_assert(sizeof(DepthShadowObj::Params) == 0x24, "DepthShadowObj::Params la
 static_assert(offsetof(DepthShadowObj::Params, m_CascadeAutoSplitRate) == 0x10, "DepthShadowObj::Params layout");
 static_assert(offsetof(DepthShadowObj::Params, m_CascadePreset) == 0x20, "DepthShadowObj::Params layout");
 static_assert(sizeof(DepthShadowObj::CasterVolume) == 0xd0, "DepthShadowObj::CasterVolume layout");
-static_assert(offsetof(DepthShadowObj::CasterVolume, m_BoxShapes) == 0x60, "DepthShadowObj::CasterVolume layout");
+static_assert(offsetof(DepthShadowObj::CasterVolume, m_BoxLengths) == 0x60, "DepthShadowObj::CasterVolume layout");
 static_assert(offsetof(DepthShadowObj::CasterVolume, m_SkipsNegativeLayers) == 0xc5,
               "DepthShadowObj::CasterVolume layout");
 

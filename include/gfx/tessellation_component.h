@@ -13,6 +13,7 @@
 
 namespace gfx {
 
+/** Draws a model with the tessellation shaders. */
 class TessellationComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x34;
@@ -24,9 +25,8 @@ public:
         u32 m_YFlipBits;    // 0x10: the paper model's m_YFlipBits as bits 0-9
     };
 
-    // FAKE: defaulted out of line in src/gfx/tessellation_component.cpp: an inline constructor in
-    // Model::setup gives that unit an available_externally copy of the vtable, which then loses dso_local and
-    // the destructors reach it through the GOT.
+    // FAKE: defined in src/gfx/tessellation_component.cpp and not here, so that it is only inlined at the
+    // link.
     TessellationComponent();
     ~TessellationComponent() override;
     /**
@@ -37,8 +37,8 @@ public:
     /** Writes the constants. */
     void calc() override;
     /**
-     * Binds the material's tessellation shader, the patch and levels and the constants for the draws of type
-     * 9 and 11.
+     * Binds the material's tessellation shader, the patch and levels and the constants for the draws of
+     * COLLECT_TYPE_DEFAULT and COLLECT_TYPE_GFX_FILTER_MASK.
      */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     /** Unbinds the hull and domain shaders again. */

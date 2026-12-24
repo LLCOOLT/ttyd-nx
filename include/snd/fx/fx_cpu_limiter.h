@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::fx::FxCpuLimiter: the limiter computed on the CPU (class name from RTTI); snd::target::FxCpuLimiterNX is its back-end version.
+// snd::fx::FxCpuLimiter: the limiter computed on the CPU (class name from RTTI); snd::target::FxCpuLimiterNX is its
+// back-end version.
 
 #include "snd/fx/fx_base.h"
 

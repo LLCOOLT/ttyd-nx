@@ -40,7 +40,7 @@
 #include "wld/gfx_obj.h"
 #include "wld/manager.h"
 
-/** The scene of the map: the octree's mesh data's. */
+/** The map's collision scene, which belongs to the mesh data of its tree. */
 CCollisionSceneWiiU* CollisionMap::getScene() const {
     return m_Tree->m_MeshData->m_Scene.get();
 }
@@ -68,7 +68,10 @@ void CollisionWorld::main() {}
  */
 u32 CountGridCells(u32 depth);
 
-/** Lays `grid` over the box from `min` to `max` with `depth` levels of cells, all empty. */
+/**
+ * Lays `grid` over the box from `min` to `max` with `depth` levels of cells, all empty. `dimension` is the
+ * collision file's and chooses the plane of the cells (ObjTree::m_Plane).
+ */
 inline void SetupGrid(CollisionMap::ObjTree* grid, const math::Vec3& max, const math::Vec3& min, u32 dimension,
                       u32 depth) {
     grid->m_Max = max;
@@ -84,7 +87,7 @@ inline void SetupGrid(CollisionMap::ObjTree* grid, const math::Vec3& max, const 
     }
 }
 
-/** Takes the scene's collision tree. */
+/** Makes `tree` the map's collision tree and lays a new grid for the collision objects over the map. */
 void CollisionMap::setTree(const std::shared_ptr<collision::hit::CheckCTree>& tree) {
     m_Tree = tree;
     m_ObjTree.reset(new (mem::g_Manager->Alloc(sizeof(ObjTree), 0x10, 0)) ObjTree());
@@ -113,7 +116,7 @@ void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mes
     if (reinterpret_cast<uintptr_t>(sceneModel) != reinterpret_cast<uintptr_t>(addedModel)) {
         for (u32 i = 0; i < added->m_Model.m_MeshCount; i++) {
             CMeshWiiU& part = added->m_Model.m_Meshes[i];
-            if (part.m_Kind != 1) {
+            if (part.m_Kind != CMeshT::KIND_SHARED) {
                 continue;
             }
             if (sceneModel->m_ExtraMeshes.size() >= 10000) {
@@ -134,14 +137,14 @@ void CollisionMap::addMesh(const std::shared_ptr<collision::mesh::MeshData>& mes
     m_Meshes.emplace_back(mesh);
 }
 
-/** Takes them out again (wld::chr::Chr::~Chr). */
+/** Takes the meshes and shapes of `mesh` out of the map's scene again (wld::chr::Chr::~Chr). */
 void CollisionMap::removeMesh(const std::shared_ptr<collision::mesh::MeshData>& mesh) {
     // The meshes and shapes are replaced with the defaults, so the indices of the others stay.
     CCollisionSceneWiiU* added = mesh->m_Scene.get();
     CModel& model = getScene()->m_Model;
     for (u32 i = 0; i < added->m_Model.m_MeshCount && !model.m_ExtraMeshes.empty(); i++) {
         CMeshWiiU* part = &added->m_Model.m_Meshes[i];
-        if (part->m_Kind != 1) {
+        if (part->m_Kind != CMeshT::KIND_SHARED) {
             continue;
         }
         std::vector<CMeshWiiU*>::iterator it =
@@ -250,7 +253,7 @@ void CollisionMap::createYLimit() {
     mesh->m_Faces[1].m_Indices[1] = 2;
     mesh->m_Faces[1].m_Indices[2] = 3;
     vst1q_f32(mesh->m_Faces[1].m_Normal, math::Vec3(0.0f, 1.0f, 0.0f)._v);
-    mesh->m_Kind = 1;
+    mesh->m_Kind = CMeshT::KIND_SHARED;
     mesh->SetName("<Y_Limit>");
     mesh->SetBounds(min, max);
     mesh->m_Origin = math::Vec3(0.0f, 0.0f, 0.0f);
@@ -278,8 +281,9 @@ static inline u32 GetFaceMaterial(const CollisionHitInfo& info) {
 }
 
 /**
- * Looks for safe ground in eight directions around a character at `pos` that faces `dir`, collects the places in the
- * map's m_SafetyZones and returns their number.
+ * Looks for safe ground in eight directions around a character at `pos` that faces `dir`, `depth` away: a floor under
+ * the middle and eight points around it, and no wall or ceiling in between. Collects the places in the map's
+ * m_SafetyZones and returns their number. With bit 0 of `flags` only turf, sand and soil count.
  */
 s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32 width, f32 height,
                                      f32 depth, const math::Vec3& dir, u64 mask, u32 flags) {
@@ -299,7 +303,7 @@ s32 CollisionWorld::searchSafetyZone(math::Vec3& out, const math::Vec3& pos, f32
         normDir = math::Vec3(0.0f, 0.0f, 1.0f);
     }
     f32 baseAngle = math::CalcDir(normDir.get_x(), normDir.get_z());
-    // FAKE: a branch hint that only chooses registers.
+    // FAKE: a branch hint, which changes only the order of the code.
     if (__builtin_expect_with_probability(!faces, 0, 0.626)) {
         return 0;
     }
@@ -447,7 +451,8 @@ bool CollisionWorld::checkShapes(const void* a, const void* b, const void* dataA
 using collision::dbg::DebugFlag;
 
 /** The debug setting at `offset` of g_DebugFlag. */
-// FAKE: reads a setting by its offset; read as members, MoveOnCollision gets other registers.
+// FAKE: reads a setting by its offset instead of as a member, which keeps the compiler from sharing the address of
+// the settings between the reads.
 template <typename T>
 static inline T ReadDebugFlag(size_t offset) {
     return *reinterpret_cast<const T*>(reinterpret_cast<const u8*>(&collision::dbg::g_DebugFlag) + offset);
@@ -537,7 +542,7 @@ static bool CheckCeilingSegment(const math::Vec3& start, const math::Vec3& end, 
 }
 
 /** The offset `offsetX` to the side, turned as the 3D camera looks. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline math::Vec3 CameraSideOffset(f32 offsetX) {
     math::Vec3 offset(offsetX, 0.0f, 0.0f);
     if (::g_Wld != nullptr && ::g_Wld->m_GfxObj != nullptr) {
@@ -649,7 +654,7 @@ s32 SearchDownDokan(math::Vec3 pos) {
             ShapeCopy shape = GetAabb(shapes, index);
             const CBShapeData::Aabb* box = shape.m_Aabb;
             s32 status;
-            if (*shape.m_Mark == 0xff) {
+            if (*shape.m_Mark == CBShapeData::MARK_ON) {
                 math::Vec3 center(box->m_CenterVec._v);
                 f32 minY = center.get_y() - 2.0f;
                 f32 maxY = minY + 3.0f;
@@ -691,11 +696,11 @@ static inline void PromoteLate(const void* v) {
 
 /**
  * Moves `chr` from where it stood to its new position against the map: out of the walls, under the ceiling and onto
- * the floor, and enters what it hit in `results` (src/collision/collision_world.cpp; the name is invented).
+ * the floor, and enters what it hit in `results` (the name is invented).
  * `checkUpper`, `checkLower` and `checkSide` choose the tests for the ceiling, the floor and the walls, `mask` the
- * kinds of faces that are left out. A partner gets more rays than an NPC or an item. `wideRays`: the floor rays start at the
- * full half width. `noStep`: only floors up to 0.1 units above the feet count. `checkWaterSurface`: also looks for the
- * water around the character. No caller sets `snapToGround`, which looks for a floor in every case.
+ * kinds of faces that are left out. A partner gets more rays than an NPC or an item. `wideRays`: the floor rays start
+ * at the full half width. `noStep`: only floors up to 0.1 units above the feet count. `checkWaterSurface`: also looks
+ * for the water around the character. No caller sets `snapToGround`, which looks for a floor in every case.
  */
 void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool checkSide, u64 mask, bool isPartner,
                      bool snapToGround, bool isItem, bool wideRays, bool checkWaterSurface, bool noStep,
@@ -717,6 +722,7 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     const u32 FLYING = wld::chr::CHECK_FLG_COLLISION_FLY | wld::chr::CHECK_FLG_COLLISION_BOUND;
 
     wld::fld::party::Party* party = wld::chr::DynamicCast<wld::fld::party::Party>(chr);
+    // Set for as long as a partner uses its ability (CHECK_FLAG_ABILITY in src/wld/fld/party/state/command.cpp).
     bool hasAction = (hitCheckFlags & 0x800000u) != 0;
     bool isParty = party != nullptr;
     bool isPartyMode = isParty && isPartner;
@@ -752,7 +758,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     bool hitFloatGround = false;
     bool canFloat = isParty && floatHeightTest;
     if (!canFloat) {
-        FAKE_BARRIER();  // FAKE: keeps this empty arm in front of the other one
+        // FAKE: keeps this empty arm in front of the other one.
+        FAKE_BARRIER();
     } else if (party->m_Data != nullptr && party->m_Data->floating && checkLower) {
         f32 groundY = 0.0f;
         if (chr->m_GroundInfo != nullptr && ReadDebugFlag<bool>(offsetof(DebugFlag, m_FollowMovingGround)) && chr->m_GroundInfo->moving) {
@@ -851,10 +858,12 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
     math::Vec3 rayEnd(0.0f, 0.0f, 0.0f);
     math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
 
+    // Koops is stopped by the faces of kind 16 and passes those of kind 27. Unknown: which faces these are.
     u64 wallMask = isKoops ? ((mask & ~0x10000ULL) | 0x8000000ULL) : mask;
     math::Vec3 avgWallNormal(0.0f, 0.0f, 0.0f);
     math::Vec3 wallHitPos(0.0f, 0.0f, 0.0f);
-    PromoteLate(&wallHitPos);  // FAKE: order of the zero stores before the radial wall loop
+    // FAKE: changes only the order in which these vectors are cleared.
+    PromoteLate(&wallHitPos);
     math::Vec3 wallNormal(1.0f, 0.0f, 0.0f);
 
     u32 hitWallMat = 0;
@@ -875,7 +884,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             if (notPartner || grounded != 0 || isKoops || isYoshi ||
                 (party->m_Data != nullptr && party->m_Data->floating)) {
                 yRangeMin = probeOffsetY;
-                FAKE_VALUE_FP(yRangeMin);  // FAKE: keeps this arm a branch
+                // FAKE: keeps this arm a branch.
+                FAKE_VALUE_FP(yRangeMin);
             } else {
                 yRangeMin = 0.1f;
             }
@@ -890,7 +900,8 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
             wallBottomY = std::fmin(chrHeight * 0.5f, 0.2f);
             wallStepY = 2.4f;
             remH = (chrHeight - 0.4f) - wallBottomY;
-            __builtin_assume(chrHeight != 3.0f);  // FAKE: keeps this arm a branch
+            // FAKE: keeps this arm a branch.
+            __builtin_assume(chrHeight != 3.0f);
         }
         f32 wallHeight = std::max(-dy, 0.0f) + remH;
 
@@ -1022,12 +1033,13 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
                         math::Vec3 faceNorm = hNorm;
                         math::Vec3 dir = moveNorm;
                         dir.Normalize();
-                        // FAKE: only chooses the registers of the two vectors.
+                        // FAKE: an empty asm without effect: the two vectors only have to exist here.
                         asm("" : "+w"(faceNorm._v), "+w"(dir._v));
                         rayHit = !(faceNorm.Dot(dir) > -0.06f);
                     }
                     if (rayHit) {
-                        // FAKE: nine empty asms, no code: they only choose the registers of values used in this loop.
+                        // FAKE: nine empty asms without effect. They make this part of the loop weigh more when the
+                        // compiler decides which values to keep at hand.
                         FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
                         FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
                         FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE(); FAKE_BARRIER_VOLATILE();
@@ -1129,14 +1141,16 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 
         // The second round of rays, out of the walls around the character.
         if (ReadDebugFlag<bool>(offsetof(DebugFlag, m_WallRingTest))) {
-            FAKE_BARRIER();  // FAKE: keeps the test of the two flags apart from the one above
+            // FAKE: keeps the test of the two flags apart from the one above.
+            FAKE_BARRIER();
             if (!(notSnap & notPartner) && !inDownDokan) {
                 math::Vec3 segStart = math::Vec3(rayEnd);
                 f32 totalH = chrHeight - wallBottomY;
                 s32 vSteps = isPartner ? static_cast<s32>(std::ceil(totalH / wallStepY) + 1.0f) : 1;
                 s32 total = vSteps * wallRayCount;
                 f32 bestDistSq = __FLT_MAX__;
-                math::Vec3 pushedPos = curPos;  // FAKE: stored back once, after the loop
+                // FAKE: a copy that is stored back once, after the loop.
+                math::Vec3 pushedPos = curPos;
                 for (s32 i = 0; i < total; i++) {
                     s32 hStep = i / wallRayCount;
                     s32 dStep = i % wallRayCount;
@@ -1653,10 +1667,11 @@ void MoveOnCollision(wld::chr::Chr* chr, bool checkUpper, bool checkLower, bool 
 }
 
 /**
- * The face check of the field's map along start-end with `filter`; `pos` and `normal` get the hit (zero when
- * there is none), and the map keeps the whole result.
+ * The nearest face of the map on the segment from `start` to `end`, without the faces `filter` leaves out and the
+ * kinds in `mask`: `pos` and `normal` get the place and the face's normal (zero when nothing is hit), and the map
+ * keeps the whole result.
  */
-// FAKE: noinline: the game calls it everywhere.
+// FAKE: noinline: the original calls it everywhere, where the compiler would copy it into its callers.
 __attribute__((noinline)) static bool CheckSegmentFiltered(const math::Vec3& start, const math::Vec3& end, math::Vec3* pos, math::Vec3* normal,
                                  const u64* mask, FaceFilter filter) {
     math::Vec3 hitPos(0.0f, 0.0f, 0.0f);
@@ -1911,7 +1926,8 @@ void EntryPlayerAreaHit(wld::fld::player::Player* player, CCollisionScene* scene
     }
 }
 
-// Intersection tests of segments, rays, spheres, capsules and boxes with triangles and planes. The
+// The second part of this file: intersection tests of segments, rays, spheres, capsules and boxes with triangles and
+// planes. The
 // segment-triangle tests are the scalar triple product test of Ericson's Real-Time Collision Detection.
 
 #include "math/vec3.h"
@@ -1961,9 +1977,11 @@ bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::V
     return true;
 }
 
+/** The same test for a caller that has the triangle's normal; `normal` is not used. */
 bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::Vector3fType* q,
                               const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
-                              const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal, f32* t) {
+                              const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal, f32* t,
+                              bool twoSided) {
     math::Vec3 ab = Load(b) - Load(a);
     math::Vec3 ac = Load(c) - Load(a);
     math::Vec3 qp = Load(p) - Load(q);
@@ -1988,28 +2006,6 @@ bool IntersectSegmentTriangle(const nn::util::Vector3fType* p, const nn::util::V
     }
     *t = (1.0f / d) * *t;
     return true;
-}
-
-/** The slab of one axis: narrows [tmin, tmax] to where the ray is between min and max. */
-static inline bool ClipSlab(f32 origin, f32 dir, f32 min, f32 max, f32* tmin, f32* tmax) {
-    if (std::fabs(dir) < 0.0001f) {
-        return min <= origin && origin <= max;
-    }
-    f32 ood = 1.0f / dir;
-    f32 t1 = ood * (min - origin);
-    f32 t2 = ood * (max - origin);
-    if (t1 > t2) {
-        f32 swap = t1;
-        t1 = t2;
-        t2 = swap;
-    }
-    if (*tmin <= t1) {
-        *tmin = t1;
-    }
-    if (t2 <= *tmax) {
-        *tmax = t2;
-    }
-    return *tmin <= *tmax;
 }
 
 /** The point `t` along the ray from `p` in `dir`. */
@@ -2064,8 +2060,8 @@ bool IntersectRayAABB(const nn::util::Vector3fType* p, const nn::util::Vector3fT
 }
 
 /**
- * Whether the box of half size `extent` at `center` (the origin when null) crosses the plane `normal`. x =
- * `distance`; `depth` gets how far.
+ * Whether the box of half size `extent` at `center` (the origin when null) crosses the plane of the points whose dot
+ * product with `normal` is `distance`; `depth` gets how far the box must move along the normal to leave it.
  */
 bool TestAABBPlane(f32 distance, const nn::util::Vector3fType* extent, const nn::util::Vector3fType* center,
                    const nn::util::Vector3fType* normal, f32* depth) {
@@ -2117,18 +2113,20 @@ static inline bool IsSeparated(f32 pa, f32 pb, f32 fa, f32 halfA, f32 fb, f32 ha
 }
 
 /**
- * Tomas Moller's triBoxOverlap (tribox3.c) with its tests in another order: the box's three axes, the nine
+ * Whether the box of half size `halfSize` around `center` (null: the origin) and the triangle a, b, c with the normal
+ * `planeNormal` overlap; `depth` gets how deep the box is in the triangle's plane. Tomas Moller's triBoxOverlap
+ * (tribox3.c) with its tests in another order: the box's three axes, the nine
  * edge cross products, then the triangle's plane. The vertices of each product test and the order of its
  * compare (AXISTEST_Z12 tests p2 < p1) follow the macros there.
  */
-bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, const nn::util::Vector3fType* a,
-                      const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* depth, f32* axis) {
+bool TestAABBTriangle(const nn::util::Vector3fType* halfSize, const f32* center, const nn::util::Vector3fType* a,
+                      const nn::util::Vector3fType* b, const nn::util::Vector3fType* c, f32* planeNormal, f32* depth) {
     float32x4_t va = a->_v;
     f32 v1x, v1y, v1z;
     f32 v0x, v0y, v0z;
     f32 v2z, v2y, v2x;
-    if (extent != nullptr) {
-        float32x4_t boxCenter = reinterpret_cast<const nn::util::Vector3fType*>(extent)->_v;
+    if (center != nullptr) {
+        float32x4_t boxCenter = reinterpret_cast<const nn::util::Vector3fType*>(center)->_v;
         float32x4_t d0 = vsubq_f32(va, boxCenter);
         v0x = vgetq_lane_f32(d0, 0);
         v0y = vgetq_lane_f32(d0, 1);
@@ -2141,7 +2139,7 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
         v2x = vgetq_lane_f32(d2, 0);
         v2y = vgetq_lane_f32(d2, 1);
         v2z = vgetq_lane_f32(d2, 2);
-        // FAKE: always v2z; keeps the two arms apart until the end of the optimiser.
+        // FAKE: always v2z; keeps the compiler from merging the two arms.
         v2z = __builtin_constant_p(v2z) ? 0.0f : v2z;
     } else {
         v0x = vgetq_lane_f32(va, 0);
@@ -2167,7 +2165,7 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
     {
         f32 lo = min(v2x, min(v1x, v0x));
         f32 hi = max(v2x, max(v1x, v0x));
-        half = center->_v;
+        half = halfSize->_v;
         if (lo > vgetq_lane_f32(half, 0) || hi < -vgetq_lane_f32(half, 0)) {
             return false;
         }
@@ -2264,9 +2262,9 @@ bool TestAABBTriangle(const nn::util::Vector3fType* center, const f32* extent, c
     }
 
     // The triangle's plane.
-    const nn::util::Vector3fType* normal = reinterpret_cast<const nn::util::Vector3fType*>(depth);
+    const nn::util::Vector3fType* normal = reinterpret_cast<const nn::util::Vector3fType*>(planeNormal);
     f32 d = vget_lane_f32(nn::util::neon::VectorDot(va, normal->_v), 0);
-    return TestAABBPlane(d, center, reinterpret_cast<const nn::util::Vector3fType*>(extent), normal, axis);
+    return TestAABBPlane(d, halfSize, reinterpret_cast<const nn::util::Vector3fType*>(center), normal, depth);
 }
 
 /** `v` projected onto `onto`; `v` itself when `onto` is zero. */
@@ -2280,10 +2278,11 @@ static void ProjectOnto(math::Vec3& out, const math::Vec3& v, const math::Vec3& 
 }
 
 /**
- * Tests the capsule of `radius` and `height` at the origin against the triangle a, b, c with normal
- * `normal` (the name is invented). The same for a sphere of `radius` (the name is invented).
+ * Whether the sphere of `radius` around `center` touches the triangle a, b, c
+ * with the normal `normal`: across the face first, then, when `up` points straight up, at the height of the centre
+ * along the edges. `hit` gets the place and how near it is, 0 to 1 of the radius (the name is invented).
  */
-bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vector3fType* velocity,
+bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vector3fType* center,
                        const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                        const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal,
                        const nn::util::Vector3fType* up) {
@@ -2306,9 +2305,9 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
         dir = s_Zero;
     }
 
-    math::Vec3 startV = Load(velocity);
+    math::Vec3 startV = Load(center);
     math::Vec3 target = startV - dir * radius;
-    nn::util::Vector3fType start = *velocity;
+    nn::util::Vector3fType start = *center;
     nn::util::Vector3fType end;
     end._v = target._v;
     f32 time = 0.0f;
@@ -2330,10 +2329,10 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     math::Vec3 va = Load(a);
     math::Vec3 vb = Load(b);
     math::Vec3 vc = Load(c);
-    math::Vec3 vel = Load(velocity);
-    math::Vec3 da = va - vel;
-    math::Vec3 db = vb - vel;
-    math::Vec3 dc = vc - vel;
+    math::Vec3 middle = Load(center);
+    math::Vec3 da = va - middle;
+    math::Vec3 db = vb - middle;
+    math::Vec3 dc = vc - middle;
     math::Vec3 bc = Load(c) - Load(b);
     // The third point is taken back from c along ac.
 
@@ -2342,7 +2341,7 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
 
     if (da.get_y() * db.get_y() <= 0.0f) {
         math::Vec3 p = Load(a) + ab * (da.get_y() / (da.get_y() - db.get_y()));
-        math::Vec3 d = p - Load(velocity);
+        math::Vec3 d = p - Load(center);
         f32 dSq = d.Dot(d);
         if (dSq < rSq) {
             rSq = dSq;
@@ -2352,11 +2351,11 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
             found = true;
         }
     }
-    // FAKE: an empty asm that keeps the results of the first edge in their registers.
+    // FAKE: an empty asm that keeps the results of the first edge apart from those of the next two.
     FAKE_BARRIER();
     if (db.get_y() * dc.get_y() <= 0.0f) {
         math::Vec3 p = bc * (db.get_y() / (db.get_y() - dc.get_y())) + Load(b);
-        math::Vec3 d = p - Load(velocity);
+        math::Vec3 d = p - Load(center);
         f32 dSq = d.Dot(d);
         if (dSq < rSq) {
             rSq = dSq;
@@ -2368,7 +2367,7 @@ bool HitSphereTriangle(f32 radius, CapsuleTriangleHit* hit, const nn::util::Vect
     }
     if (dc.get_y() * da.get_y() <= 0.0f) {
         math::Vec3 p = Load(c) - ac * (dc.get_y() / (dc.get_y() - da.get_y()));
-        math::Vec3 d = p - Load(velocity);
+        math::Vec3 d = p - Load(center);
         f32 dSq = d.Dot(d);
         if (dSq < rSq) {
             rSq = dSq;
@@ -2412,7 +2411,8 @@ static inline bool IntersectSegmentTriangleWithNormal(const nn::util::Vector3fTy
     return true;
 }
 
-// FAKE: noinline: HitSphereTriangle calls it.
+/** Whether the segment from `p` to `q` crosses the triangle a, b, c from either side; `t` gets where along it. */
+// FAKE: noinline: the original calls it, where the compiler would copy it into HitSphereTriangle.
 __attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::Vector3fType* p,
                                                                 const nn::util::Vector3fType* q,
                                       const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
@@ -2436,18 +2436,24 @@ __attribute__((noinline)) bool IntersectSegmentTriangleTwoSided(const nn::util::
 /** The vectors of a CapsuleTriangleHit as math::Vec3, whose assignment clears w. */
 static inline math::Vec3& AsVec3(nn::util::Vector3fType& v) { return static_cast<math::Vec3&>(v); }
 
-bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const nn::util::Vector3fType* velocity,
+/**
+ * Whether the upright cylinder of `radius` and `height` that stands at `foot` touches the triangle
+ * a, b, c with the normal `normal`: the face along its axis, the edges between foot and top, then the face from the
+ * side at foot and top. `hit` gets the nearest place, how near it is and the push out of it. Without a height it is a
+ * sphere (the name is invented).
+ */
+bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const nn::util::Vector3fType* foot,
                         const nn::util::Vector3fType* a, const nn::util::Vector3fType* b,
                         const nn::util::Vector3fType* c, const nn::util::Vector3fType* normal,
                         const nn::util::Vector3fType* up) {
     if (height == 0.0f) {
-        return HitSphereTriangle(radius, hit, velocity, a, b, c, normal, up);
+        return HitSphereTriangle(radius, hit, foot, a, b, c, normal, up);
     }
 
     hit->m_Hit = false;
     hit->m_Time = 0.0f;
 
-    const math::Vec3& p = *static_cast<const math::Vec3*>(velocity);
+    const math::Vec3& p = *static_cast<const math::Vec3*>(foot);
     f32 baseY = p.get_y();
     math::Vec3 va = Load(a);
     const math::Vec3* pb = static_cast<const math::Vec3*>(b);
@@ -2469,7 +2475,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
             return false;
         }
     }
-    nn::util::Vector3fType topPos = *velocity;
+    nn::util::Vector3fType topPos = *foot;
     bool flatX = n.get_x() == 0.0f;
     bool flatZ = n.get_z() == 0.0f;
     bool sloped = n.get_y() != 0.0f;
@@ -2478,12 +2484,12 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
     // FAKE: a branch hint that puts the code of this test behind the edge loop.
     if (__builtin_expect_with_probability(sloped, 0, 0.55)) {
         f32 t = 0.0f;
-        if (IntersectSegmentTriangleTwoSided(velocity, &topPos, a, b, c, &t)) {
-            const math::Vec3* vel = static_cast<const math::Vec3*>(velocity);
+        if (IntersectSegmentTriangleTwoSided(foot, &topPos, a, b, c, &t)) {
+            const math::Vec3* footPos = static_cast<const math::Vec3*>(foot);
             math::Vec3* pos = static_cast<math::Vec3*>(&hit->m_Pos);
-            pos->set_x(vel->get_x());
-            pos->set_y(vel->get_y());
-            pos->set_z(vel->get_z());
+            pos->set_x(footPos->get_x());
+            pos->set_y(footPos->get_y());
+            pos->set_z(footPos->get_z());
             pos->set_y(pos->get_y() + t * height);
             hit->m_Time = 0.0f;
             hit->m_Hit = true;
@@ -2498,7 +2504,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
         const nn::util::Vector3fType* verts[4] = {a, b, c, a};
         const nn::util::Vector3fType* start = a;
         for (s32 i = 0; i < 3; start = verts[++i]) {
-            math::Vec3 pos = Load(velocity);
+            math::Vec3 pos = Load(foot);
             math::Vec3 v0 = Load(start);
             math::Vec3 v1 = Load(verts[i + 1]);
             math::Vec3 s0(v0._v);
@@ -2527,7 +2533,8 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
             }
             if (v0.get_y() > topY) {
                 math::Vec3 clip = d * std::fabs((v0.get_y() - topY) / d.get_y());
-                FAKE_VALUE_FP(s0._v);  // FAKE: operand order of the sum
+                // FAKE: keeps the two sides of the sum in this order.
+                FAKE_VALUE_FP(s0._v);
                 s0._v = (clip + s0)._v;
             } else if (above) {
                 s1 -= d * std::fabs((v1.get_y() - topY) / d.get_y());
@@ -2544,7 +2551,8 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
             if (dx != 0.0f || dz != 0.0f) {
                 math::Vec3 toP(pos.get_x() - s0.get_x(), 0.0f, pos.get_z() - s0.get_z());
                 math::Vec3 proj;
-                FAKE_VALUE_FP(toP._v);  // FAKE: operand order of the dot product
+                // FAKE: keeps the two sides of the dot product in this order.
+                FAKE_VALUE_FP(toP._v);
                 ProjectOnto(proj, toP, dir);
                 f32 endSq = (s1.get_x() - pos.get_x()) * (s1.get_x() - pos.get_x()) +
                             (s1.get_z() - pos.get_z()) * (s1.get_z() - pos.get_z());
@@ -2606,7 +2614,7 @@ bool HitCapsuleTriangle(f32 radius, f32 height, CapsuleTriangleHit* hit, const n
         nXZ.set_y(0.0f);
         SafeNormalize(nXZ, math::Vec3::Zero());
         float32x4_t reach = vdupq_n_f32(radius);
-        math::Vec3 from = Load(velocity);
+        math::Vec3 from = Load(foot);
         math::Vec3 to = from - math::Vec3(vmulq_f32(nXZ._v, reach));
         f32 t = 0.0f;
         if (IntersectSegmentTriangle(&from, &to, a, b, c, &t) && (!hit->m_Hit || t < hit->m_Time)) {

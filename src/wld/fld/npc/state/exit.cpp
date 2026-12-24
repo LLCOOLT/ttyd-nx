@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Exit::Exit(const char* name, s32 id, s32 actionType) : State(name, id), m_ActionType(actionType) {}
+Exit::Exit(const char* name, s32 id, s32 actionType) : NpcState(name, id), m_ActionType(actionType) {}
 
 void Exit::postCollision(Npc* npc) {}
 

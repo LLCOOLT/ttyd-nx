@@ -15,7 +15,7 @@ namespace maplink {
 namespace ctrl {
 
 // The hit place of a character that the case of a goal answers to.
-static const s32 GOAL_HIT_TYPE = 0xb;
+static const s32 GOAL_HIT_PLACE = collision::hit::HIT_PLACE_KNOCKUP;
 
 // FAKE: a second user of the table of GetDefaultExitFunc (as in link_door.cpp).
 __attribute__((used)) static const char* DefaultExitFuncUse(s32 type) { return GetDefaultExitFunc(type); }
@@ -26,11 +26,11 @@ void LinkGoalBlock::entry(LinkNode* link) {
     static cases::Check_HitObjTrigger s_Check;
     data.m_Check = &s_Check;
     data.m_Param = cases::any_unique(new cases::Check_HitObjTrigger::Param());
-    data.m_Flags = 0x20;
+    data.m_Flags = cases::Obj::FLG_LOCK;
     data.m_Name = link->nameOrNull();
     data.m_Locate = link->locateOrNull();
     data.m_Func = link->getExitFunc();
-    data.m_Type = GOAL_HIT_TYPE;
+    data.m_Type = GOAL_HIT_PLACE;
     as::ScriptHandle script = gmap::g_Manager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
     // FAKE: the assignment below sets this pointer again; without this store the compiler shortens the
     // assignment.

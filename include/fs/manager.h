@@ -62,8 +62,8 @@ struct CacheEntry {
         bool decompressed;
     };
 
-    // FAKE: always_inline lets std::list<CacheEntry>::emplace_back inline the constructor
-    // as main does in fs::File::_loadingTask and fs::CacheFile::_loadingTask.
+    // FAKE: always_inline: the original has a copy where fs::File::_loadingTask and fs::CacheFile::_loadingTask add an
+    // entry.
     __attribute__((always_inline)) CacheEntry(const Info& info)
         : cachePath(info.cachePath), path(info.path), size(info.size), tick(info.tick), keep(info.keep),
           decompressed(info.decompressed) {}
@@ -135,8 +135,9 @@ public:
     /** Drops a file whose last reference is gone. */
     void release(File* file);
     /**
-     * Loads the files of the map `name` ahead of use: its object placements (`dispos`), its script
-     * (`script`), decompressed or not (`decomped`).
+     * Loads the files of the map `name` ahead of use: its model, textures, effects and data modules, with `dispos`
+     * also the models of the objects and NPCs placed on it, with `script` its scripts. `decomped` keeps the copies on
+     * the RAM disk decompressed.
      */
     void preLoad(const char* name, bool dispos, bool script, bool decomped);
     /** Preloads the maps the loaded map links to, when m_AutoPreLoad is set. */
@@ -146,15 +147,12 @@ public:
      * is already open. preLoadFileDecomped makes a fs::DecompedCacheFile.
      */
     void preLoadFile(const char* name, const std::function<void(CacheFile*)>& callback, nn::MemoryResource* memory);
-    // FAKE: noinline keeps link-time optimisation from importing it into the fs natives' unit,
-    // which would export DecompedCacheFile's constructor and keep it out of line here.
+    // FAKE: noinline: the original's fs natives call it.
     __attribute__((noinline)) void preLoadFileDecomped(const char* name, const std::function<void(CacheFile*)>& callback,
                                                        nn::MemoryResource* memory);
     /**
      * The file `name` as a T, opened and queued for loading unless it is open already; its data
      * comes from `memory`. A file that was preloaded or is being dropped is opened again.
-     * Instances: fs::ResFile, fs::File, fs::BntxFile,
-     * fs::ElfFile.
      */
     template <class T = ResFile>
     T* open(const char* name, nn::MemoryResource* memory) {
@@ -175,8 +173,7 @@ public:
         return static_cast<T*>(file);
     }
     /**
-     * The same, loaded and set up on the calling thread before it returns. Instances: fs::ResFile
-     * fs::File, fs::BntxFile, fs::ElfFile.
+     * The same, loaded and set up on the calling thread before it returns.
      */
     template <class T = ResFile>
     T* openNow(const char* name, nn::MemoryResource* memory) {

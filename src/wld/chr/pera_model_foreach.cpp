@@ -1,11 +1,6 @@
-// wld::chr::pera_model::ForEachPeraChara, in a unit of its own.
+// wld::chr::pera_model::ForEachPeraChara, for pera_model.cpp.
 //
-// FAKE: main has it in pera_model.cpp. With the current object read through chr.cpp's out-of-line
-// getter it is small enough that the pre-link compile of pera_model.cpp inlines it into
-// SetEffectEnable, and DisableGoldColor (which inlines SetEffectEnable) then has no call to it,
-// where main calls it at all 19 sites. Here it is only a declaration to SetEffectEnable and
-// SetEffectParam, and still importable (noinline would stop the import, and the import keeps
-// unit::Model::setModelFadeModeToOriginalOpacity matched).
+// FAKE: it is in a file of its own, so that pera_model.cpp's functions call it as in the original.
 
 #include "wld/chr/pera_model.h"
 
@@ -23,7 +18,7 @@ gfx::models::PeraChara* ForEachPeraCharaGetObj(base::Model* model);
 namespace pera_model {
 
 void ForEachPeraChara(ModelCtrl* ctrl, const std::function<void(gfx::models::PeraChara*)>& func) {
-    if (ctrl == nullptr || ctrl->m_ModelKind != 1) {
+    if (ctrl == nullptr || ctrl->m_ModelKind != ModelCtrl::KIND_PAPER) {
         return;
     }
     base::Model* model = static_cast<base::Model*>(util::GetHandleObject(ctrl->m_Model));

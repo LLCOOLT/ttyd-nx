@@ -208,14 +208,16 @@ const UIType* UIGuard::getType() {
 
 namespace {
 
-/** The battle pad's keys pressed and repeating this frame (pad 0). */
+/** The keys of the first pad pressed this frame. */
 inline u32 PadTrigger() {
     return g_BtlPads[0].m_Trigger[0];
 }
-/** The buttons of the first pad that are pressed or repeat. */
+/** The keys of the first pad pressed or repeating this frame. */
 inline u32 PadRepeat() {
     return g_BtlPads[0].m_Repeat[0];
 }
+
+/** The keys that move the list's cursor: the stick or the directional buttons. */
 const u32 PAD_KEY_UP = BTLPAD_STICK_UP | BTLPAD_PAD_UP;
 const u32 PAD_KEY_DOWN = BTLPAD_STICK_DOWN | BTLPAD_PAD_DOWN;
 
@@ -228,7 +230,7 @@ inline void PushDisabledButtons(ui::UICommandList* list) {
         return;
     }
     ui::UICommandListEntries* entries = list->m_Entries;
-    for (s64 i = 0; i < entries->m_Num && i < 7; i++) {
+    for (s64 i = 0; i < entries->m_Num && i < ui::COMMAND_LIST_BUTTON_MAX; i++) {
         if (std::strcmp(list->m_Buttons[i].m_Layout->getAnimeName(1), "Btn_Sub_DisableSelect") == 0) {
             list->m_Buttons[i].m_Layout->changeAnime("Btn_Sub_DisablePush", 2, 1, 0.0f);
         }
@@ -265,7 +267,7 @@ bool CommandWork::mainMonosiriList() {
         if (m_MonosiriList[index].m_Enable) {
             snd::se::Play("", "SE_BTL_SYS_Enemmy_Decide", snd::Fade(0.0f), 0.0f, 1.0f);
             m_MonosiriId = m_MonosiriList[cursor->m_Index].m_Id;
-            m_State = 0x24;
+            m_State = COMMAND_STATE_DECIDED;
             g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(1);
             g_BattleWork->m_UIManager->getUI<ui::UIRingCommand>()->end(1, 1);
             EndKeyAssign(g_BattleWork->m_UIManager->getUI<ui::UIKeyAssign>());
@@ -277,7 +279,7 @@ bool CommandWork::mainMonosiriList() {
         m_EventStarted = 0;
         if (m_MonosiriList[cursor->m_Index].m_Disable != 0) {
             PushDisabledButtons(g_BattleWork->m_UIManager->getUI<ui::UICommandList>());
-            m_State = 0x22;
+            m_State = COMMAND_STATE_MONOSIRI_ERROR_OPEN;
             m_CmdError = m_MonosiriList[cursor->m_Index].m_Disable;
             return true;
         }
@@ -317,7 +319,7 @@ bool CommandWork::mainMonosiriList() {
     if (PadTrigger() & BTLPAD_B) {
         snd::se::Play("", "SE_BTL_SYS_Ring_Cancel", snd::Fade(0.0f), 0.0f, 1.0f);
         g_BattleWork->m_UIManager->getUI<ui::UICommandList>()->end(0);
-        m_State = 1;
+        m_State = COMMAND_STATE_RING_REOPEN;
         m_Flags &= ~COMMAND_FLAG_MONOSIRI_LIST;
         return true;
     }

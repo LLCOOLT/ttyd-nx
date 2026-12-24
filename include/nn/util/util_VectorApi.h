@@ -1,7 +1,7 @@
 #pragma once
 
 // nn::util vector and matrix functions, NEON build. They work through pointers to the vector
-// types; each body is the neon helper of util_Vector.h that rebuilds the code main has inlined.
+// types and call the functions of util_Vector.h, which work on the vectors themselves.
 
 #include <arm_neon.h>
 

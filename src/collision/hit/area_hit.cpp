@@ -1,4 +1,4 @@
-// Two definitions that only decide in which file the compiler puts shared code: the game uses neither.
+// Two definitions that only decide in which file the compiler puts shared code. Nothing in the game uses them.
 
 #include <typeinfo>
 

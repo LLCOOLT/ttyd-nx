@@ -15,9 +15,6 @@ namespace fld {
 namespace maplink {
 namespace ctrl {
 
-// The places of a character's hit that the case of a bero answers to.
-static const u32 BERO_HIT_PLACES = 0x1200c03;
-
 /** The default exit functions of types 2 to 12. */
 static const char* const s_ExitFuncs[] = {
     "mapLinkExitDefaultBeroDoor", "mapLinkExitDefaultDokan",   "mapLinkExitDefaultDokan",
@@ -47,11 +44,11 @@ void LinkBero::entry(LinkNode* link) {
     cases::EntryData data;
     static cases::Check_Bero s_Check;
     data.m_Check = &s_Check;
-    data.m_Flags = 0x20;
+    data.m_Flags = cases::Obj::FLG_LOCK;
     data.m_Name = link->nameOrNull();
     data.m_Locate = link->locateOrNull();
     data.m_Func = ExitFunc(link);
-    data.m_Type = 0;
+    data.m_Type = collision::hit::HIT_PLACE_FOOT;
     as::ScriptHandle script = g_Manager->m_GmapManager->getGmap()->m_ScriptRes.getAs<res::ResScript>()->getScript();
     // FAKE: the assignment below sets this pointer again; without this store the compiler shortens the
     // assignment.

@@ -38,7 +38,7 @@ void Manager::update() {
         return;
     }
     for (chr::Chr& chr : m_ChrList) {
-        chr.updateVisibility();
+        chr.update();
     }
     drawDebugName();
     drawDebugState();
@@ -57,7 +57,7 @@ void Manager::updateBefore() {
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
         chr::Chr& chr = *it++;
         if (chr.m_ExistState == chr::EXIST_STATE_REMOVED || (chr.m_StatusFlags & chr::STATUS_REMOVABLE) != 0) {
-            chr.attach();
+            chr.remove();
         }
     }
 }

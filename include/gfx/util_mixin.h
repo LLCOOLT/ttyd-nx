@@ -8,6 +8,7 @@
 
 namespace gfx {
 
+/** A private base that holds the finalizer of the graphics objects a class creates. */
 class UtilMixin {
 protected:
     Finalizer m_Finalizer;  // 0x00

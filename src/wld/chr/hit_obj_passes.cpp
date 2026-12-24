@@ -42,22 +42,23 @@ u32 FindFacePart(const CCollisionScene* scene, u32 face) {
     return count - 1;
 }
 
-/** The same, clamped to the part count. */
+/** The part face `face` belongs to, never one past the scene's parts. */
 u32 GetFacePart(const CCollisionScene* scene, u32 face) {
     u32 count = scene->m_Parts.m_Count;
     u32 part = FindFacePart(scene, face);
     return count > part ? part : count - 1;
 }
 
-/** The face of the scene's mesh is of a part whose collision is switched off. */
+/** Whether face `face` of the scene's mesh is of a part whose collision is switched off. */
 bool IsFacePartDisabled(const CCollisionScene* scene, u32 face) {
     return scene->m_Parts.m_Disabled[GetFacePart(scene, face)] != 0;
 }
 
-/** The lesser and the greater of two values. */
+/** The lesser of two values. */
 f32 Min(f32 a, f32 b) {
     return b < a ? b : a;
 }
+/** The greater of two values. */
 f32 Max(f32 a, f32 b) {
     return b > a ? b : a;
 }
@@ -127,7 +128,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     f32 radius = extent.get_x() < extent.get_z() ? extent.get_z() : extent.get_x();
     extent.set_x(radius);
     extent.set_z(radius);
-    // FAKE: branch weight: main falls into the ground's arm.
+    // FAKE: the probability only puts the ground's arm first in the code.
     if (__builtin_expect_with_probability(!(m_Airborne || m_Rising), 1, 0.6)) {
         extent.set_y(offsetY + extent.get_y());
         start.set_y(start.get_y() + (extent.get_y() - offsetY));
@@ -136,7 +137,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
         extent.set_y(extent.get_y() + half);
         start.set_y(start.get_y() + extent.get_y());
     }
-    // FAKE: computed here, not where it is used: its place in main's order.
+    // FAKE: worked out here and not where it is used, only for the order of the code.
     f32 grownHeight = extent.get_y() * 1.01f;
     math::Vec3 move = pos - nextPos;
 
@@ -156,7 +157,8 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     // The move's box: the body's box, a little higher, at both ends.
     math::Vec3 grown = extent;
     grown.set_y(grownHeight);
-    grown.set_z(extent.get_z());  // FAKE: the copy already has it
+    // FAKE: writes the z that the copy already has.
+    grown.set_z(extent.get_z());
     math::Vec3 low = start - grown;
     math::Vec3 high = start + grown;
     PointBounds box;
@@ -176,7 +178,7 @@ bool HitObj::collectNearFaces(const CTreeWiiU* tree, const CCollisionSceneWiiU* 
     query.m_Mtx.set_axis_w(center);
     moveBox.m_Mtx.set_axis_w(center);
 
-    // Not read.
+    // Unknown: what it was for; nothing reads it.
     static math::Vec3 s_Origin(0.0f, 0.0f, 0.0f);
 
     firstFaceFound = 0;
@@ -288,7 +290,7 @@ inline void SelectCeilings(const HitObj* obj, const CCollisionScene& scene, cons
                 continue;
             }
             if (face.m_Info.m_Mesh == -1) {
-                // FAKE: keep partCount and faceWords loop-variant for SimpleLoopUnswitch while hoisted.
+                // FAKE: hides the two values, so that the loop is not split into one copy for each case.
                 FAKE_VALUE2(partCount, faceWords);
                 u32 faceIdx = face.m_Info.m_Face;
                 u32 part;
@@ -318,8 +320,8 @@ inline void SelectCeilings(const HitObj* obj, const CCollisionScene& scene, cons
     indices[count] = -1;
 }
 
-// FAKE: nn::util::CosEst written out with `y` hidden from the debug info: its DBG_VALUEs keep the
-// A57 FP load balancing from choosing main's registers in GroundRing::check.
+// FAKE: nn::util::CosEst written out with `y` left out of the debug info, which would change the code of
+// GroundRing::check.
 __attribute__((always_inline)) static inline f32 RingCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -568,8 +570,7 @@ bool HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSc
         start.set_x(delta.get_x());
         start.set_y(startY);
         start.set_z(delta.get_z());
-        // FAKE: `query`'s storage is declared before the test, so that its lifetime ends with those of
-        // `start` and `end` and the loop keeps a single join block.
+        // FAKE: `query`'s storage is declared before the test, so that it lives as long as `start` and `end`.
         alignas(FaceHit) u8 storage[sizeof(FaceHit)];
         if (startY >= end.get_y()) {
             continue;
@@ -590,7 +591,7 @@ bool HitObj::checkHeadBump(f32 floorY, const CTreeWiiU* tree, const CCollisionSc
     return found;
 }
 
-// FAKE: noinline: main calls it three times out of line from HitObj::walk.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void HitObj::updateRidePos(const CCollisionSceneWiiU* scene) {
     isResolved = false;
     if (m_Airborne || m_Rising) {
@@ -600,8 +601,6 @@ __attribute__((noinline)) void HitObj::updateRidePos(const CCollisionSceneWiiU* 
     if (count < 1) {
         return;
     }
-    // The contact pointer and the 64-bit counter are both the source's: the pointer steps before
-    // the count's test (add, then subs next to the branch).
     Contact* list = contacts;
     for (u64 i = 0, n = static_cast<u32>(count); i < n; i++, list++) {
         Contact& contact = *list;
@@ -655,7 +654,7 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
                                    bool unused) {
     (void)unused;
     m_Count = 0;
-    m_HasWater = false;
+    m_HasInvisibleWall = false;
     m_Obj = obj;
     CFaceHitQuery::Face* faces = obj->faces.m_Faces;
     u32 faceMax = obj->faces.m_Count;
@@ -667,29 +666,29 @@ void HitFaceSelection::selectWalls(HitObj* obj, const CCollisionScene* scene, u6
     for (u32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
         const CFaceHitQuery::Face& face = obj->faces.m_Faces[static_cast<s32>(i)];
-        // FAKE: branch weight: main falls into the tests, the skip is the branch.
+        // FAKE: the probability only puts the tests first in the code.
         if (__builtin_expect_with_probability(vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f, 0, 0.6)) {
             continue;
         }
         if (face.m_Info.m_Attribute & exclude) {
             continue;
         }
-        if (m_WaterOnly && !(face.m_Info.m_Attribute & 0x1000000440ull)) {
+        if (m_WaterOnly && !(face.m_Info.m_Attribute & FACE_WATER)) {
             continue;
         }
         if (m_SceneOnly && face.m_Info.m_Mesh != -1) {
             continue;
         }
-        if (face.m_Info.m_Attribute & 0x1000000000002ull) {
-            m_HasWater = true;
+        if (face.m_Info.m_Attribute & FACE_INVISIBLE_WALLS) {
+            m_HasInvisibleWall = true;
         }
         if (slopeCheck) {
-            // Upright enough, or of the kinds that always count as walls (bit 23), and never
-            // of bit 33.
+            // Upright enough, or of the kind that always counts as a wall, and never of
+            // the kind that never does.
             f32 normalY = vgetq_lane_f32(obj->faces.m_Faces[static_cast<s32>(i)].m_Normal._v, 1);
-            bool upright = (face.m_Info.m_Attribute & (1ull << 23)) != 0 ||
+            bool upright = (face.m_Info.m_Attribute & FACE_ALWAYS_WALL) != 0 ||
                            (!(floorY < normalY) && (!useWallMin || !(wallMinY > normalY)));
-            if (!upright || (face.m_Info.m_Attribute & (1ull << 33))) {
+            if (!upright || (face.m_Info.m_Attribute & FACE_NEVER_WALL)) {
                 continue;
             }
         }
@@ -705,7 +704,7 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
                                     bool meshesOnly) {
     (void)unused;
     m_Count = 0;
-    m_HasWater = false;
+    m_HasInvisibleWall = false;
     m_Obj = obj;
     CFaceHitQuery::Face* faces = obj->faces.m_Faces;
     u32 faceMax = obj->faces.m_Count;
@@ -715,7 +714,7 @@ void HitFaceSelection::selectFloors(HitObj* obj, const CCollisionScene* scene, u
     for (u32 i = 0; i < obj->faceCount; i++) {
         m_Indices[m_Count] = -1;
         const CFaceHitQuery::Face& face = obj->faces.m_Faces[static_cast<s32>(i)];
-        // FAKE: branch weight: main falls into the selection, the skip is the branch.
+        // FAKE: the probability only puts the selection first in the code.
         if (__builtin_expect_with_probability(vgetq_lane_f32(face.m_Normal._v, 0) == 2.0f ||
                                                   (face.m_Info.m_Attribute & exclude) ||
                                                   !(vgetq_lane_f32(face.m_Normal._v, 1) >= floorY),
@@ -749,7 +748,7 @@ bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWi
     f32 clear = bottom;
     f32 blocked = top;
     f32 height = top;
-// Kept (possibly original): the loop is unrolled as in main.
+// Kept (possibly original): the loop is unrolled as in the original.
 #pragma clang loop unroll(full)
     for (s32 i = 0; i < 5; i++) {
         HitFaceHitList list = MakeHitList();
@@ -786,7 +785,7 @@ bool SweepProbes(f32 rise, CeilingHit* out, HitObj* obj, const CCollisionSceneWi
  * Notes in obj->moveResult the side `push` moved the object to, along its largest axis: 1 or 2
  * for -x or +x, 4 or 8 for -y or +y, 0x10 or 0x20 for -z or +z.
  */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline, so that it is inlined at every use, as in the original.
 static inline __attribute__((always_inline)) void NotePushSide(HitObj* obj, const math::Vec3& push) {
     f32 x = push.get_x();
     f32 y = push.get_y();
@@ -832,7 +831,7 @@ static inline void AddAcross(math::Vec3* sum, const math::Vec3& push) {
     sum->set_z(sum->get_z() + push.get_z());
 }
 
-/** Neither rising nor in the air. */
+/** Whether the object neither rises nor is in the air. */
 inline bool IsGrounded(const HitObj* obj) {
     bool air = obj->m_Airborne;
     bool rise = obj->m_Rising;
@@ -943,9 +942,9 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
             do {
                 list.calcPush(moveDir, prevPos == nullptr);
                 AddFirstHit(&obj->walls, list);
-                if (!(kinds & 0x8000)) {
-                    obj->wallKind15 = HasHitOfKinds(list, 0x8000);
-                    obj->wallWater = HasHitOfKinds(list, 0x1000000440ull);
+                if (!(kinds & FACE_STUCK_WALL)) {
+                    obj->wallKind15 = HasHitOfKinds(list, FACE_STUCK_WALL);
+                    obj->wallWater = HasHitOfKinds(list, FACE_WATER);
                 }
                 math::Vec3 p = list.m_Push;
                 bool wedged = list.m_Inside;
@@ -1048,7 +1047,7 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
             list.setBody(obj->size.get_x(), obj->size.get_z(), obj->slopeTime, obj->slopeSet);
             bool grounded = IsGrounded(obj);
             list.m_Settle = true;
-            list.sweepSphere(radius, center, grounded, selection, 0x1000000440ull);
+            list.sweepSphere(radius, center, grounded, selection, FACE_WATER);
             if (!list.m_Hits.empty() && list.m_FirstTime < 1.0f) {
                 list.calcPush(moveDir, false);
                 AddFirstHit(&obj->walls, list);
@@ -1079,7 +1078,7 @@ bool PushOutOfWalls(HitObj* obj, const math::Vec3& moveDir, const math::Vec3* pr
     return true;
 }
 
-/** Cuts `walls` down to the faces of the water kinds and of bit 15 (0x1000008440). */
+/** Cuts `walls` down to the faces of the kinds FACE_WATER and FACE_STUCK_WALL. */
 static void KeepWaterWalls(HitFaceSelection* walls) {
     s32 count = walls->m_Count;
     s32 kept = 0;
@@ -1088,7 +1087,7 @@ static void KeepWaterWalls(HitFaceSelection* walls) {
         if (index < 0) {
             break;
         }
-        if (walls->m_Faces.m_Faces[index].m_Info.m_Attribute & 0x1000008440ull) {
+        if (walls->m_Faces.m_Faces[index].m_Info.m_Attribute & (FACE_WATER | FACE_STUCK_WALL)) {
             if (i != kept) {
                 walls->m_Indices[kept] = index;
             }
@@ -1131,8 +1130,8 @@ inline bool CanShrink(const HitObj* obj, bool shrunk) {
 }
 
 /**
- * The object is stuck in the walls: the stuck size first (when allowed), then the kinds of bit 14
- * left out for 60 frames, then the water walls only. False once it came to the last.
+ * The object is stuck in the walls: the stuck size first (when allowed), then the kind
+ * FACE_STUCK_PASS left out for 60 frames, then the water walls only. False once it came to the last.
  */
 inline bool EscapeStuck(HitObj* obj, bool* shrunk, bool* escalated, u64* passExclude, u64* ceilingExclude,
                         u64* groundExclude, bool* slopeWall, u64 slopeWallAttribute, HitFaceSelection* walls,
@@ -1144,10 +1143,10 @@ inline bool EscapeStuck(HitObj* obj, bool* shrunk, bool* escalated, u64* passExc
         return true;
     }
     if (!(*escalated || collision::dbg::g_DebugFlag.m_StuckWaterOnly)) {
-        *passExclude |= 0x4000;
-        *ceilingExclude |= 0x4000;
-        *groundExclude |= 0x4000;
-        if (*slopeWall && (slopeWallAttribute & 0x4000)) {
+        *passExclude |= FACE_STUCK_PASS;
+        *ceilingExclude |= FACE_STUCK_PASS;
+        *groundExclude |= FACE_STUCK_PASS;
+        if (*slopeWall && (slopeWallAttribute & FACE_STUCK_PASS)) {
             *slopeWall = false;
         }
         obj->extraExcludeTime = 60.0f;
@@ -1156,7 +1155,7 @@ inline bool EscapeStuck(HitObj* obj, bool* shrunk, bool* escalated, u64* passExc
     }
     KeepWaterWalls(walls);
     *waterOnly = true;
-    *passExclude &= ~0x8000ull;
+    *passExclude &= ~FACE_STUCK_WALL;
     return false;
 }
 
@@ -1169,7 +1168,7 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
     *shrunk = false;
     *shrunkSize = obj->size;
     // Each time the body is found inside the walls the walk first takes the stuck size (when
-    // allowed), then leaves out the kinds of bit 14 for 60 frames, then keeps only the water
+    // allowed), then leaves out FACE_STUCK_PASS for 60 frames, then keeps only the water
     // walls.
     bool escalated = false;
     bool onSlopeWall = *slopeWall;
@@ -1206,10 +1205,10 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
                 ShrinkToStuckSize(obj);
                 *shrunk = true;
             } else if (!(escalated || collision::dbg::g_DebugFlag.m_StuckWaterOnly)) {
-                *passExclude |= 0x4000;
-                *ceilingExclude |= 0x4000;
-                *groundExclude |= 0x4000;
-                if (*slopeWall && (slopeWallAttribute & 0x4000)) {
+                *passExclude |= FACE_STUCK_PASS;
+                *ceilingExclude |= FACE_STUCK_PASS;
+                *groundExclude |= FACE_STUCK_PASS;
+                if (*slopeWall && (slopeWallAttribute & FACE_STUCK_PASS)) {
                     *slopeWall = false;
                 }
                 obj->extraExcludeTime = 60.0f;
@@ -1217,7 +1216,7 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
             } else {
                 KeepWaterWalls(walls);
                 *waterOnly = true;
-                *passExclude &= ~0x8000ull;
+                *passExclude &= ~FACE_STUCK_WALL;
             }
         }
     }
@@ -1244,9 +1243,11 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
         steps = std::fmin(std::fmax(steps, 1.0f), 8.0f);
         s8 count = static_cast<s8>(steps);
         math::Vec3 step = flatMove / static_cast<f32>(static_cast<s32>(steps));
-        math::Vec3 subStep = step;  // FAKE: a copy, `step` is not used again.
+        // FAKE: a copy; `step` is not used again.
+        math::Vec3 subStep = step;
         math::Vec3 push(0.0f, 0.0f, 0.0f);
-        const math::Vec3* prevPtr;  // FAKE: declared outside the loop, for main's registers.
+        // FAKE: declared outside the loop, which changes nothing but where the values are kept.
+        const math::Vec3* prevPtr;
         bool clearAtStart = false;
         s32 halvings = 0;
         s32 extra = 0;
@@ -1314,8 +1315,8 @@ void ResolveWalls(bool* shrunk, math::Vec3* shrunkSize, HitObj* obj, const CColl
                     push = before;
                     pushedLast = pushedBefore;
                 } else {
-                    obj->stuckKind15 = HasWallOfKinds(walls, 0x8000);
-                    obj->stuckWater = HasWallOfKinds(walls, 0x1000000440ull);
+                    obj->stuckKind15 = HasWallOfKinds(walls, FACE_STUCK_WALL);
+                    obj->stuckWater = HasWallOfKinds(walls, FACE_WATER);
                     pushedLast = false;
                 }
                 if (i > 0) {
@@ -1399,7 +1400,7 @@ void ResolveStep(f32 dy, f32 fall, f32 floorY, HitObj* obj, const CCollisionScen
                 }
             }
         }
-        // Logical or: SimplifyCFG speculates the frontBlocked load, which drops its range (the `and #1`).
+        // A logical or, so that frontBlocked is only read when it is needed.
         collision::dbg::g_DebugFlag.m_WallsBlocked = stepBlocked || frontBlocked;
     }
     if (waterOnly && !*pushed) {
@@ -1511,9 +1512,9 @@ void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             !TestBoxTriangle(center, a, b, c, collect->m_QueryHalf, reinterpret_cast<f32*>(&normal))) {
             continue;
         }
-        // The face, and its back too for the two-sided kinds (bit 5); `behind` notes that the
+        // The face, and its back too for the two-sided kind; `behind` notes that the
         // box's centre lies behind the side written.
-        // FAKE: -0.0f keeps the store's compare apart from the one checkFace gets, as main has it.
+        // FAKE: -0.0f, so that this compare isn't joined with the one checkFace gets.
         f32 side = (center - a).Dot(normal);
         u32 partCount = scene->m_Parts.m_Count;
         u32 word = scene->m_Parts.m_Flags[partCount > part ? part : partCount - 1];
@@ -1537,7 +1538,7 @@ void CollectSceneFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
             }
             collect->m_Count++;
         }
-        if (!(attribute & (1ull << 5))) {
+        if (!(attribute & FACE_TWO_SIDED)) {
             continue;
         }
         normal = math::Vec3(0.0f, 0.0f, 0.0f) - *reinterpret_cast<const math::Vec3*>(tri.m_Normal);
@@ -1579,7 +1580,7 @@ static inline void CheckFaceBounds(HitFaceBounds* bounds, const math::Vec3& norm
                                    bool grounded) {
     bounds->m_LeftOut = false;
     // Never the water kinds.
-    if (attribute & 0x1000000440ull) {
+    if (attribute & FACE_WATER) {
         return;
     }
     // A face whose box lies outside the body's across, with the box's centre behind it, is left
@@ -1814,8 +1815,8 @@ void CollectModelFaces(HitFaceCollect* collect, CFaceList* out, HitFaceBounds* b
                 }
                 collect->m_Count++;
             }
-            // The back of the two-sided kinds (bit 5).
-            if (!(attribute & (1ull << 5))) {
+            // The back of the two-sided kind.
+            if (!(attribute & FACE_TWO_SIDED)) {
                 continue;
             }
             normal = math::Vec3(0.0f, 0.0f, 0.0f) - normal;
@@ -1850,10 +1851,7 @@ void HitFaceBounds::checkFace(const math::Vec3& normal, u64 attribute, bool behi
     CheckFaceBounds(this, normal, attribute, behind, grounded);
 }
 
-/**
- * The points come by value in v0-v3 (Vector3fType, not math::Vec3, whose copy constructor makes it an
- * indirect argument).
- */
+/** Passes the points as SDK vectors by value; a math::Vec3 would be passed by its address. */
 bool TestBoxTriangle(nn::util::Vector3fType center, nn::util::Vector3fType a, nn::util::Vector3fType b,
                      nn::util::Vector3fType c, const math::Vec3& halfSize, f32* normal) {
     nn::util::Vector3fType va = {vsubq_f32(a._v, center._v)};

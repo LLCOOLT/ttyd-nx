@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxCpuReverbNX: the reverb computed on the CPU in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of the sound library.
+// snd::target::FxCpuReverbNX: the reverb computed on the CPU in the back end (class name from RTTI), a user effect
+// (nn::atk::EffectAux) of the sound library.
 
 #include "snd/fx/fx_cpu_reverb.h"
 

@@ -78,7 +78,7 @@ void BeginSlitMode::enter(Player* player) {
     player->setDirFromCamera(true);
     ChangeMotion(player, "ペーパーモード");
     player->changeAnime("ペーパー変身", 0, 0.0f, false, false);
-    player->m_SubModel->setMode(0);
+    player->m_SubModel->setMode(SubModel::MODE_SLIT);
     player->m_SubModel->setAnime("静止", true);
     player->playSE("SE_MAR_Thin_Mode", 1.0f, 0.0f);
     if (!player->m_LectureMode) {
@@ -143,10 +143,10 @@ void BeginSlitMode::update(Player* player) {
         player->m_StateManager->change(STATE_STAY);
     } else {
         if (player->m_MoveSpeed > 0.0f) {
-            player->m_SubModel->setMode(0);
+            player->m_SubModel->setMode(SubModel::MODE_SLIT);
             player->m_SubModel->setAnime("歩き", true);
         } else if (player->m_MoveSpeed == 0.0f) {
-            player->m_SubModel->setMode(0);
+            player->m_SubModel->setMode(SubModel::MODE_SLIT);
             player->m_SubModel->setAnime("静止", true);
         }
         const PlayerStyle* slit = FindPlayerData("MarioSlitMode");
@@ -157,7 +157,7 @@ void BeginSlitMode::update(Player* player) {
             frame = ctrl->m_Frame;
             end = ctrl->m_EndFrame;
         }
-        f32 rate = intplGetValue(3, 0.0f, 1.0f, frame, end);
+        f32 rate = intplGetValue(math::MOVE_TYPE_TRIPLE_ACCEL, 0.0f, 1.0f, frame, end);
         math::Vec3 base = normal->m_HitSize;
         math::Vec3 size = base + (slit->m_HitSize - base) * rate;
         chr::HitObj* hit = player->m_HitObj;
@@ -226,7 +226,7 @@ void BeginSlitMode::exit(Player* player) {
     g_MoveWork.slitStopCount = 2;
 }
 
-BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id) {}
+BeginSlitMode::BeginSlitMode(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

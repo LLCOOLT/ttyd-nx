@@ -92,13 +92,13 @@ void JabaraJump::enter(Player* player) {
     player->setDirFromCamera(true);
     player->changeAnime("睨む", 0, 0.0f, false, false);
     m_Se = player->playSE("V_MAR_Bellows_ChargeUp", 1.0f, 0.0f);
-    player->m_SubModel->setMode(1);
+    player->m_SubModel->setMode(SubModel::MODE_BELLOWS);
     player->m_SubModel->setAnime("睨む(ループ)", true);
     player->m_Direction.m_CorrectAngle = 0.0f;
     player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_GROUND | chr::STATUS_JUMP | chr::STATUS_FALL |
                                                        chr::STATUS_AIRBORNE)) | chr::STATUS_GROUND;
     player->m_Flags->action |= ACTION_JABARA_CHARGE;
-    m_Step = 0;
+    m_Step = JABARA_JUMP_STEP_READY;
     m_Finished = false;
 }
 
@@ -118,14 +118,14 @@ void JabaraJump::update(Player* player) {
     f32 extra = turns - 0.5f;
     f32 duration = m_Duration;
     f32 charge = std::fmin(std::fmax(extra, 0.0f), duration);
-    if (m_Step == 0) {
+    if (m_Step == JABARA_JUMP_STEP_READY) {
         if (!(hid::g_Manager->m_PadHold & hid::PAD_A)) {
             player->m_StateManager->change(STATE_STAY);
             return;
         }
         if (turns >= 0.5f) {
-            m_Step = 1;
-            player->m_SubModel->setMode(1);
+            m_Step = JABARA_JUMP_STEP_CHARGE_1;
+            player->m_SubModel->setMode(SubModel::MODE_BELLOWS);
             player->m_SubModel->setAnime("構える", true);
             player->changeAnime("ジャバラジャンプタメ1", 0, 0.0f, false, false);
             SetBellowsVolume(player, 0.9f);
@@ -133,7 +133,7 @@ void JabaraJump::update(Player* player) {
             player->startPartyBye();
         }
     }
-    if (m_Step == 1) {
+    if (m_Step == JABARA_JUMP_STEP_CHARGE_1) {
         if (IsAnimeEnded(player)) {
             player->changeAnime("ジャバラジャンプタメ1静止", 0, 0.0f, false, false);
         }
@@ -147,7 +147,7 @@ void JabaraJump::update(Player* player) {
             player->m_StateManager->change(STATE_JUMP);
         }
     }
-    if (m_Step == 2) {
+    if (m_Step == JABARA_JUMP_STEP_CHARGE_2) {
         if (IsAnimeEnded(player)) {
             player->changeAnime("ジャバラジャンプタメ2静止", 0, 0.0f, false, false);
         }
@@ -161,7 +161,7 @@ void JabaraJump::update(Player* player) {
             player->m_StateManager->change(STATE_JUMP);
         }
     }
-    if (m_Step != 3) {
+    if (m_Step != JABARA_JUMP_STEP_CHARGE_3) {
         return;
     }
     if (IsAnimeEnded(player)) {
@@ -170,7 +170,7 @@ void JabaraJump::update(Player* player) {
     if (hid::g_Manager->m_PadHold & hid::PAD_A) {
         return;
     }
-    player->m_SubModel->setMode(1);
+    player->m_SubModel->setMode(SubModel::MODE_BELLOWS);
     player->m_SubModel->setAnime("ジャンプ", true);
     player->playSE("SE_MAR_Bellows_Jump", 1.0f, 0.0f);
     player->playSE("V_MAR_Bellows_Jump", 1.0f, 0.0f);
@@ -219,7 +219,7 @@ void JabaraJump::exit(Player* player) {
     }
     player->m_Flags->action &= ~ACTION_JABARA_CHARGE;
     snd::se::Stop(m_Se, snd::Fade(0.0f));
-    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_SystemCtrl->partyHelloPending = true;
 }
 
 /**
@@ -228,7 +228,7 @@ void JabaraJump::exit(Player* player) {
  */
 void JabaraHitFall::enter(Player* player) {
     player->changeAnime("ジャバラジャンプ激突1", 0, 0.0f, false, false);
-    player->m_SubModel->setMode(1);
+    player->m_SubModel->setMode(SubModel::MODE_BELLOWS);
     player->m_SubModel->setAnime("ジャンプ", true);
     gfx::cam::Shake::Channel& shake = cam::GetCamera()->m_Shake->m_Channels[0];
     shake.m_Width = 0.1f;
@@ -240,21 +240,21 @@ void JabaraHitFall::enter(Player* player) {
                   0x10001, 0);
     player->entryEffect("Eff_MAR_FLD_Ceiling_Smoke", math::Vec3(0.0f, player->m_HitHeight, 0.0f));
     player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_JUMP;
-    m_Step = 0;
+    m_Step = JABARA_FALL_STEP_CRASH;
     m_Time = 0;
     m_Landed = false;
     m_WaitTime = 0.0f;
 }
 
 /**
- * The steps of the fall: 0 to 2 the clash's animations, 3 the fall starts (the jump stepped on to
- * its fall), 4 the fall until postCollision finds the ground, 5 the landing, 6 the rise again.
+ * Mario hangs flattened under the ceiling, comes off it and falls until postCollision finds the ground; there he
+ * lies a moment and jumps up. A or B ends it earlier.
  */
 void JabaraHitFall::update(Player* player) {
-    m_Time += nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).m_NanoSeconds /
+    m_Time += nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_DeltaTicks).m_NanoSeconds /
               1000000;
     switch (m_Step) {
-    case 0:
+    case JABARA_FALL_STEP_CRASH:
         if (IsAnimePlaying(player)) {
             break;
         }
@@ -262,21 +262,21 @@ void JabaraHitFall::update(Player* player) {
         m_Time = 0;
         m_Step++;
         break;
-    case 1:
+    case JABARA_FALL_STEP_STICK:
         if (m_Time <= 300) {
             return;
         }
         player->changeAnime("ジャバラジャンプ激突3", 0, 0.0f, false, false);
         m_Step++;
         break;
-    case 2:
+    case JABARA_FALL_STEP_COME_OFF:
         if (IsAnimePlaying(player)) {
             break;
         }
         player->changeAnime("ジャバラジャンプ激突落下1", 0, 0.0f, false, false);
         m_Step++;
         break;
-    case 3: {
+    case JABARA_FALL_STEP_DROP: {
         if (IsAnimePlaying(player)) {
             break;
         }
@@ -306,11 +306,11 @@ void JabaraHitFall::update(Player* player) {
         m_Played = false;
         break;
     }
-    case 4:
+    case JABARA_FALL_STEP_FALL:
         player->getStateManager()->updateHeight();
         if (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B)) {
             player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
-            player->m_SystemCtrl->shipModeEnded = true;
+            player->m_SystemCtrl->partyHelloPending = true;
             player->m_StateManager->change(STATE_FALL);
             player->playSE("V_MAR_Bellows_JumpCancel", 1.0f, 0.0f);
         }
@@ -326,7 +326,7 @@ void JabaraHitFall::update(Player* player) {
             }
         }
         break;
-    case 5:
+    case JABARA_FALL_STEP_LAND:
         if (gfx::ModelAnim* anim = player->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get()) {
             anim->m_Speed = 0.0f;
         }
@@ -334,11 +334,11 @@ void JabaraHitFall::update(Player* player) {
         m_Time = 0;
         m_Step++;
         break;
-    case 6: {
+    case JABARA_FALL_STEP_WAIT: {
         if (m_Time > 300 || (hid::g_Manager->m_PadTrigger & (hid::PAD_A | hid::PAD_B))) {
             m_Time = 0;
             player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
-            player->m_SystemCtrl->shipModeEnded = true;
+            player->m_SystemCtrl->partyHelloPending = true;
             player->m_StateManager->change(STATE_JUMP);
         }
         auto* manager = gfx::g_Manager;
@@ -354,7 +354,7 @@ void JabaraHitFall::update(Player* player) {
     default:
         return;
     }
-    if (m_Step == 4) {
+    if (m_Step == JABARA_FALL_STEP_FALL) {
         f32 waitTime = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate + m_WaitTime;
         m_WaitTime = waitTime;
         f32 y = player->m_Position.get_y();
@@ -375,9 +375,9 @@ void JabaraHitFall::update(Player* player) {
     }
 }
 
-/** The landing ends the fall (step 4 moves on to 5). */
+/** The landing ends the fall. */
 void JabaraHitFall::postCollision(Player* player) {
-    if (m_Step != 4) {
+    if (m_Step != JABARA_FALL_STEP_FALL) {
         return;
     }
     if (player->isOnGround()) {
@@ -385,13 +385,13 @@ void JabaraHitFall::postCollision(Player* player) {
         m_Landed = true;
         player->m_LandingSE = false;
         player->playSE("SE_MAR_Bellows_Landing", 1.0f, 0.0f);
-        player->updateDispModel(false);
+        player->playLanding(false);
         player->m_LandingSE = true;
         snd::ResetSeqVoice("SE_MAR_Bellows_Swing");
     }
     player->getStateManager()->postCollisionCommon();
-    if (m_Step == 4 && m_Landed) {
-        m_Step = 5;
+    if (m_Step == JABARA_FALL_STEP_FALL && m_Landed) {
+        m_Step = JABARA_FALL_STEP_LAND;
     }
 }
 
@@ -401,13 +401,13 @@ void JabaraHitFall::exit(Player* player) {
         snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_BELLOWSMODE_OUT")->value.f);
     }
     player->m_Jump.data = FindJumpData(player->m_Style->m_JumpDataName);
-    if (fld::g_Manager->isBattle() && player->m_SystemCtrl->shipModeEnded) {
-        player->m_SystemCtrl->shipModeEnded = false;
+    if (fld::g_Manager->isBattle() && player->m_SystemCtrl->partyHelloPending) {
+        player->m_SystemCtrl->partyHelloPending = false;
         player->startPartyHello();
     }
 }
 
-JabaraJump::JabaraJump(const char* name, s32 id) : State(name, id) {}
+JabaraJump::JabaraJump(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

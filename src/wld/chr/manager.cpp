@@ -28,13 +28,13 @@
 namespace wld {
 namespace chr {
 
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) std::list<Chr*> Manager::getChrList() {
     std::list<Chr*> list;
     for (Chr& chr : m_ChrList) {
         bool active = chr.m_ExistState != EXIST_STATE_REMOVED && chr.m_StateReady;
         if (active) {
-            const ChrType* type = static_cast<const ChrType*>(chr.getDefaultParam());
+            const ChrType* type = static_cast<const ChrType*>(chr.getChrType());
             Chr* found = &chr;
             if (!type->isKindOf(Chr::GetStaticType())) {
                 found = nullptr;
@@ -52,7 +52,7 @@ void Manager::update() {
         return;
     }
     for (Chr& chr : m_ChrList) {
-        chr.updateVisibility();
+        chr.update();
     }
     drawDebugName();
     drawDebugState();
@@ -72,7 +72,7 @@ void Manager::updateBefore() {
     for (auto it = m_ChrList.begin(); it != m_ChrList.end();) {
         Chr& chr = *it++;
         if (chr.m_ExistState == EXIST_STATE_REMOVED || (chr.m_StatusFlags & STATUS_REMOVABLE) != 0) {
-            chr.attach();
+            chr.remove();
         }
     }
 }
@@ -92,6 +92,7 @@ bool Manager::isDebugDrawRange(const math::Vec3& pos) {
     return d.Dot(d) <= 18.0f * 18.0f;
 }
 
+/** Whether the debug texts are drawn for `chr`: always, or only for a visible model when the field asks for that. */
 bool Manager::isDebugDrawTarget(Chr* chr) {
     if (fld::g_Manager == nullptr || !fld::g_Manager->m_DebugDrawVisibleOnly || chr == nullptr) {
         return true;
@@ -158,6 +159,7 @@ void Manager::drawDebugName() {
     }
 }
 
+/** Debug: writes the state of each character over it, one text above the other for those that stand together. */
 void Manager::drawDebugState() {
     if (!m_DrawDebugState) {
         return;

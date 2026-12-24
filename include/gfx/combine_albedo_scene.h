@@ -158,6 +158,7 @@ public:
 static_assert(offsetof(CombineAlbedoComponent, m_Core) == 0x8, "CombineAlbedoComponent layout");
 static_assert(offsetof(CombineAlbedoComponent, m_Name) == 0x20, "CombineAlbedoComponent layout");
 
+/** Draws the models that have a gfx::CombineAlbedoComponent into albedo buffers of its own. */
 class CombineAlbedoScene : public SceneObj, private UtilMixin {
 public:
     explicit CombineAlbedoScene(Manager& manager);

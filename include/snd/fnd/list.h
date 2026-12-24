@@ -3,8 +3,7 @@
 // snd::fnd::List<T>: the sound library's intrusive list. Each T holds a ListNode<T> at a fixed
 // offset, which the list keeps (m_Offset); the manager keeps its slots, listeners, actors, voices
 // and signals in such lists, and the file manager its files. The list also keeps pointers to its
-// own head and tail, through which it reads them. the layout is from
-// snd::Manager's and snd::FileManager's code.
+// own head and tail, through which it reads them.
 
 #include <stddef.h>
 

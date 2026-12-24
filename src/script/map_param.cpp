@@ -1,5 +1,5 @@
-// The script namespace `map_param`: the parameters of the paper minigames, read from the data
-// module of a map.
+// The script namespace `map_param`: the parameters of the race of the 700 (yuu_03.cpp), read from the data
+// modules of its map: the fans beside the course and the AI patterns of the runners.
 
 #include <string.h>
 
@@ -24,7 +24,10 @@ struct PaperFanData {
     f32 m_OffsetZ;
 };
 
-/** An entry of an Aiper table (data::minigame::paper::s_data of an Aiper map's module). */
+/**
+ * An entry of the module "AIper" (data::minigame::paper::s_data): the share of each of the four AI patterns among
+ * the runners, in per cent.
+ */
 struct PaperAiperData {
     const char* m_Id;
     f32 m_PerA;
@@ -82,8 +85,8 @@ static s32 GetDataMinigame_Paper_FanNum(const as::string& elfId) {
 }
 
 /**
- * The four chances of the paper airplane game for the entry `dataId` of a map's data. Guess: that they are
- * chances, from their names.
+ * The shares of the four AI patterns among the runners, in per cent, of the entry `dataId` of the module `elfId`;
+ * it must be in the table.
  */
 static void GetDataMinigame_Paper_Aiper(const as::string& elfId, const as::string& dataId, f32& perA, f32& perB,
                                         f32& perC, f32& perD) {
@@ -101,8 +104,7 @@ static void GetDataMinigame_Paper_Aiper(const as::string& elfId, const as::strin
 }
 
 /**
- * The four chances of the paper airplane game for entry number `idx` of a map's data. Guess: that they are
- * chances, from their names.
+ * The shares of the four AI patterns among the runners, in per cent, of entry number `idx` of the module `elfId`.
  */
 static void GetDataMinigame_Paper_Aiper(const as::string& elfId, s32 idx, f32& perA, f32& perB, f32& perC,
                                         f32& perD) {
@@ -116,7 +118,7 @@ static void GetDataMinigame_Paper_Aiper(const as::string& elfId, s32 idx, f32& p
     perD = data->m_PerD;
 }
 
-/** How many entries a map's data has for the paper airplane game. */
+/** How many entries of shares of the runners' AI patterns the module `elfId` has. */
 static s32 GetDataMinigame_Paper_AiperNum(const as::string& elfId) {
     as::Context::current()->done();
     const s32* num = static_cast<const s32*>(

@@ -28,7 +28,7 @@
 #include "wld/btl/ui/ui_timing_a.h"
 #include "wld/btl/ui/ui_zubastar.h"
 
-/** Instantiated in src/wld/fld/mobj/mobj.cpp, as in the original. */
+/** A handle to a model; its code is in src/wld/fld/mobj/mobj.cpp. */
 // Kept (possibly original): instantiated in another file, as in the original.
 extern template class gfx::Handle<wld::base::Model>;
 

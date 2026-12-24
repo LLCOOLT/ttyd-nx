@@ -1,8 +1,8 @@
 #pragma once
 
-// gfx::RenderObj, the base of everything the renderer updates and draws (RTTI: 73 classes derive
-// from it). An object can run its update and its drawing as worker tasks; drawing records into
-// the object's own command buffer. Member and method names are invented except where noted.
+// gfx::RenderObj, the base of everything the renderer updates and draws. An object can run its update and its
+// drawing as worker tasks; drawing records into the object's own command buffer. Most member and method names
+// are invented.
 
 #include <cstring>
 
@@ -22,6 +22,7 @@ public:
     s64 m_Serial = -1;  // -1 until the object is queued for deletion
 };
 
+/** The base of everything the renderer updates and draws. */
 class RenderObj : public DelayDelete {
 public:
     /** How the update runs. */
@@ -32,16 +33,16 @@ public:
     };
 
     explicit RenderObj(Manager& manager);
-    /** The same with the object's name, "<noname>" for none. */
+    /** Makes an object called `name`, "<noname>" for none. */
     RenderObj(Manager& manager, const char* name) : m_Manager(&manager) {
         nn::util::Strlcpy(m_Name, name != nullptr ? name : "<noname>", static_cast<int>(sizeof(m_Name)));
     }
     virtual ~RenderObj();
     /** Queues the object for deletion by the manager. */
     virtual bool destroy() = 0;
-    /** The per-frame update; the update task calls it. */
+    /** Updates the object once a frame; the update task calls it. */
     virtual void calc() = 0;
-    /** Empty in the base. Unknown: its callers. */
+    /** Called for each object that is not hidden, by Manager::calcPostRenderObjs. */
     virtual void calcPost() {}
     virtual void makeUpdateTask();
     /** Waits for the update tasks. */
@@ -82,7 +83,7 @@ public:
     void setHiddenByScript(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_SCRIPT) | hidden; }
     bool isHiddenByParams() const { return (m_HideFlags & HIDE_BY_PARAMS) != 0; }
     void setHiddenByParams(bool hidden) { m_HideFlags = (m_HideFlags & ~HIDE_BY_PARAMS) | (hidden << 1); }
-    /** Any of the three hide flags is set. */
+    /** Whether any of the three hide flags is set. */
     bool isHidden() const { return (m_HideFlags & HIDE_MASK) != 0; }
     /** Exchanges the "visible" parameter as hide flag 1; true when the object is visible. */
     bool exchangeVisible(ParamArchive& archive);

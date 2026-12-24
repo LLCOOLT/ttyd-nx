@@ -77,7 +77,7 @@ public:
      */
     bool IsLoaded();
     bool Update();
-    /** Opens the group `name` and loads its file `name`. */
+    /** Makes an empty group called `name`, unless there is one. */
     void AddGroup(const char* name);
     void LoadFile(const char* name);
     /** The data and size of the vibration called `name`. */

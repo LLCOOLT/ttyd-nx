@@ -1,9 +1,9 @@
 #pragma once
 
 // The field camera. wld::cam::Manager drives the field's 3D camera (gfx::Camera, through its controller) from
-// a stack of camera states, each a wld::cam::MainCamera; the cam script natives read and write the current
+// a stack of camera states, each a wld::cam::MainCamera; the cam script functions read and write the current
 // one. Both derive from gfx::cam::CameraState, which adds nothing to gfx::cam::Viewproj. The class names are
-// the game's; member names are invented from what the natives do with them.
+// the game's; member names are invented from what the script functions do with them.
 
 #include <list>
 
@@ -301,7 +301,7 @@ struct HermiteSpan {
         f32 toY = (t2x3 - (t + t)) * slopeTo;
         m_Out.y = (toY + (dy + fromY)) / span;
     }
-    /** The same as eval, for the curve that smooths the zoom's height. */
+    /** The point of the curve and its slope at `t`, for the curve that smooths the zoom's height. */
     // FAKE: a copy of eval with its statements in another order, as the game's two copies differ in it.
     void evalSmooth(f32 t, f32 span) {
         f32 t2 = t * t;
@@ -387,12 +387,17 @@ public:
     bool reserved_bd;      // set by the constructor, not read
     bool m_Changed;        // 0xbe
     bool reserved_bf;      // set by the constructor, not read
-    // The follow is running; its mode picks what the value moves with: 0 the time, 1 the
-    // distance Mario moved in the frame, 2 the farthest he has been from m_StartPos.
+    // Values of m_FollowMode: what the value moves with.
+    enum {
+        FOLLOW_TIME = 0,
+        FOLLOW_WALKED = 1,    // the distance Mario moved in the frame
+        FOLLOW_FARTHEST = 2,  // the farthest he has been from m_StartPos
+    };
+    // The follow is running.
     bool m_Following;       // 0xc0
     u8 pad_c1[0xc4 - 0xc1];
     f32 m_Rate;             // 0xc4: set to 1 every frame
-    s32 m_FollowMode;       // 0xc8: 2
+    s32 m_FollowMode;       // 0xc8: always FOLLOW_FARTHEST
     f32 m_FollowTime;       // 0xcc: frames
     f32 m_FollowMs;         // 0xd0: mode 0's length in milliseconds: 5000
     f32 m_FollowWalked;     // 0xd4: mode 1's distance

@@ -9,7 +9,7 @@ namespace fs {
 
 class Memory : public nn::MemoryResource {
 public:
-    ~Memory() override;
+    ~Memory() override {}
 
 protected:
     void* do_allocate(size_t bytes, size_t alignment) override;
@@ -17,7 +17,7 @@ protected:
     bool do_is_equal(const nn::MemoryResource& other) const override;
 };
 
-// The default memory of file data. Defined in a unit.
+// The default memory of file data.
 extern Memory g_Memory;
 
 }  // namespace fs

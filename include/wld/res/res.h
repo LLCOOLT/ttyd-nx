@@ -122,7 +122,7 @@ public:
     explicit ResHandle(NoInit fields);
     /** Names `res`. */
     explicit ResHandle(Res* res);
-    /** The same. */
+    /** Names `res`, for a resource that was already loaded. */
     // FAKE: the tag chooses a copy of HandleBase::set that gives the game's code where a resource was already
     // loaded.
     ResHandle(Res* res, util::Handle<Res>::DeferredTag tag);

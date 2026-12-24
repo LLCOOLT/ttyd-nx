@@ -83,11 +83,11 @@ void UIKeepLeft::update() {
         setup();
     }
     if (m_State == KEEP_LEFT_STATE_SHOWN) {
-        // No light before the stick is held; while it is held, the last one the work has lit.
+        // No light before the stick is held; while it is held, the last one the command has lit.
         s32 point = -1;
         s32 timer = g_BattleWork->m_AC->m_Timer;
-        if (!(timer == 99 || timer == 100 || timer == 1000)) {
-            if (timer != 1001) {
+        if (!(timer == AC_STEP_READY || timer == AC_STEP_START || timer == AC_STEP_WAIT)) {
+            if (timer != AC_STEP_HOLD) {
                 return;
             }
             point = g_BattleWork->m_AC->m_KeepLeftLights - 1;
@@ -111,13 +111,13 @@ void UIKeepLeft::drawAC() {
             m_Hammer->show();
 
             switch (ac->m_Timer) {
-            case 0:
-            case 99:
-            case 100:
+            case AC_STEP_INIT:
+            case AC_STEP_READY:
+            case AC_STEP_START:
                 m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
                 m_HoldTime = 0.0f;
                 break;
-            case 1000:
+            case AC_STEP_WAIT:
                 m_HoldTime += pouch::g_PouchData->fieldTimeStep;
                 m_Stick->changeAnime("AC_Parts_Stick_Left", 1, 0, 0.0f);
                 m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
@@ -147,7 +147,7 @@ void UIKeepLeft::drawAC() {
                 }
                 m_Points[i].m_Layer->show();
             }
-            // Kept (possibly original): branch weight: a star whose time has not come is rare.
+            // Kept (possibly original): __builtin_expect: marks the case as rare.
             if (lights > count && __builtin_expect(lights - 1 <= count, 0)) {
                 UILayer* star = m_Star;
                 if (!(static_cast<f32>(ac->m_Params[5]) - ac->m_KeepLeftStarTime < 0.0f)) {
@@ -163,10 +163,10 @@ void UIKeepLeft::drawAC() {
             }
             m_Star->show();
 
-            if (ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
                 m_Stick->changeAnime("AC_Parts_Stick_Glow", 2, 0, 0.0f);
-            } else if (ac->m_Result == AC_RESULT_MISS) {
+            } else if (ac->m_Result == ac::ACSTATUS_FAILED) {
                 m_Check->isShow();
                 m_Stick->changeAnime("AC_Parts_Stick_Default", 1, 0, 0.0f);
                 m_Stick->changeAnime("AC_Parts_Stick_Glow_Off", 2, 0, 0.0f);
@@ -283,7 +283,11 @@ void UIKeepLeft::hide() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIKeepLeft::setup() {
-    if (m_Base->isReady() && m_Hammer->isReady() && m_Points[0].m_Layer->isReady() && m_Points[1].m_Layer->isReady() && m_Points[2].m_Layer->isReady() && m_Points[3].m_Layer->isReady() && m_Points[4].m_Layer->isReady() && m_Points[5].m_Layer->isReady() && m_Points[6].m_Layer->isReady() && m_Points[7].m_Layer->isReady() && m_Points[8].m_Layer->isReady() && m_Star->isReady() && m_Stick->isReady() && m_Check->isReady()) {
+    if (m_Base->isReady() && m_Hammer->isReady() && m_Points[0].m_Layer->isReady() &&
+        m_Points[1].m_Layer->isReady() && m_Points[2].m_Layer->isReady() && m_Points[3].m_Layer->isReady() &&
+        m_Points[4].m_Layer->isReady() && m_Points[5].m_Layer->isReady() && m_Points[6].m_Layer->isReady() &&
+        m_Points[7].m_Layer->isReady() && m_Points[8].m_Layer->isReady() && m_Star->isReady() &&
+        m_Stick->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Hammer");
         m_Hammer->createLocator("Lct_Smalllight_3_1");
         m_Hammer->createLocator("Lct_Smalllight_3_2");

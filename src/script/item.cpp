@@ -43,7 +43,7 @@ void EnterStayEffect(Item* item, const char* name);
 using wld::fld::item::Item;
 using wld::fld::item::ItemHandle;
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 ITEM_FLG_WALL_CHECK = 1 << 0;
 static const s32 ITEM_FLG_FIX_DROP_POS = 1 << 1;
 static const s32 ITEM_FLG_FALL_RANDOM = 1 << 2;
@@ -163,7 +163,7 @@ static void SetVanishMsec(ItemHandle handle, f32 msec) {
 /** Keeps an item from vanishing after a while. */
 static void DisableVanish(ItemHandle handle) {
     Item* item = handle.operator->();
-    item->m_VanishType = 0;
+    item->m_VanishType = wld::fld::item::VANISH_TYPE_NONE;
     item->m_Vanish.hideFrame = 0;
     item->m_Vanish.timer = {};
     item->m_Vanish.blink = {};
@@ -359,9 +359,9 @@ struct RecycleSetupParam {
     u8 pad_3c[0x40 - 0x3c];
     const char* getFlag = nullptr;
     s32 noEntry = 0;
-    s32 fromType = 0;
-    s32 vanishType = 0;
-    s32 entryType = 0;
+    s32 fromType = wld::fld::item::FROM_TYPE_DEFAULT;
+    s32 vanishType = wld::fld::item::VANISH_TYPE_NONE;
+    s32 entryType = wld::fld::item::ENTRY_TYPE_NORMAL;
     u8 pad_58[0x59 - 0x58] = {};
     bool noTypeSetup = false;
     u8 pad_5a = 0;
@@ -443,9 +443,10 @@ static ItemHandle EntryForEvent(const as::string& name, const as::string& id, co
         param.name = name.c_str();
         param.itemId = id.c_str();
         param.pos = pos;
+        // Unknown: 2 is none of the script's FromType_* constants. The item jumps out, as with FromType_Default.
         param.fromType = 2;
         param.vanishType = VanishType_none;
-        param.entryType = 0;
+        param.entryType = wld::fld::item::ENTRY_TYPE_NORMAL;
         param.outSideControl = true;
         ItemHandle entered;
         entered = wld::fld::item::g_Manager->entry(reinterpret_cast<wld::fld::item::SetupParam*>(&param));
@@ -684,7 +685,7 @@ static void Delete(ItemHandle handle, s32 type) {
 static void EnableVanish(ItemHandle handle) {
     Item* item = handle.operator->();
     f32 frames = item->m_VanishFrames;
-    item->m_VanishType = 1;
+    item->m_VanishType = wld::fld::item::VANISH_TYPE_TIME;
     item->m_Vanish.active = true;
     item->m_Vanish.hideFrame = 1;
     item->m_Vanish.timer.elapsed = 0;
@@ -929,11 +930,11 @@ static void GotoEntryState(ItemHandle handle, f32 dir, f32 speed) {
         // An immediate item with no get event of its own or of its data has none.
         if (item->m_GetEventName.empty() && item->m_Data->getEvent == nullptr &&
             item->m_Data->kind == ITEM_KIND_IMMEDIATELY) {
-            item->m_GetEventType = 0;
+            item->m_GetEventType = wld::fld::item::GET_EVENT_NONE;
             // FAKE: no code; keeps the two stores of m_GetEventType apart.
             FAKE_BARRIER();
         } else {
-            item->m_GetEventType = 1;
+            item->m_GetEventType = wld::fld::item::GET_EVENT_RUN;
         }
     }
     as::Context::current()->done();
@@ -988,9 +989,9 @@ static void GetFieldItem(ItemHandle handle) {
     Item* item = handle.operator->();
     // Not while another get event runs, with Mario down, or while the status window opens.
     const ui::hud::WinWork& win = ui::hud::g_WinWork;
-    if ((item->m_GetEventType == 0 || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) == 0) &&
+    if ((item->m_GetEventType == wld::fld::item::GET_EVENT_NONE || (sys::GetActiveSystemFlags() & sys::SYSTEM_FLAG_ITEMGET) == 0) &&
         pouch::g_PouchData->hp > 0 &&
-        ((win.flags & ui::hud::WIN_HIDDEN) != 0 || ((win.openTimer == 0 || win.openTimer > 199) && !win.openRequested))) {
+        ((win.flags & ui::hud::WIN_HIDDEN) != 0 || ((win.openStep == 0 || win.openStep > 199) && !win.openRequested))) {
         item->getItem(true, true);
         if (item->m_GroundInfo != nullptr) {
             item->m_GroundInfo->isResolved = false;
@@ -1113,7 +1114,7 @@ static void SetItemGetEvent(ItemHandle handle, const as::string& func_name) {
     const char* name = func_name.c_str();
     item->m_GetEventName = name != nullptr ? name : "";
     if (name != nullptr) {
-        item->m_GetEventType = 1;
+        item->m_GetEventType = wld::fld::item::GET_EVENT_RUN;
     }
     as::Context::current()->done();
 }

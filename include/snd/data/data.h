@@ -38,12 +38,12 @@ public:
     const char* name;  // 0x08
     u32 hash;          // 0x10
     u8 pad_14[0x18 - 0x14];
-    // The mixer slot it plays through and the two it takes parameters from, and the back end's
-    // item (copied to VoiceBuffer 0x88-0x148).
+    // The mixer slot it plays through and the two it takes parameters from, and the
+    // sound archive's player that plays it (copied to VoiceBuffer 0x88-0x148).
     const char* slotName;      // 0x18
     const char* subSlotName;   // 0x20
     const char* subSlot2Name;  // 0x28
-    const char* itemName;      // 0x30
+    const char* playerName;      // 0x30
     // The label of its sound and that name's hash.
     const char* soundLabel;  // 0x38
     u32 soundHash;       // 0x40
@@ -184,16 +184,24 @@ static_assert(offsetof(SeqVoiceInfo, m_Data) == 0x858, "SeqVoiceInfo layout");
 struct SoundSignalEntryData {
     // 0 for a sound the anime's frames start.
     s32 kind;
+    // Only notes the voice's name in m_LastLabel and m_LastName instead of playing it.
     bool isRecordOnly;  // 0x04
-    bool isDisabled;    // 0x05
-    // Stopped when the signal's anime is destroyed.
-    bool fromActor;     // 0x06: or once/looped
-    bool stopWithAnime; // 0x07
+    // Plays without the actor and without a place in the world.
+    bool hasNoPosition;  // 0x05
+    // Plays once, not again each time the anime comes back to `frame`; it starts again when the listener has left the
+    // sound's range and returns (a sound that loops).
+    bool playsOnce;  // 0x06
+    // Stops when the signal stops following the anime.
+    bool stopWithAnime;  // 0x07
+    // Is not cut off when the anime comes back to `frame` and the entry plays again.
     bool keepsPlaying;  // 0x08
-    bool keepData;      // 0x09
-    bool keepOnHide;    // 0x0a
+    // The channel remembers the entry after its sound has ended.
+    bool keepData;  // 0x09
+    // Goes on while the target is hidden.
+    bool keepOnHide;  // 0x0a
     u8 pad_0b;
-    s32 console;        // 0x0c
+    // Heard in the field or in battles alone (PlayMode), in both for another value.
+    s32 playMode;       // 0x0c
     const char* voiceName;
     s32 frame;          // 0x18
     s32 endFrame;       // 0x1c
@@ -216,7 +224,7 @@ struct SoundSignalEntryData {
     u32 pad_6c;
 };
 static_assert(sizeof(SoundSignalEntryData) == 0x70, "SoundSignalEntryData layout");
-static_assert(offsetof(SoundSignalEntryData, console) == 0xc, "SoundSignalEntryData layout");
+static_assert(offsetof(SoundSignalEntryData, playMode) == 0xc, "SoundSignalEntryData layout");
 static_assert(offsetof(SoundSignalEntryData, eventFlagValue) == 0x68, "SoundSignalEntryData layout");
 
 /** The sounds of one anime (an entry of "snd::data::s_soundSignalDataList", 0x18 bytes). */
@@ -237,10 +245,6 @@ struct EffectSignalEntry {
     enum Kind {
         KIND_EFFECT = 1,
     };
-    enum Console {
-        CONSOLE_HANDHELD = 1,
-        CONSOLE_DOCKED = 2,
-    };
 
     s32 kind;
     // Only reports the effect's name (to the debug display) instead of starting it.
@@ -249,7 +253,8 @@ struct EffectSignalEntry {
     bool keepsPlaying;
     bool killsOnStop;
     bool isLooped;
-    s32 console;
+    // Shown in the field or in battles alone (PlayMode), in both for another value.
+    s32 playMode;
     const char* name;
     u8 pad_18[0x18 - 0x18];
     s32 frame;
@@ -403,16 +408,18 @@ static_assert(sizeof(SlotData) == 0x68, "SlotData size");
 
 /**
  * An entry of "snd::data::s_surroundDataList" (0x28 bytes): how a listener hears, set on its
- * back-end listener (snd::Listener::SetSurround). The times are in milliseconds; the scales squeeze
- * the distances along the listener's depth and height before they are measured.
+ * back-end listener (snd::Listener::SetSurround). The scales squeeze the distances along the
+ * listener's depth and height before they are measured.
  */
 struct SurroundData {
     const char* name;
     f32 interiorSize;
     f32 maxVolumeDistance;
     f32 unitDistance;
-    f32 fadeTime;
-    f32 unused;
+    // The speed of sound for the Doppler effect, in world units a second.
+    f32 sonicVelocity;
+    // The larger, the less a sound at the side goes to one channel; at 90 the pan is the sine of its direction.
+    f32 panAngle;
     f32 depthScale;
     f32 heightScale;
     f32 maxBiquadFilterValue;
@@ -492,8 +499,8 @@ const char* GetCategoryData(s32 index);
 s32 GetCategoryDataNum();
 
 /**
- * The name index of the slot data: built once, freed, the entry at `index` of the sorted index and
- * its size.
+ * The name index of the slot data: built once, freed, the entry number `index` in the order of the
+ * data, and the number of entries.
  */
 void InitializeSlotData();
 void FinalizeSlotData();
@@ -513,7 +520,7 @@ VoiceData* FindVoiceData(const char* name, VoiceInfo** info);
 VoiceData* FindVoiceData(const char* name, u32 hash, VoiceInfo** info);
 s32 GetVoiceDataIndex(const char* name, u32 hash);
 VoiceData* GetVoiceData(u32 id, VoiceInfo** info, bool unsorted);
-/** Points the sequence entries at the voices they name, after both indexes are built. */
+/** Makes all entries with the same flag count as one sound, after both indexes are built. */
 void LinkVoiceInfo();
 
 /**
@@ -524,7 +531,7 @@ void InitializeSeqVoiceData();
 void FinalizeSeqVoiceData();
 s32 GetSeqVoiceDataIndex(const char* name, u32 hash);
 SeqVoiceData* GetSeqVoiceData(u32 id, SeqVoiceInfo** info, bool unsorted);
-void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 first);
+void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 category);
 void ResetSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info);
 
 /**
@@ -567,8 +574,17 @@ s32 GetEventDataNum();
  * looked up by name. An entry of "snd::data::s_eventDataList".
  */
 struct EventData {
+    /** What starts the event. */
+    enum Type {
+        // At once (IEventAlways).
+        TYPE_ALWAYS = 0,
+        // When the flag gets the value `flagValue` (IEventFlagSet).
+        TYPE_FLAG_SET = 1,
+        // When the flag gets any other value (IEventFlagChange).
+        TYPE_FLAG_CHANGE = 2,
+    };
+
     const char* name;
-    // The IEvent kind: 0 always, 1 flag set (IEventFlagSet), 2 flag change (IEventFlagChange).
     s32 type;
     // The event starts its script again after it ends.
     bool repeat;

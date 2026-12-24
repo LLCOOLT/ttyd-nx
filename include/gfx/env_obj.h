@@ -1,11 +1,9 @@
 #pragma once
 
-// gfx::EnvObj: the "Environment" render object. It holds the scene's environment
-// (the sun and the effect light, the ambient and image-based lighting, exposure, the clear colour, the shadow
-// and probe controls) and writes it every frame into one constant buffer, slot 0 of every stage, that the
-// deferred lighting (gfx::TileBasedObj) and the forward shaders read. Layout from the constructor, apply and
-// exchangeParams. The parameter names follow the keys of the "env", "exposure", "edgeColorCorrection" and
-// "light" property sets; the others are invented.
+// gfx::EnvObj: the "Environment" render object. It holds the scene's environment (the sun and the effect
+// light, the ambient and image-based lighting, exposure, the clear colour, the shadow and probe controls) and
+// writes it every frame into one constant buffer, slot 0 of every stage, that the deferred lighting
+// (gfx::TileBasedObj) and the forward shaders read.
 
 #include <stddef.h>
 #include <string>
@@ -21,6 +19,7 @@
 
 namespace gfx {
 
+/** The scene's lighting environment, written every frame into a constant buffer that the shaders read. */
 class EnvObj : public RenderObj {
 public:
     /**
@@ -111,21 +110,24 @@ public:
     /** Binds the constants, the IBL cubes and the "PreDFG" table for the frame. */
     void draw(CommandBuffer& buffer) override;
     /**
-     * Event 8 looks the IBL textures up again, 9 clears them, 13 binds the light cookie at the slot the event
-     * names.
+     * EVENT_TO_TARGET looks the IBL textures up again, EVENT_STARTUP clears them, and EVENT_BIND_LIGHT_COOKIE
+     * binds the light cookie at the slot the event names.
      */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "env", "exposure", "edgeColorCorrection" and "light" parameters. */
+    /** Exchanges the "env", "exposure", "edgeColorCorrection" and "light" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
 
     /**
-     * Names the IBL texture `index` (0: specular, 1: diffuse, 2: metal) and looks it up; an empty name takes
+     * Names the IBL texture `index` (IBL_*) and looks it up; an empty name takes
      * the specular one's, the diffuse one with "Diffuse-CC" for "Specular-CC".
      */
     void setIblTexture(const char* name, s32 index);
-    /** The name Renderer::applyIblTextures calls setIblTexture by. */
+    /** Names the IBL texture `index` and looks it up (setIblTexture). */
     void loadCubeMap(const char* name, s32 index) { setIblTexture(name, index); }
-    /** Names the light cookie and looks it up. `fromProperty` is only for a fake in the body. */
+    /**
+     * Names the light cookie and looks it up. `fromProperty` says that `name` was read from a parameter file;
+     * it changes nothing.
+     */
     void setLightCookie(const char* name, bool fromProperty);
     void setCaptureIbl(const char* name, s32 index);
     /** Writes the constants (Renderer::calc calls it on the "Environment" object each frame). */
@@ -133,7 +135,13 @@ public:
     /** Binds the specular, diffuse and metal cubes to slots 13, 30 and 28. */
     void setTextures(CommandBuffer& buffer);
 
-    static const s32 IBL_COUNT = 3;
+    /** The image-based lighting's cube maps. */
+    enum Ibl {
+        IBL_SPECULAR,
+        IBL_DIFFUSE,
+        IBL_METAL,
+        IBL_COUNT,
+    };
 
     UniformBuffer m_Uniform;  // 0x598: Constants
     f32 m_GlobalLightAzimuth = 0.0f;   // 0x638: of the sun in use (calc)
@@ -191,8 +199,9 @@ public:
     nn::gfx::DescriptorSlot m_PreDfgSlot;      // 0x880: the "PreDFG" texture, bound to slot 31
     nn::gfx::Sampler m_CookieSampler;          // 0x888
     nn::gfx::DescriptorSlot m_CookieSamplerSlot;  // 0x900
-    // "light/cookie0": the texture event 13 binds, "Cmn_Dummy_LightCookie" when it is missing.
+    // "light/cookie0": the texture EVENT_BIND_LIGHT_COOKIE binds, "Cmn_Dummy_LightCookie" when it is missing.
     nn::gfx::DescriptorSlot m_LightCookieSlot;  // 0x908
+    /** The light cookie, a picture that shades the light: its name and its texture's. */
     struct LightCookie {
         std::string m_Name;     // 0x00
         std::string m_Texture;  // 0x18

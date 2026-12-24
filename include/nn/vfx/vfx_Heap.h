@@ -1,8 +1,7 @@
 #pragma once
 
 // nn::vfx::Heap from NintendoWare's effect runtime (linked into the game). The runtime allocates its
-// work memory through this interface; the game passes an eft::VfxHeap. The destructor is inlined in
-// main, so each user compiles its own copy.
+// work memory through this interface; the game passes an eft::VfxHeap.
 
 #include <stddef.h>
 

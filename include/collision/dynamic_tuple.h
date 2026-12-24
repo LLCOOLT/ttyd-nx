@@ -1,7 +1,7 @@
 #pragma once
 
-// util::DynamicTuple: a tuple of values behind a vtable, so that a list can hold results of different kinds.
-// The names are the game's (its type names): DynamicTupleBase, DynamicTupleCore<Ts...> and the
+// util::DynamicTuple: a tuple of values that is used through virtual functions, so that a list can hold results of
+// different kinds. The names are the original ones: DynamicTupleBase, DynamicTupleCore<Ts...> and the
 // util::type_traits::typelist<Ts...> each one gives. Every instance holds collision results
 // (collision::hit::ResultAreaHit, collision::result::ResultMeshHit, wld::col's hammer results).
 
@@ -30,11 +30,13 @@ public:
     /** The value of type `type`, or null when the tuple holds none. */
     virtual void* Get(const std::type_info& type) = 0;
     virtual const void* Get(const std::type_info& type) const = 0;
+    /** A copy of the tuple. */
     virtual std::unique_ptr<DynamicTupleBase> Clone() const = 0;
     /** typeid(util::type_traits::typelist<Ts...>). */
     virtual const std::type_info& GetTypeList() const = 0;
     /** Whether `other` holds the same types and equal values. */
     virtual bool Equals(const DynamicTupleBase* other) const = 0;
+    /** 1 for every kind of tuple, however many values it holds. */
     virtual u32 GetCount() const = 0;
 };
 
@@ -78,7 +80,7 @@ public:
 
 private:
     // The Find<I> of the first slot whose type is `type`, picked by a fold over the slots.
-    // FAKE: the slot's Find is called without its type argument, which it does not read: the game leaves it unset.
+    // FAKE: the slot's Find is called without its argument. It does not read it, and the original passes none.
     using FindFn = void* (DynamicTupleCore::*)();
     using ConstFindFn = const void* (DynamicTupleCore::*)() const;
     using FindTypeFn = void* (DynamicTupleCore::*)(const std::type_info&);

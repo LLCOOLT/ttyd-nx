@@ -71,6 +71,10 @@ class CombineAlbedoScene;
 
 namespace wld {
 
+/**
+ * The graphics of the world: the cameras, the scenes and every render object that the field and the battles
+ * are drawn with. initialize creates them, _refreshScene hands them the scene in use.
+ */
 class GfxObj {
 public:
     /** What the world keeps for each of its two scenes, the field's (0) and a battle's (1). */
@@ -103,12 +107,13 @@ public:
         CATEGORY_BTL = 1,
     };
 
+    /** Clears the pointers; initialize creates the objects. */
     GfxObj();
     virtual ~GfxObj();
 
     /** Creates the cameras, scenes and render objects of the world and the shared colour buffers. */
     void initialize();
-    /** Undoes what a game set up in the graphics. */
+    /** Removes the lights, the probes, the cameras, the render objects and the colour buffers. */
     void finalize();
     /** Replaces the memory pool set of `category` with a new one and hands it to the category's scenes. */
     void createMemoryPoolSet(Category category);
@@ -122,16 +127,15 @@ public:
     // The scene the lights are added to (0 or 1; which one is current is m_SceneIndex).
     static const s32 SCENE_COUNT = 2;
 
-    /** Run `func` on the event filter if the world has one; the gfx natives change the filters this way. */
+    /** Freezes the screen into a blur (the scripts' RequestStopBlurFilter). */
+    void requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo);
+    /** Ends the blur of requestStopBlur (the scripts' ReleaseStopBlurFilter). */
+    void releaseStopBlur();
+    /** Has the shadows of the static objects drawn again. */
+    void updateStaticObjShadow();
+    // Each runs `func` on one of the event filters, if there is one; the scripts change the filters this way.
     void applyEventFog(const std::function<void(gfx::EventFog&)>& func);
     void applyEventDof(const std::function<void(gfx::post::EventDof&)>& func);
-    /**
-     * The renderer's stop-blur events (the gfx natives RequestStopBlurFilter, ReleaseStopBlurFilter) and the
-     * static object shadows' update.
-     */
-    void requestStopBlur(s32 blurLevel, s32 frame, bool enableFade, f32 alphaTo);
-    void releaseStopBlur();
-    void updateStaticObjShadow();
     void applyBloom(const std::function<void(gfx::post::Bloom&)>& func);
     void applyDistortionFilter(const std::function<void(gfx::EventDistortionFilter&)>& func);
     void applyRadialBlurFilter(const std::function<void(gfx::EventRadialBlurFilter&)>& func);
@@ -145,7 +149,7 @@ public:
     void preLoadRenderParams(const char* id);
     /** Switches to the render parameters `id`. */
     void changeRenderParams(const char* id, bool inheritProbe);
-    /** Starts using the render parameters `id` until EndOtherRenderParams. */
+    /** Uses the render parameters `id` until the renderer's endOtherRenderParams. */
     void beginOtherRenderParams(const char* id, bool inheritProbe);
     /** Loads the render settings `id` into scene `scene` (gmap::LoadSettings). */
     u32 loadSettings(s32 scene, const char* id, const void* data, bool keep);
@@ -169,13 +173,13 @@ public:
      * (`label` when null), trying `preferred` first.
      */
     void setupMapGfx(Category category, const char* label, const char* params, const char* preferred);
-    /** Resets part `what` of `category`'s scene: 0 clears the lights, 1 hides the map. */
+    /** Resets part `what` of `category`'s scene: 0 clears the lights, 1 hides the monitor scene. */
     void resetScene(Category category, s32 what);
 
     /** The scene object of the scene in use. */
     gfx::SceneObj* getSceneObj() const { return m_SceneIndex ? m_Scenes[1].m_SceneObj : m_Scenes[0].m_SceneObj; }
 
-    /** The 3D camera of the scene in use (the cam natives select it rather than index). */
+    /** The 3D camera of the scene in use. */
     gfx::Camera* getCamera3d() const { return m_SceneIndex ? m_Scenes[1].m_Camera3d : m_Scenes[0].m_Camera3d; }
 
     gfx::Camera* m_Camera3d;       // 0x008: "camera3d", also m_Scenes[0].m_Camera3d
@@ -230,7 +234,7 @@ public:
     gfx::CaptureFloor* m_CaptureFloor;                   // 0x2d8
     gfx::HouseDoorFilter* m_HouseDoorFilter;             // 0x2e0
     // The depth of field ("DOF", a gfx::post::Dof), hidden while a filter is on.
-    gfx::RenderObj* m_FilterHiddenObj;                   // 0x2e8
+    gfx::RenderObj* m_Dof;                               // 0x2e8
     gfx::post::EventDof* m_EventDof;                     // 0x2f0
     gfx::filters::Silhouette* m_PlayerSilhouette;        // 0x2f8
     gfx::filters::Silhouette* m_EventSilhouette;         // 0x300
@@ -242,7 +246,7 @@ public:
     gfx::ModelTranslucentRenderer* m_ModelTranslucentRenderer;  // 0x330
     gfx::TwoPassTransparent* m_TwoPassTransparent;       // 0x338
     // The monitor's scene ("monitorScene", a gfx::MonitorScene), hidden by resetScene.
-    gfx::RenderObj* m_MapObj;                            // 0x340
+    gfx::RenderObj* m_MonitorScene;                      // 0x340
     gfx::VirtualScene* m_VirtualScene;                   // 0x348
     // m_CombineAlbedoScene again, the one "CombineAlbedo_Shading" shades.
     gfx::CombineAlbedoScene* m_ShadedAlbedoScene;        // 0x350

@@ -79,8 +79,8 @@ void TwoPassTransparent::draw(CommandBuffer& buffer) {
 }
 
 TwoPassTransparent::TwoPassTransparent(Manager& manager) : RenderObj(manager) {
-    util::InitializeBlendState(&m_DepthPassBlend, 0, 1, 0xf, false);
-    util::InitializeBlendState(&m_ColorPassBlend, 1, 1, 0xf, false);
+    util::InitializeBlendState(&m_DepthPassBlend, util::BLEND_MODE_OPAQUE, 1, 0xf, false);
+    util::InitializeBlendState(&m_ColorPassBlend, util::BLEND_MODE_ALPHA, 1, 0xf, false);
     util::InitializeDepthStencilState(&m_DepthWrite, [](nn::gfx::DepthStencilStateInfo& info) {
         info.SetDepthTestEnabled(true);
         info.SetDepthWriteEnabled(true);

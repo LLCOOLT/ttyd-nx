@@ -1,8 +1,7 @@
 #pragma once
 
-// gfx::SsaoObj, the screen-space ambient occlusion pass (RTTI: gfx::ScreenSpaceObj, private
-// gfx::UtilMixin at 0x618). Parameter names come from its property set ("ssao": "radius",
-// "bias", "power_exponent", "applyOnlyChara", "applyOnlyAR"); the other member names are invented.
+// gfx::SsaoObj, the screen-space ambient occlusion pass: darkens corners and creases. The parameter names
+// come from its property set ("ssao"); the other member names are invented.
 
 #include <memory>
 
@@ -18,6 +17,7 @@ namespace gfx {
 
 class Camera;
 
+/** Darkens corners and creases (screen-space ambient occlusion). */
 class SsaoObj : public ScreenSpaceObj, private UtilMixin {
 public:
     /** The constant buffer of the shaders. */
@@ -40,14 +40,14 @@ public:
     /** Draws the pass: before the reflections, or after them for the after-reflection scene. */
     void drawEx(CommandBuffer& buffer, bool afterReflection);
     /**
-     * Event 0 resizes the occlusion texture to the screen size in `arg` (two floats); event 1 resets the
-     * intensity.
+     * EVENT_RESIZE resizes the occlusion texture to the screen size in `arg` (two floats);
+     * EVENT_RESET_SCRIPT_SETTINGS resets the intensity.
      */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "ssao" parameters. */
+    /** Exchanges the "ssao" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
 
-    void* pad_630 = nullptr;          // 0x630: zeroed, not read by the object's functions
+    void* reserved_630 = nullptr;     // 0x630: the scene; nothing reads it
     const Camera* m_Camera = nullptr;  // 0x638
     std::shared_ptr<Shader> m_Shader;             // 0x640
     std::shared_ptr<Shader> m_CharaShader;        // 0x650: the variation for characters only

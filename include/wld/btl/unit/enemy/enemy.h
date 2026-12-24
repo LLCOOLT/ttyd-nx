@@ -1,8 +1,8 @@
 #pragma once
 
-// The enemy units' battle events behind the btl::unit::enemy and btl::unit::boss natives (the
-// Yux, the Bandit, the Fuzzy Horde and the fake Mario). The names are invented after the natives
-// that call them (docs/NAME_PROVENANCE.md). A step takes whether the native is called for the first
+// The enemy units' battle events behind the btl::unit::enemy and btl::unit::boss script functions (the
+// Yux, the Bandit, the Fuzzy Horde and the fake Mario). The names are invented after the script functions
+// that call them (docs/NAME_PROVENANCE.md). A step takes whether the script function is called for the first
 // time and returns non-zero when it is finished.
 
 #include "as/string.h"
@@ -103,7 +103,7 @@ const s32 CHOROGUN_STATE_BOUND_FLY = 47;
 const s32 CHOROGUN_STATE_COUNTERED = 48;    // set by chorogun_counterd
 const s32 CHOROGUN_STATE_COUNTER_FLY = 49;  // flies off after a counter
 const s32 CHOROGUN_STATE_RETURN = 50;       // set by chorogun_after_attack: back to the formation
-const s32 CHOROGUN_STATE_RETURN_FLY = 51;   // the same for one that a counter still throws
+const s32 CHOROGUN_STATE_RETURN_FLY = 51;   // back to the formation, for one that a counter still throws
 const s32 CHOROGUN_STATE_ESCAPE = 60;       // set by chorogun_escape_all and ChorogunEscape
 const s32 CHOROGUN_STATE_ESCAPE_HOP = 61;   // off the stage
 const s32 CHOROGUN_STATE_HIDDEN = 99;

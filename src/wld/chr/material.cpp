@@ -71,7 +71,7 @@ namespace wld {
 namespace chr {
 
 /** The names of the floor materials (Chr::m_SurfaceMaterial; "Plain" past the table). */
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) const char* const g_MaterialNames[MATERIAL_NAME_COUNT];
 
 /** The name of a ground material ("Plain" beyond the table). */
@@ -110,14 +110,13 @@ static const char* GetMaterialName(u32 material) {
                       pouch::g_PouchData->courseName.c_str(), s_Name, s_Try)                   \
     TRY_MATERIAL_NAME(play, chr, IsNamed(pouch::g_PouchData->stageName.c_str()),               \
                       pouch::g_PouchData->stageName.c_str(), s_Name, s_Try)                    \
-    /* FAKE: a check that is folded only after the last value numbering, so */ \
-    /* the last lookup takes `play` afresh as in main. */                                      \
+    /* FAKE: a test that is always true, so that the last call reads `play` afresh. */         \
     if (!__builtin_constant_p(material)) {                                                     \
         bool walk = chr->isWalkSpeed();                                                        \
         s_Try = base;                                                                          \
         if (walk) {                                                                            \
             s_Try += "_Walk_";                                                                 \
-            /* FAKE: keeps the two appends apart, as in main. */               \
+            /* FAKE: an assume that keeps the two appends apart. */                            \
             __builtin_assume(material <= 0xffff);                                              \
         } else {                                                                               \
             s_Try += "_Run_";                                                                  \

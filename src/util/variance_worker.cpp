@@ -7,8 +7,7 @@ namespace gfx {
 /** A worker's thread: runs the function it is handed until it is woken with none. */
 void WorkerPool::WorkerMain(void* arg) {
     Worker* worker = static_cast<Worker*>(arg);
-    // FAKE: the member addresses are taken before the null check, so all four are formed in the entry block
-    // and the first m_Function load keeps its register base.
+    // FAKE: the four addresses are worked out before the test for null.
     nn::os::LightEventType* start = &worker->m_Start.m_Event;
     nn::os::LightEventType* idle = &worker->m_Idle.m_Event;
     const WorkerFunction** function = &worker->m_Function;

@@ -8,6 +8,7 @@
 #include "wld/btl/target.h"
 #include "wld/btl/command/constants.h"
 #include "wld/btl/data/unit_data.h"
+#include "wld/btl/seq_command.h"
 #include "wld/fld/data/item_data.h"
 #include "wld/fld/item/data.h"
 
@@ -91,7 +92,10 @@ static bool CheckCommandUnit(s32 id) {
     return result;
 }
 
-/** Takes one of Mario's commands away for `turn` turns and gives its icon. */
+/**
+ * Takes one of Mario's commands away for `turn` turns and gives its icon: `kind` 0 is the jump, 1 the hammer
+ * and 2 the items.
+ */
 static as::string DisableMarioCommand(s32 kind, s32 turn) {
     as::string icon("ICON_ID_NONE");
     if (kind == 0) {
@@ -108,7 +112,10 @@ static as::string DisableMarioCommand(s32 kind, s32 turn) {
     return icon;
 }
 
-/** Takes one of a partner's commands away for `turn` turns and gives its icon. */
+/**
+ * Takes one of a partner's commands away for `turn` turns and gives its icon: `kind` 0 is the skills and 1 the
+ * items.
+ */
 static as::string DisablePartyCommand(s32 id, s32 kind, s32 turn) {
     unit::BTLUNIT* unit = GetUnit(id);
     as::string icon("ICON_ID_NONE");
@@ -230,10 +237,10 @@ static inline unit::UNITPARTS* GetTargetParts(unit::BTLUNIT* target, s32 partsId
 /** Keeps the command menu from putting the cursor back where it was. */
 static void DisableRestoreCommandCursor() {
     BattleWork* wp = g_BattleWork;
-    // The cursor is kept through a multi-item use (its states 6 to 10).
+    // The cursor is kept while the items of a Triple Dip or a Double Dip are chosen.
     unit::BTLUNIT* unit;
     if (wp->m_Command->m_EventStarted != 1 || (unit = wp->getUnit(wp->m_AttackUnitId)) == nullptr ||
-        static_cast<u32>(unit->m_MultiItemState - 6) > 4) {
+        static_cast<u32>(unit->m_MultiItemState - UNIT_MOVE_STATE_TRIPLE_DIP_1) >= UNIT_MOVE_STATE_DIP_NUM) {
         wp->m_Command->m_RestoreCursor = 0;
         wp->m_Command->m_EventStarted = 0;
     }

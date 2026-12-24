@@ -4,6 +4,7 @@
 #include "gfx/frame_buffer.h"
 #include "gfx/manager.h"
 #include "gfx/param_archive.h"
+#include "gfx/util/state.h"
 
 namespace gfx {
 
@@ -16,13 +17,13 @@ EventRadialBlurFilter::~EventRadialBlurFilter() {
     m_UniformBuffer.finalize();
 }
 
-/** Event 1 resets the parameters and hides the filter. */
+/** EVENT_RESET_SCRIPT_SETTINGS resets the parameters and hides the filter. */
 bool EventRadialBlurFilter::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         resetParams();
         setHiddenByParams(true);
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 /** Hides the filter when reading; nothing is exchanged. */
@@ -44,7 +45,7 @@ void EventRadialBlurFilter::calc() {
 }
 
 EventRadialBlurFilter::EventRadialBlurFilter(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)),
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_ALPHA)),
       reserved_618(nullptr) {
     resetParams();
     nn::gfx::Device* device = &m_Manager->m_Device;

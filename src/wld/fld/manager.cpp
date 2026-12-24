@@ -49,7 +49,6 @@
 #include "wld/fld/system_event.h"
 #include "wld/manager.h"
 #include "wld/system.h"
-#include "wld/manager.h"
 #include "wld/res/manager.h"
 #include "wld/res/res.h"
 #include "wld/fld/party/party.h"
@@ -63,8 +62,6 @@ extern __attribute__((visibility("hidden"))) nn::settings::Language g_Language;
 namespace wld {
 
 namespace chr {
-// The characters' manager: defined with the field's managers, so this file reaches it directly and every
-// other one through the GOT.
 Manager* g_Manager = nullptr;
 }  // namespace chr
 
@@ -89,7 +86,7 @@ __attribute__((always_inline)) Manager::Manager()
       m_MaplinkManager(nullptr),
       m_PuniManager(nullptr),
       m_SystemEvent(nullptr),
-      m_Timer(&sys::time::g_TimeManager->m_Timers[2]),
+      m_Timer(&sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD]),
       m_MapLoaded(false),
       m_InBattle(false),
       m_ReturnTitle(false),
@@ -273,7 +270,7 @@ void Manager::update() {
         ui::hud::winMain();
         ui::hud::StatusWindowMain();
         if ((ui::hud::g_WinWork.flags & ui::hud::WIN_OPEN_DISABLED) ||
-            (wld::GetSeq() == 2 && !g_Manager->m_NoMenu && !g_Manager->m_BattleStarting &&
+            (wld::GetSeq() == wld::SEQ_GAME && !g_Manager->m_NoMenu && !g_Manager->m_BattleStarting &&
              !g_Manager->m_RequestGameOver)) {
             ui::hud::winModelUpdate();
         }
@@ -499,10 +496,7 @@ inline const T* GetUiTable(const char* name) {
     return static_cast<const T*>(elf->getSymbol(name));
 }
 
-/**
- * The same with the two failures merged into one null edge, so that a test of the result after it
- * stays a select over a three-way merge, as in the original's loops.
- */
+/** GetUiTable with its two tests in one condition, as the loops of the original have it. */
 template <class T>
 inline const T* GetUiTableMerged(const char* name) {
     res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
@@ -513,11 +507,7 @@ inline const T* GetUiTableMerged(const char* name) {
     return table;
 }
 
-/**
- * The entry `index` of the table `name` of data_ui.elf, or null while the module is not loaded or
- * the table is missing. The two tests are one condition, which keeps the result a three-way merge
- * (no select of the address) as in the original.
- */
+/** The entry `index` of the table `name` of data_ui.elf; null while the module is not loaded or without the table. */
 template <class T>
 inline const T* GetUiEntry(const char* name, s32 index) {
     res::ResElf* elf = g_Wld->m_UiData.getAs<res::ResElf>();
@@ -651,10 +641,7 @@ inline s32 GetIconLanguage() {
     }
 }
 
-/**
- * Counts the collection entries of table `tableName` in map group `area`; with `got`, only the
- * found ones.
- */
+/** GetAreaName as a string, empty for another number. */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     switch (area) {
@@ -688,6 +675,7 @@ __attribute__((always_inline)) inline std::string GetAreaNameString(s32 area) {
     }
 }
 
+/** GetChapterName as a string, empty for another number. */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapter, bool special) {
     switch (chapter) {
@@ -705,6 +693,7 @@ __attribute__((always_inline)) inline std::string GetChapterNameString(s32 chapt
     }
 }
 
+/** How many entries of the collection table `tableName` lie in map group `area`; with `got`, only the found ones. */
 // FAKE: always_inline: the game has CountCollect and IsCollectAllGot inlined in the star piece and shine
 // functions.
 __attribute__((always_inline)) inline s32 CountCollect(const char* tableName, s32 area, bool got) {
@@ -761,7 +750,7 @@ inline void ClearCollectFlags(const char* tableName) {
 }  // namespace
 
 namespace {
-/** The first entry of the shop `shop` in the table, and how many it has. The shop must be in the table. */
+/** FindShop with the number as a u64, for GetShopPrice. */
 inline const UIShopData* FindShopU64(const UIShopData* table, const char* shop, u64* count) {
     const UIShopData* first = table;
     while (first->shop == nullptr || strcmp(first->shop, shop) != 0) {
@@ -896,12 +885,10 @@ s32 GetCurrentAreaIndex() {
     }
 }
 
-/** Place `index` of the log's world map, null while the data is not loaded. */
 const UIMapData* GetUIMapData(s32 index) {
     return GetUiEntry<UIMapData>("wld::fld::data::s_UIMapData", index);
 }
 
-/** The world map's entry of the area `area`, or null while the tables are not loaded. */
 const UIMapData* GetUIMapPlace(s32 area) {
     const UIMapData* places = GetUiTable<UIMapData>("wld::fld::data::s_UIMapData");
     return places != nullptr ? &places[area] : nullptr;
@@ -1000,7 +987,6 @@ s32 GetShineGotCount(s32 area) { return CountCollect("wld::fld::data::s_UIShineD
 bool IsShineAllGot(s32 chapter) { return IsCollectAllGot("wld::fld::data::s_UIShineData", chapter); }
 
 bool IsAcMasterOpen(s32 index) {
-    // Held as a void pointer and cast at the use: the null path then keeps its test of the entry.
     const void* entry = GetUiEntry<UIAcMasterData>("wld::fld::data::s_UIAcMasterData", index);
     const UIAcMasterData* data = static_cast<const UIAcMasterData*>(entry);
     if (data->event != nullptr) {
@@ -1042,8 +1028,7 @@ static const btl::data::UNITDATA* FindEnemyUnitData(const char* unit) {
 
 s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
     switch (kind) {
-    case 0: {
-        // The enemy's HP, from its unit's data.
+    case MESSAGE_VALUE_ENEMY_HP: {
         const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
         if (enemy == nullptr) {
             return 0;
@@ -1054,17 +1039,16 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         }
         return unit->m_MaxHp;
     }
-    case 1: {
+    case MESSAGE_VALUE_ENEMY_ATTACK: {
         const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
         return enemy != nullptr ? enemy->m_Attack : 0;
     }
-    case 2: {
+    case MESSAGE_VALUE_ENEMY_DEFENCE: {
         const btl::data::EnemyData* enemy = btl::data::FindParamData(name, sub);
         return enemy != nullptr ? enemy->m_Defence : 0;
     }
-    // The item whose description or tattle label is `name` (kind 6: the tattle label only). Main
-    // searches the table in each case on its own.
-    case 3: {
+    // The rest are about the item whose description or tattle has the label `name`.
+    case MESSAGE_VALUE_ITEM_HP: {
         const item::ItemData* table = GetItemTable();
         if (table == nullptr) {
             return 0;
@@ -1090,7 +1074,7 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         }
         return 0;
     }
-    case 4: {
+    case MESSAGE_VALUE_ITEM_FP: {
         const item::ItemData* table = GetItemTable();
         if (table == nullptr) {
             return 0;
@@ -1116,7 +1100,7 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         }
         return 0;
     }
-    case 5: {
+    case MESSAGE_VALUE_ITEM_ATTACK: {
         const item::ItemData* table = GetItemTable();
         if (table == nullptr) {
             return 0;
@@ -1150,7 +1134,8 @@ s32 GetMessageValue(const char* name, s32 kind, const char* sub) {
         }
         return 0;
     }
-    case 6: {
+    // By the label of the tattle only.
+    case MESSAGE_VALUE_ITEM_VALUE: {
         const item::ItemData* table = GetItemTable();
         if (table == nullptr) {
             return 0;

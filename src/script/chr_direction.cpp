@@ -168,7 +168,7 @@ static void Set2ndRotY(ChrHandle handle, f32 deg) {
     chr->updateAttached();
 }
 
-/** The setter stays a call while Set2ndRotZ is simplified, so that the lookup keeps its null tests. */
+/** Sets the second rotation of `chr`'s model about the z axis, in degrees; Set2ndRotZ's work. */
 static void Set2ndRotZOf(Chr* chr, f32 deg) {
     chr->m_2ndRot.set_z(deg);
     as::Context::current()->done();
@@ -351,8 +351,9 @@ static void Rot(ChrHandle handle, f32 rot, bool direct) {
 }
 
 /**
- * Unfixing with `reset_internal_dir` first turns the character to the side it shows: a paper model of type
- * Normal or HaveBackModel to an angle off the camera's, any other from its Y rotation.
+ * Holds the direction of a paper character fixed, or lets it go. Letting go with `reset_internal_dir` first
+ * makes the direction the one the character shows now: for a normal paper character it is worked out from the
+ * camera, for any other from how its model is turned.
  */
 static void FixPeraDir(ChrHandle handle, bool is_fix, bool reset_internal_dir) {
     Chr* chr = handle.get();
@@ -440,25 +441,25 @@ static inline f32 LookAngle(Chr* chr, f32 mayaRotY, f32 offset, bool setMayaRotY
 }
 
 /**
- * Turns a character towards a side of the screen: 0 and 2 are left, 1 and 3 are right; 4 and 5 are the two
- * directions along the view, and keep the side a turning paper shows. With `setMayaRotY` the camera angle is
- * given instead of read. Unknown: which of 4 and 5 faces the viewer.
+ * Turns a character to the direction `dir` as seen on the screen, one of the scripts' LOOK_* constants. To the
+ * front and to the back, a character that turns by flipping its paper keeps the side it shows. With `flag` it
+ * turns at once. With `setMayaRotY` the angle of the camera is `mayaRotY` instead of the real one.
  */
 HIDDEN void LookCore(Chr* chr, s32 dir, bool flag, bool setMayaRotY, f32 mayaRotY) {
     switch (dir) {
-    case 0:
+    case 0:  // LOOK_LEFT
         chr->m_Dir = LookAngle(chr, mayaRotY, 210.0f, setMayaRotY);
         break;
-    case 1:
+    case 1:  // LOOK_RIGHT
         chr->m_Dir = LookAngle(chr, mayaRotY, 150.0f, setMayaRotY);
         break;
-    case 2:
+    case 2:  // LOOK_LEFT_BACK
         chr->m_Dir = LookAngle(chr, mayaRotY, 330.0f, setMayaRotY);
         break;
-    case 3:
+    case 3:  // LOOK_RIGHT_BACK
         chr->m_Dir = LookAngle(chr, mayaRotY, 20.0f, setMayaRotY);
         break;
-    case 4: {
+    case 4: {  // LOOK_FRONT
         wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
         bool flipping = pera != nullptr ? pera->getFlipRate() != 0.0f
                                         : (chr->m_Direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;
@@ -473,7 +474,7 @@ HIDDEN void LookCore(Chr* chr, s32 dir, bool flag, bool setMayaRotY, f32 mayaRot
         }
         break;
     }
-    case 5: {
+    case 5: {  // LOOK_BACK
         wld::chr::PeraCalculator* pera = chr->m_Direction.m_Pera.get();
         bool flipping = pera != nullptr ? pera->getFlipRate() != 0.0f
                                         : (chr->m_Direction.m_Flags & wld::chr::DIRECTION_PERA_FLIP) != 0;

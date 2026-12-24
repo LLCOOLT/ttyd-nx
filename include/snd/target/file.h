@@ -4,7 +4,7 @@
 // from RTTI); snd::IProxy makes them, and the game's
 // snd::TargetFile and snd::TargetElfFile implement them on its file system. A file is a
 // HandlePtr, so the file manager hands out handles to it, and it sits in the file manager's list
-// (m_Node). The base versions do nothing; the slot names come from what TargetFile's versions do.
+// (m_Node). The base versions do nothing; the function names come from what TargetFile's versions do.
 
 #include "snd/fnd/list.h"
 #include "snd/fnd/runtime_type_info.h"
@@ -24,17 +24,19 @@ public:
 
     SND_RUNTIME_TYPEINFO_ROOT()
 
-    /**
-     * Slots 3-9: per-frame work, releasing the data, loading in the background (5,
-     * fs::Manager::open in TargetFile) and at once (6, fs::Manager::openNow), whether the data is
-     * in (7), and its address and size in bytes.
-     */
+    /** The work of a frame. */
     virtual void Update();
+    /** Frees the data. */
     virtual void Release();
+    /** Starts to load the data in the background. */
     virtual void Load();
+    /** Loads the data and waits for it. */
     virtual void LoadNow();
+    /** Whether the data is there. */
     virtual bool IsLoaded();
+    /** The address of the data. */
     virtual void* GetData();
+    /** The size of the data in bytes. */
     virtual u32 GetSize();
 
     // Its place in the file manager's list (FileManager::m_Files).
@@ -60,8 +62,9 @@ public:
     bool IsLoaded() override;
     void* GetData() override;
     u32 GetSize() override;
-    /** The address of the symbol and of the function `name` in the loaded module (slots 10, 11). */
+    /** The address of the symbol `name` in the loaded module. */
     virtual void* FindSymbol(const char* name);
+    /** Calls the function `name` of the loaded module, or null. */
     virtual void* FindFunction(const char* name);
 };
 

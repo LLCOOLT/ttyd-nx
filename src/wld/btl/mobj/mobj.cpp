@@ -59,9 +59,9 @@ __attribute__((noinline)) Mobj::~Mobj() {
     }
 }
 
-void Mobj::updateVisibility() {
+void Mobj::update() {
     if (m_UpdateEnabled) {
-        Chr::updateVisibility();
+        Chr::update();
     }
     m_StateManager.update();
 }
@@ -194,7 +194,7 @@ void Mobj::setBakeFade(const char* material, f32 rate) {
     }
 }
 
-/** Sets the speed of the animation on channel `index` of `mobj`'s render object. Name invented. */
+/** Sets the speed of the animation on channel `index` of `mobj`'s render object. */
 // FAKE: not in the header, so that its callers inline it only when the program is linked.
 void SetAnimeSpeedOf(Mobj* mobj, f32 speed, s32 index) {
     gfx::ModelAnim* anim = mobj->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[index].get();
@@ -281,7 +281,7 @@ void Mobj::setBakeFadeSrcTextureFromRes(const char* material, const char* textur
     SetBakeFadeTextureFromRes(this, material, texture, false);
 }
 
-/** The same with a texture out of the object's own files. */
+/** Sets the texture the baked light of `material` fades to, with a texture out of the object's own files. */
 void Mobj::setBakeFadeDstTextureFromRes(const char* material, const char* texture) {
     SetBakeFadeTextureFromRes(this, material, texture, true);
 }
@@ -309,7 +309,7 @@ void Mobj::addOpenSound(snd::Handle& sound) {
     }
 }
 
-void* Mobj::getDefaultParam() {
+void* Mobj::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 

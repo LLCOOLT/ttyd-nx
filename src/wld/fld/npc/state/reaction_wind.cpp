@@ -10,7 +10,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-ReactionWind::ReactionWind(const char* name, s32 id) : State(name, id) {}
+ReactionWind::ReactionWind(const char* name, s32 id) : NpcState(name, id) {}
 
 void ReactionWind::enter(Npc* npc) {}
 

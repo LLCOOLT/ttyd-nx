@@ -25,6 +25,7 @@ namespace gfx {
 class ModelObj;
 class SceneObj;
 
+/** Draws the models made of tracing paper layer by layer and lights them from both sides. */
 class TracingPaperObj : public ScreenSpaceObj, private UtilMixin {
 public:
     // The most layers drawn in a frame.
@@ -68,6 +69,7 @@ public:
      * of a face of the layer's bounds moved by the light's offset.
      */
     struct LayerConstants {
+        /** A light position as the shader reads it. */
         struct LightPosition {
             nn::util::Float3 m_Position;  // 0x00
             f32 m_W;                      // 0x0c: 1
@@ -75,10 +77,7 @@ public:
         LightPosition m_LightPositions[SCENE_LIGHT_COUNT];  // 0x00
     };
 
-    /**
-     * Each layer's buffer sits in a struct of its own (as UniformBuffer::Slot): the constructor then takes a
-     * buffer's address again where it sets it up, apart from the member initialiser's.
-     */
+    /** A layer's constant buffer. */
     struct LayerBuffer {
         UniformBuffer m_Buffer;
     };
@@ -90,9 +89,9 @@ public:
     bool destroy() override;
     void calc() override;
     void draw(CommandBuffer& buffer) override;
-    /** Event 1 asks for a new drawing; only event 0 is reported as handled. */
+    /** EVENT_RESET_SCRIPT_SETTINGS asks for a new drawing; only EVENT_RESIZE is reported as handled. */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "layerLighting" parameters. */
+    /** Exchanges the "layerLighting" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
 
     /** Draws every tracing paper element as one layer. */
@@ -123,7 +122,7 @@ public:
     // The bounds of each tracing paper group (TracingPaperComponent::m_Layer), gathered by calc.
     std::map<s32, models::CalcViewArg> m_Groups;         // 0x630
     SceneObj* m_Scene = nullptr;                         // 0x648: whose models calc looks through
-    void* m_Spare = nullptr;                             // 0x650: zeroed by the constructor, not used
+    void* reserved_650 = nullptr;                        // 0x650: the scene's 3D camera; nothing reads it
     ColorBuffer* m_LayerBuffer = nullptr;                // 0x658: "full_r8g8b8a8"
     std::shared_ptr<Shader> m_LightingShader;            // 0x660; use unknown
     std::shared_ptr<Shader> m_LayerShader;               // 0x670: "layerd_tracing_paper"

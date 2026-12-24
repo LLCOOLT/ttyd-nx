@@ -12,10 +12,34 @@
 
 namespace snd {
 
-/**
- * The interpolation between two values: `curve` picks linear, the polynomial eases and the sine
- * eases; `time` runs from 0 to `duration`.
- */
+/** The curves of Interpolate: the same as math::MOVE_TYPE_*, whose names they have. */
+enum Curve : u32 {
+    CURVE_LINEAR,
+    // Starting slowly: the second, third and fourth power of the time.
+    CURVE_ACCEL,
+    CURVE_DOUBLE_ACCEL,
+    CURVE_TRIPLE_ACCEL,
+    // Ending slowly, likewise.
+    CURVE_DECEL,
+    CURVE_DOUBLE_DECEL,
+    CURVE_TRIPLE_DECEL,
+    // Swinging round the end value: less and less, faster and faster, and more and more.
+    CURVE_GEMINI,
+    CURVE_BURURUN,
+    CURVE_BURURUN_DECEL,
+    // Bouncing back from the end value, less and less.
+    CURVE_BOUND,
+    // Half a cosine wave, applied once, twice and three times.
+    CURVE_SIN,
+    CURVE_DOUBLE_SIN,
+    CURVE_TRIPLE_SIN,
+    // A quarter of a wave: fast at the start, or fast at the end.
+    CURVE_SIN_ACCEL,
+    CURVE_SIN_DECEL,
+    CURVE_EASE_IN_OUT,
+};
+
+/** The value between `from` and `to` at `time` of `duration` along the curve `curve` (a Curve). */
 f32 Interpolate(u32 curve, f32 from, f32 to, f32 time, f32 duration);
 
 class Fade {

@@ -13,6 +13,7 @@
 
 namespace gfx {
 
+/** Draws chosen shapes of a model with the aurora coating. */
 class AuroraCoatingComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

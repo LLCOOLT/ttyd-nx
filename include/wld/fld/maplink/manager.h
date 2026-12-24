@@ -8,6 +8,7 @@
 
 #include "as/handle.h"
 #include "as/string.h"
+#include "collision/hit/hit_place.h"
 #include "types.h"
 #include "util/handle.h"
 #include "wld/fld/cases/manager.h"
@@ -186,6 +187,15 @@ static_assert(offsetof(LinkNode, m_DirSub) == 0xf8, "LinkNode layout");
 static_assert(offsetof(LinkNode, m_DokanAnimIndex) == 0x160, "LinkNode layout");
 static_assert(offsetof(LinkNode, m_Option) == 0x1d0, "LinkNode layout");
 
+/**
+ * The places of a character's hit (HIT_PLACE_FLAG_*) that the case of a bero, a pit or a stairway answers to besides
+ * its own.
+ */
+const u32 BERO_HIT_PLACES = collision::hit::HIT_PLACE_FLAG_FOOT | collision::hit::HIT_PLACE_FLAG_HEAD |
+                            collision::hit::HIT_PLACE_FLAG_STAMP | collision::hit::HIT_PLACE_FLAG_KNOCKUP |
+                            collision::hit::HIT_PLACE_FLAG_HIPATTACK |
+                            collision::hit::HIT_PLACE_FLAG_JABARAJUMP_HEAD;
+
 /** The kinds of link (the script's gmap::LinkType_* constants, and the default enter and exit functions). */
 enum LinkType : s32 {
     LINK_TYPE_BERO = 0,
@@ -212,7 +222,7 @@ namespace ctrl {
 class CtrlBase {
 public:
     // FAKE: inline, with a body that is not empty: the destructors of the derived classes then leave this
-    // one's part out, as in main.
+    // one's part out, as in the original.
     virtual ~CtrlBase() {
         ;
     }
@@ -279,8 +289,6 @@ public:
     /** The index of the link called `name`, or -1. */
     s32 findIndex(const char* name) {
         s32 index = -1;
-        // A signed counter: with u32 the result is kept in another way in LinkGetPos, LinkGetGoalPos
-        // and placePlayer.
         for (s32 i = 0; i < m_Count; i++) {
             if (strcmp(name, m_Links[i]->nameOrNull()) == 0) {
                 index = i;

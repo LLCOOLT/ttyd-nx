@@ -11,11 +11,8 @@
 
 namespace gfx {
 
-/**
- * The device of the graphics manager. FAKE: a function in another file (src/gfx/manager.cpp), so that it is
- * only inlined at the link.
- */
-// FAKE: a function of src/gfx/manager.cpp, for the sampler's lambda below.
+/** The device of the graphics manager, for the sampler's lambda below. */
+// FAKE: a function in another file (src/gfx/manager.cpp), so that it is only inlined at the link.
 nn::gfx::Device* GetManagerDevice();
 
 Finalizer::~Finalizer() {

@@ -58,8 +58,15 @@ struct MessageCommand {
 };
 
 struct MessageWindowOwner;
-// Called when the message starts (0), ends (1), waits for a key (2), turns the page (3), at a call in the text (4)
-// and for each character (5).
+// Why a message calls its callback; the scripts know them as msg::pm2::MSGCB_TYPE_*.
+enum MessageCallbackType {
+    MESSAGE_CALLBACK_START = 0,
+    MESSAGE_CALLBACK_END = 1,
+    MESSAGE_CALLBACK_BEFORE_KEY = 2,  // the message waits for a key
+    MESSAGE_CALLBACK_AFTER_KEY = 3,   // the page turns
+    MESSAGE_CALLBACK_LINE_FEED = 4,   // at a call in the text
+    MESSAGE_CALLBACK_CELL = 5,        // at each character
+};
 typedef void (*MessageCallback)(s32 type, MessageWindowOwner** owner);
 
 /**
@@ -146,6 +153,22 @@ struct MessageWindow {
     enum Flag {
         FLAG_OPEN = 0x1,  // the slot is used
         FLAG_BUSY = 0x2,  // the message prints on (Continue waits until it is cleared)
+        FLAG_WPOS = 0x4,  // the text gave the window its place (GameCube WINDOW_FLAG_WPOS); nothing sets it here
+    };
+    // m_Type: the look of the window (GameCube WindowType). A window of the type SELECT offers choices.
+    enum Type {
+        TYPE_NORMAL = 0,
+        TYPE_SMALL = 1,
+        TYPE_PLATE = 2,
+        TYPE_SYSTEM = 3,
+        TYPE_KANBAN = 4,  // a sign
+        TYPE_SELECT = 5,
+        TYPE_BOSS = 6,
+        TYPE_DIARY = 7,
+        TYPE_TEC = 8,
+        TYPE_MAJO = 9,     // the shadow sirens
+        TYPE_HOUSOU = 10,  // an announcement
+        TYPE_CLEAR = 11,
     };
     // The tail settings TogeSetUpdate gives the window (m_TogeStyle).
     // Guess: the names, read from TogeSetUpdate alone.
@@ -180,7 +203,7 @@ struct MessageWindow {
         m_Request = REQUEST_NONE;
         m_Flags = 0;
         m_Alpha = 0;
-        m_Type = 0;
+        m_Type = TYPE_NORMAL;
         m_PosX = 0.0f;
         m_PosY = 0.0f;
         m_Height = 0.0f;
@@ -201,7 +224,7 @@ struct MessageWindow {
         m_Flags = 0;
         m_Priority = 0;
         m_Alpha = 0;
-        m_Type = 0;
+        m_Type = TYPE_NORMAL;
         m_PosX = 0.0f;
         m_PosY = 0.0f;
         m_Width = 0.0f;
@@ -225,7 +248,7 @@ struct MessageWindow {
     u16 m_Flags;      // 0x02: FLAG_*
     s16 m_Priority;   // 0x04: windowEntry's argument
     s16 m_Alpha;      // 0x06: 0 to 255
-    s32 m_Type;       // 0x08
+    s32 m_Type;       // 0x08: TYPE_*
     f32 m_PosX;       // 0x0c: the left edge
     f32 m_PosY;       // 0x10: the top edge
     f32 m_Width;      // 0x14

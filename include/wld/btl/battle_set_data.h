@@ -57,8 +57,8 @@ struct BattleSetData {
         };
     };
     const BattleSetGroup* m_Group;
-    // The items each party member holds and had stolen ("ITEM_NULL" for none), by party number,
-    // with a second item string and a word of each member.
+    // The items each enemy of the group holds, by its number (BTLUNIT::m_PartyNumber), and the item taken
+    // from it ("ITEM_NULL" for none), with a word of each enemy.
     std::string m_PossessionItem[8];
     std::string m_PossessionItemSub[8];
     u64 m_PartyWork[8];
@@ -115,8 +115,8 @@ struct FieldBattleInfo {
     // How the battle ended (btl::GetResult; BATTLERESULT_*).
     s32 m_Result;                   // 0x488
     s32 m_StoredCoin;
-    // The rule of a Glitz Pit match (BATTLERULETYPE_*), 0 outside one: the status window natives show and hide
-    // the arena's UI with the status window.
+    // The rule of a Glitz Pit match (BATTLERULETYPE_*), 0 outside one: the status window natives show and
+    // hide the arena's UI with the status window.
     s32 m_ArenaMatch;
     // How the match's condition (m_ArenaMatch is its rule type) was kept, and its bounds (the
     // judged count against m_RuleParam and m_RuleParam2; 0xff and up for none).

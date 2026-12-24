@@ -153,6 +153,7 @@ void LMSi_AnalyzeBinary(LMS_Binary* binary, const char* magic, s32 version);
 LMS_MessageBinary* LMS_InitMessage(const void* file);
 /** The size in bytes of text `index`, up to its terminator; -1 if there is none. */
 s32 LMS_GetTextSize(const LMS_MessageBinary* msg, s32 index);
+/** Whether the first `size` bytes of `a` and `b` are the same. */
 inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
     while (size > 0) {
         if (*a++ != *b++) {
@@ -166,6 +167,7 @@ inline bool LMSi_MemCmp(const char* a, const char* b, s32 size) {
 /** Compares the first `size` characters of two labels: 0 if they are equal (src/msg/lms_common.cpp). */
 s32 LMSi_CompareLabel(const char* a, const char* b, s32 size);
 
+/** The slot of `label` in a hash table of `numSlots` slots. */
 inline u32 LMSi_GetHashTableIndexFromLabel(const char* label, u32 numSlots) {
     u32 hash = 0;
     while (*label != '\0') {
@@ -190,7 +192,7 @@ s32 LMS_GetColorByLabel(const LMS_ProjectBinary* prj, const char* label, LMS_Col
 /** Item `index` of the list attribute with this label, or null. */
 const char* LMS_GetAttrListItemNameByLabel(const LMS_ProjectBinary* prj, const char* label, s32 index);
 
-/** Colour `index` (inlined by msg::Manager): 0, -1 out of range, -5 no colours. */
+/** Writes colour `index` to `color`: 0, -1 out of range, -5 no colours. */
 inline s32 LMS_GetColor(const LMS_ProjectBinary* prj, s32 index, LMS_Color* color) {
     if (prj->clr1 == -1) {
         return -5;
@@ -206,7 +208,7 @@ inline s32 LMS_GetColor(const LMS_ProjectBinary* prj, s32 index, LMS_Color* colo
     return 0;
 }
 
-/** The base colour index of style `index` (inlined by msg::Manager), negative if there is none. */
+/** The index of the base colour of style `index`, negative if there is none. */
 inline s32 LMS_GetStyleBaseColorIndex(const LMS_ProjectBinary* prj, u32 index) {
     if (prj->syl3 == -1) {
         return -5;
@@ -218,20 +220,24 @@ inline s32 LMS_GetStyleBaseColorIndex(const LMS_ProjectBinary* prj, u32 index) {
     return table->styles[index].baseColorIndex;
 }
 
+/** Sets the functions the library allocates and frees memory with. */
 inline void LMS_SetMemFuncs(LMS_MallocFunc mallocFunc, LMS_FreeFunc freeFunc) {
     LMSi_MallocFunc = mallocFunc;
     LMSi_FreeFunc = freeFunc;
 }
 
+/** Memory for the library, and its freeing. */
 inline void* LMSi_Malloc(size_t size) { return LMSi_MallocFunc(size); }
 inline void LMSi_Free(void* ptr) { LMSi_FreeFunc(ptr); }
 
+/** Frees the block list of a loaded file. */
 inline void LMSi_CloseBinary(LMS_Binary* binary) {
     if (binary->blocks != nullptr) {
         LMSi_Free(binary->blocks);
     }
 }
 
+/** Frees a message or project file (not its loaded data, which belongs to the caller). */
 inline void LMS_CloseMessage(LMS_MessageBinary* msg) {
     LMSi_CloseBinary(&msg->common);
     LMSi_Free(msg);

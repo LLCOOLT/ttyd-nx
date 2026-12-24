@@ -11,6 +11,7 @@
 namespace gfx {
 namespace anim {
 
+/** Blends the skeletal animations of a model's animation set into its skeleton. */
 class SkeletalBlend {
 public:
     /**

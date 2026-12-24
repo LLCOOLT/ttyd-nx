@@ -9,7 +9,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-NoTouchGetQuick::NoTouchGetQuick(const char* name, s32 id) : State(name, id) {}
+NoTouchGetQuick::NoTouchGetQuick(const char* name, s32 id) : ItemState(name, id) {}
 
 void NoTouchGetQuick::postCollision(Item* item) {}
 

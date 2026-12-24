@@ -10,7 +10,7 @@
 namespace wld {
 namespace chr {
 
-/** The character called `name`. `owner` scopes the search; the natives pass an empty handle. */
+/** The character called `name`. `owner` scopes the search; the script functions pass an empty handle. */
 ChrHandle GetHandle(const char* name, ChrHandle owner);
 /**
  * The same search ("me" is `owner`) over the field managers' globals and over the field manager's

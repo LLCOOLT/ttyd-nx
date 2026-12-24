@@ -1,14 +1,14 @@
 #pragma once
 
-// gfx::ModelReflectionComponent, a model component, and what its copies share,
-// gfx::ModelReflectionCtrl (RTTI: the shared pointer's control block). Only the members the
-// destructor finalizes are mapped.
+// gfx::ModelReflectionComponent: fits the picture of a paper character to its place in the reflections. What
+// copies of the component share is gfx::ModelReflectionCtrl.
 
 #include <memory>
 
 #include "gfx/finalizer.h"
 #include "gfx/model_component.h"
 #include "gfx/uniform_buffer.h"
+#include "gfx/util_mixin.h"
 #include "nn/gfx/gfx_DescriptorSlot.h"
 #include "types.h"
 
@@ -19,8 +19,9 @@ class DefaultObj;
 }
 
 /**
- * The screen rectangle a reflection is fitted to by default (only its scale and offset are mapped; the
- * owner's object, from wld::fld::party::Party::init and player::Player::init).
+ * The picture of a paper character and the screen rectangle it stands in: what the gfx::CombineAlbedoComponent
+ * of the player's and the partner's reflection shares with its copies. Only the members the model reflections
+ * use have names.
  */
 struct ModelReflectionRect {
     u8 pad_00[0x38];
@@ -32,6 +33,7 @@ struct ModelReflectionRect {
     nn::gfx::DescriptorSlot m_ImageSlot;  // 0x130
 };
 static_assert(offsetof(ModelReflectionRect, m_ImageSlot) == 0x130, "ModelReflectionRect layout");
+/** The gfx::CombineAlbedoComponent the picture comes from; the player and the partner cast theirs to it. */
 struct ModelReflectionSource {
     void* pad_00;
     ModelReflectionRect* m_Rect;  // 0x08
@@ -39,6 +41,7 @@ struct ModelReflectionSource {
 static_assert(sizeof(ModelReflectionSource) == 0x10, "ModelReflectionSource layout");
 static_assert(offsetof(ModelReflectionSource, m_Rect) == 0x8, "ModelReflectionSource layout");
 
+/** Where the picture of one character stands on the screen; the components of its models share it. */
 class ModelReflectionCtrl {
 public:
     ModelReflectionCtrl() {
@@ -77,30 +80,27 @@ static_assert(sizeof(ModelReflectionCtrl) == 0x120, "ModelReflectionCtrl layout"
 static_assert(offsetof(ModelReflectionCtrl, m_Enable) == 0x118, "ModelReflectionCtrl layout");
 static_assert(offsetof(ModelReflectionCtrl::InitArg, m_Source) == 0x18, "ModelReflectionCtrl::InitArg layout");
 
-class ModelReflectionComponent : public ModelComponent {
+/** Gives a model a place in the model reflections (key 8); gfx::ReflectionObj::calc reads it. */
+class ModelReflectionComponent : public ModelComponent, private UtilMixin {
 public:
     static const u16 KIND = 8;
 
-    // FAKE: defaulted out of line in src/gfx/model_reflection_component.cpp: an implicit inline constructor
-    // gives Party::init's unit an available_externally vtable.
+    // FAKE: defined in src/gfx/model_reflection_component.cpp and not here, so that it is only inlined at the
+    // link.
     ModelReflectionComponent();
     ~ModelReflectionComponent() override;
 
-    /**
-     * Binds the component to `model`, sharing `source`'s settings or making new ones from `arg` (Party::init
-     * and Player::init).
-     */
+    /** Binds the component to `model`, sharing `source`'s settings or making new ones from `arg`. */
     void attach(models::DefaultObj* model, const ModelReflectionComponent* source,
                 const ModelReflectionCtrl::InitArg& arg);
     /** Fits the screen matrix to the model once a frame. */
     void calc() override;
 
-    Finalizer m_Finalizer;                        // 0x08
     std::shared_ptr<ModelReflectionCtrl> m_Ctrl;  // 0x20
     models::DefaultObj* m_Model = nullptr;        // 0x30
 };
 static_assert(sizeof(ModelReflectionComponent) == 0x38, "ModelReflectionComponent layout");
-static_assert(offsetof(ModelReflectionComponent, m_Finalizer) == 0x8, "ModelReflectionComponent layout");
+static_assert(offsetof(ModelReflectionComponent, m_Ctrl) == 0x20, "ModelReflectionComponent layout");
 static_assert(offsetof(ModelReflectionComponent, m_Model) == 0x30, "ModelReflectionComponent layout");
 
 }  // namespace gfx

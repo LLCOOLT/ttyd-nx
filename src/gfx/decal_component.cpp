@@ -111,7 +111,7 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
         decal.m_ShaderParams._v[1] = params->GetFloat()[10];
     }
     if (params->GetCount() >= 9) {
-        decal.m_Param8 = static_cast<s32>(params->GetFloat()[8]);
+        decal.m_PasteType = static_cast<s32>(params->GetFloat()[8]);
         if (params->GetCount() >= 13) {
             decal.m_ShaderParams._v[2] = params->GetFloat()[12];
             if (params->GetCount() >= 14) {
@@ -129,9 +129,9 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     }
     decal.m_Pass = FindFlag(bone, "Decal_DrawPass");
 
-    // The tags and shields are string user data (type 2).
+    // The tags and shields are string user data.
     const nn::g3d::ResUserData* tags = bone->FindUserData("Decal_Tag");
-    if (tags != nullptr && tags->GetType() == 2 && tags->GetCount() > 0) {
+    if (tags != nullptr && tags->GetType() == nn::g3d::ResUserData::Type_String && tags->GetCount() > 0) {
         s32 count = tags->GetCount();
         decal.m_Tags.reserve(count);
         for (s32 i = 0; i < count; i++) {
@@ -140,7 +140,8 @@ void DecalComponent::addShape(models::DefaultObj* model, s32 shapeIndex) {
     }
     const nn::g3d::ResUserData* shields = bone->FindUserData("Decal_Shield");
     // Kept (possibly original): the branch hint only decides the order of the code.
-    if (shields != nullptr && shields->GetType() == 2 && __builtin_expect(shields->GetCount() > 0, 1)) {
+    if (shields != nullptr && shields->GetType() == nn::g3d::ResUserData::Type_String &&
+        __builtin_expect(shields->GetCount() > 0, 1)) {
         s32 count = shields->GetCount();
         decal.m_Shields.reserve(count);
         for (s32 i = 0; i < count; i++) {
@@ -226,14 +227,15 @@ void DecalComponent::setApplyRateWithTag(s32 index, std::string tag, std::functi
 void DecalComponent::changePass(std::string_view pass) {
     s32 value = Decal::PASS_DEFAULT;
     // "通常" (normal) is the default pass, as is every name that is not known.
-    // FAKE: the lengths are tested first and the results go through __builtin_annotation, which has no
-    // effect; this keeps the comparison with that name, whose result changes nothing.
+    // FAKE: the names' lengths are tested first, and __builtin_annotation, which has no effect, keeps the
+    // comparison with "通常", whose result changes nothing.
     size_t len = pass.size();
     size_t cmpLen = __builtin_annotation(len, "fake");
     switch (len) {
         case 0:
             break;
         case 6:
+            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
             if (std::memcmp(pass.data(), "\xe9\x80\x9a\xe5\xb8\xb8", cmpLen) == 0) {
                 value = __builtin_annotation(Decal::PASS_DEFAULT, "fake");
             } else {
@@ -241,6 +243,7 @@ void DecalComponent::changePass(std::string_view pass) {
             }
             break;
         case 10:
+            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
             if (std::memcmp(pass.data(), "AfterGrass", cmpLen) == 0) {
                 value = __builtin_annotation(Decal::PASS_AFTER_GRASS, "fake");
             } else {
@@ -248,6 +251,7 @@ void DecalComponent::changePass(std::string_view pass) {
             }
             break;
         case 14:
+            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
             if (std::memcmp(pass.data(), "PostReflection", cmpLen) == 0) {
                 value = __builtin_annotation(Decal::PASS_POST_REFLECTION, "fake");
             } else {
@@ -255,6 +259,7 @@ void DecalComponent::changePass(std::string_view pass) {
             }
             break;
         default:
+            // FAKE: __builtin_annotation has no effect; it keeps the cases from being merged.
             value = __builtin_annotation(Decal::PASS_DEFAULT, "fake2");
             break;
     }

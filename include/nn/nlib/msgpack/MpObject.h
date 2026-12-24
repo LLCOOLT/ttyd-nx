@@ -1,8 +1,7 @@
 #pragma once
 
 // nn::nlib::msgpack::MpObject: one value of a parsed MessagePack or JSON document. Rebuilt from
-// the code game functions inline; the functions it calls are in main.
-// Member names are invented (the library's are private).
+// what the game does with it. Member names are invented.
 
 #include <stddef.h>
 #include <stdint.h>

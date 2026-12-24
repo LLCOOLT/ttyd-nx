@@ -14,6 +14,7 @@
 namespace gfx {
 namespace util {
 
+/** An nn::gfx sampler and its descriptor slot. */
 class Sampler {
 public:
     /**

@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxDelayNX: the delay effect on the audio renderer in the back end (class name from RTTI), an nn::atk effect of the audio renderer.
+// snd::target::FxDelayNX: the delay effect on the audio renderer in the back end (class name from RTTI), an nn::atk
+// effect of the audio renderer.
 
 #include "snd/fx/fx_delay.h"
 

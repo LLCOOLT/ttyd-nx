@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gfx/models/default_obj.h"
+#include "math/interp.h"
 #include "math/vector.h"
 #include "msg/handle.h"
 #include "nn/util/util_Vector.h"
@@ -27,6 +28,14 @@ namespace hud {
 class Selector;
 
 // ui::hud::NotificationItem is in ui/hud/notification.h.
+
+/** The steps of the caption and of the chapter title's banner (Caption::m_State, Telop::m_State). */
+const s32 CAPTION_STATE_HIDDEN = 0;
+const s32 CAPTION_STATE_OPEN = 1;
+const s32 CAPTION_STATE_WAIT_IN = 2;  // the opening animation plays
+const s32 CAPTION_STATE_SHOWN = 3;
+const s32 CAPTION_STATE_CLOSE = 4;
+const s32 CAPTION_STATE_WAIT_OUT = 5;  // the closing animation plays
 
 /** The caption at the top of the screen. */
 class Caption : public Item {
@@ -53,8 +62,7 @@ public:
     bool m_OpenRequest = false;  // setMessage got a new message: update opens the caption
     bool m_Stopped = false;
     u8 pad_1d3;
-    // 4 and above: closing or closed.
-    s32 m_State = 0;
+    s32 m_State = CAPTION_STATE_HIDDEN;  // CAPTION_STATE_*
     s32 m_Timer = 0;  // frames a held caption stays
     u8 pad_1dc[0x1e0 - 0x1dc];
     // Two members, not an array: the original clears them one by one.
@@ -64,8 +72,6 @@ public:
     std::string m_CourseMap;       // 0x228: the map's name when it was set
 };
 static_assert(sizeof(Caption) == 0x240, "Caption layout");
-
-const s32 CAPTION_STATE_CLOSE = 4;
 
 /** The caption's message for a map, and the one it keeps (294 entries). */
 struct CaptionPlace {
@@ -93,7 +99,7 @@ public:
     // Set: the banner closes by itself once m_Timer has run out (update), and close leaves it.
     bool m_Holding = true;  // 0x1d0
     u8 pad_1d1[0x1d4 - 0x1d1];
-    s32 m_State = 0;  // 0x1d4: CAPTION_STATE_CLOSE and above once closing
+    s32 m_State = CAPTION_STATE_HIDDEN;  // 0x1d4: CAPTION_STATE_*
     s32 m_Timer = 0;  // 0x1d8: frames left, from m_Msec
     u8 pad_1dc[0x1e0 - 0x1dc];
     std::string m_MsgLabel;  // 0x1e0
@@ -103,6 +109,15 @@ public:
 static_assert(sizeof(Telop) == 0x200, "Telop layout");
 static_assert(offsetof(Telop, m_Node) == 0x60, "Telop layout");
 static_assert(offsetof(Telop, m_PosIndex) == 0x1fc, "Telop layout");
+
+/** The steps of the "saving" mark (SaveEffect::m_State). */
+const s32 SAVE_EFFECT_STATE_OPEN = 0;
+const s32 SAVE_EFFECT_STATE_WAIT_IN = 1;  // the appearing animation plays
+const s32 SAVE_EFFECT_STATE_SHOWN = 2;
+const s32 SAVE_EFFECT_STATE_CLOSE = 3;
+const s32 SAVE_EFFECT_STATE_WAIT_OUT = 4;  // the disappearing animation plays
+const s32 SAVE_EFFECT_STATE_DELETE = 5;
+const s32 SAVE_EFFECT_STATE_END = 6;
 
 /** The "saving" mark (RTTI ui::hud::SaveEffect). */
 class SaveEffect : public Item {
@@ -117,7 +132,7 @@ public:
     SceneNode* m_Node;  // 0x60: "SaveEffect"
     u8 pad_68[0x70 - 0x68];
     Layer m_Layer;  // 0x70
-    s32 m_State;          // 0x1d0: the step update is at
+    s32 m_State;          // 0x1d0: SAVE_EFFECT_STATE_*
     bool m_EndRequested;  // 0x1d4: the mark leaves once it is waiting
     u8 pad_1d5[0x1d8 - 0x1d5];
     math::Vec2 m_Pos;  // 0x1d8: where the mark shows
@@ -136,12 +151,13 @@ public:
     bool prepare() override;
     void close() override;
 
+    // Lets the window go out. A window that the menu holds goes only with bit 0 of `mode` set.
     void out(s32 mode);
     // Keeps `owner` and the texts with labels `label`, `label1` and `label2`.
     void setTexts(const void* owner, const char* label, const char* label1, const char* label2);
     // Shows the texts set last in the window's parts.
     void updateTexts();
-    // Scrolls the text on the stick and moves the scroll bar (inlined into update).
+    // Scrolls the text on the stick and moves the scroll bar.
     void updateScroll();
 
     SceneNode* m_Node;  // 0x60: "Explain"
@@ -151,7 +167,7 @@ public:
     const void* m_Owner = nullptr;  // 0x1d0
     std::string m_Texts[3];  // 0x1d8
     s32 m_Line = 0;  // 0x220: the first line shown (two at a time)
-    s32 m_LineCount;  // 0x224: the text's lines plus one (setTexts)
+    s32 m_LineCount;  // 0x224: the text's lines (setTexts)
     // 0x228: the text has more than two lines; the scroll bar is in.
     bool m_Scrollable = false;
     u8 pad_229[0x22c - 0x229];
@@ -164,13 +180,13 @@ public:
     s32 m_ScrollPos = 0;        // 0x23c
     s32 m_ScrollInterp = 4;     // 0x240
     u8 pad_244 = 0;
-    bool m_InRequested = false;  // 0x245
+    bool m_InRequested = false;  // 0x245: update shows the window; prepare clears it
     bool m_LayoutReady = false;  // 0x246: prepare has built the layout
     bool m_ShowHands = false;  // 0x247: the hands part shows the owner's count
-    bool m_ShowShine = false;  // 0x248
-    bool m_ControlEnabled = true;  // 0x249
-    bool m_Ending = false;  // 0x24a: out was called
-    bool m_Shown = false;   // 0x24b
+    bool m_ShowShine = false;  // 0x248: the shine sprite part shows
+    bool m_ControlEnabled = true;  // 0x249: the stick scrolls the text
+    bool m_HeldByMenu = false;  // 0x24a: the pause menu or a selector opened it: only out(1) takes it away
+    bool m_Shown = false;       // 0x24b: the window is in, so the stick may scroll it
     s32 m_NeedBp = -1;  // 0x24c: the BP shown as needed, none when negative
 };
 static_assert(sizeof(Explain) == 0x250, "Explain layout");
@@ -194,7 +210,21 @@ static_assert(offsetof(UseItemParty, name) == 0x8, "UseItemParty layout");
 /** UseItem's partners, in the order of their slots after the one following Mario. */
 extern UseItemParty g_UseItemParties[7];
 
-/** The item-use window. */
+/** UseItem::m_Busy: not USE_ITEM_CLOSED while the window has something to do. */
+const s32 USE_ITEM_CLOSED = 0;
+const s32 USE_ITEM_OPEN = 1;
+const s32 USE_ITEM_OPENING = 2;
+const s32 USE_ITEM_CHOOSE = 3;
+const s32 USE_ITEM_CHANGE = 4;  // the numbers of the one who got the item change
+const s32 USE_ITEM_CLOSE = 5;
+const s32 USE_ITEM_CLOSING = 6;
+
+/** UseItem::m_Result. */
+const s32 USE_ITEM_RESULT_USED = 1;
+const s32 USE_ITEM_RESULT_CANCEL = 2;
+const s32 USE_ITEM_RESULT_CLOSE_MENU = 3;  // the menu button was pressed
+
+/** The window that asks who gets an item, Mario or one of his partners. */
 class UseItem : public Item {
 public:
     explicit UseItem(Manager* manager);
@@ -214,9 +244,8 @@ public:
     Layer m_Layer;   // 0x70: Wdw_Select_UseItem, on the window's locator Lct_IO
     Layer m_Window;  // 0x1d0: Wdw_Common
     Layer m_Cursor;  // 0x330: Cursor_Finger
-    // Not 0 while the window is open.
-    s32 m_Busy = 0;  // 0x490
-    s32 m_Result = 0;
+    s32 m_Busy = USE_ITEM_CLOSED;  // 0x490
+    s32 m_Result = 0;              // 0x494: USE_ITEM_RESULT_*, 0 before the player chose
     s32 m_Item = 0;  // 0x498: the item used (WinWork::useItem)
     s32 m_CursorRow = 0;   // 0x49c: the row under the cursor, Mario's first
     s32 m_Timer = 0;       // 0x4a0: the frames of the step
@@ -332,6 +361,13 @@ static_assert(sizeof(Skip) == 0x1d0, "Skip layout");
 static_assert(offsetof(Skip, m_Node) == 0x60, "Skip layout");
 static_assert(offsetof(Skip, m_Layer) == 0x70, "Skip layout");
 
+/** The steps of the Puni counter and of the count-down timer (PuniCounter::m_State, Timer::m_State). */
+const s32 INFO_STATE_HIDDEN = 0;
+const s32 INFO_STATE_OPEN = 1;
+const s32 INFO_STATE_SHOWN = 2;
+const s32 INFO_STATE_CLOSE = 3;
+const s32 INFO_STATE_WAIT_OUT = 4;  // the closing animation plays
+
 /** The puni counter of the Great Boggly Tree (RTTI ui::hud::PuniCounter). */
 class PuniCounter : public Item {
 public:
@@ -346,7 +382,7 @@ public:
     SceneNode* m_Node;  // 0x60: "Info_Puni"
     u8 pad_68[0x70 - 0x68];
     Layer m_Layer;  // 0x70
-    s32 m_State = 0;  // 0x1d0: the step update is at
+    s32 m_State = INFO_STATE_HIDDEN;  // 0x1d0: INFO_STATE_*
     s32 pad_1d4 = 0;
     s32 m_Count = 0;  // 0x1d8: frames to wait in the current step
 };
@@ -369,7 +405,7 @@ public:
     SceneNode* m_Node;  // 0x60: "Info_Timer"
     u8 pad_68[0x70 - 0x68];
     Layer m_Layer;  // 0x70
-    s32 m_State = 0;  // 0x1d0: the step update is at
+    s32 m_State = INFO_STATE_HIDDEN;  // 0x1d0: INFO_STATE_*
     s32 pad_1d4 = 0;
     s32 m_Count = 0;  // 0x1d8: frames to wait in the current step
     bool m_EventPos = false;  // 0x1dc: shown at its place for events ("Info_Timer_Pos_Event")
@@ -389,12 +425,12 @@ public:
 
     // Has `layer` (the key's own m_Layer) print the key's character once it has loaded.
     void setup(Layer* layer);
-    // Plays animation `name` on the key's layout at once, dropping the queued ones (inlined).
+    // Plays animation `name` on the key's layout at once, dropping the queued ones.
     void playAnim(const std::string& name) {
         m_Layer.m_AnimQueue.clear();
         m_Layer.playAnim(name.c_str(), 0, true, false, false);
     }
-    // Queues animation `name` behind the one that plays (inlined).
+    // Queues animation `name` behind the one that plays.
     void queueAnim(const std::string& name) { m_Layer.queueAnim(name.c_str(), 0); }
 
     f32 m_Column = 0.0f;  // 0x8: the key's place on the keyboard
@@ -403,21 +439,39 @@ public:
     // The character(s) the key types, in UTF-16, and their count.
     u16 m_Text[0x10];       // 0x170
     s32 m_TextLength = 0;   // 0x190
-    // The keys the cursor moves to up, down, left and right (KEY_DIR_*); null where there is none.
+    // The keys the cursor moves to left, right, up and down (as KEY_DIR_*); null where there is none.
     KeyModel* m_Next[4] = {};  // 0x198
     // The directions that leave the key grid for the decision button (KEY_DIR_*).
     u32 m_EdgeDirs = 0;  // 0x1b8
-    // The key of the region's default character, where the cursor starts.
+    // The key of the letter that is missing or was regained: p in most languages.
     bool m_IsDefault = false;  // 0x1bc
     u8 pad_1bd[0x1c0 - 0x1bd];
 };
 static_assert(sizeof(KeyModel) == 0x1c0, "KeyModel layout");
 
-/** The directions of the keyboard's cursor (update's moveCursor lambda). */
-const u32 KEY_DIR_UP = 0x1;
-const u32 KEY_DIR_DOWN = 0x2;
-const u32 KEY_DIR_LEFT = 0x4;
-const u32 KEY_DIR_RIGHT = 0x8;
+/** The directions of the keyboard's cursor, in the order of KeyModel::m_Next and Keyboard::m_DecisionNext. */
+const u32 KEY_DIR_LEFT = 0x1;
+const u32 KEY_DIR_RIGHT = 0x2;
+const u32 KEY_DIR_UP = 0x4;
+const u32 KEY_DIR_DOWN = 0x8;
+
+/** Keyboard::m_State. */
+const s32 KEYBOARD_STATE_MAKE_KEYS = 0;
+const s32 KEYBOARD_STATE_LOAD = 1;     // waits until the layouts are built
+const s32 KEYBOARD_STATE_LAYOUT = 2;   // places the keys
+const s32 KEYBOARD_STATE_START = 3;    // points the finger at the first key
+const s32 KEYBOARD_STATE_INPUT = 4;    // typing
+const s32 KEYBOARD_STATE_CONFIRM = 5;  // asks whether the word is right
+const s32 KEYBOARD_STATE_FINISH = 6;
+const s32 KEYBOARD_STATE_END = 7;
+
+/**
+ * Keyboard::m_Type (the script's BeginKeyboard): how the key of the letter stolen in chapter 4
+ * (KeyModel::m_IsDefault) looks, and which question is asked.
+ */
+const s32 KEYBOARD_TYPE_KEY_LOCKED = 0;    // the key is missing
+const s32 KEYBOARD_TYPE_KEY_REGAINED = 1;  // the key is back and marked
+const s32 KEYBOARD_TYPE_OTHER = 2;         // the messages msg_nameent_4 and msg_nameent_ok_01
 
 /** The on-screen keyboard. */
 class Keyboard : public Item {
@@ -431,13 +485,13 @@ public:
     // The word typed so far: the typed keys' characters up to the last one, a space for an empty slot between
     // them.
     std::string getInputWord();
-    // The steps of update, one call each (inlined there by the link; names invented): makes the keys from the
+    // The steps of update, one call each (invented names): makes the keys from the
     // message, lays them out and links them, moves the cursor and types, waits for the decision.
     void setupKeys();
     void setupLayout();
     void updateStep();
 
-    s32 m_State = 0;  // 0x60: the step update is at
+    s32 m_State = KEYBOARD_STATE_MAKE_KEYS;  // 0x60
     u8 pad_64[0x68 - 0x64];
     SceneNode* m_Node;  // 0x68: "Keyboard"
     // The keys of the grid; the destructor releases their layouts but not the keys.
@@ -446,7 +500,7 @@ public:
     Layer m_Window;         // 0x90: Wdw_Common
     Layer m_KeyboardLayer;  // 0x1f0: Wdw_Keyboard
     Layer m_Cursor;         // 0x350: Cursor_Finger
-    s32 m_Type;  // 0x4b0: the kind of word typed (BeginKeyboard's type)
+    s32 m_Type;  // 0x4b0: KEYBOARD_TYPE_*
     u8 pad_4b4[0x4b8 - 0x4b4];
     // The key under the cursor, then the keys the decision button leaves to in each direction.
     KeyModel* m_CursorKey = nullptr;  // 0x4b8
@@ -464,7 +518,18 @@ public:
 };
 static_assert(offsetof(Keyboard, m_Keys) == 0x4f0, "Keyboard layout");
 
-/** The window that changes the partner. */
+/** PartySelect::m_State. */
+const s32 PARTY_SELECT_STATE_LOAD = 0;
+const s32 PARTY_SELECT_STATE_CLOSED = 1;
+const s32 PARTY_SELECT_STATE_OPEN = 2;
+const s32 PARTY_SELECT_STATE_CHOOSE = 3;
+const s32 PARTY_SELECT_STATE_DECIDE = 4;
+const s32 PARTY_SELECT_STATE_DECIDED = 5;  // waits for the icon's animation
+const s32 PARTY_SELECT_STATE_CLOSE = 6;
+const s32 PARTY_SELECT_STATE_CLOSING = 7;
+const s32 PARTY_SELECT_STATE_CHANGE = 8;  // changes the partner and lets Mario go on
+
+/** The wheel that changes the partner, open while L is held. */
 class PartySelect : public Item {
 public:
     explicit PartySelect(Manager* manager);
@@ -482,17 +547,16 @@ public:
     Layer m_Layer;  // 0x70: Info_PartyChange
     Layer m_Fade;   // 0x1d0: Fade
     // The wheel's turn: the frame and length of the move, where it started and where it goes,
-    // the angle now (degrees), and the interpolation (intplGetValue). A struct in the original too: the
-    // constructor addresses it as one block.
+    // the angle now (degrees), and the curve (math::MOVE_TYPE_*).
     struct {
         f32 m_TurnFrame = 0.0f;   // 0x330
         f32 m_TurnFrames = 0.0f;  // 0x334
         f32 m_TurnFrom = 0.0f;    // 0x338
         f32 m_TurnTo = 0.0f;      // 0x33c
         f32 m_Angle = 0.0f;       // 0x340
-        s32 m_TurnInterp = 4;     // 0x344
+        s32 m_TurnInterp = math::MOVE_TYPE_DECEL;  // 0x344
     };
-    s32 m_State = 0;          // 0x348: the step update is at
+    s32 m_State = PARTY_SELECT_STATE_LOAD;  // 0x348
     // What the last input came from (the left stick, the right one, the direction buttons), and
     // whether any came since the wheel opened.
     bool m_UseLeftStick = false;   // 0x34c
@@ -505,6 +569,23 @@ public:
 };
 static_assert(offsetof(PartySelect, m_Fade) == 0x1d0, "PartySelect layout");
 static_assert(offsetof(PartySelect, m_Party) == 0x358, "PartySelect layout");
+
+/** Incoming::m_State. */
+const s32 INCOMING_STATE_WAIT = 0;  // no notice shows
+const s32 INCOMING_STATE_OPEN = 1;
+const s32 INCOMING_STATE_OPENING = 2;
+const s32 INCOMING_STATE_SHOWN = 3;
+const s32 INCOMING_STATE_CLOSING = 4;
+
+/** Incoming::m_ScrollState. */
+const s32 INCOMING_SCROLL_WAIT = 0;
+const s32 INCOMING_SCROLL_RUN = 1;
+const s32 INCOMING_SCROLL_END = 2;
+
+/** Incoming::m_DemoMode. */
+const s32 INCOMING_DEMO_NONE = 0;
+const s32 INCOMING_DEMO_HOLD = 1;  // a cut scene shows the notice and keeps it open
+const s32 INCOMING_DEMO_PASS = 2;  // it shows and closes although Mario is stopped; nothing seen sets it
 
 /** The "new mail" notice (RTTI ui::hud::Incoming). */
 class Incoming : public Item {
@@ -527,7 +608,7 @@ public:
     void update() override;
     bool prepare() override;
     void close() override;
-    // Whether the notice must wait: a cut scene holds it, a menu is open, Mario is busy, ....
+    // Whether the notice must wait: a menu is open, Mario is busy or the coins are shown.
     bool isBlocked();
     // Queues mail `id` for the notice.
     void show(const char* id);
@@ -535,21 +616,35 @@ public:
     std::vector<DisplayItem> m_Items;  // 0x60
     SceneNode* m_Node;  // 0x78: "Incoming"
     Layer m_Layer;      // 0x80: Info_NewMail
-    s32 m_State = 0;    // 0x1e0: the step update is at
-    // The sender title's scroll: its step, the frames left in it, the width of the text and the
-    // scroll done.
-    s32 m_ScrollState = 0;   // 0x1e4
+    s32 m_State = INCOMING_STATE_WAIT;  // 0x1e0
+    // The sender title's scroll: its state, the frames left in it, the width of the text and how far it is.
+    s32 m_ScrollState = INCOMING_SCROLL_WAIT;  // 0x1e4
     s32 m_ScrollCount = 0;   // 0x1e8
     f32 m_TextWidth = 0.0f;  // 0x1ec
     f32 m_Scroll = 0.0f;     // 0x1f0
-    // Set while a cut scene shows the notice (StartDemoIncomingMail): 1 holds it, 2 lets it through.
-    s32 m_DemoMode = 0;  // 0x1f4
+    s32 m_DemoMode = INCOMING_DEMO_NONE;  // 0x1f4 (msg::StartDemoIncomingMail)
 };
 static_assert(offsetof(Incoming, m_DemoMode) == 0x1f4, "Incoming layout");
 static_assert(sizeof(Incoming::DisplayItem) == 0x28, "Incoming::DisplayItem layout");
 static_assert(offsetof(Incoming::DisplayItem, m_Time) == 0x24, "Incoming::DisplayItem layout");
 
-/** The ranking window of the Tou minigame. */
+/** TouRanking::m_Type. */
+const s32 TOU_RANKING_TYPE_RANKING = 0;
+const s32 TOU_RANKING_TYPE_EXHIBITION = 1;
+
+/** TouRanking::m_State. */
+const s32 TOU_RANKING_STATE_LOAD = 0;
+const s32 TOU_RANKING_STATE_FILL = 1;  // fills the rows in once they are loaded
+const s32 TOU_RANKING_STATE_OPENING = 2;
+const s32 TOU_RANKING_STATE_CHOOSE = 3;
+const s32 TOU_RANKING_STATE_QUESTION = 4;  // asks about the fighter chosen
+const s32 TOU_RANKING_STATE_ANSWER = 5;    // opens the yes and no choice
+const s32 TOU_RANKING_STATE_DECIDE = 6;
+const s32 TOU_RANKING_STATE_CLOSING = 7;
+const s32 TOU_RANKING_STATE_REOPEN = 8;
+const s32 TOU_RANKING_STATE_CLOSED = 9;
+
+/** The list of fighters of the Glitz Pit: the ranking, or the choice of an exhibition match. */
 class TouRanking : public Item {
 public:
     explicit TouRanking(Manager* manager);
@@ -558,9 +653,9 @@ public:
     bool prepare() override;  // Every layout has built
     void close() override;
 
-    // Sets the rows' layouts up (inlined into update; its lambda names it).
+    // Starts loading the rows' layouts.
     void buildModel();
-    // The steps of update (inlined at the link; invented names).
+    // The steps of update (invented names).
     void openList();
     void selectRow();
     void openQuestion();
@@ -569,9 +664,7 @@ public:
     void reopen();
     void updateLayers();
 
-    // The window's state: 0 building the rows, 1 filling them in, 2 opening, 3 choosing, 4 to 6
-    // the chosen fighter's question, 7 closing, 8 opening again, 9 closed.
-    s32 m_State = 0;  // 0x60
+    s32 m_State = TOU_RANKING_STATE_LOAD;  // 0x60
     u8 pad_64[0x68 - 0x64];
     SceneNode* m_Node = nullptr;  // 0x68: "TouRanking"
     Layer m_Window;  // 0x70: Wdw_Common
@@ -579,13 +672,13 @@ public:
     Layer m_Cursor;  // 0x330: Cursor_Finger
     // The rows of the ranking, Unit_Select_Arena or Btn_Select_Arena by the kind of list.
     Layer m_Units[21];  // 0x490
-    s32 m_Type = 0;  // 0x2170: Ranking or Exhibition (BeginTouRanking)
+    s32 m_Type = TOU_RANKING_TYPE_RANKING;  // 0x2170
     // Set once the player has left the ranking.
     bool m_Finished = false;  // 0x2174
     u8 pad_2175[0x2178 - 0x2175];
     s32 m_Choice = 0;  // 0x2178: the row chosen
     s32 m_Count = 0;   // 0x217c: the rows shown (21 at most)
-    s32 m_Result = -1;  // 0x2180
+    s32 m_Result = -1;  // 0x2180: the fighter chosen for an exhibition match, or -1
     f32 m_Scroll = 0.0f;  // 0x2184: eases half way to the first row shown each frame
     s32 m_Top = 0;     // 0x2188: the first of the seven rows shown
     u8 pad_218c[0x2190 - 0x218c];

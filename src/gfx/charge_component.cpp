@@ -241,14 +241,14 @@ void Task::set(const TaskFunction& function) {
     m_Desc = std::move(desc);
 }
 
-/** The same, as an exclusive task. */
+/** Waits for the task, then makes it run `function` as an exclusive task. */
 void Task::setExclusive(const TaskFunction& function) {
     wait();
     TaskDesc desc(true, false, function);
     m_Desc = std::move(desc);
 }
 
-/** The same, as an exclusive task that runs `function` in parallel. */
+/** Waits for the task, then makes it run `function` as an exclusive task, on several threads at once. */
 void Task::setParallel(const ParallelTaskFunction& function) {
     wait();
     TaskDesc desc(true, true, function);

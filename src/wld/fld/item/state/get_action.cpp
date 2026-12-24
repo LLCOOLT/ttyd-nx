@@ -11,7 +11,7 @@ namespace fld {
 namespace item {
 namespace state {
 
-GetAction::GetAction(const char* name, s32 id) : State(name, id) {}
+GetAction::GetAction(const char* name, s32 id) : ItemState(name, id) {}
 
 void GetAction::enter(Item* item) {}
 

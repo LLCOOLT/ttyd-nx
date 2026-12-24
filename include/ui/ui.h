@@ -62,6 +62,7 @@ static_assert(sizeof(UIModelData::Part) == 0x40, "UIModelData::Part layout");
 static_assert(offsetof(UIModelData::Part, m_Hide) == 0x24, "UIModelData::Part layout");
 static_assert(offsetof(UIModelData::Part, m_DrawFlag) == 0x3c, "UIModelData::Part layout");
 
+/** A locator that shows a text: the text pane on a "Txt_" bone of a layout. */
 class UI : public gfx::lct::Locator {
 public:
     // A locator on bone `boneIndex` of `manager`'s model, kept by `node`; the node's list is in decreasing
@@ -161,9 +162,8 @@ struct Manager : public sys::proc::Proc {
     // The node called "root".
     SceneNode* findRoot();
 
-    // Adds a node named `name` ahead of the nodes of the same or a lower priority, and takes
-    // `node` off the list and destroys it. Their code exists only inlined (link-time optimisation
-    // inlined them into the HUD items after the items' destructors were optimised).
+    // Adds a node named `name` ahead of the nodes of the same or a lower priority; removeNode takes `node` off the
+    // list and deletes it.
     SceneNode* addNode(const char* name, u8 priority = 0);
     void removeNode(SceneNode* node);
 

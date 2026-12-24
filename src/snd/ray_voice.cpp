@@ -22,9 +22,10 @@ namespace snd {
 // The collision the segments are tested against (everything that blocks sound).
 static const u64 RAY_VOICE_COLLISION_MASK = 0x210b6e080110b1dULL;
 
-/** Everything is set by the members' initializers. */
+/** No voices to test yet. */
 RayVoice::RayVoice() {}
 
+/** Has nothing to free. */
 RayVoice::~RayVoice() {}
 
 /** Tests every entry in use, within this frame's budget of segment length. */

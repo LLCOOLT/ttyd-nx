@@ -6,6 +6,7 @@
 #include "gfx/camera.h"
 #include "math/angle.h"
 #include "wld/cam/manager.h"
+#include "wld/fld/constants.h"
 #include "wld/system.h"
 #include "wld/fld/npc/state.h"
 #include "wld/fld/player/manager.h"
@@ -16,7 +17,13 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Talkable::Talkable(const char* name, s32 id) : State(name, id) {}
+// Npc::m_TalkablePhase. While Mario does one of the things of TALKABLE_ACTION_MASK the NPC stays talkable.
+static const s32 TALKABLE_PHASE_WAIT = 0;
+static const s32 TALKABLE_PHASE_HOLD = 1;
+static const s32 TALKABLE_PHASE_RECHECK = 2;  // Mario is done; the NPC looks whether he is still in reach
+static const u32 TALKABLE_ACTION_MASK = player::ACTION_HAMMER | player::ACTION_OTOTO | player::ACTION_MENU;
+
+Talkable::Talkable(const char* name, s32 id) : NpcState(name, id) {}
 
 /** Mario can talk to the NPC: it stops and plays its talk animation. */
 void Talkable::enter(Npc* npc) {
@@ -29,11 +36,8 @@ void Talkable::enter(Npc* npc) {
     npc->m_StatusFlags |= chr::STATUS_TALKABLE;
     m_Locked = true;
     npc->changeAnime(npc->m_AnimeOnTalk.c_str(), 0, 0.0f, false, false);
-    npc->m_TalkablePhase = 0;
+    npc->m_TalkablePhase = TALKABLE_PHASE_WAIT;
 }
-
-// What the player does that holds the NPC's attention.
-static const u32 TALKABLE_ACTION_MASK = player::ACTION_HAMMER | player::ACTION_OTOTO | player::ACTION_MENU;
 
 /** The NPC turns to Mario, unless its direction is fixed. */
 void Talkable::update(Npc* npc) {
@@ -75,14 +79,14 @@ void Talkable::update(Npc* npc) {
         npc->m_Dir = dir;
     }
     switch (npc->m_TalkablePhase) {
-    case 0:
+    case TALKABLE_PHASE_WAIT:
         if ((mario->m_Flags->action & TALKABLE_ACTION_MASK) != 0) {
-            npc->m_TalkablePhase = 1;
+            npc->m_TalkablePhase = TALKABLE_PHASE_HOLD;
         }
         break;
-    case 1:
+    case TALKABLE_PHASE_HOLD:
         if ((mario->m_Flags->action & TALKABLE_ACTION_MASK) == 0) {
-            npc->m_TalkablePhase = 2;
+            npc->m_TalkablePhase = TALKABLE_PHASE_RECHECK;
         }
         break;
     }
@@ -90,7 +94,7 @@ void Talkable::update(Npc* npc) {
 
 /**
  * Whether the NPC can still be talked to: its access offers a talk, or the player touches it
- * (DRAW flags 0x9004 with the status bit 3) and no reaction takes it.
+ * from the front, reaches it or hits it with the hammer, and no reaction takes the touch.
  */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
@@ -99,8 +103,8 @@ __attribute__((always_inline)) static inline bool IsStillTalkable(Npc* npc) {
         bool offered = access->offered;
         bool seen = access->offeredSeen;
         bool either = offered || seen;
-        s32 subType = access->balloonSubType;
-        if (either && subType == 2) {
+        s32 accessType = access->accessType;
+        if (either && accessType == ACCESS_TYPE_TALK) {
             return true;
         }
     }
@@ -133,13 +137,13 @@ void Talkable::postCollision(Npc* npc) {
     if (!npc->m_Direction.isPeraEnd()) {
         return;
     }
-    if (npc->m_TalkablePhase == 0) {
+    if (npc->m_TalkablePhase == TALKABLE_PHASE_WAIT) {
         if (IsStillTalkable(npc)) {
             return;
         }
-    } else if (npc->m_TalkablePhase == 2) {
+    } else if (npc->m_TalkablePhase == TALKABLE_PHASE_RECHECK) {
         if (IsStillTalkable(npc)) {
-            npc->m_TalkablePhase = 0;
+            npc->m_TalkablePhase = TALKABLE_PHASE_WAIT;
             return;
         }
     } else {

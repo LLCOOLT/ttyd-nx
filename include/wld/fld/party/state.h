@@ -1,7 +1,7 @@
 #pragma once
 
 // The states of a partner's state machine (RTTI wld::fld::party::state::*, each derived from
-// wld::base::State<wld::fld::party::Party>). The state manager's constructor creates them.
+// wld::fld::party::PartyState, a wld::base::State<wld::fld::party::Party>). The state manager's constructor creates them.
 
 #include <string>
 
@@ -17,10 +17,18 @@ extern template class wld::base::State<wld::fld::party::Party>;
 namespace wld {
 namespace fld {
 namespace party {
+/**
+ * What the states of a partner derive from (RTTI wld::fld::party::PartyState; it has no vtable of its own).
+ */
+class PartyState : public base::State<Party> {
+public:
+    PartyState(const char* name, s32 id) : State(name, id) {}
+};
+
 namespace state {
 
 /** The partner turns into paper with Mario. */
-class BeginSlitMode : public base::State<Party> {
+class BeginSlitMode : public PartyState {
 public:
     BeginSlitMode(const char* name, s32 id);
     ~BeginSlitMode() override;  // empty
@@ -35,7 +43,7 @@ static_assert(sizeof(BeginSlitMode) == 0x50, "BeginSlitMode layout");
 static_assert(offsetof(BeginSlitMode, m_Finished) == 0x4d, "BeginSlitMode layout");
 
 /** The partner uses its ability. */
-class Command : public base::State<Party> {
+class Command : public PartyState {
 public:
     Command(const char* name, s32 id);
     void update(Party* party) override;
@@ -43,9 +51,8 @@ public:
     void postCollision(Party* party) override;
     void exit(Party* party) override;
 
-    math::Vec3 m_StartPos;  // 0x50: the partner's position when the command started
-    // Both flags at +0x108 and +0x10c of the partner's HitShape were set as the command started.
-    bool m_HitShapeActive;  // 0x60
+    math::Vec3 m_StartPos;  // 0x50: the partner's position in the last update
+    bool m_HitShapeActive;  // 0x60: the partner's hit shape took part in the collisions in the last update
     bool m_OnJin10;         // 0x61: the command started on the map jin_10
     u8 pad_62[0x70 - 0x62];
 };
@@ -54,7 +61,7 @@ static_assert(offsetof(Command, m_StartPos) == 0x50, "Command layout");
 static_assert(offsetof(Command, m_OnJin10) == 0x61, "Command layout");
 
 /** The partner tells its hint. */
-class CommandHint : public base::State<Party> {
+class CommandHint : public PartyState {
 public:
     CommandHint(const char* name, s32 id);
     void enter(Party* party) override;
@@ -62,7 +69,7 @@ public:
 };
 
 /** Runs after Mario. */
-class Dash : public base::State<Party> {
+class Dash : public PartyState {
 public:
     Dash(const char* name, s32 id);
     void exit(Party* party) override;  // empty
@@ -72,7 +79,7 @@ public:
 };
 
 /** The partner turns back from paper. */
-class EndSlitMode : public base::State<Party> {
+class EndSlitMode : public PartyState {
 public:
     EndSlitMode(const char* name, s32 id);
     ~EndSlitMode() override;  // empty
@@ -87,7 +94,7 @@ static_assert(sizeof(EndSlitMode) == 0x50, "EndSlitMode layout");
 static_assert(offsetof(EndSlitMode, m_FacingLeft) == 0x4d, "EndSlitMode layout");
 
 /** Falls. */
-class Fall : public base::State<Party> {
+class Fall : public PartyState {
 public:
     Fall(const char* name, s32 id);
     void postCollision(Party* party) override;
@@ -105,7 +112,7 @@ static_assert(offsetof(Fall, m_Time) == 0x50, "Fall layout");
 static_assert(offsetof(Fall, m_ChangeAnime) == 0x58, "Fall layout");
 
 /** Falls forward after a jump ahead. */
-class FallDir : public base::State<Party> {
+class FallDir : public PartyState {
 public:
     FallDir(const char* name, s32 id);
     void enter(Party* party) override;
@@ -120,7 +127,7 @@ static_assert(sizeof(FallDir) == 0x58, "FallDir layout");
 static_assert(offsetof(FallDir, m_Time) == 0x50, "FallDir layout");
 
 /** The partner is not started yet. */
-class Init : public base::State<Party> {
+class Init : public PartyState {
 public:
     Init(const char* name, s32 id);
     void enter(Party* party) override;  // empty
@@ -130,7 +137,7 @@ public:
 };
 
 /** Jumps after Mario. */
-class Jump : public base::State<Party> {
+class Jump : public PartyState {
 public:
     Jump(const char* name, s32 id);
     void exit(Party* party) override;  // empty
@@ -140,7 +147,7 @@ public:
 };
 
 /** Jumps straight ahead. */
-class JumpDir : public base::State<Party> {
+class JumpDir : public PartyState {
 public:
     JumpDir(const char* name, s32 id);
     void exit(Party* party) override;  // empty
@@ -150,7 +157,7 @@ public:
 };
 
 /** Lands. */
-class Landing : public base::State<Party> {
+class Landing : public PartyState {
 public:
     Landing(const char* name, s32 id);
     void exit(Party* party) override;  // empty
@@ -160,7 +167,7 @@ public:
 };
 
 /** Goes back to the last good place. */
-class Return : public base::State<Party> {
+class Return : public PartyState {
 public:
     Return(const char* name, s32 id);
     void postCollision(Party* party) override;
@@ -170,7 +177,7 @@ public:
 };
 
 /** Stands beside Mario. */
-class Stay : public base::State<Party> {
+class Stay : public PartyState {
 public:
     Stay(const char* name, s32 id);
     void postCollision(Party* party) override;
@@ -180,7 +187,7 @@ public:
 };
 
 /** A script stops the partner. */
-class Stop : public base::State<Party> {
+class Stop : public PartyState {
 public:
     Stop(const char* name, s32 id);
     void postCollision(Party* party) override;  // empty
@@ -194,7 +201,7 @@ static_assert(sizeof(Stop) == 0x68, "Stop layout");
 static_assert(offsetof(Stop, m_SubAnime) == 0x50, "Stop layout");
 
 /** Walks after Mario. */
-class Walk : public base::State<Party> {
+class Walk : public PartyState {
 public:
     Walk(const char* name, s32 id);
     void exit(Party* party) override;  // empty

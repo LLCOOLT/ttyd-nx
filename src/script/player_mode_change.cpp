@@ -122,14 +122,14 @@ static void EndPartyAbilityStop() {
     }
 }
 
-/** Waits until the plane mode has reached its PLANE_STEP_SHORTCUT step. */
+/** Waits until the plane mode has reached its PLANE_STEP_FLY step. */
 static void WaitStartPlaneMode() {
     Player* mario = GetMario();
     bool started = false;
     if (mario->isState(STATE_PLANE_MODE)) {
         state::PlaneMode* plane =
             static_cast<state::PlaneMode*>(mario->m_StateManager->m_States[STATE_PLANE_MODE].get());
-        started = plane->m_Step == state::PLANE_STEP_SHORTCUT;
+        started = plane->m_Step == state::PLANE_STEP_FLY;
     }
     as::Context* context = as::Context::current();
     if (started) {
@@ -219,7 +219,7 @@ static bool IsNormalMode() {
             }
             break;
         case STATE_STYLE_CHANGE: {
-            s32 nextId = static_cast<StyleChangeState*>(current)->getNextId();
+            s32 nextId = static_cast<state::StyleChange*>(current)->getNextId();
             // FAKE: the annotation keeps the `true` a value of this branch, and the empty statement keeps the
             // test above.
 #if MATCHING
@@ -296,7 +296,7 @@ static void ToNormalMode() {
     } else if (type == wld::chr::PERA_ROLL) {
         mario->m_StateManager->change(STATE_ROLL_MODE_END);
         mario->m_MoveSpeed = 0.0f;
-        mario->m_SystemCtrl->shipModeEnded = true;
+        mario->m_SystemCtrl->partyHelloPending = true;
     } else {
         PlayerStateManager* manager = mario->getStateManager();
         State* current = manager->m_Current;
@@ -319,18 +319,18 @@ static void ToNormalMode() {
                    (current->m_Id == STATE_JABARA_GRAB ||
                     (current->m_Id == STATE_STOP && mario->isPrevState(STATE_JABARA_GRAB)) ||
                     (current->m_Id == STATE_STYLE_CHANGE &&
-                     static_cast<StyleChangeState*>(current)->getNextId() == STATE_JABARA_GRAB))) {
+                     static_cast<state::StyleChange*>(current)->getNextId() == STATE_JABARA_GRAB))) {
             manager->endJabaraGrabImmediate();
             mario->m_MoveSpeed = 0.0f;
         } else {
             goto clear;
         }
     }
-    if (mario->m_SystemCtrl->shipModeEnded) {
+    if (mario->m_SystemCtrl->partyHelloPending) {
         mario->startPartyHello();
     }
 clear:
-    mario->m_SystemCtrl->shipModeEnded = false;
+    mario->m_SystemCtrl->partyHelloPending = false;
 }
 
 /** Waits while a mode change, the style change or the plane runs, or a partner is in the slit mode. */
@@ -414,8 +414,8 @@ static void ToNormalModeImmediateEx(bool noPartyHello) {
         party->forceCancelAction();
     }
     mario->m_SystemCtrl->immediateEnd = false;
-    if (!noPartyHello && mario->m_SystemCtrl->shipModeEnded) {
-        mario->m_SystemCtrl->shipModeEnded = false;
+    if (!noPartyHello && mario->m_SystemCtrl->partyHelloPending) {
+        mario->m_SystemCtrl->partyHelloPending = false;
         mario->startPartyHelloImmediate();
     }
     as::Context::current()->done();
@@ -445,7 +445,10 @@ static bool IsVivianShadow() {
     return FindPart(mario->m_HitShape, ".")->m_Group == VIVIAN_HIDE_GROUP;
 }
 
-/** The same, or the player is still hidden by Vivian (ACTION_VIVIAN_HIDE). */
+/**
+ * Whether Vivian hides the player: his collision shape is in the group of her hiding, or her action still runs
+ * (ACTION_VIVIAN_HIDE).
+ */
 static bool IsVivianShadowAll() {
     Player* mario = GetMario();
     as::Context::current()->done();
@@ -608,12 +611,14 @@ static bool IsJabaraGrab() {
         return true;
     }
     if (current->m_Id == STATE_STYLE_CHANGE) {
-        return static_cast<StyleChangeState*>(current)->m_NextId == STATE_JABARA_GRAB;
+        return static_cast<state::StyleChange*>(current)->m_NextId == STATE_JABARA_GRAB;
     }
     return false;
 }
 
-/** The same without the change into the spring. */
+/**
+ * Whether Mario grabs something as a spring, or is held still there. The change into the spring does not count.
+ */
 static bool IsJabaraGrabMove() {
     Player* mario = GetMario();
     as::Context::current()->done();

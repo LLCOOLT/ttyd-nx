@@ -13,6 +13,7 @@
 namespace gfx {
 namespace post {
 
+/** Maps the brightness of the scene to the screen's and darkens the corners. */
 class Tonemap : public ScreenSpaceObj {
 public:
     /** The curve of the "tonemap/triple" parameters. */

@@ -16,6 +16,7 @@
 #include "global/c_collision_scene.h"
 #include "nn/g3d/g3d_ModelObj.h"
 #include "pouch/gsw_event.h"
+#include "sys/system.h"
 #include "wld/base/model.h"
 #include "wld/cam/target.h"
 #include "wld/chr/hit_part.h"
@@ -132,9 +133,9 @@ Gmap::~Gmap() {
 }
 
 /** Updates what is seen of the map, then its ended scripts and its state. */
-void Gmap::updateVisibility() {
+void Gmap::update() {
     if (m_UpdateEnabled) {
-        Chr::updateVisibility();
+        Chr::update();
     }
     m_ActionScripts.releaseEnded(1);
     m_StateManager->update();
@@ -163,7 +164,7 @@ void Gmap::init(const char* name, const MapData* data) {
     if (m_Data->m_Anime != nullptr) {
         changeAnime(m_Data->m_Anime, 0, 0.0f, false, false);
     }
-    m_SystemFlag = 0x10;
+    m_SystemFlag = sys::SYSTEM_FLAG_MENU;
 
     // The map's script, or the dummy map script when it has none, and the action table of its
     // functions (the viewer loads none).
@@ -177,7 +178,7 @@ void Gmap::init(const char* name, const MapData* data) {
         m_ScriptRes = res::g_ResManager->loadNow<res::ResScript>(path);
         [this](const as::ScriptHandle& script) {
         chr::ScriptFunc* funcs = m_ActionFuncs;
-        // FAKE: adds JumpThreading cost so prepare's get() is not threaded into a flag.
+        // FAKE: an empty asm, so that the handle's test below is made where it stands and not kept as a flag.
         FAKE_CLOBBER();
         // Each function takes its own copy of the script's handle; "exit" only when the script
         // has it (looked up even without a script).
@@ -388,9 +389,9 @@ void Gmap::updateBefore() {
 }
 
 /** The character's steps while the map is updated. */
-void Gmap::updateChildren() {
+void Gmap::updateModel() {
     if (m_UpdateEnabled) {
-        Chr::updateChildren();
+        Chr::updateModel();
     }
 }
 
@@ -409,7 +410,7 @@ void Gmap::updateHit() {
     }
 }
 
-void* Gmap::getDefaultParam() {
+void* Gmap::getChrType() {
     return const_cast<chr::ChrType*>(GetStaticType());
 }
 

@@ -8,7 +8,7 @@ namespace util {
 
 namespace {
 
-/** `value` clamped to [0, 1]; NaN gives 0. */
+/** `value`, but at least `min` and at most `max`. */
 inline f32 ClampElement(f32 value, f32 min, f32 max) {
     f32 result = value;
     if (value < min) {
@@ -19,10 +19,13 @@ inline f32 ClampElement(f32 value, f32 min, f32 max) {
     return result;
 }
 
+/** `value`, but at least 0 and at most 1. */
 inline f32 Saturate(f32 value) { return ClampElement(value, 0.0f, 1.0f); }
 
+/** A part of a colour from 0 to 1 as a byte. */
 inline u8 ToElement(f32 value) { return static_cast<u8>(Saturate(value) * 255.0f); }
 
+/** A part of a colour as a byte, raised to the power `gamma`. */
 inline u8 GammaElement(u8 value, f32 gamma) { return ToElement(std::pow(value / 255.0f, gamma)); }
 
 }  // namespace
@@ -30,6 +33,7 @@ inline u8 GammaElement(u8 value, f32 gamma) { return ToElement(std::pow(value / 
 const u8 Color4u8::ElementMax = 255;
 const u8 Color4u8::ElementMin = 0;
 
+/** The colour `value` with bytes for its parts. */
 Color4u8::Color4u8(const Color4f& value) {
     r = ToElement(value.v[0]);
     g = ToElement(value.v[1]);
@@ -37,15 +41,18 @@ Color4u8::Color4u8(const Color4f& value) {
     a = ToElement(value.v[3]);
 }
 
-/** Script constructors and destructor (asCALL_CDECL_OBJLAST). */
+/** The script constructor without arguments. */
 void Color4u8::Construct(Color4u8* self) { new (self) Color4u8; }
 
+/** The script constructor from the four parts. */
 void Color4u8::Construct(u8 red, u8 green, u8 blue, u8 alpha, Color4u8* self) {
     new (self) Color4u8(red, green, blue, alpha);
 }
 
+/** The script constructor from the other colour type. */
 void Color4u8::Construct(const Color4f& value, Color4u8* self) { new (self) Color4u8(value); }
 
+/** The script destructor: has nothing to do. */
 void Color4u8::Destruct(Color4u8* self) {}
 
 /** Sets the four parts. */
@@ -58,6 +65,7 @@ void Color4u8::Set(u8 red, u8 green, u8 blue, u8 alpha) {
 
 Color4u8& Color4u8::operator=(const Color4u8& other) = default;
 
+/** Whether the two colours are equal. */
 bool Color4u8::operator==(const Color4u8& other) const {
     return r == other.r && g == other.g && b == other.b && a == other.a;
 }
@@ -73,10 +81,13 @@ Color4u8 Color4u8::CorrectGamma(f32 gamma) const {
     return Color4u8(GammaElement(r, gamma), GammaElement(g, gamma), GammaElement(b, gamma), a);
 }
 
+/** The colour made brighter for the screen. */
 Color4u8 Color4u8::ToSrgb() const { return CorrectGamma(SrgbDefault); }
 
+/** The colour made darker for calculations. */
 Color4u8 Color4u8::ToLinear() const { return CorrectGamma(LinearDefault); }
 
+/** Whether nothing of the colour shows: alpha is 0. */
 bool Color4u8::IsTransparent() const { return a == 0; }
 
 /** The colour between `a` and `b`, at `t` from 0 to 1. */
@@ -86,58 +97,86 @@ Color4u8 Color4u8::Lerp(const Color4u8& a, const Color4u8& b, f32 t) {
     return result;
 }
 
+/** Black, with full alpha. */
 const Color4u8& Color4u8::Black() { return static_cast<const Color4u8&>(ConstantBlack); }
+/** Gray, with full alpha. */
 const Color4u8& Color4u8::Gray() { return static_cast<const Color4u8&>(ConstantGray); }
+/** White, with full alpha. */
 const Color4u8& Color4u8::White() { return static_cast<const Color4u8&>(ConstantWhite); }
+/** Red, with full alpha. */
 const Color4u8& Color4u8::Red() { return static_cast<const Color4u8&>(ConstantRed); }
+/** Green, with full alpha. */
 const Color4u8& Color4u8::Green() { return static_cast<const Color4u8&>(ConstantGreen); }
+/** Blue, with full alpha. */
 const Color4u8& Color4u8::Blue() { return static_cast<const Color4u8&>(ConstantBlue); }
+/** Yellow, with full alpha. */
 const Color4u8& Color4u8::Yellow() { return static_cast<const Color4u8&>(ConstantYellow); }
+/** Magenta, with full alpha. */
 const Color4u8& Color4u8::Magenta() { return static_cast<const Color4u8&>(ConstantMagenta); }
+/** Cyan, with full alpha. */
 const Color4u8& Color4u8::Cyan() { return static_cast<const Color4u8&>(ConstantCyan); }
 
+/** The colour `value` with its parts from 0 to 1. */
 Color4f::Color4f(const Color4u8& value) {
     v = float32x4_t{value.r / 255.0f, value.g / 255.0f, value.b / 255.0f, value.a / 255.0f};
 }
 
+/** The script constructor without arguments. */
 void Color4f::Construct(Color4f* self) { new (self) Color4f; }
 
+/** The script constructor from the four parts. */
 void Color4f::Construct(f32 red, f32 green, f32 blue, f32 alpha, Color4f* self) {
     new (self) Color4f(red, green, blue, alpha);
 }
 
+/** The script constructor from the other colour type. */
 void Color4f::Construct(const Color4u8& value, Color4f* self) { new (self) Color4f(value); }
 
+/** The script destructor: has nothing to do. */
 void Color4f::Destruct(Color4f* self) {}
 
+/** The red part. */
 f32 Color4f::get_r() const { return v[0]; }
+/** The green part. */
 f32 Color4f::get_g() const { return v[1]; }
+/** The blue part. */
 f32 Color4f::get_b() const { return v[2]; }
+/** The alpha part. */
 f32 Color4f::get_a() const { return v[3]; }
+/** Sets the red part. */
 void Color4f::set_r(f32 value) { v[0] = value; }
+/** Sets the green part. */
 void Color4f::set_g(f32 value) { v[1] = value; }
+/** Sets the blue part. */
 void Color4f::set_b(f32 value) { v[2] = value; }
+/** Sets the alpha part. */
 void Color4f::set_a(f32 value) { v[3] = value; }
 
+/** Sets the four parts. */
 void Color4f::Set(f32 red, f32 green, f32 blue, f32 alpha) { v = float32x4_t{red, green, blue, alpha}; }
 
 Color4f& Color4f::operator=(const Color4f& other) = default;
 
+/** Whether the two colours are equal. */
 bool Color4f::operator==(const Color4f& other) const {
     return v[0] == other.v[0] && v[1] == other.v[1] && v[2] == other.v[2] && v[3] == other.v[3];
 }
 
+/** Makes this the colour `t` of the way from `a` to `b`. */
 void Color4f::SetLerp(const Color4f& a, const Color4f& b, f32 t) { v = vfmaq_n_f32(a.v, b.v - a.v, t); }
 
+/** Every part but alpha raised to the power `gamma`. */
 Color4f Color4f::CorrectGamma(f32 gamma) const {
     return Color4f(std::pow(v[0], gamma), std::pow(v[1], gamma), std::pow(v[2], gamma), v[3]);
 }
 
+/** The colour made brighter for the screen. */
 Color4f Color4f::ToSrgb() const { return CorrectGamma(SrgbDefault); }
 
+/** The colour made darker for calculations. */
 Color4f Color4f::ToLinear() const { return CorrectGamma(LinearDefault); }
 
-/** Every channel clamped to [0, 1], or to [min, max]. */
+/** Limits the four parts to 0 to 1. */
 void Color4f::Clamp() {
     v[0] = Saturate(v[0]);
     v[1] = Saturate(v[1]);
@@ -145,7 +184,7 @@ void Color4f::Clamp() {
     v[3] = Saturate(v[3]);
 }
 
-/** Limits the four parts to 0 to 1. */
+/** Limits the four parts to `min` to `max`. */
 void Color4f::Clamp(f32 min, f32 max) {
     v[0] = ClampElement(v[0], min, max);
     v[1] = ClampElement(v[1], min, max);
@@ -153,6 +192,7 @@ void Color4f::Clamp(f32 min, f32 max) {
     v[3] = ClampElement(v[3], min, max);
 }
 
+/** Whether nothing of the colour shows: alpha is 0. */
 bool Color4f::IsTransparent() const { return v[3] <= 0.0f; }
 
 /** The colour between `a` and `b`, at `t` from 0 to 1. */
@@ -162,46 +202,55 @@ Color4f Color4f::Lerp(const Color4f& a, const Color4f& b, f32 t) {
     return result;
 }
 
+/** Black, with full alpha. */
 const Color4f& Color4f::Black() {
     static const Color4f s_Color(ConstantBlack);
     return s_Color;
 }
 
+/** Gray, with full alpha. */
 const Color4f& Color4f::Gray() {
     static const Color4f s_Color(ConstantGray);
     return s_Color;
 }
 
+/** White, with full alpha. */
 const Color4f& Color4f::White() {
     static const Color4f s_Color(ConstantWhite);
     return s_Color;
 }
 
+/** Red, with full alpha. */
 const Color4f& Color4f::Red() {
     static const Color4f s_Color(ConstantRed);
     return s_Color;
 }
 
+/** Green, with full alpha. */
 const Color4f& Color4f::Green() {
     static const Color4f s_Color(ConstantGreen);
     return s_Color;
 }
 
+/** Blue, with full alpha. */
 const Color4f& Color4f::Blue() {
     static const Color4f s_Color(ConstantBlue);
     return s_Color;
 }
 
+/** Yellow, with full alpha. */
 const Color4f& Color4f::Yellow() {
     static const Color4f s_Color(ConstantYellow);
     return s_Color;
 }
 
+/** Magenta, with full alpha. */
 const Color4f& Color4f::Magenta() {
     static const Color4f s_Color(ConstantMagenta);
     return s_Color;
 }
 
+/** Cyan, with full alpha. */
 const Color4f& Color4f::Cyan() {
     static const Color4f s_Color(ConstantCyan);
     return s_Color;

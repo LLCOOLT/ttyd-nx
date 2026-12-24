@@ -47,7 +47,7 @@ data::BATTLEDATA prince_mash_bunsin_data_table[] = {
     {BATTLEDATAINDEX_NULL, 0},
 };
 
-// The unit kind's entry (data/main_units.cpp registers it).
+/** The unit kind's entry (data/main_units.cpp registers it). */
 // Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its own file.
 __attribute__((visibility("hidden"))) data::ENTRYUNIT entry_prince_mash = {
     "プリンス・マッシュの分身", BTL_BELONG_MONSTER, seq::UNITMOVEPHASE_MONSTER, math::Vec3(-1000.0f, -1000.0f, -1000.0f)};

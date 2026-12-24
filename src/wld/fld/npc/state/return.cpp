@@ -3,6 +3,7 @@
 #include "gfx/grass_draw_obj.h"
 #include "gfx/manager.h"
 #include "wld/fld/chr_views.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/npc/state.h"
 #include "wld/fld/player/player.h"
 #include "wld/fld/player/manager.h"
@@ -12,7 +13,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Return::Return(const char* name, s32 id) : State(name, id) {}
+Return::Return(const char* name, s32 id) : NpcState(name, id) {}
 
 /** The enemy goes back to its place. */
 void Return::enter(Npc* npc) {
@@ -62,7 +63,7 @@ void Return::postCollision(Npc* npc) {
             return;
         }
     } else if (npc->m_Access != nullptr && npc->m_Access->offered && npc->m_Access->offeredSeen &&
-               npc->m_Access->balloonSubType == 2) {
+               npc->m_Access->accessType == ACCESS_TYPE_TALK) {
         npc->changeState(NPC_STATE_TALKABLE, false);
     } else if (IsBlocked(npc, mario)) {
         npc->changeState(NPC_STATE_BLOCK, false);

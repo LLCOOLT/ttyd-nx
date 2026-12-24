@@ -19,7 +19,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-EndSlitMode::EndSlitMode(const char* name, s32 id) : State(name, id), m_FacingLeft(false) {}
+EndSlitMode::EndSlitMode(const char* name, s32 id) : PartyState(name, id), m_FacingLeft(false) {}
 
 EndSlitMode::~EndSlitMode() {}
 
@@ -28,7 +28,7 @@ void EndSlitMode::postCollision(Party* party) {
     party->postCollisionCommon();
 }
 
-/** The first animation of the partner's model, or null. */
+/** The frame control of the first animation of the partner's model, or null. */
 static gfx::AnimFrameCtrl* GetModelFrameCtrl(Party* party) {
     gfx::ModelAnim* anim = party->m_ModelLoads.m_Model->getObj()->m_AnimSet->m_Anims[0].get();
     return anim != nullptr ? anim->m_FrameCtrl : nullptr;
@@ -74,7 +74,7 @@ void EndSlitMode::update(Party* party) {
             frame = ctrl->m_Frame;
             end = ctrl->m_EndFrame;
         }
-        f32 rate = intplGetValue(14, 0.0f, 1.0f, frame, end);
+        f32 rate = intplGetValue(math::MOVE_TYPE_SIN_ACCEL, 0.0f, 1.0f, frame, end);
         f32 depth = model->m_HitDepth;
         f32 widthGrow = model->m_HitWidth - 0.6f;
         f32 height = model->m_HitHeight;

@@ -17,7 +17,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-FallDir::FallDir(const char* name, s32 id) : State(name, id), m_Time(0.0f) {}
+FallDir::FallDir(const char* name, s32 id) : PartyState(name, id), m_Time(0.0f) {}
 
 /** Starts to fall straight ahead. */
 void FallDir::enter(Party* party) {
@@ -71,7 +71,7 @@ void FallDir::postCollision(Party* party) {
     f32 dz = x * sin - z * cos;
     party->m_Position.set_x(party->m_Position.get_x() + dx);
     party->m_Position.set_z(party->m_Position.get_z() + dz);
-    if (party->isDrawn()) {
+    if (party->isGrounded()) {
         party->changeState(STATE_STAY);
     }
 }
@@ -81,7 +81,7 @@ void FallDir::exit(Party* party) {
     if (party->m_KeepHidden) {
         return;
     }
-    party->updateDispModel(true);
+    party->playLanding(true);
 }
 
 }  // namespace state

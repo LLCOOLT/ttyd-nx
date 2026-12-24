@@ -116,7 +116,8 @@ public:
     u32 m_PadRelease = 0;
     // The left stick's x and y, then the right stick's.
     float32x4_t m_Sticks = {};
-    u8 m_ReadStartSelect = 0;  // 0x410: + and - count as buttons too (JoyPad::read); nothing here sets it
+    // 0x410: + and - count as PAD_START and PAD_SELECT, not PAD_PLUS and PAD_MINUS; nothing seen sets it
+    u8 m_ReadStartSelect = 0;
     u8 reserved_411 = 1;
     u8 pad_412[0x418 - 0x412];
     // The lock of m_ResumeCount (the notification thread counts a resume under it).
@@ -126,10 +127,11 @@ public:
     nn::os::TimerEventType m_Timer;         // 0x450
     // Set when the console is docked (sys::NotificationMessage).
     bool m_IsConsoleMode;                   // 0x490
+    // The first player's controller and the handheld one were connected in the last frame.
     bool m_No1Connected;                    // 0x491
     bool m_HandheldConnected;               // 0x492
-    bool m_DisconnectPending;               // 0x493
-    bool m_OperationMode;                   // 0x494
+    bool m_DisconnectPending;               // 0x493: m_Timer runs until the controller screen shows
+    bool m_OperationMode;                   // 0x494: the console was out of its dock in the last frame
 };
 static_assert(sizeof(Manager) == 0x4a0, "Manager layout");
 static_assert(offsetof(Manager, m_IsConsoleMode) == 0x490, "Manager layout");

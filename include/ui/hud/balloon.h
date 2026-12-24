@@ -31,9 +31,9 @@ struct SceneNode;
 class UI;
 namespace hud {
 
+/** The balloon over Mario that names the button to press and what it does. */
 class Balloon : public Item {
 public:
-    // Defined in src/ui/hud/balloon.cpp, next to the destructor.
     explicit Balloon(Manager* manager);
     ~Balloon() override;
     // Follows Mario once built, builds the model until then.
@@ -54,8 +54,8 @@ public:
 
     fs::File* m_File;                  // 0x60
     gfx::models::DefaultObj* m_Model;  // 0x68
-    nn::util::Vector3f m_Pos0;         // 0x70
-    nn::util::Vector3f m_Pos1;         // 0x80
+    nn::util::Vector3f m_Pos0;         // 0x70: added to its place on the screen
+    nn::util::Vector3f m_Pos1;         // 0x80: added to its place in the world
     bool m_HasOwnPosition;             // 0x90: m_Pos1 is a place in the world, not an offset from `chr`
     u8 pad_91[0x98 - 0x91];
     SceneNode* m_Node;                 // 0x98
@@ -71,18 +71,19 @@ public:
     u8 pad_8f8[0x900 - 0x8f8];
     math::Vec3 m_ScreenPos;            // 0x900: where the balloon was last placed
     s32 m_OpenDelay;                   // 0x910: the frames left before a waiting balloon shows
-    std::string m_ActionText;          // 0x918
-    std::string m_KeyText;             // 0x930
-    s32 m_State;  // 0x948: STATE_*
+    std::string m_Button;              // 0x918: "Balloon_A", "Balloon_X" or "Balloon_Y"
+    std::string m_Label;               // 0x930: the message shown
+    s32 m_State;                       // 0x948: BALLOON_STATE_*
 };
 static_assert(offsetof(Balloon, m_State) == 0x948, "Balloon layout");
 static_assert(sizeof(Balloon) == 0x950, "Balloon layout");
 
-/** Balloon::m_State: open, closing, waiting for its delay to show. */
+/** Balloon::m_State. */
 const s32 BALLOON_STATE_OPEN = 0;
 const s32 BALLOON_STATE_CLOSING = 2;
-const s32 BALLOON_STATE_WAITING = 3;
+const s32 BALLOON_STATE_WAITING = 3;  // hidden until m_OpenDelay is over
 
+/** The same balloon over the partner, for the tattle ("monosiri"). */
 class MonosiriBalloon : public Balloon {
 public:
     explicit MonosiriBalloon(Manager* manager) : Balloon(manager) { m_ScreenZ = -2.0f; }

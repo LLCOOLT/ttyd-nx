@@ -7,7 +7,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Pause::Pause(const char* name, s32 id) : State(name, id) {}
+Pause::Pause(const char* name, s32 id) : NpcState(name, id) {}
 
 void Pause::update(Npc* npc) {}
 

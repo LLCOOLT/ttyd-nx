@@ -18,6 +18,7 @@ const f32 FRAME_MILLISECONDS = 1000.0f / 60.0f;
 
 }  // namespace
 
+/** Makes the toolkit's equaliser for `type` channels, gives it its memory and switches it on. */
 FxEQNX::FxEQNX(Manager* owner, const char* name, s32 type, s32 option) :
     fx::FxEQ(owner, name, type, option), m_ActiveBands(), m_RequestedBands(), m_BandUserValues(), m_BandGains() {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -30,6 +31,7 @@ FxEQNX::FxEQNX(Manager* owner, const char* name, s32 type, s32 option) :
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxEQNX::~FxEQNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -40,20 +42,24 @@ FxEQNX::~FxEQNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxEQNX::Update() {}
 
+/** Switches the effect on if it is off. */
 void FxEQNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxEQNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxEQNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 /** Moves the bands' envelopes on by `time` milliseconds, switching on the requested bands. */
@@ -139,6 +145,9 @@ void FxEQNX::UpdateBands(nn::atk::FxEQ* effect, u32 on, u32 off, f32 time) {
     }
 }
 
+/**
+ * Sets the filter, the gain, the fade times and the user values of every band that `data` names.
+ */
 void FxEQNX::SetData(const data::FinalMixData* data) {
     const data::FilterBand* band = data->bands;
     GetEffect()->m_Mutex.Lock();
@@ -238,14 +247,17 @@ void FxEQNX::SetData(const data::FinalMixData* data) {
     GetEffect()->m_Mutex.Unlock();
 }
 
+/** Takes the filter settings called `name` from the sound data. */
 void FxEQNX::SetData(const char* name) { SetData(data::FindFinalMixData(name)); }
 
+/** Lets the signal pass through untouched, or not. */
 void FxEQNX::SetBypass(bool bypass) {
     GetEffect()->m_Mutex.Lock();
     GetEffect()->SetBypass(bypass);
     GetEffect()->m_Mutex.Unlock();
 }
 
+/** Whether the signal passes through untouched. */
 bool FxEQNX::IsBypassed() const { return GetEffect()->IsBypassed(); }
 
 }  // namespace target

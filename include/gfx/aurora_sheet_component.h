@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Gives the aurora sheet shapes of a model their shader constants. */
 class AuroraSheetComponent : public ModelComponent {
 public:
     static const u16 KIND = 0x1e;

@@ -42,23 +42,61 @@ const s32 AUDIENCE_ITEM_MAX = 100;
 const s32 AUDIENCE_GUEST_MAX = 4;
 // The number of member statuses mainMemberStatus runs an event for.
 const s32 AUDIENCE_STATUS_NUM = 28;
-const s32 AUDIENCE_EVENT_MAX = 16;
 // The events whose chance grows each turn (AudienceWork::m_TurnEventRates, requestTurnEvents).
 const s32 AUDIENCE_TURN_EVENT_NUM = 16;
 // The bit of AudienceWork::m_BaseFlags requestTurnEvents sets instead when the battle's turn
 // was reset (BATTLEFLAG_TURN_RESET). The other bits are the scripts' audience::BATTLE_AUDIENCEBASE_FLAG_*.
 const u32 AUDIENCE_BASE_FLAG_TURN_RESET = 1u << 21;
-// The event of members leaving (AudienceWork::m_EventKinds).
-const s32 AUDIENCE_EVENT_LEAVE = 5;
-// The event declareACBad adds when the attack was a hammer's.
-const s32 AUDIENCE_EVENT_HAMMER = 7;
+// What the audience does between the phases (AudienceWork::m_EventKinds; requestEvent asks for one and
+// checkReactionPerPhase picks one). The names say what happens, the game's own are not known.
+// A Toad throws an item.
+const s32 PHASE_EVENT_KINOPIO_ITEM = 0;
+// The Koopas hide in their shells.
+const s32 PHASE_EVENT_NOKONOKO_SHELL = 1;
+// The Dull Bones throw bones, all of them.
+const s32 PHASE_EVENT_HONENOKO_BONE = 2;
+// The Punies come in.
+const s32 PHASE_EVENT_PUNI_ENTER = 3;
+// A Boo turns into something else.
+const s32 PHASE_EVENT_TERESA_TRANSFORM = 4;
+// The X-Nauts throw bricks, all of them (Daisan is the Japanese name of the X-Naut as an audience member).
+const s32 PHASE_EVENT_DAISAN_BRICKS = 5;
+// An X-Naut throws an item.
+const s32 PHASE_EVENT_DAISAN_ITEM = 6;
+// A Hammer Bro throws a hammer; asked for when Mario fails a hammer attack (declareACBad).
+const s32 PHASE_EVENT_HAMMER_BROS_HAMMER = 7;
+// A Shy Guy throws an item.
+const s32 PHASE_EVENT_HEIHO_ITEM = 8;
+// A Shy Guy goes behind the stage to play a trick.
+const s32 PHASE_EVENT_HEIHO_INTRUDE = 9;
+// A Dayzee sings.
+const s32 PHASE_EVENT_PANSY_SING = 10;
+// A Bulky Bob-omb lights its fuse.
+const s32 PHASE_EVENT_BOMB_IGNITE = 11;
+// A Piranha Plant eats a neighbour.
+const s32 PHASE_EVENT_PAKKUN_EAT = 12;
+// Luigi throws an item.
+const s32 PHASE_EVENT_LUIGI_ITEM = 13;
+// The number of the events above whose chances m_TurnEventRates and the queue have room for.
+const s32 AUDIENCE_EVENT_MAX = 16;
+// The black Shy Guys at the stage's nozzles go back: the player's, the enemies', both.
+const s32 PHASE_EVENT_GUEST_PLAYER = 14;
+const s32 PHASE_EVENT_GUEST_ENEMY = 15;
+const s32 PHASE_EVENT_GUEST_ALL = 16;
+
+// AudienceWork::m_PhaseReactionStep: the steps of one of these events.
+const s32 PHASE_EVENT_STEP_START = 0;
+// The members do their act.
+const s32 PHASE_EVENT_STEP_ACT = 5;
+const s32 PHASE_EVENT_STEP_MESSAGE = 10;
+const s32 PHASE_EVENT_STEP_MESSAGE_WAIT = 15;
 // The seats of a row of the audience.
 const s32 AUDIENCE_COLUMNS = 20;
 // The flags tested to find a member that can be picked: in the audience (ENABLE) and neither
 // useless (YAKUTATAZU), under a script (EVTCTRL) nor the second seat of a large member
 // (NO_EMPTY_L_SIZED).
 const u32 AUDIENCE_FLAG_FREE_MASK = 0x113;
-// The same without EVTCTRL: the flags tested to count the members in the audience.
+// The flags tested to count the members in the audience: FREE_MASK without EVTCTRL.
 const u32 AUDIENCE_FLAG_SEATED_MASK = 0x103;
 // The number of audience kinds (AUDIENCE_KIND_*).
 const s32 AUDIENCE_KIND_NUM = 19;
@@ -68,12 +106,16 @@ const s32 AUDIENCE_ROW_NUM = 10;
 struct AudienceKindData;
 struct AudienceItemKind;
 
+// A large member (AudienceKindParam::m_Large).
+const u32 AUDIENCE_KIND_FLAG_LARGE = 1u << 0;
+
 /**
  * What the battle keeps for each audience kind (g_AudienceKindParams), copied from the kind's
  * AudienceData by SetupAudienceKindParams.
  */
 struct AudienceKindParam {
     union {
+        // AUDIENCE_KIND_FLAG_LARGE
         u32 m_Flags;
         struct {
             // A large member, which takes two seats (an even one and the one after it).
@@ -94,8 +136,8 @@ static_assert(sizeof(AudienceKindParam) == 0x38, "AudienceKindParam layout");
 extern AudienceKindParam g_AudienceKindParams[AUDIENCE_KIND_NUM];
 /**
  * Fills g_AudienceKindParams from the audience module (data::g_AudienceDataRes): each kind by its Japanese
- * name with the stage set's size suffix ("_小", "_中", "_大"), or without it when that has no entry or `baseOnly`
- * is set.
+ * name with the stage set's size suffix ("_小", "_中", "_大"), or without it when that has no entry or
+ * `baseOnly` is set.
  */
 void SetupAudienceKindParams(bool baseOnly);
 // The number of groups the members' voices are sorted into by where they sit.
@@ -163,7 +205,7 @@ struct AudienceMember {
      */
     void clear();
 
-    // AUDIENCE_FLAG_* (script namespace btl::audience)
+    // BATTLE_AUDIENCE_FLAG_* (script namespace btl::audience)
     u32 m_Flags;
     s32 m_Seq;
     // Set when the status changes (changeStatus).
@@ -346,6 +388,28 @@ void StopCrisisVoices();
 /** Stops the voice of the audience's entrance with a long fade. */
 void StopEnterVoice();
 
+// AudienceItem::m_Seq: the steps of a thrown item (AudienceWork::mainMember).
+// The kind of item is drawn, and what the member aims at.
+const s32 AUDIENCE_ITEM_SEQ_START = 0;
+// The member holds the item up.
+const s32 AUDIENCE_ITEM_SEQ_HOLD = 1;
+// It flies at its target.
+const s32 AUDIENCE_ITEM_SEQ_FLY = 2;
+// It arrives: does it hit?
+const s32 AUDIENCE_ITEM_SEQ_HIT_CHECK = 3;
+// It falls to the ground, off the target or past it.
+const s32 AUDIENCE_ITEM_SEQ_FALL = 4;
+// It bounces.
+const s32 AUDIENCE_ITEM_SEQ_BOUNCE = 5;
+// It lies there and blinks away.
+const s32 AUDIENCE_ITEM_SEQ_LIE = 6;
+// Mario or the partner gets it.
+const s32 AUDIENCE_ITEM_SEQ_TAKEN = 7;
+
+// The bit of AudienceItem::m_Flags for a brick that is dropped on a member of the audience instead of being
+// thrown at the stage. The other bits are the scripts' audience::BATTLE_AUDIENCEITEM_FLAG_*.
+const u32 AUDIENCE_ITEM_FLAG_DROP = 1u << 3;
+
 /** An item thrown by the audience. */
 struct AudienceItem {
     /**
@@ -354,7 +418,9 @@ struct AudienceItem {
      */
     void clear();
 
+    // BATTLE_AUDIENCEITEM_FLAG_* and AUDIENCE_ITEM_FLAG_DROP.
     u32 m_Flags;
+    // AUDIENCE_ITEM_SEQ_*
     s32 m_Seq;
     f32 m_Count;
     // The seat of the member that throws it (itemOn).
@@ -370,6 +436,8 @@ struct AudienceItem {
     math::Vec3 m_Target;  // 0x50
     // The unit the item lands on (-1 for none).
     s32 m_TargetUnit;  // 0x60
+    // What came of it: 0 a miss, 1 a hit, 2 a hit that does nothing because another item hits the unit
+    // already.
     s32 m_TargetPart;  // 0x64
     // The thing thrown: an item, a map object (the trash of the stage's guests) or a unit's model.
     item::ItemHandle m_Item;        // 0x68
@@ -483,8 +551,11 @@ public:
      * (mainEvent calls it for each member).
      */
     void mainMemberStatus(s32 no);
-    /** Makes the audience cheer. Joy passes (100, 0, 0, 0), JoySacLecture (70, 30, 0, 2). */
-    void joy(s32 rate, s32 subRate, s32 param, s32 kind);
+    /**
+     * Makes the audience cheer, by the three rates of joyMember. Joy passes (100, 0, 0, 0), JoySacLecture
+     * (70, 30, 0, 2).
+     */
+    void joy(s32 raiseRate, s32 jumpRate, s32 jump2Rate, s32 kind);
     /** The cheer that ends a battle; JoyEnding passes 3. */
     void joyEnding(s32 kind);
     /** The bingo voice for `num` members, as many as the stage holds. */
@@ -502,7 +573,7 @@ public:
      */
     snd::VoiceHandle playVoice(AudienceMember* member, s32 type, f32 wait);
     snd::VoiceHandle playVoice(AudienceMember* member, const char* name, f32 wait);
-    /** The same for member `no` (the script's SoundPlay and SoundPlayAddAttr). */
+    /** The two playVoice for member `no` (the script's SoundPlay and SoundPlayAddAttr). */
     snd::VoiceHandle playMemberVoice(s32 no, s32 type, f32 wait);
     snd::VoiceHandle playMemberVoice(s32 no, const char* name, f32 wait);
     /** Plays the sound `name` at `member` as it is, without the stage set's suffix. */
@@ -515,8 +586,8 @@ public:
     /** Sets up the member just seated at `no`. */
     void setupMember(s32 no, s32 kind, s32 status);
     /**
-     * An empty seat for a newcomer, picked at random with the front rows and the middle columns weighing most;
-     * -1 when the stage is full.
+     * An empty seat for a newcomer, picked at random with the front rows and the middle columns weighing
+     * most; -1 when the stage is full.
      */
     s32 pickEmptySeat();
     /** Gives audience member `no` the status `status`. */
@@ -545,22 +616,22 @@ public:
      */
     void stepTargetNum(f32 num);
     /**
-     * Seats up to `num` Punies coming in from the side, each adding to the extra count, once a crystal star is
-     * held and outside a battle on the audience's area.
+     * Seats up to `num` Punies coming in from the side, each adding to the extra count, once a crystal star
+     * is held and outside a battle on the audience's area.
      */
     void entryPuni(s32 num);
     /** Adds event `kind` with `param`; if it is already there, only a negative `param` replaces its value. */
     void requestEvent(s32 kind, s32 param);
     /**
      * An action command of `weapon` failed (the DeclareACResult native's -1): the members free and waiting
-     * cheer anyway, and a hammer adds AUDIENCE_EVENT_HAMMER.
+     * cheer anyway, and a hammer adds PHASE_EVENT_HAMMER_BROS_HAMMER.
      */
     void declareACBad(data::WEAPON* weapon);
     /** A quarter of the base count leaves, booing. */
     void leaveBooing();
     /** A fiftieth of the base count comes in. */
     void enterFew();
-    /** A tenth of the base count leaves, and the audience reacts to it. */
+    /** A tenth of the base count leaves, and the X-Nauts throw bricks (PHASE_EVENT_DAISAN_BRICKS). */
     void leaveWithEvent();
     /** How far the target count is over the base count, in quarters of the base count. */
     s32 getOverRate() const { return static_cast<s32>((m_TargetNum / m_BaseNum - 1.0f) * 4.0f); }
@@ -585,6 +656,7 @@ public:
     unit::BTLUNIT* findTargetEnemy();
     /** The member a Piranha Plant member `no` eats. */
     s32 detectPakkunEatTarget(s32 no);
+    /** The audience's sounds, each by how many members are awake to make it. */
     void soundEnter();
     void soundCheer();
     void soundBooing();
@@ -606,8 +678,8 @@ public:
      */
     void refreshVoiceLoops();
     /**
-     * Hands the AP report `report` on (GameCube TTYD's BattleAudience_ApRecoveryBuild): keeps a copy, adds the
-     * star power the act earns and may turn the break slot.
+     * Hands the AP report `report` on (GameCube TTYD's BattleAudience_ApRecoveryBuild): keeps a copy, adds
+     * the star power the act earns and may turn the break slot.
      */
     void inviteApInfoReport(AudienceApInfoReport* report);
     /** Sets the audience up when the battle starts and ends it. */
@@ -682,7 +754,8 @@ public:
         s32 m_MonsterPhaseCount;
         s32 m_PhaseReactionState;
     };
-    s32 m_PhaseReactionStep;  // 0x2f39c: the step of the event the phase reaction runs (checkReactionPerPhase)
+    // The step of the event checkReactionPerPhase runs (PHASE_EVENT_STEP_*).
+    s32 m_PhaseReactionStep;  // 0x2f39c
     // The item thrown to m_PresentTargetId, "ITEM_NULL" once taken (_get_present_item,
     // _delete_present_item).
     const char* m_PresentItem;  // 0x2f3a0

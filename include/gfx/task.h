@@ -1,7 +1,7 @@
 #pragma once
 
 // The graphics library's worker tasks: a function the task manager's three worker threads run, with a light
-// event that is signalled when the task is done. No RTTI names them; the names are invented.
+// event that is signalled when the task is done. The names are invented.
 
 #include <array>
 #include <atomic>
@@ -27,17 +27,14 @@ typedef std::function<void(int)> TaskFunction;
  */
 typedef std::function<void(std::atomic<int>&)> ParallelTaskFunction;
 
-/**
- * A light event finalized with its owner (the shape of nn::os::LightEvent; include/nn here only declares
- * the C functions).
- */
+/** A light event that is finalized with its owner. */
 class TaskEvent {
 public:
     TaskEvent() { nn::os::InitializeLightEvent(&m_Event, false, nn::os::EventClearMode_ManualClear); }
     TaskEvent(bool signaled, nn::os::EventClearMode clearMode) {
         nn::os::InitializeLightEvent(&m_Event, signaled, clearMode);
     }
-    /** Zeroed only; initialize() sets it up (the pool's workers, in their constructor's body). */
+    /** Clears the event only; initialize() sets it up. */
     struct ZeroTag {};
     explicit TaskEvent(ZeroTag) : m_Event() {}
     ~TaskEvent() { nn::os::FinalizeLightEvent(&m_Event); }
@@ -73,6 +70,7 @@ struct TaskDesc {
 static_assert(sizeof(TaskDesc) == 0x70, "TaskDesc layout");
 static_assert(offsetof(TaskDesc, m_Sub) == 0x40, "TaskDesc layout");
 
+/** A function that a worker thread runs. */
 class Task {
 public:
     Task() : m_Counter(0), m_Entered(0), m_Completed(0), m_Begun(0), m_Finishers(0) { m_Done.signal(); }
@@ -80,9 +78,9 @@ public:
 
     /** Waits for the task, then makes it run `function`. */
     void set(const TaskFunction& function);
-    /** The same, as an exclusive task. */
+    /** Waits for the task, then makes it run `function` as an exclusive task. */
     void setExclusive(const TaskFunction& function);
-    /** The same, as an exclusive task that runs `function` in parallel. */
+    /** Waits for the task, then makes it run `function` in parallel, as an exclusive task. */
     void setParallel(const ParallelTaskFunction& function);
 
     bool hasFunction() const { return m_Desc.m_Main != nullptr || m_Desc.m_Sub != nullptr; }
@@ -127,6 +125,7 @@ struct TaskManagerSelf {
     ~TaskManagerSelf();
 };
 
+/** Runs the tasks on three worker threads. */
 class TaskManager : private TaskManagerSelf {
 public:
     static const s32 THREAD_COUNT = 3;
@@ -212,20 +211,15 @@ public:
         void operator()(void* stack) const { mem::g_Manager->Free(stack); }
     };
 
-    /**
-     * Inline in the pool's constructor. The events are zeroed with the other members and set up in the body.
-     */
+    /** Makes a worker with its stack; initialize sets its events up. */
     Worker() : m_Stack(mem::g_Manager->Alloc(STACK_SIZE, 0x1000, 0)) {
-        // FAKE: the original keeps the second event's address in a saved register across the first call.
+        // FAKE: the second event's address is taken before the first is used.
         TaskEvent* idle = &m_Idle;
         FAKE_VALUE_VOLATILE(idle);
         m_Start.initialize(false, nn::os::EventClearMode_AutoClear);
         idle->initialize(true, nn::os::EventClearMode_ManualClear);
     }
-    /**
-     * Wakes the thread with no function, which ends it; the events and the stack go with the members. Inline
-     * in the pool's constructor (the vector's reallocation).
-     */
+    /** Wakes the thread with no function, which ends it; the events and the stack go with the members. */
     ~Worker() {
         m_Start.signal();
         nn::os::WaitThread(&m_Thread);
@@ -252,7 +246,7 @@ public:
     WorkerPool();
 
     /** A worker's thread: runs the function it is handed until it is woken with none. */
-    // Kept (possibly original): hidden, as the pool's constructor takes its address directly.
+    // Kept (possibly original): the hidden visibility decides how its address is taken.
     __attribute__((visibility("hidden"))) static void WorkerMain(void* arg);
 
     /** Hands `function` and `counter` to every worker and wakes it. */
@@ -276,8 +270,8 @@ public:
     }
 
     /**
-     * Runs `function` on every worker of the pool in use and on the calling thread, and waits for the workers
-     * (defined after g_WorkerPool).
+     * Runs `function` on every worker of the pool in use and on the calling thread, and waits for the
+     * workers.
      */
     static void run(const WorkerFunction& function);
 

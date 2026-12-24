@@ -1,6 +1,7 @@
 // The field map's Main state (wld::fld::gmap::state::Main).
 
 #include "wld/fld/gmap/state.h"
+#include "wld/fld/constants.h"
 #include "wld/res/manager.h"
 #include "wld/res/res_model.h"
 
@@ -9,7 +10,7 @@ namespace fld {
 namespace gmap {
 namespace state {
 
-Main::Main(const char* name, GmapStateId id) : State(name, id) {}
+Main::Main(const char* name, GmapStateId id) : GmapState(name, id) {}
 
 void Main::enter(Gmap* gmap) {}
 
@@ -24,7 +25,7 @@ void Main::exit(Gmap* gmap) {}
 
 void Prepare::enter(Gmap* gmap) {
     gmap->m_Preparing = true;
-    gmap->m_ActionScripts.run(0, 0x10);
+    gmap->m_ActionScripts.run(GMAP_ACTION_PREPARE, RUN_CTRL_FIELD_ENV);
     // Starts the loads of the extra model files still to be read.
     std::vector<chr::ModelSet::Load>& loads = gmap->m_ModelLoads.m_Set->loads;
     for (chr::ModelSet::Load& load : loads) {

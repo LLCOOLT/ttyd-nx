@@ -61,6 +61,7 @@ enum ShapeGroup {
     SHAPE_GROUP_PARTY_HAMMER_HIT = 1 << 18,  // a partner's "thin_hammerhit"
 };
 
+/** The ShapeKind of a shape type. */
 template <class T>
 struct ShapeKindOf;
 template <>
@@ -170,6 +171,7 @@ struct ShapeObj {
         return *created;
     }
 
+    /** The shape held, which must be a T. */
     template <class T>
     T& GetShape() {
         return *reinterpret_cast<T*>(m_Shape);

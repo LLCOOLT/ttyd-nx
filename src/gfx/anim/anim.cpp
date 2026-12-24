@@ -168,6 +168,7 @@ inline void PlayAnim(nn::g3d::SkeletalAnimObj& anim, nn::g3d::ModelObj* model, n
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
+
 /**
  * Starts a bone visibility animation on `model`: sizes and allocates its work buffer, then binds it to the
  * model.
@@ -186,7 +187,8 @@ inline void PlayAnim(nn::g3d::BoneVisibilityAnimObj& anim, nn::g3d::ModelObj* mo
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
-/** The same for a material animation. */
+
+/** Starts a material animation on `model`, with a work buffer of the size it needs. */
 inline void PlayAnim(nn::g3d::MaterialAnimObj& anim, nn::g3d::ModelObj* model, nn::g3d::ResMaterialAnim* res) {
     nn::g3d::MaterialAnimObj::InitializeArgument arg;
     arg.m_MaxMatCount = model->GetResource()->GetMaterialCount();
@@ -202,7 +204,8 @@ inline void PlayAnim(nn::g3d::MaterialAnimObj& anim, nn::g3d::ModelObj* model, n
     anim.SetResource(res);
     anim.BindFast(model->GetResource());
 }
-/** The same for a shape animation. */
+
+/** Starts a shape animation on `model`, with a work buffer of the size it needs. */
 inline void PlayAnim(nn::g3d::ShapeAnimObj& anim, nn::g3d::ModelObj* model, nn::g3d::ResShapeAnim* res) {
     nn::g3d::ShapeAnimObj::InitializeArgument arg;
     arg.m_MaxShapeCount = model->GetResource()->GetShapeCount();
@@ -218,7 +221,10 @@ inline void PlayAnim(nn::g3d::ShapeAnimObj& anim, nn::g3d::ModelObj* model, nn::
     anim.BindFast(model->GetResource());
 }
 
-/** The same for a camera, light or fog animation, which is bound to nothing. */
+/**
+ * Starts a camera, light or fog animation, which belongs to no model, with a work buffer of the size it
+ * needs.
+ */
 template <class T, class Res>
 inline void PlaySceneAnim(T& anim, const Res* res) {
     typename T::Builder builder;
@@ -919,16 +925,13 @@ inline void CalcProjection(cam::Projection* projection) {
 
 }  // namespace
 
-/**
- * Called with 2 when the field camera takes the controller: mode 2 blends toward the state, 0, 1 and 3 jump
- * to it.
- */
+/** Sets how the camera moves (a Mode). Only MODE_FOLLOW, the field camera's, blends towards the state. */
 void CameraController::setMode(u32 mode) {
     m_Mode = mode;
     switch (mode) {
-    case 0:
-    case 1:
-    case 3:
+    case MODE_STILL:
+    case MODE_STILL_1:
+    case MODE_COPY_SOURCE:
         m_Blend->m_At.m_Blending = false;
         m_Blend->m_TargetRot.m_Blending = false;
         m_Blend->m_Distance.m_Blending = false;
@@ -936,8 +939,8 @@ void CameraController::setMode(u32 mode) {
         m_Blend->m_Rot.m_Blending = false;
         m_IsBlending = false;
         break;
-    case 2:
-        // Mode 2 (the field camera) starts blending from where the camera is; 0, 1 and 3 jump.
+    case MODE_FOLLOW:
+        // Starts blending from where the camera is.
         m_Target = nullptr;
         m_Blend->m_At.m_Blending = true;
         m_Blend->m_TargetRot.m_Blending = true;
@@ -982,10 +985,10 @@ void CameraController::update(f32 step) {
         m_BlendFrames = (m_Target->m_Flags & held) == held ? m_BlendFrames + frameStep : 0.0f;
     }
     switch (m_Mode) {
-    case 2:
+    case MODE_FOLLOW:
         updateFromState(step, frameStep);
         break;
-    case 3:
+    case MODE_COPY_SOURCE:
         if (m_Source != nullptr) {
             m_Camera->copyTo(m_Source);
         }

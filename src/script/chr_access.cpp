@@ -37,7 +37,7 @@ static void CreateAccess(ChrHandle handle) {
 /** Lets Mario access the character. */
 static void EnableAccess(ChrHandle handle) {
     if (wld::chr::Access* access = handle->m_Access) {
-        access->state = 0;
+        access->disabledTypes = 0;
     }
     as::Context::current()->done();
 }
@@ -45,7 +45,7 @@ static void EnableAccess(ChrHandle handle) {
 /** Keeps Mario from accessing the character. */
 static void DisableAccess(ChrHandle handle) {
     if (wld::chr::Access* access = handle->m_Access) {
-        access->state = -1;
+        access->disabledTypes = -1;
     }
     as::Context::current()->done();
 }

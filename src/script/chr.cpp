@@ -51,6 +51,10 @@ namespace party = wld::fld::party;
 namespace item = wld::fld::item;
 namespace mobj = wld::fld::mobj;
 
+/**
+ * What scripts run to make, copy and destroy a character handle. One can be made from the handle of each kind
+ * of character: Mario, an NPC, a partner, an item, the map or a map object.
+ */
 static void ConstructChrHandle(ChrHandle* self) {
     new (self) ChrHandle();
 }
@@ -87,6 +91,7 @@ static void DestructChrHandle(ChrHandle* self) {
     self->~ChrHandle();
 }
 
+/** What scripts run to make, copy and destroy a handle of Mario, also from a character's. */
 static void ConstructPlayerHandle(PlayerHandle* self) {
     new (self) PlayerHandle();
 }
@@ -103,6 +108,7 @@ static void DestructPlayerHandle(PlayerHandle* self) {
     self->~PlayerHandle();
 }
 
+/** What scripts run to make, copy and destroy a handle of an NPC, also from a character's. */
 static void ConstructNpcHandle(NpcHandle* self) {
     new (self) NpcHandle();
 }
@@ -119,6 +125,7 @@ static void DestructNpcHandle(NpcHandle* self) {
     self->~NpcHandle();
 }
 
+/** What scripts run to make, copy and destroy a handle of a partner, also from a character's. */
 static void ConstructPartyHandle(PartyHandle* self) {
     new (self) PartyHandle();
 }
@@ -135,6 +142,7 @@ static void DestructPartyHandle(PartyHandle* self) {
     self->~PartyHandle();
 }
 
+/** What scripts run to make, copy and destroy a handle of an item, also from a character's. */
 static void ConstructItemHandle(ItemHandle* self) {
     new (self) ItemHandle();
 }
@@ -151,6 +159,7 @@ static void DestructItemHandle(ItemHandle* self) {
     self->~ItemHandle();
 }
 
+/** What scripts run to make, copy and destroy a handle of the map, also from a character's. */
 static void ConstructGmapHandle(GmapHandle* self) {
     new (self) GmapHandle();
 }
@@ -167,6 +176,7 @@ static void DestructGmapHandle(GmapHandle* self) {
     self->~GmapHandle();
 }
 
+/** What scripts run to make, copy and destroy a handle of a map object, also from a character's. */
 static void ConstructMobjHandle(MobjHandle* self) {
     new (self) MobjHandle();
 }
@@ -200,6 +210,7 @@ static NpcHandle GetNpcHandle(const as::string& name) {
     return npc::GetHandle(id, NpcHandle(static_cast<Npc*>(context->m_Npc.get())));
 }
 
+/** What scripts run to make and destroy the iterator over all NPCs. */
 static void ConstructNpcHandleIterator(npc::HandleIterator* self) {
     new (self) npc::HandleIterator();
 }
@@ -223,6 +234,7 @@ static PartyHandle GetPartyHandle(const as::string& name) {
     return party::GetHandle(id, PartyHandle(static_cast<Party*>(context->m_Party.get())));
 }
 
+/** What scripts run to make and destroy the iterator over all partners. */
 static void ConstructPartyHandleIterator(party::HandleIterator* self) {
     new (self) party::HandleIterator();
 }
@@ -243,6 +255,7 @@ static ItemHandle GetItemHandle(const as::string& name) {
     return item::GetHandle(id, ItemHandle(static_cast<Item*>(context->m_Item.get())));
 }
 
+/** What scripts run to make and destroy the iterator over all items. */
 static void ConstructItemHandleIterator(item::HandleIterator* self) {
     new (self) item::HandleIterator();
 }
@@ -268,6 +281,7 @@ static MobjHandle GetMobjHandle(const as::string& name) {
     return mobj::GetHandle(id, MobjHandle(static_cast<Mobj*>(context->m_Mobj.get())));
 }
 
+/** What scripts run to make and destroy the iterator over all map objects. */
 static void ConstructMobjHandleIterator(mobj::HandleIterator* self) {
     new (self) mobj::HandleIterator();
 }
@@ -490,7 +504,7 @@ static bool IsKindOf(Chr* chr) {
     if (chr == nullptr) {
         return false;
     }
-    const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getDefaultParam());
+    const wld::chr::ChrType* type = static_cast<const wld::chr::ChrType*>(chr->getChrType());
     const wld::chr::ChrType* target = T::GetStaticType();
     if (type != target) {
         do {

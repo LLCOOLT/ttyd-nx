@@ -49,7 +49,7 @@ bool IsAnimeAtEnd(Player* player) {
  * blend and the partner's goodbye.
  */
 void BeginShipMode::enter(Player* player) {
-    m_Step = 1;
+    m_Step = BEGIN_SHIP_STEP_JUMP;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
         snd::slot::SetLPF("BGM", snd::data::GetDefineData("SND_PAPERMODE_LOWPASS")->value.f,
                           snd::data::GetDefineData("SND_FADE_PAPERMODE_START")->value.f);
@@ -95,21 +95,21 @@ __attribute__((always_inline)) static inline void ChangeMotionInline(wld::chr::C
 }
 
 /**
- * The steps: 1 the jump up to its peak, 2 the paper's turn (to the back when m_Angle is 180 or
- * more), 3 its animation, 4 the boat's turn, 5 its animation, 6 the ship mode set and the stay.
+ * Mario jumps, turns into a sheet of paper at the top (seen from the back when m_Angle is 180 or more), folds into
+ * the boat, and the ship mode is on.
  */
 void BeginShipMode::update(Player* player) {
     f32 angle = std::fmod(m_Angle, 360.0f);
     angle = std::fmod(angle + 360.0f, 360.0f);
     switch (m_Step) {
-    case 1:
+    case BEGIN_SHIP_STEP_JUMP:
         player->getStateManager()->updateHeight();
         if (!player->m_Jump.falling) {
             return;
         }
-        m_Step = 2;
+        m_Step = BEGIN_SHIP_STEP_PAPER;
         return;
-    case 2: {
+    case BEGIN_SHIP_STEP_PAPER: {
         f32 turned = angle + 0.0f;
         ChangeMotionInline(player, "ボートモード");
         player->changeAnime("紙変身", 0, 0.0f, false, false);
@@ -123,26 +123,26 @@ void BeginShipMode::update(Player* player) {
         }
         player->m_Dir = dir;
         player->m_ModelDir = dir;
-        m_Step = 3;
+        m_Step = BEGIN_SHIP_STEP_PAPER_ANIME;
         return;
     }
-    case 3:
+    case BEGIN_SHIP_STEP_PAPER_ANIME:
         if (!IsAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 4;
+        m_Step = BEGIN_SHIP_STEP_FOLD;
         return;
-    case 4:
+    case BEGIN_SHIP_STEP_FOLD:
         player->changeAnime("ボート変身", 0, 0.0f, false, false);
-        m_Step = 5;
+        m_Step = BEGIN_SHIP_STEP_FOLD_ANIME;
         return;
-    case 5:
+    case BEGIN_SHIP_STEP_FOLD_ANIME:
         if (!IsAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 6;
+        m_Step = BEGIN_SHIP_STEP_SHIP;
         return;
-    case 6: {
+    case BEGIN_SHIP_STEP_SHIP: {
         gfx::lct::Locator* center = FindLocator(player, "Lct_Center");
         if (center != nullptr) {
             center->m_IsEnabled = true;
@@ -160,10 +160,10 @@ void BeginShipMode::update(Player* player) {
             player->m_Pera->update();
         }
         chr::ModelCtrl& loads = player->m_ModelLoads;
-        if (player->m_ModelLoads.m_ModelKind == 1 && loads.hasBackModel()) {
-            player->m_Direction.setPeraType(2);
+        if (player->m_ModelLoads.m_ModelKind == MODEL_KIND_PAPER && loads.hasBackModel()) {
+            player->m_Direction.setPeraType(chr::PeraType_HaveBackModel);
         } else {
-            player->m_Direction.setPeraType(1);
+            player->m_Direction.setPeraType(chr::PeraType_Normal);
         }
         player->m_Direction.m_CheckFront = loads.hasBackModel();
         player->m_Direction.m_FrontOnly = loads.hasNoBackModel();
@@ -175,7 +175,7 @@ void BeginShipMode::update(Player* player) {
     }
 }
 
-BeginShipMode::BeginShipMode(const char* name, s32 id) : State(name, id) {}
+BeginShipMode::BeginShipMode(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

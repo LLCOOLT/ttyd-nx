@@ -278,7 +278,7 @@ public:
      */
     void changePoseType(s32 type);
     /**
-     * The same for a type the part is known to have a pose for, started again even when it plays already; the second
+     * Starts the pose of type `type`, which the part has to have, again even when it plays already; the second
      * without the sounds of the animation (ANIME_FLAG_NO_SOUND_SIGNAL).
      */
     void changePoseTypeForce(s32 type);
@@ -349,7 +349,7 @@ public:
     u8 pad_128[0x130 - 0x128];
     math::Vec3 reserved_130;
     u8 reserved_140[0x150 - 0x140];
-    // 1 once a move native has started (MOVEMODE_*).
+    // 1 once a move script function has started (MOVEMODE_*).
     s32 m_MoveMode;  // 0x150
     u8 pad_154[0x160 - 0x154];
     };
@@ -446,7 +446,7 @@ void ClearFollowTarget(UNITPARTS* parts);
  * Makes the part's character follow the character of `target`, on its locator `locator`
  * (btl::unit::SetFollow).
  */
-void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool ignoreHit);
+void SetFollowTarget(UNITPARTS* parts, UNITPARTS* target, const char* locator, bool moveOnly);
 /**
  * Makes the models of the unit's parts from their fixed data and their pose tables, with five shadowless
  * copies of each for the motion blur (after GameCube TTYD's btlDispEntAnime; BattleUnitEntry, ReplaceParts).

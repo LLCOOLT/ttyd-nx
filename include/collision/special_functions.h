@@ -1,7 +1,7 @@
 #pragma once
 
-// util::type_traits::SpecialFunctions: a type's special member functions behind a vtable, so that a buffer
-// can hold any one of several types. The collision objects keep their shape this way; every instance is a
+// util::type_traits::SpecialFunctions: how to copy, move and destroy a value of one type, as virtual functions, so
+// that a buffer can hold any one of several types. The collision objects keep their shape this way; every instance is a
 // collision type (the shapes, collision::SMesh, user::HammerShape). Each type has one constant instance.
 
 #include <new>
@@ -10,6 +10,7 @@
 namespace util {
 namespace type_traits {
 
+/** `dst` and `src` point to values of the type; the Construct functions get raw memory as `dst`. */
 class SpecialFunctions {
 public:
     virtual void CopyConstruct(void* dst, const void* src) const = 0;

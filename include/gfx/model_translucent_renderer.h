@@ -26,8 +26,8 @@ class Renderer;
 class SceneObj;
 
 /**
- * What a ModelTranslucentComponent shares with its copies (RTTI: the shared pointer's control block). Only
- * the members its owner's destructor finalizes are mapped.
+ * What a ModelTranslucentComponent shares with its copies: the opacity, the colours and the picture the model
+ * is drawn into.
  */
 class ModelTranslucentCtrl {
 public:
@@ -56,7 +56,7 @@ public:
         s32 m_Counts[2] = {1, 1};    // 0x08
     };
 
-    /** m_Opacity with every modifier applied. */
+    /** The opacity m_Opacity with every modifier applied. */
     f32 calcAlpha() const {
         f32 alpha = m_Opacity;
         for (const std::function<void(f32*)>& modifier : m_AlphaModifiers) {
@@ -112,19 +112,18 @@ public:
     void drawTranslucent(CommandBuffer& buffer);
 
     /** Takes the renderer called "ModelTranslucentRenderer". */
-    // FAKE: out of line in src/gfx/model_translucent_component.cpp: a constructor inline where it
-    // is used gives that unit an available_externally copy of the vtable, which then loses
-    // dso_local and the destructors reach it through the GOT instead of directly.
+    // FAKE: defined in src/gfx/model_translucent_component.cpp and not here, so that it is only inlined at
+    // the link.
     ModelTranslucentComponent();
     /** Makes the shared settings for `model`. */
     inline void attach(models::DefaultObj* model);
-    /** The same, sharing `source`'s settings when there is one. */
+    /** Binds the component to `model`, sharing `source`'s settings when there is one. */
     void attach(models::DefaultObj* model, const ModelTranslucentComponent* source,
                 const ModelTranslucentCtrl::InitArg& arg = ModelTranslucentCtrl::InitArg());
 
     /** Updates the model's screen rectangle and opacity buffers once a frame. */
     void calc() override;
-    /** Binds the opacity buffer for the shader variants 0xb and 0xc. */
+    /** Binds the opacity buffer for the draws of a fading model (MODEL_SHADER_MODEL_FADE and _GI). */
     void beginShape(CommandBuffer& buffer, u64 shaderType, ModelShaderType collectType, s32 shapeIndex) override;
     /** Whether the model is drawn translucent this frame. */
     bool isTranslucent() const;
@@ -141,6 +140,7 @@ static_assert(sizeof(ModelTranslucentComponent) == 0x28, "ModelTranslucentCompon
 static_assert(offsetof(ModelTranslucentComponent, m_Ctrl) == 0x8, "ModelTranslucentComponent layout");
 static_assert(offsetof(ModelTranslucentComponent, m_Renderer) == 0x20, "ModelTranslucentComponent layout");
 
+/** Draws the models with a gfx::ModelTranslucentComponent over the scene. */
 class ModelTranslucentRenderer : public ScreenSpaceObj, private UtilMixin {
 public:
     static const s32 PHASE_COUNT = 3;

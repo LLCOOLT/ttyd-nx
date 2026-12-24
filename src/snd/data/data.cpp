@@ -1,5 +1,5 @@
-// The sound data's tables: the lists the back end finds by symbol name, the StringFind indexes over them and the per-entry
-// state of the voices.
+// The sound data's tables: the lists the back end finds by symbol name, the StringFind indexes over them and the
+// per-entry state of the voices.
 
 #include "snd/data/data.h"
 
@@ -75,21 +75,6 @@ inline void DestroyFind(Find*& find) {
     }
 }
 
-/** The entry of the list `list` called `name`, or null. */
-template <typename T>
-inline const T* FindByName(const DataList<T>* list, const char* name) {
-    if (list == nullptr || list->num <= 0) {
-        return nullptr;
-    }
-    const T* entry = list->data;
-    for (s32 i = list->num; i > 0; i--, entry++) {
-        if (strcmp(entry->name, name) == 0) {
-            return entry;
-        }
-    }
-    return nullptr;
-}
-
 /** The id of a found entry: its position in the sorted index, or -1. */
 template <typename Find>
 inline s32 IndexOf(const Find* find, typename Find::SearchData** found) {
@@ -109,7 +94,7 @@ inline s32 RandomIndex(s32 count) {
 Handle s_SoundSignalFile;
 Handle s_EffectSignalFile;
 
-// The state of each voice, sequence voice and vibration entry.
+// The name indexes, null until first used, and the play state of each voice, sequence voice and vibration.
 SlotFind* s_SlotFind;
 SoundSignalFind* s_SoundSignalFind;
 EffectSignalFind* s_EffectSignalFind;
@@ -146,7 +131,7 @@ inline bool FindLinkIndex(const s32& flagId, s32& out) {
 }  // namespace
 
 /** Resets the play order of a sequence voice: in order, or shuffled for TYPE_SHUFFLE. */
-// FAKE: noinline: the game calls it.
+// FAKE: noinline: the original calls it.
 __attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, SeqVoiceInfo* info) {
     info->m_OrderPos = 0;
     info->m_DecimationVolume = 1.0f;
@@ -190,22 +175,22 @@ __attribute__((noinline)) static void ShuffleOrder(const SeqVoiceData* data, Seq
     }
 }
 
-/**
- * The file loaders of the two signal data modules ("data/data_sndSignal.elf",
- * "data/data_eftSignal.elf").
- */
+/** Reads the data file of the sound signals (data/data_sndSignal.elf) at once. */
 void LoadSoundSignalFile(const char* path) {
     s_SoundSignalFile = Manager::GetInstance()->m_FileManager->OpenElfFile(path, 0x40);
     static_cast<DataFile*>(s_SoundSignalFile.GetPtr())->LoadNow();
 }
 
-/** Reads the data file of the effect signals at once. */
+/** Reads the data file of the effect signals (data/data_eftSignal.elf) at once. */
 void LoadEffectSignalFile(const char* path) {
     s_EffectSignalFile = Manager::GetInstance()->m_FileManager->OpenElfFile(path, 0x40);
     static_cast<DataFile*>(s_EffectSignalFile.GetPtr())->LoadNow();
 }
 
-/** Points the sequence entries at the voices they name, after both indexes are built. */
+/**
+ * Gives all voices, sequences and sequence elements with the same flag the group number of the first of them, so that
+ * they count as one sound. Runs after both indexes are built.
+ */
 void LinkVoiceInfo() {
     s32 voiceCount = s_VoiceFind->m_Count;
     for (s32 i = 0; i < voiceCount; i++) {
@@ -238,10 +223,7 @@ void LinkVoiceInfo() {
     }
 }
 
-/**
- * The categories of the voice data ("snd::data::s_categoryData", a null-ended list of names): built
- * once, forgotten, by index and their number.
- */
+/** Finds the list of the voice data's category names, once. */
 void InitializeCategoryData() {
     if (s_CategoryData != nullptr) {
         return;
@@ -274,10 +256,7 @@ s32 GetCategoryDataNum() {
     return s_CategoryDataNum;
 }
 
-/**
- * The name index of the slot data: built once, freed, the entry at `index` of the sorted index and
- * its size.
- */
+/** Builds the name index of the mixer slots' data, once. */
 void InitializeSlotData() {
     if (s_SlotFind != nullptr) {
         return;
@@ -295,8 +274,10 @@ void InitializeSlotData() {
     }
 }
 
+/** Frees the name index of the slot data. */
 void FinalizeSlotData() { DestroyFind(s_SlotFind); }
 
+/** The slot data number `index` in the order of the data, or null. */
 SlotData* GetSlotData(s32 index) {
     if (s_SlotFind == nullptr) {
         InitializeSlotData();
@@ -307,6 +288,7 @@ SlotData* GetSlotData(s32 index) {
     return s_SlotFind->m_SearchData[index].m_Data;
 }
 
+/** The number of slots in the data. */
 s32 GetSlotDataNum() {
     if (s_SlotFind == nullptr) {
         InitializeSlotData();
@@ -333,7 +315,7 @@ void InitializeVoiceData() {
             continue;
         }
         const void* id = g_Target->GetArchiveName(archive);
-        for (s32 lang = 0; lang < g_Proxy->GetListenerNameCount(); lang++) {
+        for (s32 lang = 0; lang < g_Proxy->GetAddonArchiveCount(); lang++) {
             if (!g_Target->IsAddonArchiveOpen(archive, lang)) {
                 continue;
             }
@@ -366,7 +348,7 @@ void InitializeVoiceData() {
             continue;
         }
         const void* id = g_Target->GetArchiveName(archive);
-        for (s32 lang = 0; lang < g_Proxy->GetListenerNameCount(); lang++) {
+        for (s32 lang = 0; lang < g_Proxy->GetAddonArchiveCount(); lang++) {
             if (!g_Target->IsAddonArchiveOpen(archive, lang)) {
                 continue;
             }
@@ -463,7 +445,10 @@ VoiceData* FindVoiceData(const char* name, VoiceInfo** info) {
     return (*found)->m_Data;
 }
 
-/** The same with the name's hash already worked out. */
+/**
+ * The voice data called `name`, whose hash is `hash`, with its play state in `info`; null if there
+ * is none.
+ */
 VoiceData* FindVoiceData(const char* name, u32 hash, VoiceInfo** info) {
     if (s_VoiceFind == nullptr) {
         InitializeVoiceData();
@@ -516,10 +501,7 @@ VoiceData* GetVoiceData(u32 id, VoiceInfo** info, bool unsorted) {
     return s_VoiceFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
-/**
- * The sequence voice data ("snd::data::s_seqVoiceDataList"): the same lookups, the set-up of one
- * entry's state with its play order, and the reset of that order.
- */
+/** Builds the name index of the sequence data and the play state of every sequence, once. */
 void InitializeSeqVoiceData() {
     if (s_SeqVoiceFind != nullptr) {
         return;
@@ -531,7 +513,7 @@ void InitializeSeqVoiceData() {
             continue;
         }
         const void* id = g_Target->GetArchiveName(archive);
-        for (s32 lang = 0; lang < g_Proxy->GetListenerNameCount(); lang++) {
+        for (s32 lang = 0; lang < g_Proxy->GetAddonArchiveCount(); lang++) {
             if (!g_Target->IsAddonArchiveOpen(archive, lang)) {
                 continue;
             }
@@ -553,6 +535,7 @@ void InitializeSeqVoiceData() {
         }
     }
     memset(s_SeqVoiceInfo, 0, sizeof(SeqVoiceInfo) * count);
+    // A number for each sequence and one for each of its elements, above the numbers of the voices.
     for (s32 i = 0; i < count; i++) {
         s_SeqVoiceInfo[i].m_Index = 100000 + 0x6000 + i * (SeqVoiceInfo::ELEMENT_MAX + 1);
         s_SeqVoiceInfo[i].m_GroupIndex = 100000 + 0x6000 + i * (SeqVoiceInfo::ELEMENT_MAX + 1);
@@ -566,7 +549,7 @@ void InitializeSeqVoiceData() {
             continue;
         }
         const void* id = g_Target->GetArchiveName(archive);
-        for (s32 lang = 0; lang < g_Proxy->GetListenerNameCount(); lang++) {
+        for (s32 lang = 0; lang < g_Proxy->GetAddonArchiveCount(); lang++) {
             if (!g_Target->IsAddonArchiveOpen(archive, lang)) {
                 continue;
             }
@@ -643,9 +626,9 @@ static inline s32 RegisterFlagName(const char* name, const s32* id) {
  * Prepares the play state of a sequence and of each of its elements, and gives the flag, trigger and
  * action names of the data their numbers.
  */
-void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 first) {
+void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 category) {
     s32 elementNum = data->elementNum;
-    info->m_Category = first;
+    info->m_Category = category;
     info->m_Count = elementNum;
     ShuffleOrder(data, info);
     for (s32 i = 0; i < info->m_Count; i++) {
@@ -661,7 +644,7 @@ void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 first) 
         SeqVoiceInfo::Element& element = info->m_Elements[i];
         element.m_PlayCount = 0;
         element.m_PlayTarget = 0;
-        element.m_Category = first;
+        element.m_Category = category;
         element.m_DecimationVolume = 1.0f;
         if (intervalType == VoiceData::INTERVAL_RANDOM && !(interval <= -10000.0f)) {
             s32 range = static_cast<s32>(interval);
@@ -678,8 +661,10 @@ void SetupSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info, s32 first) 
     mut->voice.actionSetId = RegisterFlagName(data->voice.actionSetName, &data->voice.actionSetId);
 }
 
+/** Frees the name index of the sequence data. */
 void FinalizeSeqVoiceData() { DestroyFind(s_SeqVoiceFind); }
 
+/** The position of the sequence `name` in the index, -1 if there is none. */
 s32 GetSeqVoiceDataIndex(const char* name, u32 hash) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(s_SeqVoiceFind == nullptr, 0)) {
@@ -691,6 +676,10 @@ s32 GetSeqVoiceDataIndex(const char* name, u32 hash) {
     return IndexOf(s_SeqVoiceFind, s_SeqVoiceFind->SearchHash(name, hash));
 }
 
+/**
+ * The sequence at the position in the low 24 bits of `id`, with its state in `info`. `unsorted`
+ * counts in the order of the data instead of the index.
+ */
 SeqVoiceData* GetSeqVoiceData(u32 id, SeqVoiceInfo** info, bool unsorted) {
     if (s_SeqVoiceFind == nullptr) {
         InitializeSeqVoiceData();
@@ -709,9 +698,10 @@ SeqVoiceData* GetSeqVoiceData(u32 id, SeqVoiceInfo** info, bool unsorted) {
     return s_SeqVoiceFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
+/** Starts the play order of a sequence anew: in order, or shuffled if its type says so. */
 void ResetSeqVoiceInfo(const SeqVoiceData* data, SeqVoiceInfo* info) { ShuffleOrder(data, info); }
 
-/** The entries above by name, or null. */
+/** The distance settings called `name`, null if there are none. */
 const SurroundData* GetSurroundData(const char* name) {
     const DataList<SurroundData>* list = FindList<SurroundData>("snd::data::s_surroundDataList");
     if (list == nullptr) {
@@ -767,10 +757,7 @@ const FadeData* GetFadeData(const char* name) {
     return nullptr;
 }
 
-/**
- * The signal data of the two signal modules ("snd::data::s_soundSignalData",
- * "snd::data::s_effectSignalData": null-ended lists of null-ended lists), indexed by name.
- */
+/** Builds the name index of the sound signals, once. */
 void InitializeSoundSignalData() {
     if (s_SoundSignalFind != nullptr) {
         return;
@@ -800,8 +787,10 @@ void InitializeSoundSignalData() {
     }
 }
 
+/** Frees the name index of the sound signals. */
 void FinalizeSoundSignalData() { DestroyFind(s_SoundSignalFind); }
 
+/** The position of the sound signal `name` in the index, -1 if there is none. */
 s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(s_SoundSignalFind == nullptr, 0)) {
@@ -813,7 +802,10 @@ s32 GetSoundSignalDataIndex(const char* name, u32 hash) {
     return IndexOf(s_SoundSignalFind, s_SoundSignalFind->SearchHash(name, hash));
 }
 
-/** The signal data with id `id`, from the sorted index or the unsorted one. */
+/**
+ * The sound signal at the position in the low 24 bits of `id`. `unsorted` counts in the order of
+ * the data instead of the index.
+ */
 SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     if (s_SoundSignalFind == nullptr) {
         InitializeSoundSignalData();
@@ -835,6 +827,7 @@ SoundSignalData* GetSoundSignalData(u32 id, bool unsorted) {
     return *data;
 }
 
+/** Builds the name index of the effect signals, once. */
 void InitializeEffectSignalData() {
     if (s_EffectSignalFind != nullptr) {
         return;
@@ -854,7 +847,6 @@ void InitializeEffectSignalData() {
         s_EffectSignalFile.DynamicCast<DataFile>()->FindFunction("snd::data::s_effectSignalData"));
     if (lists != nullptr) {
         for (s32 i = 0; lists[i] != nullptr; i++) {
-            // A guarded do-while: the inner loop's exit test is at its bottom, as in the game.
             s32 j = 0;
             if (lists[i][j].name != nullptr) {
                 do {
@@ -870,8 +862,10 @@ void InitializeEffectSignalData() {
     }
 }
 
+/** Frees the name index of the effect signals. */
 void FinalizeEffectSignalData() { DestroyFind(s_EffectSignalFind); }
 
+/** The position of the effect signal `name` in the index, -1 if there is none. */
 s32 GetEffectSignalDataIndex(const char* name, u32 hash) {
     // Kept (possibly original): branch hint.
     if (__builtin_expect(s_EffectSignalFind == nullptr, 0)) {
@@ -883,6 +877,10 @@ s32 GetEffectSignalDataIndex(const char* name, u32 hash) {
     return IndexOf(s_EffectSignalFind, s_EffectSignalFind->SearchHash(name, hash));
 }
 
+/**
+ * The effect signal at the position in the low 24 bits of `id`. `unsorted` counts in the order of
+ * the data instead of the index.
+ */
 EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
     if (s_EffectSignalFind == nullptr) {
         InitializeEffectSignalData();
@@ -900,7 +898,7 @@ EffectSignalData* GetEffectSignalData(u32 id, bool unsorted) {
     return s_EffectSignalFind->m_Sorted[id & 0xffffff]->m_Data;
 }
 
-/** The entry named `name`, or null. */
+/** The settings for the final mix called `name`, null if there are none. */
 const FinalMixData* FindFinalMixData(const char* name) {
     const DataList<FinalMixData>* list = FindList<FinalMixData>("snd::data::s_finalMixDataList");
     if (list == nullptr) {
@@ -920,7 +918,7 @@ const SettingData* GetSettingData() {
         g_Target->FindDataList("snd::data::s_settingData", nullptr, nullptr, nullptr));
 }
 
-/** The vibration data ("snd::data::s_vibrationDataList") and its per-entry state. */
+/** Builds the name index of the vibrations and the play state of every vibration, once. */
 void InitializeVibrationData() {
     if (s_VibrationFind != nullptr) {
         return;
@@ -951,6 +949,7 @@ void InitializeVibrationData() {
     }
 }
 
+/** Frees the name index of the vibrations. */
 void FinalizeVibrationData() { DestroyFind(s_VibrationFind); }
 
 /** The vibration `name` and its play state, null if there is none. */
@@ -990,6 +989,10 @@ s32 GetVibrationDataIndex(const char* name, u32 hash) {
     return found != nullptr ? index : -1;
 }
 
+/**
+ * The vibration at the position in the low 24 bits of `id`, with its state in `info`. `unsorted`
+ * counts in the order of the data instead of the index.
+ */
 VibrationData* GetVibrationData(u32 id, VibrationInfo** info, bool unsorted) {
     if (s_VibrationFind == nullptr) {
         InitializeVibrationData();
@@ -1017,7 +1020,7 @@ namespace {
  * Builds the index of table `table` of the replacement data, a pair of lists (the badge and
  * moon modes).
  */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
     const DataList<ReplaceFlagData>* const* lists = static_cast<const DataList<ReplaceFlagData>* const*>(
         g_Target->FindDataList("snd::data::s_replaceFlagDataList", nullptr, nullptr, nullptr));
@@ -1033,7 +1036,7 @@ __attribute__((always_inline)) inline void CreateReplaceFlagFind(s32 table) {
 
 }  // namespace
 
-/** The replace flags ("snd::data::s_replaceFlagDataList"), in two indexes picked by `table`. */
+/** Builds the two name indexes of the replaced sounds, one for the badges and one for the moon. */
 void InitializeReplaceFlagData() {
     if (s_ReplaceFlagFind[0] != nullptr) {
         return;
@@ -1056,6 +1059,10 @@ void FinalizeReplaceFlagData() {
     }
 }
 
+/**
+ * The replacement for the sound `name` under a badge (`table` 0) or the moon (1), null if there is
+ * none.
+ */
 ReplaceFlagData* FindReplaceFlagData(const char* name, s32 table) {
     if (s_ReplaceFlagFind[0] == nullptr) {
         InitializeReplaceFlagData();
@@ -1068,6 +1075,10 @@ ReplaceFlagData* FindReplaceFlagData(const char* name, s32 table) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
+/**
+ * What a sound called `name` is replaced with under the badge or moon that `table` stands for;
+ * null if it stays. `hash` is the hash of the name.
+ */
 ReplaceFlagData* FindReplaceFlagData(const char* name, u32 hash, s32 table) {
     if (s_ReplaceFlagFind[0] == nullptr) {
         InitializeReplaceFlagData();
@@ -1080,7 +1091,7 @@ ReplaceFlagData* FindReplaceFlagData(const char* name, u32 hash, s32 table) {
     return found != nullptr ? (*found)->m_Data : nullptr;
 }
 
-/** The define data called `name`, or a default entry. */
+/** The constant called `name` of the sound data, or an entry with the value 0. */
 const DefineData* GetDefineData(const char* name) {
     // The entry returned for a name the list lacks.
     static const DefineData s_DefaultDefine = {"", {0.0f}};
@@ -1095,10 +1106,7 @@ const DefineData* GetDefineData(const char* name) {
     return &s_DefaultDefine;
 }
 
-/**
- * The event flags and events ("snd::data::s_eventFlagDataList", "s_eventDataList") by index or
- * name, and their numbers.
- */
+/** The event flag number `index`, null if there is none. */
 const EventFlagData* GetEventFlagData(s32 index) {
     const DataList<EventFlagData>* list = FindList<EventFlagData>("snd::data::s_eventFlagDataList");
     if (list == nullptr || index >= list->num) {
@@ -1146,7 +1154,7 @@ s32 GetEventDataNum() {
  * Gives every name in the trigger and action data its number in the table of flag names, once, so
  * that they can be compared as numbers.
  */
-// FAKE: noinline: the Get*Data functions call it.
+// FAKE: noinline: the original has it as a function of its own, called from the Get*Data functions.
 __attribute__((noinline)) void InitializeTriggerData() {
     DataList<TriggerData>* triggerList =
         const_cast<DataList<TriggerData>*>(FindList<TriggerData>("snd::data::s_triggerDataList"));

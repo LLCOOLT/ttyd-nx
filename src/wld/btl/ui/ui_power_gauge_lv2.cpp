@@ -16,6 +16,9 @@ namespace wld {
 namespace btl {
 namespace ui {
 
+// The step of the command (src/wld/btl/ac/power_gauge_lv2.cpp) once its result is out; the next two close the display.
+static const s32 POWER_LV2_STEP_JUDGED = 1002;
+
 UIPowerGaugeLv2::~UIPowerGaugeLv2() {}
 
 /** Loads the gauge, the button, the star and the check mark. */
@@ -64,16 +67,15 @@ void UIPowerGaugeLv2::update() {
     }
 }
 
-
 /** Draws the gauge with its levels and the button. The gauge's sound rises with it. */
 void UIPowerGaugeLv2::draw() {
     if (m_State == POWER_GAUGE_LV2_STATE_SHOWN || m_State == POWER_GAUGE_LV2_STATE_END) {
         ACWork* ac = g_BattleWork->m_AC;
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             s32 timer = ac->m_Timer;
-            if (static_cast<u32>(timer - 1002) < 3 || static_cast<u32>(timer - 99) < 2) {
+            if (static_cast<u32>(timer - POWER_LV2_STEP_JUDGED) < 3 || static_cast<u32>(timer - AC_STEP_READY) < 2) {
                 m_Key->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-            } else if (timer == 1000) {
+            } else if (timer == AC_STEP_WAIT) {
                 if (ac->m_PowerLv2Active && ac->m_PowerLv2Held) {
                     m_Key->changeAnime("AC_Parts_Key_Glow", 9, 0, 0.0f);
                     m_Key->setAnimeFrame(0.0f, 9);
@@ -107,7 +109,7 @@ void UIPowerGaugeLv2::draw() {
             // The gauge's sound rises with it while the command runs.
             f32 gauge = ac->m_PowerLv2Gauge / 100.0f;
             s32 result = ac->m_Result;
-            if (!(gauge <= 0.0f) && result == 1) {
+            if (!(gauge <= 0.0f) && result == ac::ACSTATUS_WAIT) {
                 if (!m_GaugeSound.isValid()) {
                     m_GaugeSound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
@@ -253,7 +255,7 @@ void UIPowerGaugeLv2::draw() {
             m_Gauge->setText("AC_KURS4_OK", "Txt_OK", TEXT_FLAG_WHITE | TEXT_FLAG_CENTER, 1.0f);
             m_Gauge->show();
             m_PrevGauge = gauge;
-            if (ac->m_Result == 0 || ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_FAILED || ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
             }
         }
@@ -335,7 +337,8 @@ void UIPowerGaugeLv2::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIPowerGaugeLv2::setup() {
-    if (m_Base->isReady() && m_Gauge->isReady() && m_Key->isReady() && m_Check->isReady() && m_Star->isReady()) {
+    if (m_Base->isReady() && m_Gauge->isReady() && m_Key->isReady() && m_Check->isReady() &&
+        m_Star->isReady()) {
         m_Base->createLocator("Lct_Gauge");
         m_Gauge->createLocator("Lct_Key");
         m_Gauge->createLocator("Point_Meter1");

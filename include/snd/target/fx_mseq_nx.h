@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxMSEQNX: the mid/side equaliser in the back end (class name from RTTI), a user effect (nn::atk::EffectAux) of the sound library.
+// snd::target::FxMSEQNX: the mid/side equaliser in the back end (class name from RTTI), a user effect
+// (nn::atk::EffectAux) of the sound library.
 
 #include "nn/atk/atk_EffectBase.h"
 #include "snd/fx/atk/fx_mseq.h"

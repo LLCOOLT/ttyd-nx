@@ -11,6 +11,7 @@ namespace msg {
 /** The handle table of messages. */
 const u32 HANDLE_TYPE_MESSAGE = 3;
 
+/** The base of the objects a msg::Handle can refer to. */
 class HandlePtr : public util::HandlePtr {
 public:
     HandlePtr() : util::HandlePtr(HANDLE_TYPE_MESSAGE) {}
@@ -26,16 +27,14 @@ public:
     Handle() = default;
     Handle(const Handle& other) = default;
     // A handle to `object` (through its private msg::HandlePtr base; T makes Handle a friend).
-    // FAKE: the lookup runs in util::Handle<T>'s constructor (setLink, inlined at link time).
-    explicit Handle(T* object) : util::Handle<T>(static_cast<msg::HandlePtr*>(object), typename util::Handle<T>::PtrTag()) {}
-    // Names `object` in a handle already constructed (empty).
-    // FAKE: the same lookup as Handle(T*), after the whole handle is built (setLink inlined at link
-    // time).
+    explicit Handle(T* object)
+        : util::Handle<T>(static_cast<msg::HandlePtr*>(object), typename util::Handle<T>::PtrTag()) {}
+    // Makes an empty handle refer to `object`.
+    // FAKE: the same as Handle(T*), but done after the handle is built, as in the original.
     void link(T* object) { this->setLink(static_cast<msg::HandlePtr*>(object)); }
 
-    // The script's MessageHandle::opAssign (member-wise; defaulted in src/script/msg.cpp, which instantiates
-    // it).
-    // Kept (possibly original): hidden visibility, so that the registration takes its address with adrp/add.
+    // The script's MessageHandle::opAssign (member-wise; defaulted in src/script/msg.cpp).
+    // Kept (possibly original): hidden visibility, as in the original.
     __attribute__((visibility("hidden"))) Handle& operator=(const Handle& other);
 
     // The message, or null when it is gone.

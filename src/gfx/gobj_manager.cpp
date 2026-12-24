@@ -211,7 +211,10 @@ void GobjManager::ModelEntry::crushInstance(s32 instance) {
     m_StateSlots[instance] = newSlot;
 }
 
-/** Grows instance `instance` back the same way (GrassDrawObj::calc). */
+/**
+ * Grows instance `instance` back after it was crushed: starts a grow-back slot of the group this frame unless
+ * one was started already (GrassDrawObj::calc).
+ */
 void GobjManager::ModelEntry::restoreInstance(s32 instance) {
     grass::GrassModel* data = m_Owner->m_Groups[m_GroupIndex].m_Data.get();
     if (data == nullptr) {
@@ -248,6 +251,7 @@ void GobjManager::ModelEntry::restoreInstance(s32 instance) {
     m_StateSlots[instance] = newSlot;
 }
 
+/** The state slot of `instance`, -1 for none. */
 s32 GobjManager::ModelEntry::getStateSlot(s32 instance) const {
     return m_StateSlots[instance];
 }

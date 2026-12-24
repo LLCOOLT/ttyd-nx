@@ -100,7 +100,7 @@ void PrBase::entry(Chr* chr) {
 
 void PrBase::calc(Chr* chr) {
     gfx::models::DefaultObj* model = chr->m_ModelLoads.m_Model->getCurrentObj();
-    s64 delta = nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).m_NanoSeconds / 1000;
+    s64 delta = nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_DeltaTicks).m_NanoSeconds / 1000;
     m_Time += static_cast<f32>(delta) / 16666.666f;
     f32 deg = m_Speed * m_Time;
     f32 power = intplGetValue(m_Curve, 1.0f, 0.0f, m_Time, m_Duration);

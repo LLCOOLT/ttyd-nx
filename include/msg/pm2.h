@@ -14,9 +14,6 @@
 namespace msg {
 namespace pm2 {
 
-// InsertValues and ExpandText are declared in msg/message.h only (this header once defined them a second
-// time); ExpandText returns the number of UTF-16 units written (the HUD layers print that many).
-
 /** The values and whether the native set them. */
 struct PrintValues {
     // Defined in src/msg/message.cpp, like InsertValues'.
@@ -53,30 +50,28 @@ void PointTogeAt(msg::Message* message, math::Vec3 pos);
 void GetUnitTogeOffset(const wld::btl::unit::BTLUNIT* unit, f32* x, f32* y, f32* z);
 
 /**
- * What the Add and Select natives pass to a message window (0x1c8 bytes). The constructor's 0 and -1 at 0x8
- * are not traced.
+ * What the Add and Select natives pass to a message window (0x1c8 bytes).
  */
 struct WindowParam {
     const char* label = nullptr;  // 0x000
-    s32 reserved0 = 0;            // 0x008
-    s32 reserved1 = -1;           // 0x00c
+    s32 windowType = 0;           // 0x008: ui::hud::MessageWindow::TYPE_*
+    s32 reserved = -1;            // 0x00c: SelectCore stores the row of the cursor here; nothing reads it
     PrintValues values;           // 0x010
     bool selectable[8] = {true, true, true, true, true, true, true, true};  // 0x158: the choices offered
     s32 coins[8] = {};            // 0x160: the coins shown by each choice (SettingSelectCoin)
-    s32 monte[8] = {};            // 0x180: the star points (SettingSelectMonte)
-    s32 cursorDefault = 0;        // 0x1a0
-    s32 cursorDisable = -1;       // 0x1a4
-    bool cancelPlusMinus = false; // 0x1a8
+    s32 monte[8] = {};            // 0x180: the Pianta tokens (SettingSelectMonte)
+    s32 cursorDefault = 0;        // 0x1a0: the choice the cursor starts on
+    s32 cursorDisable = -1;       // 0x1a4: the choice shown disabled, -1 for none
+    bool cancelPlusMinus = false; // 0x1a8: Plus and Minus cancel as B does
     std::string closeSE = "";     // 0x1b0
 };
 static_assert(sizeof(WindowParam) == 0x1c8, "WindowParam layout");
 static_assert(offsetof(WindowParam, closeSE) == 0x1b0, "WindowParam layout");
 
 /**
- * Adds the text `label` to the message open in `*window` the first time, then tells whether it is done, and
- * the same with insert values. Unknown: the third argument (and SelectCore's fourth), which
- * is always 0. AddCore's and SelectCore's are integers whose bit 0 says that `label` is the text itself, like
- * PrintCore's `kind`.
+ * Adds the text `label` to the message open in `*window` the first time, then tells whether it is done;
+ * AddInsertCore also takes the values of the text's tags. Bit 0 of `kind` (`raw`, and SelectCore's `reserved`)
+ * says that `label` is the text itself, as in PrintCore; the natives always pass 0.
  */
 s32 AddCore(bool first, s32* window, s32 kind, const char* label);
 s32 AddInsertCore(bool first, s32* window, bool raw, const char* label, const WindowParam* param);

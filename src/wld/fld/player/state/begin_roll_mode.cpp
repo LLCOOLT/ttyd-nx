@@ -114,7 +114,7 @@ void BeginRollMode::update(Player* player) {
     if (!m_AnimeChanged && std::string_view(player->m_ModelLoads.m_AnimeNames[0].c_str()) == "ロール変身") {
         gfx::AnimFrameCtrl* ctrl = GetModelFrameCtrl(player);
         if (ctrl != nullptr && ctrl->m_Frame > 42.0f) {
-            player->updateDispModel(true);
+            player->playLanding(true);
             m_AnimeChanged = true;
         }
     }
@@ -129,7 +129,7 @@ void BeginRollMode::update(Player* player) {
         frame = ctrl->m_Frame;
         end = ctrl->m_EndFrame;
     }
-    f32 rate = intplGetValue(0, 0.0f, 1.0f, frame, end);
+    f32 rate = intplGetValue(math::MOVE_TYPE_LINEAR, 0.0f, 1.0f, frame, end);
     math::Vec3 slitSize = slit->m_HitSize;
     math::Vec3 size = slitSize + (roll->m_HitSize - slitSize) * rate;
     size.set_y(roll->m_HitSize.get_y());
@@ -175,7 +175,7 @@ void BeginRollMode::exit(Player* player) {
     hit->minRadius = z < x ? z : x;
 }
 
-BeginRollMode::BeginRollMode(const char* name, s32 id) : State(name, id) {}
+BeginRollMode::BeginRollMode(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

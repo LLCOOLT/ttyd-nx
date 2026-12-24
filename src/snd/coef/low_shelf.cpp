@@ -3,6 +3,10 @@
 namespace snd {
 namespace coef {
 
+/**
+ * Works out the coefficients of a filter that raises or lowers everything below its frequency by
+ * its gain.
+ */
 void LowShelf::Calc() {
     f32 omega = GetOmega(m_Frequency);
     f32 cos = nn::util::CosEst(omega);

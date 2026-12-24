@@ -78,7 +78,7 @@ s32 YoshiYoroyoroJumpCalcParam(u32 id, f32 x, f32 y, f32 z, f32* speed, f32* mov
     return 2;
 }
 
-/** math::SinDeg. */
+/** The sine of `degree`. */
 // FAKE: written out here without debug information, which would change the code of its caller.
 static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
     namespace d = nn::util::detail;
@@ -97,7 +97,7 @@ static __attribute__((nodebug)) f32 SinDegNoDebug(f32 degree) {
 /**
  * One frame of the wobbling move (the GameCube release's btl_yoshi_yoroyoro_jump_move): X and Z step towards
  * the target at the move speed, the height eases from the start to the target with a sine wobble of 10 on top,
- * and the step pitch follows the wobble. The native keeps a frame count (20 at the start) in the context's
+ * and the step pitch follows the wobble. The script function keeps a frame count (20 at the start) in the context's
  * second work variable; the next one, the sweat effect of the GameCube game, stays null. 0 while it moves, 2 once
  * the frames are over (the unit put at the target).
  */

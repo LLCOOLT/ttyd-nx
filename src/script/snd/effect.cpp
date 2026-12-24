@@ -53,7 +53,7 @@ static void SetMonoEffectParam(f32 rate, f32 lpf_max) {
     as::Context::current()->done();
 }
 
-/** The same, reached over `fade`. */
+/** Sets how far all sound is mixed down to mono, and the low-pass filter that goes with it, over `fade`. */
 static void SetMonoEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     snd::GogoS* gogo = snd::g_GogoS;
     snd::fx::FxSample* fx;
@@ -83,7 +83,7 @@ static void SetMonoBgmEffectParam(f32 rate, f32 lpf_max) {
     as::Context::current()->done();
 }
 
-/** The same, reached over `fade`. */
+/** Sets how far the music is mixed down to mono, and the low-pass filter that goes with it, over `fade`. */
 static void SetMonoBgmEffectParam(f32 rate, f32 lpf_max, f32 fade) {
     snd::g_GogoS->SetMonoBgmEffectParam(rate, lpf_max, fade);
     as::Context::current()->done();

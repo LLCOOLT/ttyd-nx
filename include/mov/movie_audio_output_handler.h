@@ -57,7 +57,7 @@ static_assert(offsetof(MovieClock, m_StartPts) == 0x38, "MovieClock layout");
 /** The number of buffers the audio output cycles through. */
 const s32 MOVIE_AUDIO_OUT_BUFFER_COUNT = 4;
 
-/** The audio output (0x2c0 bytes). */
+/** An nn::audio audio output, its buffers and the resampler for a movie of another rate. */
 class MovieAudioOut {
 public:
     /** An output that is not open yet. */
@@ -90,7 +90,7 @@ public:
     size_t m_SampleByteSize;   // 0x20
     size_t m_BufferSize;       // 0x28: 0x8000
     nn::audio::AudioOutBuffer m_Buffers[MOVIE_AUDIO_OUT_BUFFER_COUNT];  // 0x30
-    // In a union: the constructor leaves it as it is (snd::target::BaseNX clears its own).
+    // In a union, so that the constructor leaves it as it is.
     union {
         nn::audio::AudioOut m_AudioOut;  // 0xd0
     };
@@ -119,10 +119,20 @@ struct MovieAudioOutputBuffer {
     u32 m_Flags;
 };
 
+/** Plays the sound of a movie: takes the decoder's buffers and feeds the audio output from its own thread. */
 class MovieAudioOutputHandler {
 public:
+    /**
+     * The values of m_ChannelLayout with a meaning of their own, for a movie of six channels; play passes 0.
+     */
+    enum ChannelLayout {
+        CHANNEL_LAYOUT_KEEP = 4,  // the samples are copied as they are
+        CHANNEL_LAYOUT_MAP = 5,   // the channels are put in the order of m_ChannelMap
+    };
+
+    /** A handler that is not set up yet. */
     MovieAudioOutputHandler() { m_ChunkMemorySize = m_ChunkCount * m_ChunkCapacity; }
-    /** Frees the buffer lists (the movie's destructor runs it). */
+    /** Frees the buffer lists. */
     ~MovieAudioOutputHandler();
     /**
      * Sets the handler up for `clock`, signalling `endEvent` at the end of the stream, and creates its
@@ -137,11 +147,13 @@ public:
      */
     MovieStatus open(movie::Decoder* decoder, s32 sampleRate, s32 channelCount, u32 flags,
                      s32 channelLayout);
-    /** Starts the audio output and the thread; stop and close undo it. */
+    /** Starts the audio output and the thread. */
     MovieStatus start();
+    /** Stops the audio output and gives the waiting buffers back to the decoder. */
     void stop();
+    /** Closes the audio output and frees the buffers. */
     void close();
-    /** Moves the decoded audio into the chunks. */
+    /** Copies the decoded audio into the free chunks and moves the full ones to the filled list. */
     void processOutput();
     /** The decoder has the output buffer `index` ready. */
     void onOutputBufferAvailable(s32 index, s64 presentationTime, u32 flags);
@@ -158,7 +170,7 @@ public:
     bool m_Started = false;                 // 0x1b
     bool m_Opened = false;                  // 0x1c
     u8 pad_1d[0x20 - 0x1d];
-    s32 m_OutputSampleRate = 48000;         // 0x20: 48000
+    s32 m_OutputSampleRate = 48000;         // 0x20
     s32 m_ChannelCount = 2;                 // 0x24: what is played (2 for a mono movie)
     s32 m_SampleRate = -1;                  // 0x28: the movie's
     s32 m_InputChannelCount = -1;           // 0x2c: the movie's
@@ -168,7 +180,7 @@ public:
     size_t m_ThreadStackSize = 0x20000;     // 0x40
     void* m_ThreadStack = nullptr;          // 0x48
     nn::os::ThreadType m_Thread;            // 0x50
-    s64 m_ThreadPriority = 0x10;            // 0x210: 0x10
+    s64 m_ThreadPriority = 0x10;            // 0x210
     void* m_ChunkMemory = nullptr;          // 0x218
     s32 m_ChunkMemorySize;                  // 0x220
     s32 m_ChunkCount = 0x10;                // 0x224
@@ -176,14 +188,14 @@ public:
     s32 m_ChunkSize = 0x1000;               // 0x22c
     bool m_Accumulate = false;              // 0x230: fill each chunk to m_ChunkSize
     u8 pad_231[0x238 - 0x231];
-    std::vector<MovieAudioOutputBuffer> m_OutputBuffers;  // 0x238
-    std::vector<movie::Buffer> m_FreeChunks;  // 0x250
-    std::vector<movie::Buffer> m_FilledChunks;  // 0x268
-    movie::Buffer* m_WorkBuffer = nullptr;  // 0x280
-    s64 m_SleepTime = 0x1047;               // 0x288: microseconds
+    std::vector<MovieAudioOutputBuffer> m_OutputBuffers;  // 0x238: what the decoder has ready
+    std::vector<movie::Buffer> m_FreeChunks;              // 0x250
+    std::vector<movie::Buffer> m_FilledChunks;            // 0x268: chunks waiting to be played
+    movie::Buffer* m_WorkBuffer = nullptr;  // 0x280: the decoder's buffer being copied into chunks
+    s64 m_SleepTime = 0x1047;               // 0x288: how long the thread sleeps between its steps, in microseconds
     size_t m_AudioBufferSize = 0x8000;      // 0x290
     nn::os::MutexType m_Mutex;              // 0x298
-    bool m_EndOfStream = false;             // 0x2b8
+    bool m_EndOfStream = false;             // 0x2b8: the last chunk was handed over
     u8 pad_2b9[0x2c0 - 0x2b9];
     MovieClock* m_Clock = nullptr;          // 0x2c0
     s64 m_StartPts = -1;                    // 0x2c8
@@ -197,7 +209,7 @@ public:
     size_t m_UpmixBufferSize;               // 0x2f0
     s64 m_LastPts = 0;                      // 0x2f8
     s64 m_ChunkCountPlayed = 0;             // 0x300
-    s32 m_ChannelLayout = 0;                // 0x308
+    s32 m_ChannelLayout = 0;                // 0x308: ChannelLayout
     u32 m_LastFlags = 0;                    // 0x30c
     s32 m_ChannelMap[6] = {0, 2, 1, 4, 5, 3};  // 0x310
 };

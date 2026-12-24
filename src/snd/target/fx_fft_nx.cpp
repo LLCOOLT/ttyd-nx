@@ -12,6 +12,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's frequency analysis for `type` channels, gives it its memory and switches it
+ * on.
+ */
 FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, s32 type, s32 option)
     : fx::FxFFT(owner, name, eq, type, option), m_Links() {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -24,6 +28,10 @@ FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, s32 type, s32 opti
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/**
+ * Makes the toolkit's frequency analysis for `type` channels, gives it its memory and switches it
+ * on.
+ */
 FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, Handle eq2, s32 type, s32 option)
     : fx::FxFFT(owner, name, eq, eq2, type, option), m_Links() {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
@@ -36,6 +44,7 @@ FxFFTNX::FxFFTNX(Manager* owner, const char* name, Handle eq, Handle eq2, s32 ty
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxFFTNX::~FxFFTNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -46,6 +55,7 @@ FxFFTNX::~FxFFTNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxFFTNX::Update() {}
 
 /**
@@ -138,7 +148,7 @@ void FxFFTNX::UpdateTime(f32 time) {
 }
 
 /** Takes the band edges and the user values of `eq`'s coefficients into `link`. */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) static inline void SetLink(FxFFTNX::EQLink* link, FxEQNX* eq) {
     nn::atk::FxEQ::BiQuad4* filters = eq->GetEffect()->m_Filters.get();
     for (s32 i = 0; i < nn::atk::FxEQ::BAND_COUNT; i++) {
@@ -172,18 +182,21 @@ void FxFFTNX::Apply() {
     }
 }
 
+/** Switches the effect on if it is off. */
 void FxFFTNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxFFTNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxFFTNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
 }  // namespace target

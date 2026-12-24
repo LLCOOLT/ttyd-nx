@@ -11,12 +11,13 @@
 #include "gfx/scene_obj.h"
 #include "gfx/shader.h"
 #include "gfx/texture.h"
+#include "gfx/util/state.h"
 
 namespace gfx {
 namespace filters {
 
 SilhouetteResolver::SilhouetteResolver(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)),
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_ALPHA)),
       m_Target(nullptr),
       m_IsTargetCleared(false),
       m_Color(),
@@ -102,12 +103,12 @@ void SilhouetteResolver::draw(CommandBuffer& buffer) {
     m_IsTargetCleared = false;
 }
 
-/** EVENT_HIDE sets the first hide flag. */
+/** EVENT_RESET_SCRIPT_SETTINGS hides the pass, as if a script had. */
 bool SilhouetteResolver::onEvent(s32 event, const void* arg) {
-    if (event == EVENT_HIDE) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_HideFlags |= RenderObj::HIDE_BY_SCRIPT;
     }
-    return event == EVENT_HIDE;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 }  // namespace filters

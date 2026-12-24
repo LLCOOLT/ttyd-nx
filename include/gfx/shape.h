@@ -49,8 +49,31 @@ static_assert(offsetof(ShapeObj, m_Model) == 0x28, "ShapeObj layout");
 
 using ShapeObjList = nn::util::IntrusiveList<ShapeObj, nn::util::IntrusiveListBaseNodeTraits<ShapeObj>>;
 
+/** One shape of a model. */
 class Shape {
 public:
+    /**
+     * m_DrawPass values: what the shape is drawn for, from the "ShadowType" of its bone (the names are
+     * invented). The sun's shadow is gfx::DepthShadowObj's, the spot and point lights' are gfx::OmniShadow's.
+     */
+    enum DrawPass : u32 {
+        DRAW_PASS_SCENE = 0,               // the scene only
+        DRAW_PASS_SCENE_AND_SUN_SPOT = 1,  // the scene and the shadows of the sun and spot lights
+        // Only a simple stencil shadow (models::StencilShadow::Kind).
+        DRAW_PASS_STENCIL_ELLIPSE = 2,
+        DRAW_PASS_STENCIL_BOX = 3,
+        DRAW_PASS_STENCIL_CIRCLE = 4,
+        DRAW_PASS_STENCIL_RICH_BOX = 5,
+        DRAW_PASS_POINT_SHADOW = 6,        // only the shadows of point lights
+        DRAW_PASS_SUN_POINT_SHADOW = 7,    // only the shadows of the sun and point lights
+        DRAW_PASS_SCENE_AND_SHADOWS = 8,   // the scene and all shadows
+        DRAW_PASS_SHADOWS = 9,             // only the shadows, all of them
+        // Only a shadow pass of its own (COLLECT_TYPE_SHADOW_DRAW_PASS_10 and _11), which nothing found asks
+        // for.
+        DRAW_PASS_SHADOW_10 = 10,
+        DRAW_PASS_SHADOW_11 = 11,
+    };
+
     /** What a shape is built from. */
     struct CreateArg {
         s32 m_Index;             // 0x00: the shape's index in the model
@@ -105,9 +128,7 @@ public:
     // Cleared to hide the shape (HouseDoorFilter shows and hides a map's shapes with it).
     bool m_Visible;  // 0x689
     u8 pad_68a[0x68c - 0x68a];
-    // Which passes the shape is drawn in: gfx::grass::GrassModel::drawShapes draws 1, 7, 8 and 9 in the
-    // shadow pass, and leaves 2 to 7 and 9 to 11 out of the main pass.
-    u32 m_DrawPass;  // 0x68c
+    u32 m_DrawPass;  // 0x68c: a DrawPass
     // The bone's "ShadowType" (or "shadow"), which m_DrawPass starts as.
     s32 m_ShadowType;  // 0x690
     // Negative for a shape that casts no pera shadow (gfx::PeraShadowComponent).
@@ -115,7 +136,7 @@ public:
     // The second value of the bone's "ShadowSettings" is 1: a "StaticShadow" shape of a model
     // that keeps its static shadows (DefaultObj::m_IsScenery) still casts into the cascades.
     bool m_CastsDynamicShadow;  // 0x698
-    // Drawn as translucent (cleared for every shape by wld::btl::ui::UIModel::setOpaque).
+    // A "StaticShadow" shape: models::DefaultObj::collect gives it to the static shadow passes.
     bool m_StaticShadow;  // 0x699
     // gfx::DepthShadowObj's filters: the shape casts no depth shadow (unless the object draws
     // hidden shapes too), or casts it in the second pass.

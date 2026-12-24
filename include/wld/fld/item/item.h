@@ -96,23 +96,26 @@ public:
     virtual void setupModel(Item* item);
     /** Marks the item's status for the field items. */
     virtual void setupStatus(Item* item);
-    virtual void onSetup(Item* item);  // slot 4: empty
-    virtual void onUpdate(Item* item);  // slot 5: empty
-    /** Whether the item can be taken now (slot 6; a pouch item needs room in its list). */
+    /** The item was set up, and is updated; both empty. */
+    virtual void onSetup(Item* item);
+    virtual void onUpdate(Item* item);
+    /** Whether the item can be taken now (a pouch item needs room in its list). */
     virtual bool isGettable(const ItemData* data, s32* unused) = 0;
-    /** Gives the item to Mario (slot 7): whether it was got. */
+    /** Gives the item to Mario: whether it was got. */
     virtual bool canGet(const ItemData* data, Item* item) = 0;
-    virtual bool onGet(Item* item);  // slot 8: false
-    /** Whether Mario already holds the item (slot 9; false). */
+    /** The item was got: false, in every type. */
+    virtual bool onGet(Item* item);
+    /** Whether Mario already holds the item (the base: false). */
     virtual bool isHeld(const ItemData* data);
-    /** The get sound of the item (slot 10; none). */
+    /** The get sound of the item (the base: none). */
     virtual void playGetSE(const ItemData* data, bool got, s32, s32);
-    virtual bool hasGetEvent(const ItemData* data);  // slot 11: false
-    /** Changes the item to the state it enters the field in (slot 12). */
+    /** False, in every type. Guess: whether the type runs a get event of its own. */
+    virtual bool hasGetEvent(const ItemData* data);
+    /** Changes the item to the state it enters the field in. */
     virtual void onEntry(Item* item) = 0;
-    /** Changes the item to the state it is got in once Mario touches it (slot 13). */
+    /** Changes the item to the state it is got in once Mario touches it. */
     virtual void startGet(Item* item) = 0;
-    /** The get event is over and the item was not got (slot 14). */
+    /** The get event is over and the item was not got. */
     virtual void onGetFailed(Item* item) = 0;
 };
 // The name the item code uses for it.
@@ -193,11 +196,11 @@ public:
 
     explicit Item(Manager* manager);
     ~Item() override;
-    void updateVisibility() override;
+    void update() override;
     void updateBefore() override;
     void updateMove() override;
     void updateHit() override;
-    void* getDefaultParam() override;  // The type node (GetStaticType)
+    void* getChrType() override;  // The type node (GetStaticType)
     void onUpdateBegin() override;     // empty
     const char* getId() override;      // The data's id
     void show() override;
@@ -223,6 +226,7 @@ public:
     /** Points the item's direction away from Mario. */
     void setDirAwayFromPlayer();
 
+    /** Gets the item for a script: its type's get and the flag, without the effect, the sound and the events. */
     bool getItemManual();
     /** Plays the effect and sound of getting the item. */
     void playGetEffect(bool useEffect, bool useSe);
@@ -244,8 +248,7 @@ public:
     void* m_Dispos;         // 0xf30: the map's placement of the item, null for a dropped one
     void* m_Mobj;           // 0xf38: the map object the item came from (runGetFuncForMobj)
     /**
-     * Grouped from the flags to 0xf54: the constructor clears 0xf44 and 0xf4c as two 8-byte
-     * words, each addressed from the object, which a flat member list gives as one paired store.
+     * A structure of their own, because the constructor clears them in another way than single members.
      */
     struct {
         u32 m_ItemFlags;        // 0xf40 (item::SetItemFlgs, ITEM_FLG_*)

@@ -23,6 +23,7 @@
 #include "wld/btl/battle.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/sac/sac.h"
+#include "wld/btl/seq_command.h"
 #include "wld/btl/ui/btl_pad.h"
 #include "wld/btl/unit/parts.h"
 #include "wld/fld/data/item_data.h"
@@ -46,8 +47,7 @@
 using namespace wld::btl;
 using wld::btl::unit::BTLUNIT;
 
-// The colour levels of the player's units: full, and dimmed for one that has no move left while
-// the other has.
+// BTLUNIT::m_MoveColorLvTarget: the full brightness of a unit, and that of a unit without a move left.
 static const f32 MOVE_COLOR_LV_FULL = 255.0f;
 static const f32 MOVE_COLOR_LV_DIM = 96.0f;
 
@@ -111,14 +111,14 @@ static bool WaitAttackEndCheck() {
     return ended;
 }
 
-/** The unit that attacks, or BTLID_INVALID. */
+/** The index of the unit that attacks, or BTLID_INVALID. */
 static s32 GetAttackUnit() {
     s32 id = g_BattleWork->m_AttackUnitId;
     as::Context::current()->done();
     return g_BattleWork->getUnit(id) != nullptr ? id : unit::BTLID_INVALID;
 }
 
-/** The unit that gives the lecture. */
+/** The index of the unit that gives the lecture (the battle tutorial). */
 static s32 GetLectureUnit() {
     s32 id = g_BattleWork->m_LectureUnitId;
     as::Context::current()->done();
@@ -131,7 +131,7 @@ static f32 FtoMsec(f32 frame) {
     return static_cast<s32>(frame * 1000.0f / 60.0f);
 }
 
-/** The same as FtoMsec. */
+/** Frames as whole milliseconds, like FtoMsec. */
 static f32 FrameToMsec(f32 frame) {
     as::Context::current()->done();
     return static_cast<s32>(frame * 1000.0f / 60.0f);
@@ -233,7 +233,7 @@ static void ResetMoveColorLvAll() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
         if (unit != nullptr) {
-            unit->m_MoveColorLvTarget = 255.0f;
+            unit->m_MoveColorLvTarget = MOVE_COLOR_LV_FULL;
         }
     }
     as::Context::current()->done();
@@ -299,7 +299,7 @@ static void _btl_monosiri_set_move_color_lv_player_unit_all() {
     as::Context::current()->done();
 }
 
-/** Gives Mario and the partner their full brightness, after Tattle. */
+/** After Goombella's Tattle: Mario and the partner are bright again if they have a move left, else dimmed. */
 static void _btl_monosiri_reset_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* mario = wp->getMario();
@@ -313,7 +313,7 @@ static void _btl_monosiri_reset_move_color_lv_player_unit_all() {
     as::Context::current()->done();
 }
 
-/** Darkens whichever of Mario and the partner has acted while the other has not. */
+/** Dims Mario or the partner if he has no move left while the other one has; otherwise both are bright. */
 static void _btl_reset_move_color_lv_player_unit_all() {
     BattleWork* wp = g_BattleWork;
     BTLUNIT* mario = wp->getMario();
@@ -591,16 +591,13 @@ inline effect::EffectHandle::EffectHandle(effect::Effect* object) : Handle<effec
 }  // namespace btl
 }  // namespace wld
 
-/**
- * The set-up object of class T called `name` among the characters of `manager` that are not being removed,
- * or null (the name constructors of ItemHandle and MobjHandle).
- */
+/** Whether a character is set up and not being removed. */
 template <class T>
 static bool IsLive(const T& object) {
     return object.m_ExistState != wld::chr::EXIST_STATE_REMOVED && object.m_StateReady;
 }
 
-/** The character of kind T called `name`, or null. */
+/** The character of kind T called `name` among those of `manager`, or null. */
 template <class T>
 static T* FindNamedChr(wld::chr::Manager* manager, const char* name) {
     for (wld::chr::Chr& chr : manager->m_ChrList) {
@@ -613,6 +610,7 @@ static T* FindNamedChr(wld::chr::Manager* manager, const char* name) {
     return nullptr;
 }
 
+/** What scripts run to make, copy and destroy an item handle; made from a name, it is that item's. */
 static void ConstructItemHandle(item::ItemHandle* self) {
     new (self) item::ItemHandle();
 }
@@ -630,6 +628,7 @@ static void DestructItemHandle(item::ItemHandle* self) {
     self->~ItemHandle();
 }
 
+/** What scripts run to make, copy and destroy a map object handle; made from a name, it is that object's. */
 static void ConstructMobjHandle(mobj::MobjHandle* self) {
     new (self) mobj::MobjHandle();
 }
@@ -647,6 +646,7 @@ static void DestructMobjHandle(mobj::MobjHandle* self) {
     self->~MobjHandle();
 }
 
+/** What scripts run to make, copy and destroy an effect handle; made from a name, it is that effect's. */
 static void ConstructEffectHandle(effect::EffectHandle* self) {
     new (self) effect::EffectHandle();
 }
@@ -731,38 +731,41 @@ static void SetBattleNpc(const NpcHandle& handle) {
     pouch->encount.entry.handle = NpcHandle(npc);
 }
 
-/** Starts the battle with an NPC. */
+/** Starts the battle with an NPC. Without `is_dead` the NPC is not taken away after a won battle. */
 static void Start(NpcHandle handle, bool is_dead, bool disable_majina_coin_up) {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    s32 mode = is_dead ? 0 : 2;
+    s32 flag = is_dead ? ENCOUNTFLAG_NO_NULL : ENCOUNTFLAG_NO_DEAD;
     pouch->encount.flags.majinaiCoinUpDisabled = disable_majina_coin_up;
-    wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), 0, 0, mode);
+    wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), ENCOUNTTYPE_NULL, FIRSTATTACK_NOTHING, flag);
     wld::fld::Manager* field = wld::fld::g_Manager;
     SetBattleNpc(handle);
-    pouch->encount.battleInfo.m_Result = 0;
+    pouch->encount.battleInfo.m_Result = BATTLERESULT_NO_RESULT;
     field->m_BattleStarting = true;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
 
-/** The same with the way it begins. */
+/**
+ * Starts the battle with an NPC, as Start does. `encount_type`, `attack_mode` and `attack_flag` (ENCOUNTTYPE_*,
+ * FIRSTATTACK_*, ENCOUNTFLAG_*) say how it begins; 0 leaves each as it is.
+ */
 static void StartEx(NpcHandle handle, bool is_dead, s32 encount_type, s32 attack_mode, s32 attack_flag,
                     bool disable_majina_coin_up) {
     pouch::PouchData* pouch = pouch::g_PouchData;
-    s32 mode = is_dead ? 0 : 2;
+    s32 flag = is_dead ? ENCOUNTFLAG_NO_NULL : ENCOUNTFLAG_NO_DEAD;
     pouch->encount.flags.majinaiCoinUpDisabled = disable_majina_coin_up;
-    wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), 0, 0, mode);
-    if (encount_type != 0) {
+    wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), ENCOUNTTYPE_NULL, FIRSTATTACK_NOTHING, flag);
+    if (encount_type != ENCOUNTTYPE_NULL) {
         wld::fld::g_Manager->m_NpcManager->m_BattleEncountType = encount_type;
     }
-    if (attack_mode != 0) {
+    if (attack_mode != FIRSTATTACK_NOTHING) {
         wld::fld::g_Manager->m_NpcManager->m_BattleAttackMode = attack_mode;
     }
-    if (attack_flag != 0) {
+    if (attack_flag != ENCOUNTFLAG_NO_NULL) {
         wld::fld::g_Manager->m_NpcManager->m_BattleAttackFlag = attack_flag;
     }
     wld::fld::Manager* field = wld::fld::g_Manager;
     SetBattleNpc(handle);
-    pouch->encount.battleInfo.m_Result = 0;
+    pouch->encount.battleInfo.m_Result = BATTLERESULT_NO_RESULT;
     field->m_BattleStarting = true;
     as::Context::current()->end(as::NATIVE_SUSPEND);
 }
@@ -783,10 +786,7 @@ static bool IsBattleNow() {
     return wld::fld::g_Manager->isBattle();
 }
 
-/**
- * Whether `encount_type` is one of the encounters a first-strike badge wins at once (the jumps, hammers and
- * the like that start the battle on Mario's side).
- */
+/** Whether a battle of `encount_type` (ENCOUNTTYPE_*) begins with a hit by Mario or his partner. */
 static bool IsFirstStrikeEncount(s32 encount_type) {
     switch (encount_type) {
     case ENCOUNTTYPE_HAMMER_TOGE:
@@ -846,7 +846,7 @@ static bool CallBattle(NpcHandle handle, s32 encount_type, s32 attack_type, s32 
         }
         if (search.index >= count) {
             wld::fld::g_Manager->m_NpcManager->entryBattle(handle.get(), encount_type, attack_type, encount_flag);
-            // SetBattleNpc written out.
+            // The same as SetBattleNpc, written out.
             wld::fld::npc::Manager* npcs = wld::fld::g_Manager->m_NpcManager;
             u32 index = handle.m_Index;
             Npc* npc = static_cast<Npc*>(util::g_HandleSlots[handle.m_Type][index].object);
@@ -867,9 +867,6 @@ static void ExitCallBattle(NpcHandle handle) {
     handle.operator->()->changeStateExit(wld::fld::npc::EXIT_REASON_FIRST_ATTACK);
     as::Context::current()->done();
 }
-
-// PouchData::majinaiUsed of Merlee's coin charm.
-static const s32 MAJINAI_COIN_UP = 4;
 
 // The steps of the coin charm in Drop. Names invented.
 static const s32 COIN_BONUS_START = 0;
@@ -925,7 +922,7 @@ static void Drop(NpcHandle handle) {
     as::Context::current()->done();
     return;
 wait:
-    // The coin event still runs, or the drop waits a frame.
+    // The charm's event still runs, or has only just been started.
     as::Context::running()->wait();
 }
 
@@ -1002,11 +999,11 @@ static void RecordRenzokuJumpCount(s32 count) {
 /** Sets the low-pass filter of the battle music. */
 static void SetLpfBGM(f32 lpf, f32 fade) {
     snd::Battle* battle = snd::g_GogoS->m_Battle;
-    if (battle->m_Voice.isValid()) {
-        battle->m_Voice.Get<snd::Voice>()->SetLpfEx(lpf, fade);
+    if (battle->m_CommandVoice.isValid()) {
+        battle->m_CommandVoice.Get<snd::Voice>()->SetLpfEx(lpf, fade);
     }
-    if (battle->m_SubVoice.isValid()) {
-        battle->m_SubVoice.Get<snd::Voice>()->SetLpfEx(lpf, fade);
+    if (battle->m_MainVoice.isValid()) {
+        battle->m_MainVoice.Get<snd::Voice>()->SetLpfEx(lpf, fade);
     }
     as::Context::current()->done();
 }
@@ -1129,12 +1126,12 @@ static s32 DrawLots(s32 num, s32 p0, s32 p1, s32 p2, s32 p3, s32 p4, s32 p5, s32
     return result;
 }
 
-/** Gives unit `id` its badges again. */
+/** Counts the badges of the partner, unit `id`, again from the ones worn in the pouch. */
 static void UpdateBadgeParty(s32 id) {
     BTLUNIT* unit = GetUnit(id);
     if (unit != nullptr) {
-        unit->equipItems(5, "ITEM_NULL", false);
-        unit->unequipItem(4, "ITEM_NONE");
+        unit->equipItems(unit::EQUIP_CLEAR | unit::EQUIP_PARTY, "ITEM_NULL", false);
+        unit->unequipItem(unit::EQUIP_PARTY, "ITEM_NONE");
     }
     as::Context::current()->done();
 }
@@ -1229,7 +1226,7 @@ static s32 SpawnUnit(const as::string& kind, s32 flags) {
     BTLUNIT* unit = unit::BattleUnitEntry(const_cast<data::ENTRYUNIT*>(entry));
     if (unit != nullptr) {
         if (flags & 2) {
-            unit->m_MultiItemState = 0;
+            unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
             // Pushes the unit in at the front of the order.
             s32 id = unit->m_Id;
             if (id != -1) {
@@ -1243,7 +1240,7 @@ static s32 SpawnUnit(const as::string& kind, s32 flags) {
                 }
             }
         } else if (flags & 1) {
-            unit->m_MultiItemState = 0;
+            unit->m_MultiItemState = UNIT_MOVE_STATE_NORMAL;
             // Pushes the unit in at the back of the order.
             s32 id = unit->m_Id;
             if (id != -1) {
@@ -1343,12 +1340,7 @@ __attribute__((always_inline)) static inline unit::UNITPARTS* FindBodyPartsInlin
     return nullptr;
 }
 
-/**
- * The charm's attack on Mario from the system unit with the weapon `weapon`; then one use of the charm is
- * gone (MajinaiPowerupDone, MajinaiDefenseupDone).
- */
-// The battle's system unit (UNITKIND_NPC_SYSTEM), or null.
-// FAKE: always_inline on MajinaiDone, which both natives below contain.
+/** The battle's system unit (UNITKIND_NPC_SYSTEM), which acts for the game itself, or null. */
 static inline BTLUNIT* FindSystemUnit() {
     for (s32 i = 0; i < UNIT_MAX; i++) {
         BTLUNIT* unit = g_BattleWork->m_Units[i];
@@ -1359,7 +1351,10 @@ static inline BTLUNIT* FindSystemUnit() {
     return nullptr;
 }
 
-/** `done` tells which charm ended: 1 the attack one, 2 the defence one. */
+/**
+ * Uses Merlee's charm: the system unit hits Mario with the charm's weapon `weapon`, which gives him the status,
+ * and one use of the charm is gone. `done` is kept for the damage: 1 for the attack charm, 2 for the defence one.
+ */
 // FAKE: always_inline, so that it is inlined at every use, as in the game.
 __attribute__((always_inline)) static inline void MajinaiDone(s32 done, const char* weapon) {
     g_BattleWork->m_MajinaiDone = done;
@@ -1370,7 +1365,7 @@ __attribute__((always_inline)) static inline void MajinaiDone(s32 done, const ch
     }
     BTLUNIT* mario = *it;
     unit::UNITPARTS* parts = FindBodyPartsInline(mario);
-    BattleCheckDamage(system, mario, parts, data::g_WeaponTable.Find(weapon), 0x100);
+    BattleCheckDamage(system, mario, parts, data::g_WeaponTable.Find(weapon), BTL_CODE_FLAG_LASTATTACK);
     pouch::PouchData* pouch = pouch::g_PouchData;
     pouch->majinaiCount--;
     pouch->majinaiLeft = -1;
@@ -1446,9 +1441,9 @@ static void DropCoin(s32 coin, f32 x, f32 y, f32 z) {
     param.pos = math::Vec3(x, y, z);
     param.dir = angle;
     param.moveSpeed = 0.1f;
-    param.vanishType = 1;
-    param.entryType = 1;
-    param.fromType = 3;
+    param.vanishType = wld::fld::item::VANISH_TYPE_TIME;
+    param.entryType = wld::fld::item::ENTRY_TYPE_DROP;
+    param.fromType = wld::fld::item::FROM_TYPE_ENEMY;
     wld::fld::g_Manager->m_ItemManager->entry(&param);
     dropped++;
     angle += step;

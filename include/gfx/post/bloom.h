@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::post::Bloom (RTTI: `gfx::post::Bloom : gfx::ScreenSpaceObj, private gfx::UtilMixin`), the bloom pass.
-// The parameter names come from the property set ("bloom"); the other member names are invented.
+// gfx::post::Bloom, the bloom pass: bright areas shine over their edges. The parameter names come from the
+// property set ("bloom"); the other member names are invented.
 
 #include <stddef.h>
 #include <array>
@@ -24,6 +24,7 @@ class SceneObj;
 
 namespace post {
 
+/** Lets bright areas shine over their edges. */
 class Bloom : public ScreenSpaceObj, private UtilMixin {
 public:
     /** How the blur is computed: "expensiveOption" is the expensive quality. */
@@ -32,7 +33,7 @@ public:
         QUALITY_CHEAP = 1,
     };
 
-    /** The constant buffer of the bloom shader (only the values the constructor writes are mapped). */
+    /** The constant buffer of the bloom shader. Only the values the constructor writes have names. */
     struct Params {
         Params() : m_Threshold{3.5f, 1.0f, 3.5f, 1.0f}, m_Blend{0.2f, 1.0f, 0.0f, 0.0f} {}
 
@@ -55,7 +56,7 @@ public:
     void calc() override;
     void draw(CommandBuffer& buffer) override;
     bool onEvent(s32 event, const void* arg) override;
-    /** The "bloom" parameters. */
+    /** Exchanges the "bloom" parameters with `archive`. */
     void exchangeParams(ParamArchive& archive) override;
 
     /** Draws the elements that mask the bloom ("meshBloomMask"); whether any were drawn. */
@@ -72,9 +73,9 @@ public:
     util::TextureSet m_BlurTargets[4];          // 0xd18: 800x450 down to 100x56
     util::TextureSet m_BlurWorkTargets[4];      // 0xf78: the same sizes
     ColorBuffer* m_LdrBuffer;                   // 0x11d8: "full_r8g8b8a8"
-    nn::gfx::BlendState m_CopyBlend;            // 0x11e0: blend mode 11, max (combines a size into the next larger)
-    nn::gfx::BlendState m_BloomBlend;           // 0x1208: blend mode 2, additive (composites the bloom into the frame)
-    nn::gfx::BlendState m_MaskBlend;            // 0x1230: blend mode 5
+    nn::gfx::BlendState m_CopyBlend;            // 0x11e0: BLEND_MODE_MAX_COLOR (combines a size into the next larger)
+    nn::gfx::BlendState m_BloomBlend;           // 0x1208: BLEND_MODE_ADD (composites the bloom into the frame)
+    nn::gfx::BlendState m_MaskBlend;            // 0x1230: BLEND_MODE_SET_BITS
     /** The "bloom" settings the constant buffer is filled from. */
     struct Settings {
         f32 m_Threshold = 1.0f;              // 0x00

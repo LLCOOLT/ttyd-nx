@@ -10,6 +10,10 @@
 namespace snd {
 namespace target {
 
+/**
+ * Makes the toolkit's filter effect of the final mix for `type` channels, gives it its memory and
+ * switches it on.
+ */
 FxFinalMixNX::FxFinalMixNX(Manager* owner, const char* name, s32 type, s32 option) : fx::FxFinalMix(owner, name, type, option) {
     m_Target = new (snd::Alloc(sizeof(target::FxBase), 0x20)) target::FxBase();
     m_Target->m_Aux.reset(new (snd::Alloc(sizeof(nn::atk::FxFinalMix), 0x20)) nn::atk::FxFinalMix());
@@ -21,6 +25,7 @@ FxFinalMixNX::FxFinalMixNX(Manager* owner, const char* name, s32 type, s32 optio
     m_Target->m_Aux->SetEnabled(true);
 }
 
+/** Frees the toolkit's effect and the memory the back end gave it. */
 FxFinalMixNX::~FxFinalMixNX() {
     if (m_Target != nullptr) {
         fnd::Delete(m_Target);
@@ -31,22 +36,27 @@ FxFinalMixNX::~FxFinalMixNX() {
     }
 }
 
+/** Has no work once a frame. */
 void FxFinalMixNX::Update() {}
 
+/** Switches the effect on if it is off. */
 void FxFinalMixNX::Enable() {
     if (!m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(true);
     }
 }
 
+/** Switches the effect off if it is on. */
 void FxFinalMixNX::Disable() {
     if (m_Target->m_Aux.get()->IsEnabled()) {
         m_Target->m_Aux.get()->SetEnabled(false);
     }
 }
 
+/** Whether the audio renderer has let go of the effect, so that it can be deleted. */
 bool FxFinalMixNX::IsRemovable() { return m_Target->m_Aux.get()->IsRemovable(); }
 
+/** Sets the filter of every band that `data` names. */
 void FxFinalMixNX::SetData(const data::FinalMixData* data) {
     const data::FilterBand* band = data->bands;
     GetEffect()->m_Mutex.Lock();
@@ -139,14 +149,17 @@ void FxFinalMixNX::SetData(const data::FinalMixData* data) {
     GetEffect()->m_Mutex.Unlock();
 }
 
+/** Takes the filter settings called `name` from the sound data. */
 void FxFinalMixNX::SetData(const char* name) { SetData(data::FindFinalMixData(name)); }
 
+/** Starts the filtering, if the effect is on. */
 void FxFinalMixNX::Start() {
     if (m_Target->m_Aux->IsEnabled()) {
         GetEffect()->SetActive(true);
     }
 }
 
+/** Stops the filtering, if the effect is on. */
 void FxFinalMixNX::Stop() {
     if (m_Target->m_Aux->IsEnabled()) {
         GetEffect()->SetActive(false);

@@ -58,13 +58,13 @@ void UIPowerGauge::release() {
 void UIPowerGauge::updatePress() {
     ACWork* ac = g_BattleWork->m_AC;
     switch (ac->m_Timer) {
-    case 99:
+    case AC_STEP_READY:
         m_PressDelay = 15.0f;
         break;
-    case 100:
-    case 1000:
-    case 1001:
-    case 1003:
+    case AC_STEP_START:
+    case AC_STEP_WAIT:
+    case AC_STEP_HOLD:
+    case AC_STEP_JUDGED:
         if (m_PressDelay > 0.0f) {
             m_PressDelay = std::max(m_PressDelay - pouch::g_PouchData->fieldTimeStep, 0.0f);
             if (ac->m_PowerKeys & g_BtlPads[0].m_Hold[0]) {
@@ -122,7 +122,7 @@ void UIPowerGauge::drawAC() {
             if (ac->m_Flag & ac::ACFLAG_ACPOWERGAUGE_GAUGE_DISP_SIGNAL) {
                 if (gauge >= static_cast<f32>(ac->m_Params[4]) && gauge <= 100.0f) {
                     m_Plate->setAnimeFrame(100.0f, 0);
-                } else if (ac->m_Result == AC_RESULT_MISS && gauge > 100.0f) {
+                } else if (ac->m_Result == ac::ACSTATUS_FAILED && gauge > 100.0f) {
                     m_Plate->setAnimeFrame(99.0f, 0);
                 }
             }
@@ -155,29 +155,29 @@ void UIPowerGauge::drawAC() {
                 m_Button->setAnimeFrame(5.0f, 0);
                 break;
             }
-            if (ac->m_Timer == 99 || ac->m_Timer == 100) {
+            if (ac->m_Timer == AC_STEP_READY || ac->m_Timer == AC_STEP_START) {
                 m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-            } else if (ac->m_Timer == 1000 || ac->m_Timer == 1001) {
+            } else if (ac->m_Timer == AC_STEP_WAIT || ac->m_Timer == AC_STEP_HOLD) {
                 if (ac->m_PowerHoldMode == 0) {
                     if ((ac->m_PowerGauge >= static_cast<f32>(ac->m_Params[4]) && ac->m_PowerGauge <= 100.0f) ||
                         ac->m_OutputParams[0] == 0) {
                         if (ac->m_Params[0] != 0) {
                             m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
-                            if (ac->m_Timer == 1000) {
+                            if (ac->m_Timer == AC_STEP_WAIT) {
                                 if (m_PressDelay > 0.0f) {
                                     m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                                 } else {
                                     m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                                 }
                                 m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
-                            } else if (ac->m_Timer == 1001) {
+                            } else if (ac->m_Timer == AC_STEP_HOLD) {
                                 m_Button->changeAnime("AC_Parts_Key_Default", 1, 0, 0.0f);
                                 m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                             }
                         }
                     } else if (ac->m_Params[0] != 0) {
                         m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
-                        if (ac->m_Timer == 1001) {
+                        if (ac->m_Timer == AC_STEP_HOLD) {
                             m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
                         }
                     }
@@ -194,14 +194,14 @@ void UIPowerGauge::drawAC() {
                 if (ac->m_PowerHoldMode != 0 && ac->m_PowerStep == 2) {
                     m_Button->changeAnime("AC_Parts_Key_Pressed", 1, 0, 0.0f);
                 }
-                if (ac->m_Result == AC_RESULT_SUCCESS) {
+                if (ac->m_Result == ac::ACSTATUS_SUCCESS) {
                     m_Check->isShow();
                     // The check sits lower over the two-stage gauge.
                     bool two_stage = ac->m_Params[0] == 1;
                     math::Vec3& offset = m_Check->m_FollowOffset;
                     offset = math::Vec3(0.0f, two_stage ? 0.0f : 100.0f, 0.0f);
                     m_Button->changeAnime("AC_Parts_Key_Glow", 3, 0, 0.0f);
-                } else if (ac->m_Result == AC_RESULT_MISS) {
+                } else if (ac->m_Result == ac::ACSTATUS_FAILED) {
                     m_Check->isShow();
                     m_Button->changeAnime("AC_Parts_Key_Glow_Off", 3, 0, 0.0f);
                 }
@@ -321,7 +321,8 @@ void UIPowerGauge::start() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIPowerGauge::setup() {
-    if (m_Base->isReady() && m_Plate->isReady() && m_Plate2->isReady() && m_Button->isReady() && m_Button2->isReady() && m_Check->isReady()) {
+    if (m_Base->isReady() && m_Plate->isReady() && m_Plate2->isReady() && m_Button->isReady() &&
+        m_Button2->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");
         m_Base->createLocator("Lct_TYUR2");
         m_Base->hide();

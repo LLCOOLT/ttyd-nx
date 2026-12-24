@@ -20,7 +20,7 @@ void StartHintCommand();
 // Kept (possibly original): hidden visibility, here and below: the game reaches it directly, as from its own file.
 extern __attribute__((visibility("hidden"))) as::ContextHandle g_HintContext;
 
-/** Three steps of SelectHint's script condition (src/wld/fld/party/party_hint.cpp). */
+// Three steps of SelectHint's script condition (src/wld/fld/party/party_hint.cpp).
 // FAKE: functions of their own for what the game has inlined; the file they belong to is not known.
 as::Script* FindHintScript(const as::ScriptHandle& handle);
 as::ScriptHandle GetHintScript(const as::ScriptHandle& handle);
@@ -66,7 +66,7 @@ void RunHintContext(const as::ContextHandle& context, bool* result) {
 
 namespace state {
 
-CommandHint::CommandHint(const char* name, s32 id) : State(name, id) {}
+CommandHint::CommandHint(const char* name, s32 id) : PartyState(name, id) {}
 
 /** The partner stands still and tells its hint. */
 void CommandHint::enter(Party* party) {

@@ -22,6 +22,10 @@ class DecalRenderer;
 class FrameBuffer;
 class Shader;
 
+/**
+ * Draws the "occlusion_ex" decals of a DecalRenderer into another picture than the surface's colour: the
+ * occlusion before the lighting, or the lit picture after it.
+ */
 class DecalRendererOnOcclusion : public RenderObj {
 public:
     /**
@@ -38,6 +42,7 @@ public:
     ~DecalRendererOnOcclusion() override;
     /** Writes the opacity (the source's, if any) into the constant buffer. */
     void calc() override;
+    /** Draws the "occlusion_ex" decals into the first colour target of m_FrameBuffer. */
     void draw(CommandBuffer& buffer) override;
 
     /** When the decals are drawn; picks the property set of the "visible" parameter. */

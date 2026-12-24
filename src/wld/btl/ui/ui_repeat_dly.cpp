@@ -71,7 +71,8 @@ void UIRepeatDly::update() {
     }
     if (m_State == REPEAT_DLY_STATE_SHOWN) {
         ACWork* ac = g_BattleWork->m_AC;
-        if ((ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) && ac->m_Timer == 1000) {
+        if ((ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) &&
+            ac->m_Timer == AC_STEP_WAIT) {
             f32 step = pouch::g_PouchData->fieldTimeStep;
             m_PressTimer = std::max(m_PressTimer - step, 0.0f);
             u32 key = ac->m_MashKey;
@@ -110,7 +111,7 @@ void UIRepeatDly::drawAC() {
         if (ac->m_Unit != nullptr && !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT)) {
             if (ac->m_Params[0] == REPEAT_DLY_MODE_TWO_KEYS) {
                 // Two buttons, mashed in turn: the one to press now is lit.
-                if (ac->m_Timer == 1000) {
+                if (ac->m_Timer == AC_STEP_WAIT) {
                     if (ac->m_MashKey == ac->m_MashKeys[0]) {
                         m_Key->changeAnime("AC_Parts_Key_Mash", 1, 0, 0.0f);
                         m_Mash->changeAnime("AC_Parts_Mash_Loop", 1, 0, 0.0f);
@@ -239,7 +240,7 @@ void UIRepeatDly::drawAC() {
                         snd::se::Stop(m_Sound, snd::Fade(0.0f));
                     }
                 } else {
-                    if (!m_Sound.isValid() && ac->m_Timer == 1000 &&
+                    if (!m_Sound.isValid() && ac->m_Timer == AC_STEP_WAIT &&
                         (ac->m_Unit == nullptr || !(ac->m_Unit->m_Token & unit::UNITTOKEN_CONFUSE_ACT))) {
                         m_Sound = snd::se::Play("gauge", "SE_BTL_SYS_Power_Gauge_lp", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
@@ -248,7 +249,7 @@ void UIRepeatDly::drawAC() {
                     }
                 }
             }
-            if (ac->m_Result == AC_RESULT_MISS || ac->m_Result == AC_RESULT_SUCCESS) {
+            if (ac->m_Result == ac::ACSTATUS_FAILED || ac->m_Result == ac::ACSTATUS_SUCCESS) {
                 m_Check->isShow();
             }
         }
@@ -345,7 +346,8 @@ void UIRepeatDly::hide() {
 
 /** Once the layouts are loaded, creates their locators and hides them. */
 void UIRepeatDly::setup() {
-    if (m_Base->isReady() && m_Escape->isReady() && m_Escape2->isReady() && m_Key->isReady() && m_Mash->isReady() && m_Check->isReady()) {
+    if (m_Base->isReady() && m_Escape->isReady() && m_Escape2->isReady() && m_Key->isReady() &&
+        m_Mash->isReady() && m_Check->isReady()) {
         m_Base->createLocator("Lct_Gauge");
         m_Escape->createLocator("Lct_Key");
         m_Escape->createLocator("Lct_Mash");

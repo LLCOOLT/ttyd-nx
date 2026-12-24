@@ -1,5 +1,5 @@
 // gfx::PreHUD: the screen pass drawn before the HUD (its parameter set is "sharpen"). It corrects the frame
-// ("filter"/"correct", by sharpen variation and gamma type) and, while a transition runs (event 14), blurs a
+// ("filter"/"correct", by sharpen variation and gamma type) and, while a transition runs (EVENT_BLUR), blurs a
 // copy of it ("pre_hud") step by step and draws it over the screen.
 
 #include "gfx/pre_hud.h"
@@ -70,7 +70,7 @@ PreHUD::PreHUD(Manager& manager)
     m_Sampler.initialize([](nn::gfx::SamplerInfo& info) {
         info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
     });
-    util::InitializeBlendState(&m_FillBlend, 1, 1, 0xf, false);
+    util::InitializeBlendState(&m_FillBlend, util::BLEND_MODE_ALPHA, 1, 0xf, false);
     m_UsesSharpFilterExMode = false;
     m_ClearsBlur = true;
 }
@@ -162,11 +162,11 @@ void PreHUD::calc() {
     }
     f32 step;
     f32 add;
-    if (m_TransitionState == 0) {
-        m_TransitionState = 1;
+    if (m_TransitionState == TRANSITION_START) {
+        m_TransitionState = TRANSITION_COPY_FRAME;
         return;
-    } else if (m_TransitionState == 1) {
-        m_Manager->m_StartupMask &= ~1;
+    } else if (m_TransitionState == TRANSITION_COPY_FRAME) {
+        m_Manager->m_DrawMask &= ~Manager::DRAW_MASK_SCENES;
         step = m_StepRate;
         add = m_Step;
         m_TransitionState++;
@@ -195,7 +195,7 @@ void PreHUD::draw(CommandBuffer& buffer) {
     }
 }
 
-/** One pass of draw. */
+/** Draws the corrected frame or, during a transition, the blurred one. */
 void PreHUD::drawFilter(CommandBuffer& buffer) {
     if (m_ClearsBlur) {
         s32 current = buffer.m_Current;
@@ -208,7 +208,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     }
     const int barrier = NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_INVALIDATE_TEXTURE_BIT;
     // Kept (possibly original): the branch weights on the transition's state and on m_HasBrightness.
-    if (!m_IsTransitioning || __builtin_expect(m_TransitionState < 2, 1)) {
+    if (!m_IsTransitioning || __builtin_expect(m_TransitionState < TRANSITION_BLUR, 1)) {
         // The correction of the frame.
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
         std::shared_ptr<FrameBuffer>(m_Manager->m_SceneFrameBuffer)->setRenderTargets(buffer);
@@ -248,7 +248,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     }
     // The frame is copied into "pre_hud" when only the brightness is set, and by the first frame of a
     // transition.
-    s32 state = 1;
+    s32 state = TRANSITION_COPY_FRAME;
     if (m_IsTransitioning) {
         // FAKE: FAKE_CLOBBER has no effect; the state is read again after it.
         FAKE_CLOBBER();
@@ -256,7 +256,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
     } else if (__builtin_expect(!m_HasBrightness, 0)) {
         return;
     }
-    if (__builtin_expect_with_probability(state == 1, 1, 0.7)) {
+    if (__builtin_expect_with_probability(state == TRANSITION_COPY_FRAME, 1, 0.7)) {
         nvnCommandBufferBarrier(buffer.currentNvn(), barrier);
         const nn::gfx::ColorTargetView* target = m_PreHudBuffer->m_Targets.get();
         buffer.current().SetRenderTargets(1, &target, nullptr);
@@ -275,7 +275,7 @@ void PreHUD::drawFilter(CommandBuffer& buffer) {
         state = m_TransitionState;
     }
     // FAKE: the branch weight only decides the order of the code.
-    if (__builtin_expect_with_probability(state < 2, 0, 0.75)) {
+    if (__builtin_expect_with_probability(state < TRANSITION_BLUR, 0, 0.75)) {
         return;
     }
 
@@ -354,13 +354,13 @@ void PreHUD::drawHidden(CommandBuffer& buffer) {
 }
 
 /**
- * Event 0 resizes the blur textures; 1 clears the SetSharpFilterExMode switch; 7 sets the fill and
- * brightness; 14 starts or ends a transition.
+ * EVENT_RESIZE resizes the blur textures, EVENT_RESET_SCRIPT_SETTINGS clears the SetSharpFilterExMode switch,
+ * EVENT_LDR_CORRECTION sets the brightness, and EVENT_BLUR starts or ends a transition.
  */
 bool PreHUD::onEvent(s32 event, const void* arg) {
     const f32* args = static_cast<const f32*>(arg);
     switch (event) {
-    case 0: {
+    case Renderer::EVENT_RESIZE: {
         bool isDocked = m_Manager->m_IsDocked;
         bool isW4k = (m_Manager->m_Width == 3840);
         bool isH4k = (m_Manager->m_Height == 2160);
@@ -379,25 +379,25 @@ bool PreHUD::onEvent(s32 event, const void* arg) {
         m_ClearsBlur = true;
         if (m_IsTransitioning) {
             m_DrawsAllSteps = true;
-            m_Manager->m_StartupMask |= 1;
-            m_TransitionState = 0;
+            m_Manager->m_DrawMask |= Manager::DRAW_MASK_SCENES;
+            m_TransitionState = TRANSITION_START;
             m_PrevStep = 0.0f;
             m_Step = 0.0f;
         }
         return true;
     }
-    case 1:
+    case Renderer::EVENT_RESET_SCRIPT_SETTINGS:
         m_UsesSharpFilterExMode = false;
         return true;
-    case 7:
+    case Renderer::EVENT_LDR_CORRECTION:
         m_HasBrightness = static_cast<s32>(args[0]) != 0;
         m_Brightness = args[1];
         return true;
-    case 14:
+    case Renderer::EVENT_BLUR:
         m_IsTransitioning = static_cast<s32>(args[0]) == 1;
-        m_TransitionState = 0;
+        m_TransitionState = TRANSITION_START;
         m_Fills = static_cast<s32>(args[3]) == 1;
-        m_Manager->m_StartupMask |= 1;
+        m_Manager->m_DrawMask |= Manager::DRAW_MASK_SCENES;
         if (m_IsTransitioning) {
             m_PrevStep = 0.0f;
             m_Step = 0.0f;

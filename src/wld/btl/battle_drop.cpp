@@ -65,13 +65,14 @@ inline void RollCoins(s32& coins, const BattleCoinDropRate* rate, s32 value, s32
     }
 }
 
-/** What DecideBattleRewards drops. */
+/** Which item DecideBattleRewards drops: none, one from an enemy's own drop table, or one an enemy holds. */
 enum {
     DROP_NONE = 0,
-    DROP_HELD_ITEM = 1,
-    DROP_PARTY_ITEM = 2,
+    DROP_TABLE_ITEM = 1,
+    DROP_HELD_ITEM = 2,
 };
 
+/** The item tables of the Item Hog badge, one for each stage set (PouchData::batStageSet). */
 static const char* const s_ItemDeruTables[4] = {
     "battle_item_item_deru_bti_0",
     "battle_item_item_deru_bti_1",
@@ -79,7 +80,7 @@ static const char* const s_ItemDeruTables[4] = {
     "battle_item_item_deru_bti_3",
 };
 
-/** Drops the `pick`th of the items the party members had and still have. */
+/** Drops the `pick`th of the items the enemies hold and nobody took from them. */
 inline void SetPartyItem(BattleSetData* set, s32 pick) {
     for (s32 i = 0; i < 8; i++) {
         const char* name = set->m_PossessionItem[i].c_str();
@@ -107,42 +108,40 @@ void DecideBattleRewards(FieldBattleInfo* info) {
 
     unit::BTLUNIT* mario = g_BattleWork->getMario();
     RollCoins(set->m_HpCoin, hpTable, mario->m_Hp, mario->m_MaxHp);
-    // FAKE: a second name for the same pointer; without it the FP roll's reads fold into the
-    // search loop of getMario.
+    // FAKE: a second name for the same pointer; it keeps the reads below out of getMario's search.
     unit::BTLUNIT* mario2 = mario;
     RollCoins(set->m_FpCoin, fpTable, mario2->m_Fp, mario2->m_MaxFp);
 
     // The item weights only count once the story is past "STG0_16".
-    s32 partyItemWeight = group->m_PartyItemWeight;
     s32 heldItemWeight = group->m_HeldItemWeight;
+    s32 randomItemWeight = group->m_RandomItemWeight;
     s32 noItemWeight = group->m_NoItemWeight;
-    // FAKE: CompareNo works on the global pouch and never reads its object; main passes no
-    // object at all (x0 is left as it is), which an object that is never set gives.
+    // FAKE: a pointer that is never set, as the original passes no object. CompareNo does not use its own.
     const pouch::GswEvent* event;
     // Up to STG0_16 (CompareNo gives -1 or 0) there are no items.
     bool early = static_cast<u32>(event->CompareNo(as::string("STG0_16").c_str()) + 1) < 2;
-    s32 partyWeight = early ? 0 : partyItemWeight;
     s32 heldWeight = early ? 0 : heldItemWeight;
+    s32 randomWeight = early ? 0 : randomItemWeight;
     s32 noneWeight = early ? 100 : noItemWeight;
     s32 badges = pouch::g_PouchData->equipCheckBadge("ITEM_BADGE_ITEM_DERU");
     s32 scale = badges > 0 ? badges + 1 : 1;
 
-    s32 total = scale * partyWeight + noneWeight + scale * heldWeight;
+    s32 total = scale * heldWeight + noneWeight + scale * randomWeight;
     s32 roll = 0;
     if (total != 0) {
         std::uniform_int_distribution<s32> dist(0, (total < 0 ? -total : total) - 1);
         roll = dist(math::g_RandomEngine);
     }
-    roll -= scale * heldWeight;
+    roll -= scale * randomWeight;
 
-    s32 drop = roll < scale * partyWeight ? DROP_PARTY_ITEM : DROP_NONE;
+    s32 drop = roll < scale * heldWeight ? DROP_HELD_ITEM : DROP_NONE;
     if (roll < 0) {
-        drop = DROP_HELD_ITEM;
+        drop = DROP_TABLE_ITEM;
     }
 
     set->m_SetItem1 = "ITEM_NULL";
     switch (drop) {
-    case DROP_HELD_ITEM: {
+    case DROP_TABLE_ITEM: {
         s32 unitCount = group->m_UnitNum;
         const BattleSetUnit* unit = group->m_Units;
         set->m_SetItem1 = "ITEM_NULL";
@@ -179,7 +178,7 @@ void DecideBattleRewards(FieldBattleInfo* info) {
         }
         break;
     }
-    case DROP_PARTY_ITEM: {
+    case DROP_HELD_ITEM: {
         s32 count = 0;
         for (s32 i = 0; i < 8; i++) {
             if (std::strcmp(set->m_PossessionItem[i].c_str(), "ITEM_NULL") != 0 && set->m_PossessionItemSub[i] == "ITEM_NULL") {

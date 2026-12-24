@@ -20,11 +20,6 @@
 
 using pouch::g_PouchData;
 
-// More bits of SelectWork::flags.
-const u16 WORK_DISCARD = 0x100;   // the window lists an added item first (ItemSelectIndex_CreateDiscard)
-const u16 WORK_DECIDED = 0x1000;  // an item was chosen or the window cancelled
-const u16 WORK_CANCELED = 0x2000;
-
 /** The index of the item called `name` in the item table, or -1. */
 static size_t GetItemIndex(const char* name) {
     typedef snd::fnd::StringFind<const wld::fld::item::ItemData> Table;
@@ -49,7 +44,7 @@ static void ChangeKind(ui::hud::SelectWindow* window, s32 type) {
     SetKindValue(window->m_Work->kind, type);
     window->buildWindow(type);
     window->m_Prepared = false;
-    window->m_BuildStep = 0;
+    window->m_BuildStep = ui::hud::SELECT_BUILD_LOAD;
 }
 
 /** The items ItemSelect offers (indices into the item table, -1 after the last). */
@@ -91,7 +86,7 @@ static s32 CounterTarget(const ui::hud::CounterWork* counter) {
     return target;
 }
 
-/** The same, 0 for another kind (CoinOff). */
+/** The pouch's value a HUD counter runs towards, 0 for a counter of another kind (CoinOff). */
 static s32 CounterTargetOrZero(const ui::hud::CounterWork* counter) {
     switch (counter->kind) {
     case ui::hud::COUNTER_COIN:
@@ -145,7 +140,7 @@ static as::string ItemSelect(CScriptArray* array) {
             as::string name = *static_cast<as::string*>(array->At(i));
             s_ItemSelectItems[i] = GetItemIndex(name.c_str());
         }
-        ChangeKind(ui::g_Manager->m_SelectWindow, 0);
+        ChangeKind(ui::g_Manager->m_SelectWindow, ui::hud::WINMGR_SELECT_KEYITEM);
     }
     if (!ui::g_Manager->m_SelectWindow->prepare()) {
         as::Context::current()->wait();
@@ -157,7 +152,7 @@ static as::string ItemSelect(CScriptArray* array) {
     s32 decided = ui::hud::RunItemSelectWindow(opened == nullptr, &work, s_ItemSelectItems, &item, &cursor, "");
     if (opened == nullptr) {
         as::Context* ctx = as::Context::current();
-        std::function<void()> onAbort = [work] { ui::g_Manager->m_SelectWindow->m_Work->closeRequests++; };
+        std::function<void()> onAbort = [work] { ui::g_Manager->m_SelectWindow->m_Work->step++; };
         ctx->m_AbortHandler = onAbort;
     }
     as::Context* context = as::Context::current();
@@ -202,7 +197,7 @@ static void ItemSelect_Create(CScriptArray& array) {
             as::string name = *static_cast<as::string*>(array.At(i));
             s_ItemSelectCreateItems[i] = FindItemIndex(name.c_str());
         }
-        ChangeKind(ui::g_Manager->m_SelectWindow, 0);
+        ChangeKind(ui::g_Manager->m_SelectWindow, ui::hud::WINMGR_SELECT_KEYITEM);
     }
     if (!ui::g_Manager->m_SelectWindow->prepare()) {
         as::Context::current()->wait();
@@ -212,7 +207,7 @@ static void ItemSelect_Create(CScriptArray& array) {
     as::Context::current()->done();
 }
 
-/** Sets the number the selection window works with. */
+/** Sets the number the selection window works with (SelectWindow::m_Arg). */
 static void SelectWindowSetArg(s32 arg) {
     ui::g_Manager->m_SelectWindow->m_Arg = arg;
     as::Context::current()->done();
@@ -260,7 +255,10 @@ static void ItemSelectIndex_Create(u64& work, s32 type) {
     as::Context::current()->done();
 }
 
-/** The same, listing `addItem` first (the item to take in place of one thrown away). */
+/**
+ * Opens the item select window of kind `type` with `addItem` listed first: the item to take in place of the one
+ * that is thrown away. The script keeps the work of the window.
+ */
 static void ItemSelectIndex_CreateDiscard(u64& work, s32 type, const as::string& addItem) {
     if (as::Context::running()->isFirstCall()) {
         ChangeKind(ui::g_Manager->m_SelectWindow, type);
@@ -284,24 +282,25 @@ static as::string ItemSelectIndex_Select(u64& work, s32& dex) {
     }
     if (as::Context::running()->isFirstCall()) {
         ui::hud::SelectWork* selectWork = ui::g_Manager->m_SelectWindow->m_Work;
-        selectWork->flags &= 0xfff;
-        if (selectWork->closeRequests > 4) {
-            selectWork->closeRequests = 4;
+        selectWork->flags &=
+            ~(ui::hud::WORK_DECIDED | ui::hud::WORK_CANCELLED | ui::hud::WORK_CLOSED | ui::hud::WORK_PRESS_Y);
+        if (selectWork->step > ui::hud::SELECT_STEP_SHOW_CURSOR) {
+            selectWork->step = ui::hud::SELECT_STEP_SHOW_CURSOR;
         }
     }
     ui::hud::SelectWork* selectWork = ui::g_Manager->m_SelectWindow->m_Work;
     u16 flags = selectWork->flags;
     s32 item = 0;
     bool waiting = true;
-    if (flags & WORK_DECIDED) {
+    if (flags & ui::hud::WORK_DECIDED) {
         s32 cursor;
-        if (flags & WORK_CANCELED) {
+        if (flags & ui::hud::WORK_CANCELLED) {
             cursor = selectWork->cursor;
             item = -1;
         } else {
             item = selectWork->addItem;
             cursor = selectWork->cursor;
-            if (item == 0 || cursor != 0 || !(flags & WORK_DISCARD)) {
+            if (item == 0 || cursor != 0 || !(flags & ui::hud::WORK_CAN_CANCEL)) {
                 item = static_cast<u16>(selectWork->items[cursor].itemId);
             } else {
                 cursor = 0;
@@ -324,7 +323,7 @@ static as::string ItemSelectIndex_Select(u64& work, s32& dex) {
     return "";
 }
 
-/** The same without the window's work. */
+/** Waits for a choice in the window ItemSelect_Create opened; gives the item's id and its row in `dex`. */
 static as::string ItemSelect_Select(s32& dex) {
     u64 work;
     return ItemSelectIndex_Select(work, dex);
@@ -370,18 +369,18 @@ static void ItemSelectIndex_Erase(u64& work, s32 dex) {
     if (as::Context::running()->isFirstCall()) {
         ui::hud::SelectWindow* window = ui::g_Manager->m_SelectWindow;
         window->m_EraseIndex = dex;
-        window->m_EraseRequest = 1;
+        window->m_EraseRequest = ui::hud::SELECT_ERASE_START;
     }
     s32 request = ui::g_Manager->m_SelectWindow->m_EraseRequest;
     as::Context* context = as::Context::current();
-    if (request != 0) {
+    if (request != ui::hud::SELECT_ERASE_NONE) {
         context->wait();
         return;
     }
     context->done();
 }
 
-/** The same without the window's work. */
+/** Takes row `dex` out of the window ItemSelect_Create opened and waits until it is gone. */
 static void ItemSelect_Erase(s32 dex) {
     u64 work;
     ItemSelectIndex_Erase(work, dex);
@@ -396,7 +395,7 @@ static s32 ItemSelectIndex_GetPrice() {
 /** Closes the item window and waits until it is gone. */
 static void ItemSelectIndex_Close(u64& work) {
     if (as::Context::running()->isFirstCall()) {
-        ui::g_Manager->m_SelectWindow->m_Work->closeRequests++;
+        ui::g_Manager->m_SelectWindow->m_Work->step++;
     }
     bool closed = ui::g_Manager->m_SelectWindow->m_Work->flags & ui::hud::WORK_CLOSED;
     as::Context* context = as::Context::current();
@@ -407,10 +406,10 @@ static void ItemSelectIndex_Close(u64& work) {
     context->done();
 }
 
-/** The same without the window's work. */
+/** Closes the window ItemSelect_Create opened and waits until it is gone. */
 static void ItemSelect_Close() {
     if (as::Context::running()->isFirstCall()) {
-        ui::g_Manager->m_SelectWindow->m_Work->closeRequests++;
+        ui::g_Manager->m_SelectWindow->m_Work->step++;
     }
     bool closed = ui::g_Manager->m_SelectWindow->m_Work->flags & ui::hud::WORK_CLOSED;
     as::Context* context = as::Context::current();
@@ -490,7 +489,7 @@ static s32 SelectIndex_Select() {
     return index;
 }
 
-/** The same, giving the label the window left (the row chosen). */
+/** Runs the window SelectIndex_Create opened and gives the label of the row chosen, "" until then. */
 static as::string SelectIndex_SelectLabel() {
     void*& work = as::Context::current()->m_NativeWork.refPointer();
     std::string label;
@@ -509,7 +508,7 @@ static as::string SelectIndex_SelectLabel() {
 static void SelectIndex_Close() {
     as::Context::current()->m_NativeWork.refPointer();
     if (as::Context::running()->isFirstCall()) {
-        ui::g_Manager->m_SelectWindow->m_Work->closeRequests++;
+        ui::g_Manager->m_SelectWindow->m_Work->step++;
     }
     bool closed = ui::g_Manager->m_SelectWindow->m_Work->flags & ui::hud::WORK_CLOSED;
     as::Context* context = as::Context::current();
@@ -520,15 +519,16 @@ static void SelectIndex_Close() {
     context->done();
 }
 
-/** Makes the item list of the bunny Boo's badge exchange. */
+/** Makes the item list of the bunny Boo who gives badges for casino cards. */
 static void TeresaBadgeItemListInit() {
     badgeshop::TeresaBadgeItemListInit();
     as::Context::current()->done();
 }
 
+/** Opens the coin counter; the script keeps its work. */
 static as::Variable CoinOn() { return CounterOn(ui::hud::COUNTER_COIN); }
 
-/** Closes the counter once it shows the pouch's value. */
+/** Closes the counter once it shows the pouch's value; the shine sprite and star piece natives use it too. */
 static void CoinOff(as::Variable& work) {
     ui::hud::CounterWork* counter = static_cast<ui::hud::CounterWork*>(work.getPointer());
     if (counter != nullptr) {
@@ -549,19 +549,25 @@ static void CoinOff(as::Variable& work) {
     as::Context::current()->done();
 }
 
+/** Waits until the coin counter shows the pouch's coins. */
 static void CoinWait(as::Variable& work) { CounterWait(work); }
 
+/** Opens the counter of the shine sprites; the script keeps its work. */
 static as::Variable ShineOn() { return CounterOn(ui::hud::COUNTER_SHINE); }
 
-/** The shine and star piece counters share the coin counter's natives. */
+/** Closes the counter of the shine sprites once it shows the pouch's number. */
 static void ShineOff(as::Variable& work) { CoinOff(work); }
 
+/** Waits until the counter shows the pouch's shine sprites. */
 static void ShineWait(as::Variable& work) { CounterWait(work); }
 
+/** Opens the counter of the star pieces; the script keeps its work. */
 static as::Variable StarPieceOn() { return CounterOn(ui::hud::COUNTER_STAR_PIECE); }
 
+/** Closes the counter of the star pieces once it shows the pouch's number. */
 static void StarPieceOff(as::Variable& work) { CoinOff(work); }
 
+/** Waits until the counter shows the pouch's star pieces. */
 static void StarPieceWait(as::Variable& work) { CounterWait(work); }
 
 /** The rank of partner `id`. */
@@ -585,7 +591,7 @@ static void SetMarioLevel(s32 hp, s32 fp, s32 bp, bool& badgeClear) {
     as::Context::current()->done();
 }
 
-/** The script API. */
+/** The constants and natives of the script namespace `window`. */
 static as::RegisterGlobalProperty s_WINMGR_SELECT_KEYITEM("window", "const as_s32 WINMGR_SELECT_KEYITEM", &ui::hud::WINMGR_SELECT_KEYITEM);
 static as::RegisterGlobalProperty s_WINMGR_SELECT_ITEM("window", "const as_s32 WINMGR_SELECT_ITEM", &ui::hud::WINMGR_SELECT_ITEM);
 static as::RegisterGlobalProperty s_WINMGR_SELECT_ITEM_DISCARD("window", "const as_s32 WINMGR_SELECT_ITEM_DISCARD", &ui::hud::WINMGR_SELECT_ITEM_DISCARD);

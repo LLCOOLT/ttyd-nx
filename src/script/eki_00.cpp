@@ -421,7 +421,7 @@ static inline void SetPartAnime(eki_00::Moamoa* moamoa, eki_00::MoamoaPart* part
     }
 }
 
-/** The same, in the crowd's work. */
+/** Gives `part` of the map's boss the motion `anime` of `chr`, restarting it if it changes. */
 static inline void SetPartAnime(eki_00::MoamoaPart* part, const char* chr, const char* anime) {
     SetPartAnime(eki_00::g_Moamoa, part, chr, anime);
 }
@@ -547,7 +547,7 @@ static inline bool IsRunning(const as::ContextHandle& handle) {
     return context != nullptr && context->m_State == as::Context::STATE_RUNNING;
 }
 
-/** Whether the shape is switched on, with its owner. */
+/** Whether the shapes of `root` are switched on. */
 static inline bool IsRootOn(const collision::object::ObjRoot& root) {
     return root.m_Enabled && root.m_Active;
 }

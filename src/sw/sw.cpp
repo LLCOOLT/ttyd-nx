@@ -1,4 +1,4 @@
-// The script namespace `sw`: the save word and flag types and their natives.
+// The script namespace `sw`: the types for save words and save flags, and the script functions for them.
 
 #include <stdio.h>
 
@@ -46,6 +46,7 @@ void SwitchName::SetName(const as::string& base, s32 ia, s32 ib, s32 ic) {
 /** Whether the switch has a name. */
 bool SwitchName::IsValid() const { return m_Name != ""; }
 
+/** Names the global flag `base` with up to three numbers and sets it to `v`. */
 gswf::gswf(bool v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(base, ia, ib, ic) {
     pouch::g_Switch->setGswf(m_Name.c_str(), v);
 }
@@ -65,6 +66,7 @@ void gswf::set_v(bool v) {
     }
 }
 
+/** Names the global word `base` with up to three numbers and sets it to `v`. */
 gsw::gsw(s32 v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(base, ia, ib, ic) {
     pouch::g_Switch->setGsw(m_Name.c_str(), v);
 }
@@ -84,6 +86,7 @@ void gsw::set_v(s32 v) {
     }
 }
 
+/** Names the local flag `base` with up to three numbers and sets it to `v`. */
 lswf::lswf(bool v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(base, ia, ib, ic) {
     pouch::g_Switch->setLswf(LOCAL_GROUP, m_Name.c_str(), v);
 }
@@ -103,6 +106,7 @@ void lswf::set_v(bool v) {
     }
 }
 
+/** Names the local word `base` with up to three numbers and sets it to `v`. */
 lsw::lsw(s32 v, const as::string& base, s32 ia, s32 ib, s32 ic) : SwitchName(base, ia, ib, ic) {
     pouch::g_Switch->setLsw(LOCAL_GROUP, m_Name.c_str(), v);
 }

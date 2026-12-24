@@ -29,8 +29,7 @@ UIDeka::UIDeka(Manager* manager)
 UIDeka::~UIDeka() {}
 
 // The gauge sound starts silent (the meter's frames raise it).
-// FAKE: macros instead of inline functions: the original keeps the Fades in the calling function's own order on
-// the stack.
+// FAKE: macros instead of inline functions, for the original's code.
 #define MUTE_GAUGE_SE(handle)                                                                                  \
     do {                                                                                                       \
         snd::Voice* voice = static_cast<snd::Voice*>((handle).GetPtr());                                       \

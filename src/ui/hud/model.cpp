@@ -48,10 +48,7 @@ void GetStatusValues(StatusValues* values);
 /** The index of icon `name` in the HUD's icon archive (src/ui/hud/win_main.cpp). */
 s32 IconGetIndex(const char* name, bool is3d);
 
-/**
- * The scene called `name` of the renderer, or null (src/ui/hud/select_window.cpp: inlined only at the link,
- * so the member addresses computed before the call stay before its loop).
- */
+/** The scene called `name` of the renderer, or null (src/ui/hud/select_window.cpp). */
 gfx::SceneObj* FindScene(const char* name);
 
 namespace {
@@ -92,8 +89,9 @@ inline void PrintText(msg::TextWriter* writer, const char* msgLabel, const char1
 }
 
 /** The locators of the coin counter's digits, the highest first. */
-// FAKE: used keeps the absolute pointers.
-__attribute__((used)) static const char* s_CoinDigitLocators[] = {"Lct_01", "Lct_02", "Lct_03", "Lct_04", "Lct_05", "Lct_06"};
+// FAKE: `used` keeps the table a plain table of pointers.
+__attribute__((used)) static const char* s_CoinDigitLocators[] = {"Lct_01", "Lct_02", "Lct_03",
+                                                                   "Lct_04", "Lct_05", "Lct_06"};
 const s32 COIN_DIGIT_COUNT = 6;
 
 }  // namespace
@@ -151,7 +149,6 @@ bool Model::prepare() {
 void Model::itemTextureReplace(const char* itemId) {
     Manager* manager = g_Manager;
     void* g3dModel = m_Layer.m_Model->m_Obj->getG3dModel();
-    // The manager is read again after the model's call; its first file holds the icon textures.
     Manager* icons = g_Manager;
     const char* texture = nullptr;
     const wld::fld::item::ItemData* item = wld::fld::item::GetData(itemId);
@@ -185,9 +182,8 @@ void Model::setTextCursor(const char* node, f32 x, f32 y) {
     GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->setOrigin(x, y);
 }
 
-/** Aligns text node `node` to the left. */
+/** Aligns text node `node` to the left, with its middle at the origin's height. */
 void Model::setTextDrawFlagLeft(const char* node) {
-    // nn::font's vertical-middle flag with the lines left-aligned.
     GetWriter(GetTextUI(m_Layer.m_Model, m_Layer.m_Root, node))->SetDrawFlag(msg::DRAW_FLAG_ORIGIN_MIDDLE);
 }
 
@@ -259,7 +255,7 @@ void Model::setText(const char* node, const char* msgLabel, const char* value1, 
     values.values[1].type = ti;
     values.values[1].intValue = value2;
     if (hasHeap) {
-        // FAKE: an empty asm reads `ti` here, so that it stays live up to this point.
+        // FAKE: an empty use of `ti`, which only steers the compiler.
         FAKE_USE_VOLATILE(ti);
         ::operator delete(reinterpret_cast<void* const*>(&values.values[1])[4]);
     }
@@ -342,7 +338,7 @@ void Model::setupCoin(s32 num) {
     for (s32 i = 0; i < COIN_DIGIT_COUNT - digits; i++) {
         setCoinDigit(i, -1);
     }
-    // FAKE: the digit loop comes after the hiding loop, so that its early return follows the bound check.
+    // FAKE: the jumps give the two loops the original's order.
     s32 next;
     s32 digit = COIN_DIGIT_COUNT - digits;
     if (coins != 0) {

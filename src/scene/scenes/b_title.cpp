@@ -1,3 +1,6 @@
+// scene::scenes::B_Title: the title screen, a field map (sys_03) with a script that draws the title. It goes on to the
+// file select, or to the demo when nobody presses a button.
+
 #include "scene/scenes/b_title.h"
 
 #include "as/context.h"
@@ -213,6 +216,7 @@ bool B_Title::exec() {
     }
 }
 
+/** Removes the title's messages and files and puts the volumes of the sounds back. */
 B_Title::~B_Title() {
     msg::g_Manager->deleteMessages();
     msg::g_Manager->releaseMapSlot();

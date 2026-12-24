@@ -16,6 +16,7 @@ namespace snd {
 
 FileStreamManager* FileStreamManager::s_Instance;
 
+/** Every file, stream and cache entry starts out free. */
 FileStreamManager::FileStreamManager(Manager* manager)
     : m_Files(), m_Streams(), m_Manager(manager), m_StreamCount(0), m_FileCount(0), m_Loading(false),
       m_Cache() {
@@ -31,8 +32,8 @@ FileStreamManager::FileStreamManager(Manager* manager)
         m_Streams[i].m_Release = false;
     }
     for (s32 i = 0; i < CACHE_GROUP_COUNT; i++) {
-        // FAKE: the read keeps the groups' clears from merging into one memset, removed as a repeat
-        // of m_Cache()'s.
+        // FAKE: a promise to the compiler without any code. It keeps the groups' loops apart; as one clear they would
+        // be dropped, since the constructor has cleared the cache before.
         __builtin_assume(m_Cache[i][0] == nullptr);
         for (s32 j = 0; j < CACHE_SIZE; j++) {
             m_Cache[i][j] = nullptr;
@@ -40,6 +41,7 @@ FileStreamManager::FileStreamManager(Manager* manager)
     }
 }
 
+/** Has nothing to free. */
 FileStreamManager::~FileStreamManager() {}
 
 /** Makes the instance in the sound library's memory. */
@@ -163,7 +165,10 @@ bool FileStreamManager::IsStreamReady(Stream* stream) {
     return false;
 }
 
-/** Adds the file of the list `name` to cache group `group`, and the wrappers for each group. */
+/**
+ * Reads the file of the sound `name` into cache group `group`, where it stays until the group is
+ * emptied.
+ */
 void FileStreamManager::CacheLoad(u32 group, const char* name) {
     s32 archive;
     void* data;
@@ -189,10 +194,13 @@ void FileStreamManager::CacheLoad(u32 group, const char* name) {
     }
 }
 
+/** Reads the file of the sound `name` into the cache that is always kept. */
 void FileStreamManager::CacheLoadCommon(const char* name) { CacheLoad(CACHE_COMMON, name); }
 
+/** Reads the file of the sound `name` into the cache of the field. */
 void FileStreamManager::CacheLoadField(const char* name) { CacheLoad(CACHE_FIELD, name); }
 
+/** Reads the file of the sound `name` into the cache of the battle. */
 void FileStreamManager::CacheLoadBattle(const char* name) { CacheLoad(CACHE_BATTLE, name); }
 
 /** Uncounts every file of a cache group. */
@@ -206,10 +214,13 @@ void FileStreamManager::CacheUnloadFull(u32 group) {
     }
 }
 
+/** Empties the cache that is always kept. */
 void FileStreamManager::CacheUnloadCommonFull() { CacheUnloadFull(CACHE_COMMON); }
 
+/** Empties the cache of the field. */
 void FileStreamManager::CacheUnloadFieldFull() { CacheUnloadFull(CACHE_FIELD); }
 
+/** Empties the cache of the battle. */
 void FileStreamManager::CacheUnloadBattleFull() { CacheUnloadFull(CACHE_BATTLE); }
 
 /** Whether every cached file has loaded. */

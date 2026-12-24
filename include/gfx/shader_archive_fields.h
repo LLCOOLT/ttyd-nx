@@ -7,10 +7,9 @@
 
 namespace gfx {
 
-// FAKE: the original inlines the out-of-line ResShaderArchive::FindShadingModel
-// (default_obj.cpp), whose array load stays behind the index test. The header's const inline lets SimplifyCFG
-// hoist it (a dereferenceable `this`), and MachineCSE then shares the zero-length compare. This copy reads
-// the archive through a mirror of its first fields.
+// The first fields of nn::g3d::ResShaderArchive.
+// FAKE: a copy of ResShaderArchive::FindShadingModel reads the archive through this struct, so that the array
+// is not read before the index test.
 struct ShaderArchiveFields {
     u8 pad_00[0x10];
     nn::g3d::ResShadingModel* m_pShadingModelArray;  // 0x10

@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::fx::FxCpuI3dl2Reverb: the I3DL2 reverb computed on the CPU (class name from RTTI); snd::target::FxCpuI3dl2ReverbNX is its back-end version.
+// snd::fx::FxCpuI3dl2Reverb: the I3DL2 reverb computed on the CPU (class name from RTTI);
+// snd::target::FxCpuI3dl2ReverbNX is its back-end version.
 
 #include "snd/fx/fx_base.h"
 #include "snd/fx/fx_i3dl2_reverb.h"

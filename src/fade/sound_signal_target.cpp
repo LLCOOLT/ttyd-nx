@@ -7,14 +7,16 @@
 
 namespace fade {
 
+/** The model belongs to the fade, so there is nothing to free. */
 SoundSignalTarget::~SoundSignalTarget() {}
 
 /** A fade's model lives as long as its target. */
 bool SoundSignalTarget::isAlive() { return true; }
 
-/** True while the model is shown. */
+/** Whether the model is shown. */
 bool SoundSignalTarget::isDisp() { return (m_Model->m_HideFlags & gfx::RenderObj::HIDE_MASK) == 0; }
 
+/** A fade is not an effect. */
 bool SoundSignalTarget::isEffect() { return false; }
 
 /** The current frame of the animation on channel `index`, 0 without one. */
@@ -41,9 +43,10 @@ f32 SoundSignalTarget::getLightAnimeFrame(s32 index) { return 0.0f; }
 /** A fade's model has no light animation. */
 f32 SoundSignalTarget::getLightAnimeEndFrame(s32 index) { return 0.0f; }
 
-/** Always true for a fade's model. */
+/** Whether the animation loops; always true, whatever it does. */
 bool SoundSignalTarget::isAnimeLooped(s32 index) { return true; }
 
+/** The model's name. */
 const char* SoundSignalTarget::getName() { return m_Model->m_Name; }
 
 /** The name of the first model of the model's file. */

@@ -10,6 +10,7 @@
 #include "math/vector.h"
 #include "snd/handle_ptr.h"
 #include "types.h"
+#include "wld/btl/ac/constants.h"
 #include "wld/btl/data/unit_data.h"
 #include "wld/btl/handle.h"
 #include "wld/btl/sac/steps.h"
@@ -36,18 +37,19 @@ namespace data {
 struct WEAPON;
 }  // namespace data
 
-// ACWork::m_DispFlags.
-const u32 AC_DISP_FLAG_END = 1 << 0;  // set at the end; the Stop functions then do nothing. Name invented.
-const u32 AC_DISP_FLAG_OFF = 1 << 1;
+// Beside the ac::ACCOMMONFLAG_*, ac::ACPROPERTY_*, ac::ACSTATUS_*, ac::ACRESULT_* and ac::DFACRESULT_* of
+// wld/btl/ac/constants.h.
 
-// ACWork::m_Flags: the command plays itself (a confused unit's: the mains draw the result at
-// random and the Stops close the display), and it waits m_Delay first.
-const u32 AC_FLAG_AUTO = 1;
-const u32 AC_FLAG_DELAY = 2;
+// ACWork::m_Timer, the step of a command: the first three are the same in every command, which goes on to
+// steps of its own (its AC*_STEP_* from 1000 on). Names invented.
+const s32 AC_STEP_INIT = 0;     // reads the parameters and opens the display
+const s32 AC_STEP_READY = 99;   // waits for the script's btl::ac::Start
+const s32 AC_STEP_START = 100;  // set by it
 
-// ACWork::m_Result.
-const s32 AC_RESULT_MISS = 0;
-const s32 AC_RESULT_SUCCESS = 2;
+namespace ac {
+// ACWork::m_Result of a command that failed (beside ACSTATUS_WAIT and ACSTATUS_SUCCESS). Name invented.
+const s32 ACSTATUS_FAILED = 0;
+}  // namespace ac
 
 /**
  * The action command's help display (HelpDispOn/HelpDispOff): the state it moves to and the
@@ -68,13 +70,16 @@ struct ACHelpDisp {
 static_assert(sizeof(ACHelpDisp) == 0x18, "ACHelpDisp layout");
 static_assert(offsetof(ACHelpDisp, m_State) == 0x8, "ACHelpDisp layout");
 
-// ACHelpDisp::m_State.
+// ACHelpDisp::m_State (0, 2 and 3 are the scripts' ac::ACHELPDISPTYPE_*; ui.h has those of the command menu's
+// lists).
 const s32 ACHELP_STATE_HIDDEN = 0;
 const s32 ACHELP_STATE_STOPPED = 1;
+const s32 ACHELP_STATE_HALF = 2;
 const s32 ACHELP_STATE_SHOWN = 3;
 
 // The help display.
-// Kept (possibly original): hidden visibility, here and below: main reaches it directly, as from its own file.
+// Kept (possibly original): hidden visibility, here and below: the original reaches it directly, as from its
+// own file.
 extern __attribute__((visibility("hidden"))) ACHelpDisp g_ACHelpDisp;
 // Whether the action command's help window is open (BattleAcHelpMain).
 extern __attribute__((visibility("hidden"))) bool g_ACHelpOpen;
@@ -90,9 +95,9 @@ void BattleActionCommandGuardMain(ACWork* ac);
 /** Reopens a window of the unit's guard that is open to its full length. */
 void BattleACResetGuardWait(ACWork* ac, unit::BTLUNIT* unit);
 /**
- * AC_DEFENCE_NO_PRESS, or AC_DEFENCE_MASHED (restarting the mash time) while a press too early keeps one of
- * the unit's windows shut: BattleACCheckGuardMash leaves a guard or a counter, BattleACResetGuardResult does
- * not.
+ * ac::DFACRESULT_FAILED_LATE, or ac::DFACRESULT_FAILED_EARLY (restarting the mash time) while a press too
+ * early keeps one of the unit's windows shut: BattleACCheckGuardMash leaves a guard or a counter,
+ * BattleACResetGuardResult does not.
  */
 void BattleACCheckGuardMash(ACWork* ac, unit::BTLUNIT* unit);
 void BattleACResetGuardResult(ACWork* ac, unit::BTLUNIT* unit);
@@ -286,13 +291,6 @@ const s32 SAC_SCISSOR_TIMER_END = 20;
 // The frames of keys ACGuardInput::m_KeyHistory holds.
 const s32 AC_GUARD_KEY_HISTORY_MAX = 15;
 
-// ACWork::m_ResultACDefence after a guard (BattleActionCommandCheckDefence; GameCube TTYD's
-// GUARD_RESULT_*): failed by mashing, no press, guarded, countered (superguarded).
-const s32 AC_DEFENCE_MASHED = 1;
-const s32 AC_DEFENCE_NO_PRESS = 2;
-const s32 AC_DEFENCE_GUARD = 4;
-const s32 AC_DEFENCE_COUNTER = 5;
-
 /** The guard's input record (ACWork::m_GuardInput). */
 struct ACGuardInput {
     u8 pad_0[0x48 - 0x0];
@@ -363,8 +361,8 @@ struct SacBakuButton {
 static_assert(sizeof(SacBakuButton) == 0x40, "SacBakuButton layout");
 static_assert(offsetof(SacBakuButton, m_Scale) == 0x30, "SacBakuButton layout");
 
-// SacBakuButton::m_State: waiting for the game, ready, about to appear, growing in (nothing sets it), pressed by the
-// player, hidden.
+// SacBakuButton::m_State: waiting for the game, ready, about to appear, growing in (nothing sets it), pressed
+// by the player, hidden.
 const s32 SAC_BAKU_BUTTON_WAIT = 0;
 const s32 SAC_BAKU_BUTTON_READY = 1;
 const s32 SAC_BAKU_BUTTON_SHOW = 2;
@@ -463,14 +461,17 @@ struct SacZubaStarCut {
 static_assert(sizeof(SacZubaStarCut) == 0x70);
 
 /** The speed of the bakugame's Shy Guy. */
-// FAKE: a Vec4 whose constructor is in seq_phase.cpp, so that the vectors before it are cleared together
-// with it only at the link, after the resource handle's serial (BattleWork::init).
+// FAKE: a Vec4 with its constructor in another file (seq_phase.cpp), which gives the original's order in
+// which BattleWork::init clears the work.
 struct SacHeihoVel : public math::Vec4 {
     __attribute__((visibility("hidden"))) SacHeihoVel();
     using math::Vec4::operator=;
 };
 
-/** The muki game's cursor (its position, the ends of its move and its scale), a struct for the same reason. */
+/**
+ * The muki game's cursor (its position, the ends of its move and its scale), a struct so that they are
+ * cleared together.
+ */
 struct SacMukiCursor {
     math::Vec3 m_Pos;    // 0x00
     math::Vec3 m_Start;  // 0x10
@@ -536,9 +537,9 @@ public:
     unit::BTLUNIT* m_Unit;
     // AC_FLAG_*
     u32 m_Flags;  // 0x8
-    // With AC_FLAG_DELAY: the frames the command waits before a confused unit's result.
+    // With ac::ACPROPERTY_CONFUSE_ACT_WAIT: the frames the command waits before a confused unit's result.
     f32 m_Delay;  // 0xc
-    // The step of the command's main (the 1000s are its closing steps; Stop moves it to one).
+    // The step of the command (AC_STEP_* and its own from 1000 on; Stop moves it to a closing one).
     s32 m_Timer;
     u8 pad_14[0x18 - 0x14];
     // The command's setup, main, result and display, from its entry of the action command
@@ -746,11 +747,13 @@ public:
         s32 m_PendulumSide;           // 0xe68
         f32 m_PendulumEndWait;        // 0xe6c
     };
+    // The air gauge (AirGaugeMain): the time it has run, how full it is (0 to 100), the presses of A, and the frames
+    // the display stays after the end.
     f32 m_AirTime;       // 0xe70
     f32 m_AirGauge;      // 0xe74
     s32 m_AirPressCount; // 0xe78
-    f32 m_AirIdleTime;   // 0xe7c
-    bool m_AirMashing;   // 0xe80
+    f32 m_AirHoldTime;   // 0xe7c: how long A has been held
+    bool m_AirHoldOk;    // 0xe80: A has not been held for too long
     u8 pad_e81[0xe84 - 0xe81];
     f32 m_AirEndWait;    // 0xe84
     // The held gauge (ui::UIPowerGauge): the time it has run, how full it is (0 to 100 and
@@ -1079,7 +1082,9 @@ public:
     as::ContextHandle m_BakuHeihoEvent;  // 0x2e70
     u8 pad_2e88[0x2e90 - 0x2e88];
     };
-    /** A square of the muki game's 3x3 grid: its state (SAC_MUKI_SQUARE_*) and the arrow or mushroom on it. */
+    /**
+     * A square of the muki game's 3x3 grid: its state (SAC_MUKI_SQUARE_*) and the arrow or mushroom on it.
+     */
     struct MukiHit {
         s32 m_State;         // 0x00
         f32 m_Timer;         // 0x04

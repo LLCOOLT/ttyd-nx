@@ -24,7 +24,7 @@ struct AudioBus {
 class AudioSystem {
 public:
     /** The system, made at the first call. */
-    // FAKE: noinline: the game calls it.
+    // FAKE: noinline: the original calls it.
     __attribute__((noinline)) static inline AudioSystem* GetInstance();
 
     AudioSystem();

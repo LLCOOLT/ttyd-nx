@@ -29,7 +29,7 @@ namespace fld {
 namespace player {
 namespace state {
 
-// The collide mask of the plane's ground tests (the player's own; script/player.cpp).
+// The faces the plane's ground tests go through: those the player goes through.
 static const u64 PLANE_GROUND_COLLISION_MASK = COL_FLAG_IGNORE_PLAYER_MASK;
 
 /** The collision object starts again: no push, nothing resolved (as the jump states do). */
@@ -51,7 +51,7 @@ static inline std::vector<math::Vec3>& TouchedPrevVec() {
     return reinterpret_cast<std::vector<math::Vec3>&>(PlaneMode::s_TouchedPrev);
 }
 
-PlaneMode::PlaneMode(const char* name, s32 id) : State(name, id) {}
+PlaneMode::PlaneMode(const char* name, s32 id) : PlayerState(name, id) {}
 
 PlaneMode::~PlaneMode() {}
 
@@ -76,7 +76,7 @@ void PlaneMode::enter(Player* player) {
     m_SubWork = std::make_unique<Roll>();
     m_SeStep = 0.0f;
     m_StepTime = 0.0f;
-    m_Step = 1;
+    m_Step = PLANE_STEP_JUMP;
     m_SkipChecks = false;
     if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
         f32 lowpass = snd::data::GetDefineData("SND_PAPERMODE_LOWPASS")->value.f;
@@ -214,7 +214,7 @@ inline f32 EvalRange(const f32& x, f32 x0, f32 x1, f32 y0, f32 y1) {
     if (x1 <= x) {
         return y1;
     }
-    return intplGetValue(0, y0, y1, x - x0, x1 - x0);
+    return intplGetValue(math::MOVE_TYPE_LINEAR, y0, y1, x - x0, x1 - x0);
 }
 
 /** The angle in [0, 360). */
@@ -227,13 +227,13 @@ inline f32 WrapPlaneDeg(f32 angle) {
 /** The flight step by step: the jump, the fold, the flight itself, and the ends on the ground or at a wall. */
 void PlaneMode::update(Player* player) {
     switch (m_Step) {
-    case 1:
+    case PLANE_STEP_JUMP:
         player->getStateManager()->updateHeight();
         if (player->m_Jump.falling) {
-            m_Step = 2;
+            m_Step = PLANE_STEP_PAPER;
         }
         return;
-    case 2: {
+    case PLANE_STEP_PAPER: {
         player->changeAnime("紙変身", 0, 0.0f, false, false);
         f32 dir;
         if (m_FrontStart) {
@@ -245,16 +245,16 @@ void PlaneMode::update(Player* player) {
         }
         player->m_Dir = dir;
         player->m_ModelDir = dir;
-        m_Step = 3;
+        m_Step = PLANE_STEP_PAPER_ANIME;
         return;
     }
-    case 3:
+    case PLANE_STEP_PAPER_ANIME:
         if (!IsPlaneAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 4;
+        m_Step = PLANE_STEP_FOLD;
         return;
-    case 4: {
+    case PLANE_STEP_FOLD: {
         player->changeAnime("ヒコーキ変身", 0, 0.0f, false, false);
         gfx::lct::Locator* center = FindLocator(player, "Lct_Center");
         if (center != nullptr) {
@@ -262,16 +262,16 @@ void PlaneMode::update(Player* player) {
             center->m_Rotate->setZ(0.0f);
             center->m_Translate->set(math::Vec3(0.0f, 0.0f, 0.0f));
         }
-        m_Step = 5;
+        m_Step = PLANE_STEP_FOLD_ANIME;
         return;
     }
-    case 5:
+    case PLANE_STEP_FOLD_ANIME:
         if (!IsPlaneAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 6;
+        m_Step = PLANE_STEP_TAKE_OFF;
         return;
-    case 6: {
+    case PLANE_STEP_TAKE_OFF: {
         cam::CharacterBlend* blend = g_Wld->m_CamManager->m_CharacterBlend;
         blend->m_Target = 0.0f;
         blend->m_Step = -s_Params.m_CameraBlend * s_Params.m_CameraBlendEndRate;
@@ -298,11 +298,12 @@ void PlaneMode::update(Player* player) {
         player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
         TouchedVec().push_back(math::Vec3(player->m_Position));
         TouchedPrevVec().push_back(math::Vec3(player->m_Position));
-        FAKE_BARRIER_VOLATILE(); // FAKE: one shared block for the step's store (not tail-duplicated)
-        m_Step = 7;
+        // FAKE: one shared block for the step's store
+        FAKE_BARRIER_VOLATILE();
+        m_Step = PLANE_STEP_FLY;
         return;
     }
-    case 7: {
+    case PLANE_STEP_FLY: {
         if (!player->m_LectureMode && (player->m_StopWait->isStop() || player->m_StopWait->request)) {
             return;
         }
@@ -356,8 +357,9 @@ void PlaneMode::update(Player* player) {
             segment.m_Start = pos10 / 10.0f + math::Vec3(0.0f, 0.1f, 0.0f);
             segment.m_End = pos10 / 10.0f + math::Vec3(0.0f, -8.0f, 0.0f);
             if (g_CollisionScene->checkSegment(&result, segment, nullptr, PLANE_GROUND_COLLISION_MASK) &&
-                result.m_Hit.m_Attribute == 0x2000000000000000ull) {
-                FAKE_BARRIER(); // FAKE: keeps the cases of `ground` apart
+                result.m_Hit.m_Attribute == COL_FLAG_PAPER_LANDING) {
+                // FAKE: keeps the cases of `ground` apart
+                FAKE_BARRIER();
                 ground = true;
             }
         }
@@ -376,10 +378,10 @@ void PlaneMode::update(Player* player) {
             } else {
                 targetSpeed = s_Params.m_SpeedNormal;
             }
-            if (roll->maxScale < targetSpeed) {
-                roll->maxScale = targetSpeed;
-            } else if (roll->maxScale > targetSpeed) {
-                roll->maxScale = std::fmax(targetSpeed, roll->maxScale - s_Params.m_SpeedReturnRate);
+            if (roll->maxSpeed < targetSpeed) {
+                roll->maxSpeed = targetSpeed;
+            } else if (roll->maxSpeed > targetSpeed) {
+                roll->maxSpeed = std::fmax(targetSpeed, roll->maxSpeed - s_Params.m_SpeedReturnRate);
             }
 
             f32 idleTarget;
@@ -399,7 +401,7 @@ void PlaneMode::update(Player* player) {
             if (stick < 0.0f) {
                 delta = EvalRange(absStick, 0.0f, 0.2f, idleTarget, absStick * s_Params.m_StickUpSpeed);
                 if (s_Params.m_UseLift) {
-                    roll->scale += roll->lift * s_Params.m_LiftScaleRate;
+                    roll->speed += roll->lift * s_Params.m_LiftScaleRate;
                     roll->lift += s_Params.m_LiftStep;
                 }
             }
@@ -417,27 +419,27 @@ void PlaneMode::update(Player* player) {
 
             roll->rotate += delta;
             if (idleGround) {
-                roll->scale += 0.5f;
-                if (roll->scale > 2.0f) {
-                    roll->scale = 2.0f;
+                roll->speed += 0.5f;
+                if (roll->speed > 2.0f) {
+                    roll->speed = 2.0f;
                 }
             }
             roll->rotate = ClampRange(roll->rotate, s_Params.m_MinRotate, s_Params.m_MaxRotate);
-            roll->scale += roll->scale * s_Params.m_RollDamping;
+            roll->speed += roll->speed * s_Params.m_RollDamping;
 
             if (roll->rotate >= 0.0f) {
                 f32 damp = EvalRange(roll->rotate, 0.0f, 25.0f, 0.0f, s_Params.m_PullUpDamping);
-                roll->scale += roll->scale * damp;
+                roll->speed += roll->speed * damp;
                 if (activeStick) {
                     if (roll->rotate >= s_Params.m_MaxRotate) {
-                        roll->scale -= 0.03f;
+                        roll->speed -= 0.03f;
                     }
-                    roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
-                    f32 fallDelta = EvalRange(roll->scale, 0.0f, 5.0f, -0.026f, 0.0f);
-                    roll->speed += fallDelta;
+                    roll->speed = ClampRange(roll->speed, 0.0f, roll->maxSpeed);
+                    f32 fallDelta = EvalRange(roll->speed, 0.0f, 5.0f, -0.026f, 0.0f);
+                    roll->fallSpeed += fallDelta;
                 } else {
-                    roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
-                    roll->speed += roll->speed * (-0.1f);
+                    roll->speed = ClampRange(roll->speed, 0.0f, roll->maxSpeed);
+                    roll->fallSpeed += roll->fallSpeed * (-0.1f);
                 }
             } else {
                 f32 angleMid = s_Params.m_DiveRecoverAngleMid;
@@ -447,22 +449,22 @@ void PlaneMode::update(Player* player) {
                 f32 rate1 = EvalRange(roll->rotate, 0.0f, angleMid, 0.0f, rateMid);
                 f32 rate2 = EvalRange(roll->rotate, angleMid, angleMax, rateMid, rateMax);
                 if (roll->rotate > angleMid) {
-                    roll->scale += rate1;
+                    roll->speed += rate1;
                 } else {
-                    roll->scale += rate2;
+                    roll->speed += rate2;
                 }
                 s_Params.m_Monitor[7] = rate1;
                 s_Params.m_Monitor[8] = rate2;
-                roll->speed += roll->speed * (-0.1f);
+                roll->fallSpeed += roll->fallSpeed * (-0.1f);
             }
-            roll->speed = ClampRange(roll->speed, -5.0f, 0.0f);
+            roll->fallSpeed = ClampRange(roll->fallSpeed, -5.0f, 0.0f);
             roll->minRotate = ground ? -22.0f : s_Params.m_MinRotate;
             roll->rotate = ClampRange(roll->rotate, roll->minRotate, s_Params.m_MaxRotate);
-            roll->scale = ClampRange(roll->scale, 0.0f, roll->maxScale);
+            roll->speed = ClampRange(roll->speed, 0.0f, roll->maxSpeed);
             s_Params.m_Monitor[0] = roll->rotate;
-            s_Params.m_Monitor[1] = roll->speed;
-            s_Params.m_Monitor[2] = roll->scale;
-            s_Params.m_Monitor[3] = roll->maxScale;
+            s_Params.m_Monitor[1] = roll->fallSpeed;
+            s_Params.m_Monitor[2] = roll->speed;
+            s_Params.m_Monitor[3] = roll->maxSpeed;
             s_Params.m_Monitor[4] = roll->lift;
 
             f32 rotRad = nn::util::DegreeToRadian(roll->rotate);
@@ -470,12 +472,12 @@ void PlaneMode::update(Player* player) {
             f32 cosRot = nn::util::CosEst(rotRad);
             f32 vertAccel;
             if (sinRot >= 0.0f) {
-                vertAccel = sinRot * roll->scale * s_Params.m_GlideUpScale;
+                vertAccel = sinRot * roll->speed * s_Params.m_GlideUpScale;
             } else {
-                vertAccel = sinRot * roll->scale * s_Params.m_GlideDownScale;
+                vertAccel = sinRot * roll->speed * s_Params.m_GlideDownScale;
             }
             if (s_Params.m_UseLift) {
-                f32 maxFall = roll->scale * nn::util::SinEst(nn::util::DegreeToRadian(s_Params.m_LiftBaseAngle)) *
+                f32 maxFall = roll->speed * nn::util::SinEst(nn::util::DegreeToRadian(s_Params.m_LiftBaseAngle)) *
                               s_Params.m_GlideDownScale;
                 f32 netRise = maxFall - vertAccel;
                 f32 posRise = std::fmax(netRise, 0.0f);
@@ -491,8 +493,8 @@ void PlaneMode::update(Player* player) {
             } else {
                 roll->lift = 0.0f;
             }
-            f32 dy = vertAccel + (roll->speed - 0.2f);
-            f32 dx = cosRot * roll->scale;
+            f32 dy = vertAccel + (roll->fallSpeed - 0.2f);
+            f32 dx = cosRot * roll->speed;
             centerRotZ = -WrapPlaneDeg(-roll->rotate);
             stepVec += math::Vec3(dx, dy, 0.0f) / 10.0f;
         }
@@ -519,103 +521,105 @@ void PlaneMode::update(Player* player) {
                     stepSeg.m_End = posNew / 10.0f + math::Vec3(0.0f, -8.0f, 0.0f);
                     stepGround =
                         g_CollisionScene->checkSegment(&stepResult, stepSeg, nullptr, PLANE_GROUND_COLLISION_MASK) &&
-                        stepResult.m_Hit.m_Attribute == 0x2000000000000000ull;
+                        stepResult.m_Hit.m_Attribute == COL_FLAG_PAPER_LANDING;
                 }
 
                 if (glideStick != 0.0f) {
                     if (m_FrontStart) {
                         if (glideStick < 0.0f) {
-                            f32 diff = !(glide->time >= 25.0f) ? absGlide * 0.4f : (25.0f - glide->time);
-                            glide->time += diff * 0.1f;
+                            f32 diff = !(glide->rotate >= 25.0f) ? absGlide * 0.4f : (25.0f - glide->rotate);
+                            glide->rotate += diff * 0.1f;
                         }
                         if (glideStick > 0.0f) {
-                            if (!(glide->time <= -45.0f)) {
-                                glide->time -= absGlide * 0.1f;
+                            if (!(glide->rotate <= -45.0f)) {
+                                glide->rotate -= absGlide * 0.1f;
                             } else {
-                                glide->time = -45.0f;
+                                glide->rotate = -45.0f;
                             }
                         }
                     } else {
                         if (glideStick > 0.0f) {
-                            f32 diff = !(glide->time >= 25.0f) ? absGlide * 0.4f : (25.0f - glide->time);
-                            glide->time += diff * 0.1f;
+                            f32 diff = !(glide->rotate >= 25.0f) ? absGlide * 0.4f : (25.0f - glide->rotate);
+                            glide->rotate += diff * 0.1f;
                         }
                         if (glideStick < 0.0f) {
-                            if (!(glide->time <= -45.0f)) {
-                                glide->time -= absGlide * 0.1f;
+                            if (!(glide->rotate <= -45.0f)) {
+                                glide->rotate -= absGlide * 0.1f;
                             } else {
-                                glide->time = -45.0f;
+                                glide->rotate = -45.0f;
                             }
                         }
                     }
                 } else {
-                    if (glide->time <= 0.0f || glide->rate <= 0.0f) {
-                        if (glide->rate > 0.0f && glide->rate < 1.0f) {
-                            glide->time += 0.0f;
+                    if (glide->rotate <= 0.0f || glide->rotateSpeed <= 0.0f) {
+                        if (glide->rotateSpeed > 0.0f && glide->rotateSpeed < 1.0f) {
+                            glide->rotate += 0.0f;
                         }
-                        f32 angleScale = 5.0f - glide->to;
+                        f32 angleScale = 5.0f - glide->speed;
                         if (angleScale <= 0.0f) {
                             angleScale = 0.0f;
                         }
                         f32 angle = angleScale * 18.0f;
                         f32 s = std::sin(angle * math::PI / 180.0f);
                         if (!stepGround) {
-                            glide->pull = std::max(s * -4.0f, -2.0f);
-                            glide->time += glide->pull;
+                            glide->idleRotate = std::max(s * -4.0f, -2.0f);
+                            glide->rotate += glide->idleRotate;
                         } else {
-                            glide->time += -0.001f;
-                            glide->to += 0.5f;
-                            if (glide->to > 2.0f) {
-                                glide->to = 2.0f;
+                            glide->rotate += -0.001f;
+                            glide->speed += 0.5f;
+                            if (glide->speed > 2.0f) {
+                                glide->speed = 2.0f;
                             }
                         }
                     }
-                    if (glide->time <= -45.0f) {
-                        glide->time = -45.0f;
-                    } else if (glide->time >= 6.0f) {
-                        glide->rate = 0.0f;
+                    if (glide->rotate <= -45.0f) {
+                        glide->rotate = -45.0f;
+                    } else if (glide->rotate >= 6.0f) {
+                        glide->rotateSpeed = 0.0f;
                     }
                 }
 
-                glide->to += glide->to * (-0.02f);
-                if (glide->time >= 0.0f) {
+                glide->speed += glide->speed * (-0.02f);
+                if (glide->rotate >= 0.0f) {
                     f32 fall;
-                    f32 drop = std::sin(glide->time * 0.1f * math::PI / 180.0f) * 0.1f * glide->to;
-                    glide->to -= drop;
+                    f32 drop = std::sin(glide->rotate * 0.1f * math::PI / 180.0f) * 0.1f * glide->speed;
+                    glide->speed -= drop;
                     if (glideStick != 0.0f) {
-                        f32 to = glide->to;
-                        if (glide->time >= 25.0f) {
+                        f32 to = glide->speed;
+                        if (glide->rotate >= 25.0f) {
                             to -= 0.03f;
-                            glide->to = to;
+                            glide->speed = to;
                         }
                         if (to <= 0.0f) {
                             to = 0.0f;
-                            glide->to = to;
+                            glide->speed = to;
                         }
                         fall = std::sin((5.0f - to) * math::PI / 180.0f) * (-0.3f);
-                        glide->value += fall;
-                        if (glide->value <= -5.0f) {
-                            FAKE_BARRIER(); // FAKE: keep branch + store instead of fmax
-                            glide->value = -5.0f;
+                        glide->fallSpeed += fall;
+                        if (glide->fallSpeed <= -5.0f) {
+                            // FAKE: keep branch + store instead of fmax
+                            FAKE_BARRIER();
+                            glide->fallSpeed = -5.0f;
                         }
                     } else {
-                        if (glide->to <= 0.0f) {
-                            glide->to = 0.0f;
+                        if (glide->speed <= 0.0f) {
+                            glide->speed = 0.0f;
                         }
                         // The slow fall: always possible with speed, and without it once the rise is over.
                         bool sink = true;
-                        if (glide->to < 3.9f) {
-                            glide->rate += (5.0f - glide->to) * (std::sin(glide->time * math::PI / 180.0f) * (-0.112f));
-                            glide->time += glide->rate;
-                            sink = glide->rate <= 0.0f;
+                        if (glide->speed < 3.9f) {
+                            glide->rotateSpeed += (5.0f - glide->speed) * (std::sin(glide->rotate * math::PI / 180.0f) * (-0.112f));
+                            glide->rotate += glide->rotateSpeed;
+                            sink = glide->rotateSpeed <= 0.0f;
                         } else {
-                            glide->rate = 0.118f;
-                            glide->time += glide->rate;
+                            glide->rotateSpeed = 0.118f;
+                            glide->rotate += glide->rotateSpeed;
                         }
-                        if (sink && glide->to <= 2.5f) {
-                            __builtin_assume(glide->to == glide->to); // FAKE: keeps the two tests as two branches
+                        if (sink && glide->speed <= 2.5f) {
+                            // FAKE: keeps the two tests as two branches
+                            __builtin_assume(glide->speed == glide->speed);
                             if (!stepGround) {
-                                f32 angleScale = glide->to * -0.4f + 5.0f;
+                                f32 angleScale = glide->speed * -0.4f + 5.0f;
                                 if (angleScale <= 0.0f) {
                                     angleScale = 0.0f;
                                 }
@@ -624,59 +628,59 @@ void PlaneMode::update(Player* player) {
                                 if (pull <= -2.0f) {
                                     pull = -4.0f;
                                 }
-                                glide->pull = pull;
+                                glide->idleRotate = pull;
                             }
                         }
-                        glide->time += glide->pull;
-                        glide->value += (0.0f - glide->value) * 0.1f;
-                        fall = glide->value;
+                        glide->rotate += glide->idleRotate;
+                        glide->fallSpeed += (0.0f - glide->fallSpeed) * 0.1f;
+                        fall = glide->fallSpeed;
                     }
-                    glide->time += fall;
-                } else if (glide->time >= -80.0f) {
-                    glide->duration = std::sin(std::fabs(glide->time) * 1.5f * math::PI / 180.0f) * 0.2f;
-                    glide->to += glide->duration;
-                    f32 lean = std::sin(glide->to * 0.05f * math::PI / 180.0f);
-                    f32 accelArg = std::fabs(glide->time) * 3.4f * math::PI / 180.0f;
-                    if (glide->time > 0.0f) {
+                    glide->rotate += fall;
+                } else if (glide->rotate >= -80.0f) {
+                    glide->speedGain = std::sin(std::fabs(glide->rotate) * 1.5f * math::PI / 180.0f) * 0.2f;
+                    glide->speed += glide->speedGain;
+                    f32 lean = std::sin(glide->speed * 0.05f * math::PI / 180.0f);
+                    f32 accelArg = std::fabs(glide->rotate) * 3.4f * math::PI / 180.0f;
+                    if (glide->rotate > 0.0f) {
                         accelArg = 0.0f;
                     }
-                    glide->rate += lean * std::sin(accelArg);
+                    glide->rotateSpeed += lean * std::sin(accelArg);
                     if (glideStick != 0.0f) {
-                        if ((m_FrontStart ? (glideStick > 0.0f) : (glideStick < 0.0f)) && glide->rate >= 1.0f) {
-                            glide->rate = 1.0f;
+                        if ((m_FrontStart ? (glideStick > 0.0f) : (glideStick < 0.0f)) && glide->rotateSpeed >= 1.0f) {
+                            glide->rotateSpeed = 1.0f;
                         }
                     }
                     if (stepGround) {
-                        glide->from = -22.0f;
+                        glide->minRotate = -22.0f;
                     } else {
                         if (glideStick != 0.0f) {
-                            glide->pull += (1.0f - glide->pull) * 0.1f;
-                            if (glide->pull >= 0.0f) {
-                                glide->pull = 0.0f;
+                            glide->idleRotate += (1.0f - glide->idleRotate) * 0.1f;
+                            if (glide->idleRotate >= 0.0f) {
+                                glide->idleRotate = 0.0f;
                             }
                         }
-                        glide->from += (-45.0f - glide->from) * 0.1f;
+                        glide->minRotate += (-45.0f - glide->minRotate) * 0.1f;
                     }
-                    f32 nextTime = glide->time + glide->rate;
-                    glide->time = nextTime <= glide->from ? glide->from : nextTime;
-                    glide->value += (0.0f - glide->value) * 0.1f;
+                    f32 nextTime = glide->rotate + glide->rotateSpeed;
+                    glide->rotate = nextTime <= glide->minRotate ? glide->minRotate : nextTime;
+                    glide->fallSpeed += (0.0f - glide->fallSpeed) * 0.1f;
                 }
-                if (glide->to >= 5.0f) {
-                    glide->to = 5.0f;
+                if (glide->speed >= 5.0f) {
+                    glide->speed = 5.0f;
                 }
 
-                f32 fallY = glide->value;
+                f32 fallY = glide->fallSpeed;
                 posNew.set_y(posNew.get_y() + fallY - 0.2f);
-                f32 wrapped = WrapPlaneDeg(-glide->time);
+                f32 wrapped = WrapPlaneDeg(-glide->rotate);
                 glideRotZ = m_FrontStart ? -wrapped : wrapped;
                 f32 sinPitch, cosPitch;
                 f32 sinDir, cosDir;
                 wld::SinCosf(m_FrontStart ? 90.0f : 270.0f, &sinDir, &cosDir);
-                f32 moveZ = glide->to * cosDir;
+                f32 moveZ = glide->speed * cosDir;
                 posNew.set_z(posNew.get_z() + moveZ);
-                wld::SinCosf(glide->time + 90.0f, &sinPitch, &cosPitch);
-                posNew.set_y(posNew.get_y() + glide->to * cosPitch * (cosPitch >= 0.0f ? 1.2f : 1.0f));
-                posNew.set_x(posNew.get_x() + (glide->to * sinDir) * sinPitch);
+                wld::SinCosf(glide->rotate + 90.0f, &sinPitch, &cosPitch);
+                posNew.set_y(posNew.get_y() + glide->speed * cosPitch * (cosPitch >= 0.0f ? 1.2f : 1.0f));
+                posNew.set_x(posNew.get_x() + (glide->speed * sinDir) * sinPitch);
                 m_StepTime -= 1.0f;
             } while (m_StepTime > 0.5f);
         }
@@ -726,45 +730,46 @@ void PlaneMode::update(Player* player) {
             }
             m_Se.Get<snd::Voice>()->SetPitch(pitch, snd::Fade(0.0f));
             m_SePitch = pitch;
-            f32 vol = intplGetValue(0, s_Params.m_SeVolumeMin, s_Params.m_SeVolumeMax, moveX, 5.0f);
+            f32 vol = intplGetValue(math::MOVE_TYPE_LINEAR, s_Params.m_SeVolumeMin, s_Params.m_SeVolumeMax, moveX,
+                                    5.0f);
             m_Se.Get<snd::Voice>()->SetVolume(vol, snd::Fade(0.0f));
         }
         if (m_SkipChecks) {
-            m_EndReason = 1;
-            m_Step = 8;
+            m_EndReason = PLANE_END_CANCEL;
+            m_Step = PLANE_STEP_END;
             return;
         }
         u32 mask = player->m_Key.modeMask | player->m_LectureMask;
         if ((!player->m_MinigameMode || !(player->m_Position.get_x() < 5.0f)) &&
             (mask & KEY_MODE_END) == 0 &&
             (hid::g_Manager->m_PadTrigger & (hid::PAD_B | hid::PAD_Y)) != 0) {
-            m_EndReason = 1;
-            m_Step = 8;
+            m_EndReason = PLANE_END_CANCEL;
+            m_Step = PLANE_STEP_END;
         }
         return;
     }
-    case 8:
+    case PLANE_STEP_END:
         if (m_Se.isValid()) {
             m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
         }
         m_StepTime = 0.0f;
-        if (m_EndReason == 4) {
+        if (m_EndReason == PLANE_END_WALL) {
             player->playSE("SE_MAR_PaperPlane_HitWall", 1.0f, 0.0f);
-        } else if (m_EndReason == 3) {
+        } else if (m_EndReason == PLANE_END_GROUND) {
             player->playSE("SE_MAR_PaperPlane_HitGround", 1.0f, 0.0f);
         }
-        m_Step = 9;
+        m_Step = PLANE_STEP_END_WAIT;
         // fallthrough: the wait starts this frame
-    case 9: {
+    case PLANE_STEP_END_WAIT: {
         f32 halfFrames = player->m_Owner->m_Clock->m_Frames * 0.5f;
         m_StepTime += halfFrames + halfFrames;
         f32 stepMs = m_StepTime * (1000.0f / 60.0f);
-        if (stepMs > (static_cast<u32>(m_EndReason - 3) < 3 ? 520.0f : 100.0f)) {
-            m_Step = 10;
+        if (stepMs > (static_cast<u32>(m_EndReason - PLANE_END_GROUND) < 3 ? 520.0f : 100.0f)) {
+            m_Step = PLANE_STEP_UNFOLD;
         }
         return;
     }
-    case 10: {
+    case PLANE_STEP_UNFOLD: {
         if (!player->m_LectureMode && !player->m_DisablePaperModeBgmControl) {
             snd::slot::SetVolume("BGM", 1.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
             snd::slot::SetLPF("BGM", 0.0f, snd::data::GetDefineData("SND_FADE_PANEL_OUT")->value.f);
@@ -783,43 +788,43 @@ void PlaneMode::update(Player* player) {
             m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
         }
         if (!s_Params.m_PlayEndAnime) {
-            m_Step = 12;
+            m_Step = PLANE_STEP_NORMAL;
             return;
         }
         player->changeAnime("ヒコーキ解除", 0, 0.0f, false, false);
-        m_Step = 11;
+        m_Step = PLANE_STEP_UNFOLD_ANIME;
         return;
     }
-    case 11:
+    case PLANE_STEP_UNFOLD_ANIME:
         if (!IsPlaneAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 12;
+        m_Step = PLANE_STEP_NORMAL;
         return;
-    case 12:
+    case PLANE_STEP_NORMAL:
         if (!s_Params.m_SkipCancelAnime) {
-            m_Step = 14;
+            m_Step = PLANE_STEP_LEAVE;
             return;
         }
         player->changeAnime("紙解除", 0, 0.0f, false, false);
-        m_Step = 13;
+        m_Step = PLANE_STEP_NORMAL_ANIME;
         return;
-    case 13:
+    case PLANE_STEP_NORMAL_ANIME:
         if (!IsPlaneAnimeAtEnd(player)) {
             return;
         }
-        m_Step = 14;
+        m_Step = PLANE_STEP_LEAVE;
         return;
-    case 14:
-        // Into the jump (2-4, when set) or the fall; the other reasons fall without the cancel.
+    case PLANE_STEP_LEAVE:
+        // A plane that met the ground or a wall lets Mario jump off, any other lets him fall.
         switch (m_EndReason) {
-        case 5:
-        case 1:
+        case PLANE_END_CEILING:
+        case PLANE_END_CANCEL:
             player->m_StateManager->change(STATE_FALL);
             break;
-        case 2:
-        case 3:
-        case 4:
+        case PLANE_END_2:
+        case PLANE_END_GROUND:
+        case PLANE_END_WALL:
             if (s_Params.m_EndToJump) {
                 player->m_StateManager->change(STATE_JUMP);
             } else {
@@ -841,7 +846,7 @@ void PlaneMode::update(Player* player) {
 
 /** Ends the flight at a wall, on the ground, at a steep face or at a house door. */
 void PlaneMode::postCollision(Player* player) {
-    if (m_Step != PLANE_STEP_SHORTCUT) {
+    if (m_Step != PLANE_STEP_FLY) {
         return;
     }
     u32 hitPlaces = player->m_HitPlaceFlags;
@@ -855,13 +860,13 @@ void PlaneMode::postCollision(Player* player) {
         return;
     }
     if (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONCEIL) {
-        // A wall.
-        m_EndReason = 5;
-        m_Step = PLANE_STEP_SHORTCUT + 1;
+        // A ceiling.
+        m_EndReason = PLANE_END_CEILING;
+        m_Step = PLANE_STEP_END;
     } else if (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONGROUND) {
         // The ground.
-        m_EndReason = 3;
-        m_Step = PLANE_STEP_SHORTCUT + 1;
+        m_EndReason = PLANE_END_GROUND;
+        m_Step = PLANE_STEP_END;
     }
     collision::object::ObjRoot* shape = player->m_HitShape;
     for (const collision::hit::HitInfo* info : shape->m_HitInfos.m_Units) {
@@ -869,26 +874,25 @@ void PlaneMode::postCollision(Player* player) {
         // against a "Bero" (house door) part.
         f32 limit = nn::util::CosEst(s_Params.m_WallAngle * (nn::util::detail::FloatPi / nn::util::detail::FloatDegree180));
         bool facing = false;
-        if (info->m_Place == 8) {
+        if (info->m_Place == collision::hit::HIT_PLACE_ONWALL) {
             const collision::result::ResultMeshHit* mesh = info->GetResult<collision::result::ResultMeshHit>();
             math::Vec3 normal = mesh != nullptr ? mesh->normal : math::Vec3(0.0f, 0.0f, 0.0f);
             math::Vec3 dir = player->getDirVec();
             facing = normal.Dot(dir) < limit;
         }
         bool door = false;
-        if (info->getType() == 3) {
+        if (info->getType() == collision::hit::HIT_TYPE_AREA) {
             door = info->getName().find("Bero") == 0;
         }
         if (facing || door) {
-            m_EndReason = 4;
-            m_Step = PLANE_STEP_SHORTCUT + 1;
+            m_EndReason = PLANE_END_WALL;
+            m_Step = PLANE_STEP_END;
             return;
         }
     }
 }
 
-void PlaneMode::exit
-(Player* player) {
+void PlaneMode::exit(Player* player) {
     if (m_Se.isValid()) {
         m_Se.Get<snd::Voice>()->Stop(snd::Fade(0), false);
     }
@@ -906,7 +910,7 @@ void PlaneMode::exit
     f32 z = size.get_z();
     hit->maxRadius = x < z ? z : x;
     hit->minRadius = z < x ? z : x;
-    player->m_SystemCtrl->shipModeEnded = true;
+    player->m_SystemCtrl->partyHelloPending = true;
     player->m_Scale.set_z(1.0f);
 }
 

@@ -2,7 +2,7 @@
 
 // scene::scenes::C_Load (RTTI name): the file select (load) scene. It shows the save slots as
 // layers, the pouch of each slot read from its save file, a cursor and the key guide. Member
-// names are invented (NAME_PROVENANCE.md); only the members its decompiled code uses are mapped.
+// names are invented (docs/NAME_PROVENANCE.md).
 
 #include <stddef.h>
 
@@ -30,10 +30,6 @@ public:
     // The pouches read from the save files: one per slot and two more.
     static const s32 POUCH_COUNT = 6;
 
-    // m_Mode values that show a key guide: the L-type and the M-type keys.
-    static const s32 MODE_KEY_TYPE_L = 2;
-    static const s32 MODE_KEY_TYPE_M = 7;
-
     /** Inlined into Create. */
     explicit C_Load(Manager* manager);
     ~C_Load() override;
@@ -59,10 +55,10 @@ public:
      * saved to selected.
      */
     void openWindow();
-    /** Shows pouch `pouch` on slot `slot`'s layer. */
+    /** Shows the pouch m_Pouches[pouch] on slot `slot`'s layer. */
     void setupSlot(s32 slot, s32 pouch);
     /**
-     * Starts moving the slots towards mode `mode`: m_Mode becomes 1 (moving) until the timer runs
+     * Starts moving the slots towards mode `mode`: m_Mode is MODE_MOVE until the timer runs
      * out, and each slot's target place is picked from the base layer's locators.
      */
     void changeMode(s32 mode);
@@ -98,13 +94,14 @@ public:
 
     /** The steps of the slot window (m_Mode). */
     enum Mode : s32 {
+        MODE_NONE = 0,               // the window has not been opened yet
         MODE_MOVE = 1,               // the slots move to their places, then m_NextMode
-        MODE_SELECT = MODE_KEY_TYPE_L,
+        MODE_SELECT = 2,             // picking a slot to play, copy or delete
         MODE_PLAY_DECIDE = 3,
         MODE_PLAY_ASK = 4,           // opens "SaveSlot_Select_Start"
         MODE_PLAY_WAIT = 5,
         MODE_PLAY = 6,
-        MODE_COPY_SELECT = MODE_KEY_TYPE_M,
+        MODE_COPY_SELECT = 7,        // picking the slot to copy to
         MODE_COPY_DECIDE = 8,
         MODE_COPY_ASK = 9,           // opens "SaveSlot_Select_Copy" once the message is up
         MODE_COPY_WAIT = 10,
@@ -154,7 +151,7 @@ public:
     f32 m_TimerStep;  // 0x21cd4
     s32 m_Mode;       // 0x21cd8
     s32 m_NextMode;   // 0x21cdc
-    s32 m_Target;     // 0x21ce0: the slot the cursor moves to
+    s32 m_Target;     // 0x21ce0: the slot being copied, -1 while none is
     s32 m_StartCursor;  // 0x21ce4: the slot the cursor starts on when the window is reopened
     u32 m_TextState;  // 0x21ce8: TEXT_*
     u8 pad_21cec[0x21cf0 - 0x21cec];

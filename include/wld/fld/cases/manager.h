@@ -20,7 +20,7 @@ namespace cases {
 /** The cases of the map: what may happen, what it waits for and the script function it then runs. */
 class Manager {
 public:
-    static const u32 OBJ_NUM = 0x100;
+    static const u32 OBJ_NUM = 256;
 
     Manager();
     virtual ~Manager();
@@ -31,10 +31,11 @@ public:
      */
     ObjHandle entry(EntryData& data);
     /**
-     * Disables and re-enables the cases of the map link `name` that run `func`, or all of them when `func` is
-     * null; `arg` picks the cases with a script argument, null the others.
+     * Disables the cases called `name` that run `func`, or all of them when `func` is null; `arg` picks the cases with
+     * a script argument, null the others.
      */
     void cancel(const char* name, const void* arg, const char* func);
+    /** Enables them again. */
     void uncancel(const char* name, const void* arg, const char* func);
 
     /** The enabled case called `name` that runs `func`, or null. */
@@ -49,7 +50,7 @@ public:
         return nullptr;
     }
 
-    /** Makes the `num` cases, all of them unused (the field's setup, with 0x100). */
+    /** Makes the `num` cases, all of them unused (the field's setup, with OBJ_NUM). */
     void initialize(u32 num);
     /**
      * Checks every case in use against `player`, and runs the ones met: when some have FLG_LOCK only the one of

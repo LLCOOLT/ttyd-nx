@@ -50,6 +50,7 @@ inline void StartSwing(Param* self, Fade::CtrlTypeTime Param::*ctrl, Param::Swin
 
 }  // namespace
 
+/** Full volume, no pan, normal pitch, no filters. */
 Param::Param()
     : m_BaseVolume(1.0f), m_VolumeRate(1.0f), m_Volume(1.0f, 0.0f), m_VolumeEx(1.0f, 1.0f, 0.0f),
       m_VolumeExEx(1.0f, 1.0f, 0.0f), m_ElementVolume(1.0f, 1.0f, 0.0f), m_UserVolume(1.0f, 1.0f, 0.0f),
@@ -70,6 +71,7 @@ Param::Param()
     }
 }
 
+/** Has nothing to free. */
 Param::~Param() {}
 
 /**
@@ -111,28 +113,44 @@ void Param::SetMuteVolume(f32 vol, f32 fade) { m_MuteVolume.Set(vol, fade); }
 /** Moves the volume stage that pausing uses. */
 void Param::SetPauseVolume(f32 vol, f32 fade) { m_PauseVolume.Set(vol, fade); }
 
+/** Has the sound start `time` milliseconds later. */
 void Param::SetDelay(f32 time) { m_Delay = ToFrames(time); }
 
-/** Pick the random variations between `min` and `max`. */
+/** Picks a random volume between `min` and `max`, on top of the sound's own. */
 void Param::SetRandomVolume(f32 min, f32 max) { m_RandomVolume = RandomIfRange(min, max); }
 
+/** Picks a random pan between `min` and `max`, on top of the sound's own. */
 void Param::SetRandomPan(f32 min, f32 max) { m_RandomPan = RandomIfRange(min, max); }
 
+/** Picks a random front-rear pan between `min` and `max`, on top of the sound's own. */
 void Param::SetRandomSpan(f32 min, f32 max) { m_RandomSpan = RandomIfRange(min, max); }
 
+/** Picks a random pitch between `min` and `max`, on top of the sound's own. */
 void Param::SetRandomPitch(f32 min, f32 max) { m_RandomPitch = RandomIfRange(min, max); }
 
+/** Picks a random start delay between `min` and `max`, on top of the sound's own. */
 void Param::SetRandomDelay(f32 min, f32 max) { m_RandomDelay = RandomIfRange(min, max); }
 
-/** Start the swings (Swing); a `timeMin` of 0 stops them. */
+/**
+ * Has the volume swing at random between `min` and `max`, a swing taking `timeMin` to `timeMax`. A
+ * `timeMin` of 0 stops it.
+ */
 void Param::SetVolumeSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_VolumeSwing, &Param::m_VolumeSwingParam, min, max, timeMin, timeMax);
 }
 
+/**
+ * Has the pitch swing at random between `min` and `max`, a swing taking `timeMin` to `timeMax`. A
+ * `timeMin` of 0 stops it.
+ */
 void Param::SetPitchSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_PitchSwing, &Param::m_PitchSwingParam, min, max, timeMin, timeMax);
 }
 
+/**
+ * Has the front-rear pan swing at random between `min` and `max`, a swing taking `timeMin` to
+ * `timeMax`. A `timeMin` of 0 stops it.
+ */
 void Param::SetSpanSwing(f32 min, f32 max, f32 timeMin, f32 timeMax) {
     StartSwing(this, &Param::m_SpanSwing, &Param::m_SpanSwingParam, min, max, timeMin, timeMax);
 }
@@ -169,17 +187,16 @@ void Param::SetSendAuxBEx(f32 send, f32 fade) { m_SendAuxBEx.Set(send, fade); }
 /** Moves how much of the sound goes to effect bus C. */
 void Param::SetSendAuxC(f32 send, f32 fade) { m_SendAuxC.Set(send, fade); }
 
-/** Two values that move over time and that nothing reads, and the environment volume. */
+/** Moves the first of two values that nothing reads. */
 void Param::SetOffsetA(f32 value, f32 fade) { m_OffsetA.Set(value, fade); }
 
+/** Moves the second of two values that nothing reads. */
 void Param::SetOffsetB(f32 value, f32 fade) { m_OffsetB.Set(value, fade); }
 
+/** Moves the volume stage that the environment sounds use. */
 void Param::SetEnvVolume(f32 vol, f32 fade) { m_EnvVolume.Set(vol, fade); }
 
-/**
- * The values sent to the back end: the product of the volume stages plus the swing, the pan,
- * the surround pan and the pitch with their swings, the filters and the sends.
- */
+/** All volume stages multiplied, plus the random swing. */
 f32 Param::CalcVolume() const {
     return m_BaseVolume * m_VolumeRate * m_Volume.GetValue() * m_VolumeEx.GetValue() * m_VolumeExEx.GetValue() *
                m_ElementVolume.GetValue() * m_UserVolume.GetValue() * m_FadeVolume.GetValue() * m_DataVolume *
@@ -188,24 +205,25 @@ f32 Param::CalcVolume() const {
            m_VolumeSwing.GetValue();
 }
 
-/** Where the envelope is. */
+/** Whether the sound is in its release, that is dies away. */
 bool Param::IsEnvelopeRelease() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_RELEASE; }
 
+/** Whether the envelope has been stopped. */
 bool Param::IsEnvelopeStopped() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_STOPPED; }
 
+/** Whether the envelope has run to its end. */
 bool Param::IsEnvelopeDone() const { return m_Envelope.m_State == Fade::CtrlTypeAHDSR::STATE_DONE; }
 
 /** Counts the start delay down by `time` milliseconds. */
 void Param::UpdateDelay(f32 time) {
     f32 frames = ToFrames(time);
-    // FAKE: empty asms, only for the choice of registers.
+    // FAKE: three empty asms that read `frames` and `zero`; they do nothing.
     FAKE_USE_FP_VOLATILE(frames);
     if (m_Delay > 0.0f) {
         f32 zero = 0.0f;
         f32 d = m_Delay - frames;
         FAKE_USE_FP_VOLATILE(frames);
         m_Delay = std::max(d, zero);
-        // FAKE: an empty asm reads `zero` here, so that it stays live up to this point.
         FAKE_USE_FP_VOLATILE(zero);
     }
 }
@@ -257,7 +275,7 @@ void Param::Update(f32 frames) {
 /** Counts the start delay down, then moves the values: by nothing while the delay runs. */
 void Param::UpdateAfterDelay(f32 time) {
     f32 frames = ToFrames(time);
-    // FAKE: an empty asm reads `frames` here, so that it stays live up to this point.
+    // FAKE: an empty asm that reads `frames`; it does nothing.
     FAKE_USE_FP_VOLATILE(frames);
     if (m_Delay > 0.0f) {
         m_Delay = std::max(m_Delay - frames, 0.0f);

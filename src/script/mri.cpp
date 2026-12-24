@@ -89,7 +89,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     s16 parentIndex = parent;
     s16 start = child_start;
     Puni& leader = mri::g_Punis[parentIndex];
-    // FAKE: the annotation hides `static_cast<s32>(start)` from the optimiser.
+    // FAKE: no code; from here on the compiler may not use what it knew about `start`.
     s32 start4 = __builtin_annotation(static_cast<s32>(start), "start4");
     s32 end4 = static_cast<s16>(__builtin_annotation(child_end, "end4"));
     bool ok = start4 <= end4;
@@ -100,7 +100,7 @@ static void TogeMakeRetsu(const math::Vec3& pos, s32 parent, s32 child_start, s3
     leader.m_Anim = mri::POSE_WLK_NUM;
     leader.m_Flags |= mri::PUNI_FLAG_Parent;
     if (ok) {
-        // FAKE: the annotation hides `static_cast<s32>(parentIndex)` from the optimiser.
+        // FAKE: no code; from here on the compiler may not use what it knew about `parentIndex`.
         s32 parentIdx = __builtin_annotation(static_cast<s32>(parentIndex), "p");
         u32 mask = __builtin_annotation(mri::PUNI_FLAG_Parent | mri::PUNI_FLAG_Active, "mask");
         s64 i = start;

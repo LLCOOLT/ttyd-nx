@@ -60,7 +60,7 @@ void SunlightObj::apply() {
             if (pos.get_z() < m_LimitZ) {
                 pos.set_z(m_LimitZ);
             }
-            // FAKE: an empty asm hides `pos._v` from the optimiser.
+            // FAKE: no code; from here on the compiler may not use what it knew about `pos._v`.
             FAKE_VALUE_FP(pos._v);
             for (u32 i = 0; i < static_cast<u32>(effect.m_EmitterCount); i++) {
                 if (effect.m_EmitterCount <= static_cast<s32>(i)) {

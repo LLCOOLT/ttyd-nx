@@ -14,8 +14,10 @@
 
 #include <string.h>
 
+/** Has nothing to free besides the members. */
 CCollisionSceneWiiU::~CCollisionSceneWiiU() {}
 
+/** Frees the working memory and the tree. */
 CTreeWiiU::~CTreeWiiU() {
     if (m_Work != nullptr) {
         delete[] m_Work;
@@ -23,8 +25,10 @@ CTreeWiiU::~CTreeWiiU() {
     }
 }
 
+/** Lets go of the node; its children are deleted by CTreeOT::DeleteNode. */
 CTreeNode::~CTreeNode() {}
 
+/** Frees the list of faces. */
 CBasicData::~CBasicData() {
     if (m_Data != nullptr) {
         delete[] m_Data;
@@ -33,6 +37,7 @@ CBasicData::~CBasicData() {
     }
 }
 
+/** Deletes the whole tree. */
 CTreeOT::~CTreeOT() {
     if (m_Root != nullptr) {
         DeleteNode(m_Root);
@@ -79,8 +84,7 @@ void CTreeWiiU::ReadFaces(const u32** cursor, CTreeNode* node, u32 childCount) {
     }
 }
 
-
-/** nn::util::VectorLoad for a 3-vector: x and y as one pair, z with w = 0. */
+/** Reads a vector of three numbers from the file; w is 0. */
 static inline void LoadVector(nn::util::Vector3fType* out, const CTreeWiiU::FileVector& source) {
     u32 xy[2] = {source.x, source.y};
     // FAKE: a volatile read, so that x and y are read back from the stack as one value.
@@ -96,6 +100,7 @@ static inline void ReadBytes(T* dst, const u8* src) {
     }
 }
 
+/** Takes the memory for the nodes from the first heap. */
 void* CTreeWiiU::Node::operator new[](size_t size) { return mem::g_Manager->Alloc(size, 0x10, 0); }
 
 /** Builds the tree from the collision file's tree block. */
@@ -111,7 +116,7 @@ void CTreeWiiU::Load(const FileHeader* data) {
     m_Depth = depth;
     m_NodeCount = nodeCount;
     m_Range = range;
-    m_IsOctree = dimension > 2;
+    m_IsOctree = dimension > DIMENSION_ZY;
 
     const FileNode* src = data->nodes;
     Node* nodes = nullptr;
@@ -168,14 +173,12 @@ void CTreeWiiU::ReadNode(const Node** cursor, CTreeNode* node, u32 childCount, s
     } while (i != childCount);
 }
 
-
 // ---- the scene's mesh grid ---------------------------------------------------------------------
 
 /**
  * The cell coordinates of the box min..max in the grid `lists`: the high and low cell along the first
  * axis, then along the second (x and y, z and y, or x and z by the grid's dimension), packed into one
- * code. The second axis is read by index. The zero-size checks are `?:`, and the casts to bytes run
- * maxA, minA, maxB, minB.
+ * code.
  */
 static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3& min, const math::Vec3& max) {
     math::Vec3 hi = max - lists->m_Min;
@@ -185,7 +188,7 @@ static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3
     f32 sizeA;
     f32 sizeB;
     s32 axisB;
-    if (lists->m_Dimension == 2) {
+    if (lists->m_Dimension == COcTree::DIMENSION_ZY) {
         maxA = hi.get_z();
         minA = lo.get_z();
         // FAKE: reads the size as one vector.
@@ -194,7 +197,7 @@ static u32 CalcBoxCode(const CCollisionScene::FaceLists* lists, const math::Vec3
         sizeA = vgetq_lane_f32(size, 2);
         sizeB = vgetq_lane_f32(size, 1);
         axisB = 1;
-    } else if (lists->m_Dimension == 1) {
+    } else if (lists->m_Dimension == COcTree::DIMENSION_XY) {
         maxA = hi.get_x();
         minA = lo.get_x();
         sizeA = lists->m_Size.get_x();
@@ -317,7 +320,7 @@ CCollisionScene::FaceLists::List CCollisionScene::FaceLists::GetEntries(const ma
 // ---- the debug settings ------------------------------------------------------------------------
 
 /** An estimate of the cosine of `radian`. */
-// FAKE: nn::util::CosEst written out without debug information about `y`, which only changes registers.
+// FAKE: nn::util::CosEst written out with `y` left out of the debug information. The result is the same.
 __attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
     f32 sign;
     f32 x = nn::util::detail::ReduceRadian(&sign, radian);
@@ -331,7 +334,7 @@ __attribute__((always_inline)) static inline f32 DebugCosEst(f32 radian) {
     return sign * y;
 }
 
-/** The body writes many settings again with their default values, in two runs around the cosines. */
+/** Sets the defaults of the debug settings for the collision. */
 collision::dbg::DebugFlag::DebugFlag() {
     m_StepGrowTime = 4.0f;
     m_StepScaleMin = 0.3f;
@@ -407,7 +410,7 @@ struct FaceBounds {
     math::Vec3 m_Max;
 };
 
-/** Lowers the corner `min` / raises the corner `max` of a box to hold `pos`. */
+/** Lowers the corner `min` of a box to hold `pos`. */
 static inline void ExtendMin(math::Vec3* min, const math::Vec3& pos) {
     min->set_x((min->get_x() > pos.get_x() ? pos : *min).get_x());
     min->set_y((min->get_y() > pos.get_y() ? pos : *min).get_y());
@@ -431,7 +434,7 @@ struct FileWord {
         return __builtin_annotation(hi | (static_cast<u32>(m_Bytes[1]) << 8), "fake") | static_cast<u32>(m_Bytes[0]);
     }
 
-    // FAKE: the same value; the annotations and the masks, which change nothing, only choose registers.
+    // FAKE: the same value as Get(); the empty asms and the masks change nothing in it.
     u32 GetVersion() const {
         u32 value = static_cast<u32>(m_Bytes[2]) << 16;
         FAKE_VALUE(value);
@@ -496,7 +499,7 @@ bool CCollisionScene::IsFaceNear(u32 face, const math::Vec3& min, const math::Ve
     return true;
 }
 
-/** The lowest and highest point of the scene's face `face`, moved up with its part `part`. */
+/** The height of the lowest point of a face of part `part`. */
 f32 CCollisionScene::GetFaceBottom(u32 part, u32 face) const {
     return m_PartOffsetY[part] + reinterpret_cast<const nn::util::Float3&>(m_FaceBoxes[face].m_Min).y;
 }
@@ -596,7 +599,7 @@ void CCollisionSceneWiiU::Load(const void* data) {
             m_Parts.m_Flags[i] = flags[i];
         }
         delete[] flags;
-        // FAKE: keeps one copy of the release (jump threading makes a second for no parts).
+        // FAKE: an empty asm, so that the compiler does not make a second copy of the delete for a file without parts.
         FAKE_BARRIER();
         total = count;
     }

@@ -56,9 +56,15 @@ struct CounterEntry {
 static_assert(sizeof(CounterEntry) == 0x68, "CounterEntry layout");
 static_assert(offsetof(CounterEntry, desc) == 0x28, "CounterEntry layout");
 static_assert(offsetof(CounterEntry, lines) == 0x5c, "CounterEntry layout");
+
+/** How a counter window comes in and goes out (CounterDesc::openStyle). */
+const s32 COUNTER_OPEN_SLIDE = 0;
+const s32 COUNTER_OPEN_FADE = 1;
+const s32 COUNTER_OPEN_AT_ONCE = 2;
+
 /** What kind of window an entry is (the GameCube game's WinMgrDesc). */
 struct CounterDesc {
-    s32 openStyle;  // 0x00: 0 slides, 1 fades, 2 appears at once
+    s32 openStyle;  // 0x00: COUNTER_OPEN_*
     s32 type;       // 0x04: window border style
     s32 margin;     // 0x08: frame margin
     s32 rect[4];    // 0x0c: copied to CounterEntry::rect
@@ -69,10 +75,13 @@ struct CounterDesc {
 static_assert(sizeof(CounterDesc) == 0x30, "CounterDesc layout");
 static_assert(offsetof(CounterDesc, disp) == 0x28, "CounterDesc layout");
 const s32 COUNTER_ENTRY_COUNT = 32;
-const u32 COUNTER_ENTRY_ACTIVE = 0x1;
+/** CounterEntry::flags. */
+const u32 COUNTER_ENTRY_ACTIVE = 0x1;     // the entry is used
 const u32 COUNTER_ENTRY_SHOWN = 0x2;
-const u32 COUNTER_ENTRY_ANIMATING = 0x4;
-const u32 COUNTER_ENTRY_CLOSING = 0x8;
+const u32 COUNTER_ENTRY_ANIMATING = 0x4;  // it comes in or goes out
+const u32 COUNTER_ENTRY_CLOSING = 0x8;    // freed once it has gone out
+/** CounterEntry::state. */
+const s32 COUNTER_STATE_IDLE = 0;
 const s32 COUNTER_STATE_OPEN = 1;
 const s32 COUNTER_STATE_CLOSE = 2;
 
@@ -87,7 +96,12 @@ void OpenCounter(s32 kind, CounterWork** work);
  * creating it first when `create`; true once an item is chosen, given in `item` and `cursor`.
  */
 s32 RunItemSelectWindow(bool create, void** work, const s32* items, s32* item, s32* cursor, std::string title);
-SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 useAddItem, bool allowCancel, bool restoreCursor);
+/**
+ * Opens the select window of kind `kind`. `addItem` is an item listed first, 0 for none; `canCancel` lets B
+ * cancel; `closesOnDecide` closes the window after the choice; `restoreCursor` keeps the last window's cursor.
+ */
+SelectWork* OpenSelectWindow(const SelectValue& kind, s32 addItem, s32 canCancel, bool closesOnDecide,
+                             bool restoreCursor);
 /**
  * Opens the item select window over `items` (indices into the item table, -1 ends the list), with `addItem`
  * listed first when not empty.
@@ -103,7 +117,7 @@ void OpenItemSelectIndexWindow(void** work, s32 type, std::string addItem);
  * `index` and its label in `label`.
  */
 s32 RunSelectWindow(bool create, void** work, s32 type, s32* index, std::string* label, bool restoreCursor);
-/** The same for a window SelectIndex_Create opened. */
+/** Runs the select window that window::SelectIndex_Create opened, with RunSelectWindow's results. */
 s32 RunOpenedSelectWindow(bool create, void** work, s32* index, std::string* label);
 
 }  // namespace hud

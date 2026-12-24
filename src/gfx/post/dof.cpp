@@ -103,8 +103,8 @@ DofBuffer::DofBuffer(Manager* manager) : m_Manager(manager), m_Blur1(nullptr) {
     arg.m_Height = 900;
     arg.m_Depth = 1;
     arg.m_ArrayLength = 1;
-    arg.m_MemoryIndex = 2;
-    arg.m_TileMode = 2;
+    arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
+    arg.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
     arg.m_Format = nn::gfx::ImageFormat_R16_G16_Float;
     arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
     arg.m_MultisampleCount = 1;
@@ -215,23 +215,23 @@ void Dof::exchangeParams(ParamArchive& archive) {
 /** Has no parameters in the render parameter files: events set it. */
 void EventDof::exchangeParams(ParamArchive& archive) {}
 
-/** Event 0 (the screen size changed): resizes the blur buffer. */
+/** EVENT_RESIZE resizes the blur buffer. */
 bool Dof::onEvent(s32 event, const void* arg) {
-    if (event == 0) {
+    if (event == Renderer::EVENT_RESIZE) {
         const nn::util::Float2* size = static_cast<const nn::util::Float2*>(arg);
         s32 width = size->x;
         s32 height = size->y;
         m_Buffer->m_Coc->resize(width, height);
     }
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
-/** Event 1 hides the object as the scripts' Disable does. */
+/** EVENT_RESET_SCRIPT_SETTINGS hides the object as the scripts' Disable does. */
 bool EventDof::onEvent(s32 event, const void*) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_HideFlags |= HIDE_BY_SCRIPT;
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 /** Draws unless the translucent models are to be left sharp. */

@@ -56,7 +56,7 @@ struct DecalShader {
         return m_Variations[index];
     }
 
-    /** The same for a vector of option values. */
+    /** The program of the option values `values`, stored by the values as digits of the options' counts. */
     const std::shared_ptr<Shader>& select(const std::vector<s32>& values) const;
 
     std::vector<std::shared_ptr<Shader>> m_Variations;  // 0x00
@@ -65,9 +65,15 @@ struct DecalShader {
 static_assert(sizeof(DecalShader) == 0x30, "DecalShader layout");
 static_assert(offsetof(DecalShader, m_OptionCounts) == 0x18, "DecalShader layout");
 
+/**
+ * Draws the decals of a scene's models ("Decal"): textures projected through a box onto whatever lies in it,
+ * such as stains, painted shadows and pools of light. Each frame calc fills a table with the decals in view;
+ * the passes of the frame then call drawEx for the kinds of decal that belong there.
+ */
 class DecalRenderer : public RenderObj, private UtilMixin {
 public:
-    // The receive-mask states are built for each of these.
+    // The receive-mask states are built four times: with the depth test (the camera is outside the decal's
+    // box), without it (inside), and both again for the after-reflection elements.
     static const s32 MASK_VARIANT_COUNT = 4;
 
     explicit DecalRenderer(Manager& manager);
@@ -124,6 +130,7 @@ public:
      */
     struct LocalData {
         static const s32 TEXTURE_COUNT = 4;
+        /** A texture and the sampler it is read with. */
         struct TextureSlot {
             nn::gfx::DescriptorSlot m_Texture;
             nn::gfx::DescriptorSlot m_Sampler;
@@ -138,10 +145,9 @@ public:
         nn::util::Vector3f m_Normal = nn::util::Vector3f::ConstantZero;  // 0x50: the box's y axis (normalised, by the inverse transpose)
         nn::util::Vector3f m_Tangent = nn::util::Vector3f::ConstantZero;  // 0x60: its x axis, the same way
         f32 m_Height = 0.0f;            // 0x70: the length of the box's y axis
-        s32 m_PasteType = 0;            // 0x74: DecalComponent::Decal::m_Param8 (DecalParams 8), the "paste_type" option value
-        s32 m_ParamKind = 0;            // 0x78: DecalComponent::Decal's m_Kind (DecalParams 11)
-        // Which surfaces the decal leaves alone or targets, chosen by m_ParamKind (kind 5 takes
-        // the decal's own flags).
+        s32 m_PasteType = 0;            // 0x74: the "paste_type" option value (DecalComponent::Decal's)
+        s32 m_ParamKind = 0;            // 0x78: DecalComponent::Decal's m_Kind, which chooses the next five
+        // Which surfaces the decal leaves alone or targets.
         bool m_ExcludesMap = false;  // 0x7c
         bool m_ExcludesObj = false;  // 0x7d
         bool m_ExcludesChara = false;  // 0x7e
@@ -155,7 +161,7 @@ public:
         TextureSlot m_Textures[TEXTURE_COUNT];  // 0xa8: the _a0, _n0, _d0 and _m0 samplers
         u8 pad_e8[0xf0 - 0xe8];
         nn::util::Vector4f m_Params = nn::util::Vector4f::ConstantZero;  // 0xf0: the intensity and DecalParams 10, 12 and 13
-        // The same with the material's "opacity" in w.
+        // m_Params with the material's "opacity" in w.
         nn::util::Vector4f m_ParamsOpacity = nn::util::Vector4f::ConstantZero;  // 0x100
         // The material's "texsrt0" as the shader takes it (identity without one).
         f32 m_TexSrt[6];  // 0x110
@@ -191,8 +197,8 @@ public:
         const nn::gfx::DepthStencilState* m_DepthStencil = nullptr;  // 0x08
         const nn::gfx::RasterizerState* m_Rasterizer = nullptr;      // 0x10
         const std::shared_ptr<Shader>* m_Shader = nullptr;  // 0x18
-        // drawEx's flags (the decals are drawn inside the receive mask; the mask states test the
-        // stencil bit 8 too).
+        // drawEx's flags (the decals are drawn inside the receive mask; only on the after-reflection
+        // elements).
         bool m_UsesReceiveMask = false;  // 0x20
         bool m_TestsStencil = false;     // 0x21
     };
@@ -220,8 +226,8 @@ public:
 
     /**
      * Draws the decals of `pass` that `filter` accepts, or all of them without one; with `usesReceiveMask`
-     * only on the elements that receive decals (marked in the stencil first), with `testsStencil` only where
-     * the stencil bit 8 is set.
+     * only on the elements that receive decals (marked in the stencil first), with `testsStencil` only on
+     * the after-reflection elements.
      */
     void drawEx(CommandBuffer& buffer, DrawPass pass, bool usesReceiveMask, bool testsStencil,
                 std::function<bool(const LocalData&)> filter);
@@ -274,10 +280,13 @@ public:
     nn::gfx::RasterizerState m_CullBackRasterizer;  // 0x7c0
     nn::gfx::DepthStencilState m_StencilWrite;         // 0x7f0: writes the stencil reference 4
     nn::gfx::DepthStencilState m_UnusedDepthStencil;   // 0x80c: neither initialized nor read
-    // The receive-mask states, by what the decal is kept off, each in MASK_VARIANT_COUNT variants.
+    // The receive-mask states, by what the decal is kept off, each in MASK_VARIANT_COUNT variants. They test
+    // what the elements wrote into the stencil: element::RENDER_FLAG_SCENERY for the map, RENDER_FLAG_CHARA,
+    // neither for objects.
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskAll;  // 0x828: excludes nothing
-    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBits;  // 0x898
-    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskBit7;  // 0x908
+    // Built but never used: only on the map, and only off it.
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskOnlyMap;  // 0x898
+    std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskOffMap;  // 0x908
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoMap;  // 0x978
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoObj;  // 0x9e8
     std::array<nn::gfx::DepthStencilState, MASK_VARIANT_COUNT> m_MaskNoChara;  // 0xa58
@@ -294,8 +303,7 @@ public:
     s32 m_BoxVertexCount;             // 0xd88: 8
     s32 m_BoxIndexCount;              // 0xd8c: 36
     DecalShader m_DecalShader;  // 0xd90: "base"
-    // Unknown: two more shaders, which are only released by the destructor.
-    std::shared_ptr<Shader> m_ExtraShaders[2];  // 0xdc0
+    std::shared_ptr<Shader> reserved_dc0[2];  // 0xdc0: always null
     // The shaders of the other kinds of decal.
     DecalShader m_OcclusionShader;    // 0xde0
     DecalShader m_DetailShader;       // 0xe10
@@ -324,19 +332,17 @@ public:
     DrawCache m_DrawCache;         // 0xd618 (0x28 bytes)
     KururinStates m_Kururin;  // 0xd640
     f32 m_KururinEdgeColor = 1.0f; // 0xd730: "kururin/EdgeColor"
-    // Cleared by the constructor and never set in the code seen so far. Clear: every decal is drawn with the
-    // "base" shader, and only in the default and forward passes; set: by its kind's shader in the passes of
-    // its kind, and calc gives "fake_reflection" decals their parameters over the box height and "kururin"
-    // decals the edge colour.
+    // The constructor sets both. Each decal is drawn with its kind's shader in the passes of its kind;
+    // otherwise all would be drawn with the "base" shader, and only in the default and forward passes.
     bool m_UsesKindShaders = false;  // 0xd734
-    // Set: calc culls the decals by the camera's view volume.
+    // calc leaves out the decals outside the camera's view.
     bool m_CullsDecals = false;  // 0xd735
 };
 static_assert(sizeof(DecalRenderer) == 0xd740, "DecalRenderer layout");
 static_assert(offsetof(DecalRenderer, m_Scene) == 0x5b0, "DecalRenderer layout");
 static_assert(offsetof(DecalRenderer, m_UnusedBlend) == 0x710, "DecalRenderer layout");
 static_assert(offsetof(DecalRenderer, m_MaskNoObj) == 0x9e8, "DecalRenderer layout");
-static_assert(offsetof(DecalRenderer, m_ExtraShaders) == 0xdc0, "DecalRenderer layout");
+static_assert(offsetof(DecalRenderer, reserved_dc0) == 0xdc0, "DecalRenderer layout");
 static_assert(offsetof(DecalRenderer, m_GBufferSampler) == 0x1010, "DecalRenderer layout");
 static_assert(offsetof(DecalRenderer, m_CullsDecals) == 0xd735, "DecalRenderer layout");
 static_assert(sizeof(DecalRenderer::LocalData) == 0x1d0, "DecalRenderer::LocalData layout");
@@ -350,6 +356,7 @@ static_assert(offsetof(DecalRenderer::DrawCache, m_TestsStencil) == 0x21, "Decal
 static_assert(sizeof(DecalRenderer::KururinStates) == 0xf0, "DecalRenderer::KururinStates layout");
 static_assert(offsetof(DecalRenderer::KururinStates, m_MaskClearShader) == 0xe0, "DecalRenderer::KururinStates layout");
 
+/** Has a DecalRenderer draw its shadow decals into the picture of the shadows, before the lighting reads it. */
 class DecalRendererOnShadow : public RenderObj, private UtilMixin {
 public:
     /** Draws the shadow pass of `renderer`. */
@@ -363,17 +370,17 @@ public:
     void draw(CommandBuffer& buffer) override;
 
     /**
-     * Draws the decals of the shadow pass and their receive masks; `skipsSecond` leaves out the second
-     * drawEx.
+     * Draws the decals of the shadow pass, first those of ordinary surfaces, then those for the decal
+     * receivers. `skipsReceivers` leaves out the second part and draws the first only on the
+     * after-reflection elements.
      */
-    void drawShadow(CommandBuffer& buffer, bool skipsSecond);
+    void drawShadow(CommandBuffer& buffer, bool skipsReceivers);
 
     DecalRenderer* m_Renderer;  // 0x5b0: the decal renderer it belongs to
     void* reserved_5b8;           // 0x5b8: set to null by the constructor, never read
-    // The shadow texture bound to texture slot 11 after the decals, with m_ShadowSampler
-    // (the use of m_Sampler is unknown).
+    // The shadow texture bound to texture slot 11 after the decals, with m_ShadowSampler.
     Texture* m_ShadowTexture;       // 0x5c0
-    util::Sampler m_Sampler;        // 0x5c8
+    util::Sampler m_Sampler;        // 0x5c8: built but never used
     util::Sampler m_ShadowSampler;  // 0x648
 };
 static_assert(sizeof(DecalRendererOnShadow) == 0x6d0, "DecalRendererOnShadow layout");

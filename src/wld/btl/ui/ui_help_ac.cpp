@@ -51,7 +51,7 @@ void UIHelpAC::update() {
     }
 }
 
-/** Draws the help text. Each state has its own copy of the text block, as in the original. */
+/** Prints the explanation g_ACHelpDisp holds, with the action command master's title while he teaches. */
 void UIHelpAC::draw() {
     if (m_State == HELP_AC_STATE_END) {
         if (g_ACHelpDisp.m_Message != nullptr) {

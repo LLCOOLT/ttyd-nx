@@ -14,7 +14,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-Walk::Walk(const char* name, s32 id) : State(name, id) {}
+Walk::Walk(const char* name, s32 id) : PartyState(name, id) {}
 
 void Walk::exit(Party* party) {}
 

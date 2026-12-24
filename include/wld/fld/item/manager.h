@@ -73,9 +73,9 @@ public:
     ItemHandle entry(const SetupParam* param);
     /** The handler of items of type `type` (item::ItemType_*). */
     Action* getAction(s32 type);
-    /** Unlinks the item `chr` and gives its slot back (slot 4). */
+    /** Unlinks the item `chr` and gives its slot back. */
     void remove(chr::Chr* chr) override;
-    /** The debug text over the items (slot 5). */
+    /** The debug text over the items. */
     void drawDebugName() override;
     /** Clears both use events. */
     void clearUseEvents();

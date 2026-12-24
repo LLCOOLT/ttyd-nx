@@ -22,7 +22,7 @@ void CModelWiiU::Load(void* stream) {
     u8 b[4];
     reader->Read(&b);
     reader->Skip(0x24 - 0xc);
-    // FAKE: the annotation hides the value from the optimiser.
+    // FAKE: the annotations keep the order in which the bytes of the count are put together.
     u32 hi = __builtin_annotation((static_cast<u32>(b[3]) << 24) | (static_cast<u32>(b[2]) << 16), "fake");
     u32 count = __builtin_annotation(hi | (static_cast<u32>(b[1]) << 8), "fake") | static_cast<u32>(b[0]);
     Allocate(count);
@@ -38,7 +38,7 @@ CMeshT* CModelWiiU::GetMesh() {
     if (!s_Dummy.m_Disabled) {
         s_Dummy.SetName("DummyMesh");
         s_Dummy.m_Disabled = 1;
-        s_Dummy.m_Kind = 1;
+        s_Dummy.m_Kind = CMeshT::KIND_SHARED;
         s_Dummy.m_ObjectName = "";
     }
     return &s_Dummy;

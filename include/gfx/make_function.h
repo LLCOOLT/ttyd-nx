@@ -1,9 +1,7 @@
 #pragma once
 
-// FAKE: a lambda turned into a std::function by a function template with a deduced return type,
-// which clang instantiates (and mangles with the lambda's type) while the caller is parsed. Main
-// numbers some lambdas of a file before all the others (the uniform buffers' fill functions, the
-// element filters); this gives that order.
+// FAKE: a template that only turns a lambda into its std::function; it keeps the numbering of the file's
+// lambdas.
 
 #include <functional>
 

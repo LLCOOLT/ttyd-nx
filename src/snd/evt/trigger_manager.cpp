@@ -27,6 +27,7 @@ namespace evt {
 
 TriggerManager* TriggerManager::s_Instance;
 
+/** Makes room for as many triggers and trigger sets as the game asks for. */
 TriggerManager::TriggerManager(snd::Manager* owner)
     : m_Owner(owner), m_Triggers(offsetof(Trigger, m_Link)), m_TriggerPool(),
       m_TriggerSets(offsetof(TriggerSet, m_Link)), m_TriggerSetPool() {
@@ -35,6 +36,7 @@ TriggerManager::TriggerManager(snd::Manager* owner)
     m_TriggerSetPool.Setup(static_cast<u16>(g_ProxyMem->GetTriggerSetCount()));
 }
 
+/** Frees the pools. */
 TriggerManager::~TriggerManager() {
     m_TriggerPool.Finalize();
     m_TriggerSetPool.Finalize();
@@ -48,6 +50,7 @@ TriggerManager* TriggerManager::Create(snd::Manager* owner) {
     return manager;
 }
 
+/** Has nothing to set up. */
 void TriggerManager::Initialize() {}
 
 /** Removes a trigger set and frees it. */
@@ -134,7 +137,7 @@ Handle TriggerManager::CreateTrigger(const data::TriggerData* data) {
     m_Triggers.PushBack(trigger);
     nn::os::UnlockMutex(&m_Mutex);
     Handle handle;
-    handle.Set(trigger);
+    handle.Set(trigger->GetHandlePtr());
     m_Owner->m_ActionManager->RegisterTrigger(handle);
     return handle;
 }
@@ -201,8 +204,8 @@ void TriggerManager::AttachActionSet(Handle& handle) {
 }
 
 /**
- * The distance from `pos` to the nearest target trigger in `mask`, within the height band
- * (on the ground plane) when `use_height` is set; 99999 if there is none.
+ * The distance from `pos` to the nearest trigger that belongs to `mask` and lies between the two
+ * heights; 99999 if there is none. With `use_height` only the distance on the ground counts.
  */
 f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u32 mask, const fnd::Vec3& pos) {
     f32 nearest = 99999.0f;
@@ -237,6 +240,10 @@ f32 TriggerManager::GetNearestDistance(f32 min_y, f32 max_y, bool use_height, u3
     return nearest;
 }
 
+/**
+ * The distance from `pos` to the nearest trigger of `mask` in a box around it; 99999 if there is
+ * none.
+ */
 f32 TriggerManager::GetNearestDistanceInBox(f32 width, f32 depth, f32 min_y, f32 max_y, u32 mask,
                                             const fnd::Vec3& pos) {
     f32 nearest = 99999.0f;

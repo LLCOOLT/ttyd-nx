@@ -1,8 +1,8 @@
 #pragma once
 
-// A character: anything that stands and moves in the world (players, partners, NPCs, map objects, items). Its
-// bases are wld::Object at 0, the node of its manager's list at 0x10 and its parameters (wld::chr::Param) at
-// 0x20. Offsets in the comments are from the character.
+// A character: anything that stands and moves in the world (players, partners, NPCs, map objects, items, maps). Its
+// bases are the node in its manager's list, its parameters (wld::chr::Param) and the object that handles name
+// (wld::Object). Offsets in the comments are from the character.
 
 #include <array>
 #include <functional>
@@ -117,15 +117,15 @@ enum PeraType {
 };
 
 // Bits of Direction::m_Flags.
-// Cleared and set again by setPeraType (bits 5-8; the types that turn by flipping set them all).
+// Bits 5-8 are cleared and set again by setPeraType (the types that turn by flipping set them all).
 const u32 DIRECTION_PERA_MASK = 0x1e0;
 const u32 DIRECTION_PERA_DEFAULT = 0x180;
-// Without a pera calculator, the model is flipping (chr::IsDoingPeraFlip).
+// Without a pera calculator, the model is flipping (chr::IsDoingPeraFlip); update also records m_ViewSide.
 const u32 DIRECTION_PERA_FLIP = 0x20;
 const u32 DIRECTION_FIX_PERA_DIR = 0x400000;  // chr::IsFixPeraDir
 // Bits 0-4 are cleared at the start of every update.
 const u32 DIRECTION_FRAME_MASK = 0x1f;
-const u32 DIRECTION_CHECK_VIEW_SIDE = 0x20;  // update records m_ViewSide
+const u32 DIRECTION_CHECK_VIEW_SIDE = DIRECTION_PERA_FLIP;
 const u32 DIRECTION_KEEP_SIDE = 0x10000;     // passed to the calc functions with fixPeraDir
 // The calculator jumps to its target side at the next update (cleared by it).
 const u32 DIRECTION_RESET_PERA = 0x1000000;
@@ -141,17 +141,20 @@ const u32 DIRECTION_BACK_SIDES = 0x40000;
 const u32 DIRECTION_FRONT = 0x100;          // calcFixFront: the view lies in front
 const u32 DIRECTION_NO_TURN = 0x80000;      // the angle is not moved toward its target
 const u32 DIRECTION_FREE_TARGET = 0x100000; // the target angle follows the camera, not the side
+// The model style follows the side shown (Chr::applyDir).
+const u32 DIRECTION_STYLE_BY_SIDE = 0x40;
 const u32 DIRECTION_CORRECT_ANGLE = 0x800000;  // the target angle leans by m_CorrectAngle
 // Without a pera calculator, the side shown follows m_Angle rather than the flip (isLeft).
 const u32 DIRECTION_SIDE_FROM_ANGLE = 0x200000;
 // Cleared whenever a direction is set (chr::SetDir, Look).
 const u32 DIRECTION_DIR_OVERRIDE = 0x2000000;
 
-/** Which way a character faces (the object at 0x8a0, 0x88 bytes; the class name is not known). */
+/** Which way a character faces and how its paper model turns there. */
 class Direction {
 public:
+    /** Whether the model shows its left side. */
     bool isLeft() const;
-    /** The same for the side being turned to (Chr::getFaceAngle). */
+    /** Whether the side the model turns to is a left one. */
     bool isTargetLeft() const;
     /** The target angle lies past a half turn: below 0, or between 360 and 720. */
     bool isTargetTurned() const {
@@ -164,7 +167,7 @@ public:
     }
     /** The paper turn has ended: within 10 degrees of its target (chr::WaitPeraEnd). */
     bool isPeraEnd() const;
-    /** The same, inline in the calc functions. */
+    /** Whether the paper turn has ended, as isPeraEnd, for the calc functions. */
     inline bool isTurnEnd() const {
         if (m_Pera != nullptr) {
             return m_Pera->m_End;
@@ -213,8 +216,8 @@ public:
     /** Records the face the model turned to (DIRECTION_FACE_MASK). */
     void setFaceSide(u32 face) { m_Flags = (m_Flags & ~DIRECTION_FACE_MASK) | face; }
     /** The flip or the face changed this frame (DIRECTION_FLIP_MASK, DIRECTION_FACE_MASK). */
-    // FAKE: reads the low byte of m_Flags. main loads one byte here and loads the flags again
-    // for the DIRECTION_FRONT test that follows; a test of the whole word is shared with it.
+    // FAKE: the cast reads only the low byte of m_Flags, so that this test isn't joined with the next one of
+    // DIRECTION_FRONT.
     bool isFlipChanged() const { return (*reinterpret_cast<const u8*>(&m_Flags) & 0xf) != 0; }
     void updateBackFlip();
     void stepTurn();
@@ -244,18 +247,25 @@ public:
     // camera's and the character's directions, the character's position and the camera's view.
     using CalcFunc = void (Direction::*)(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
                                          const math::Vec3& view, bool fixPeraDir);
+    /** PeraType_Nothing: the model faces the character's direction itself. */
     void calcNothing(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
-                     const math::Vec3& view, bool fixPeraDir);  // Keeps dir
+                     const math::Vec3& view, bool fixPeraDir);
+    /** PeraType_Normal: the paper turns about its middle until it shows the side of the character's direction. */
     void calcNormal(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
                     const math::Vec3& view, bool fixPeraDir);
+    /** PeraType_HaveBackModel: the same with a front and a back for each side, over two whole turns. */
     void calcHaveBackModel(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
                            const math::Vec3& view, bool fixPeraDir);
+    /** PeraType_NoFlip: the model only keeps facing the camera. */
     void calcNoFlip(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
                     const math::Vec3& view, bool fixPeraDir);
+    /** PeraType_FixFront: the paper faces m_FixFrontAngle and not the camera. */
     void calcFixFront(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
                       const math::Vec3& view, bool fixPeraDir);
+    /** PeraType_3D: a solid model that turns to the character's direction by at most m_CorrectAngleMax a step. */
     void calc3D(f32 camDir, f32 dir, f32 viewAngle, const math::Vec3& pos,
                 const math::Vec3& view, bool fixPeraDir);
+    /** Makes the type PeraType_FixFront with `angle`; m_PrevPeraType keeps the type before. */
     void setFixFront(f32 angle);
 
     s32 m_PeraType;   // 0x0 (PeraType_*; chr::GetPeraType)
@@ -309,10 +319,8 @@ struct HitObj;
 struct GroundInfo;
 
 /**
- * What a character is and how it moves (wld::chr::Param; battle effects have one too). The offsets are the
- * character's (Param starts at 0x20). Where it ends is not known: it reaches at least m_HitChrs
- * (Param::addHitChr), so the members up to 0x290 are placed here; the battle effect's own members start at
- * 0x6a8, so it may run that far.
+ * What a character is and how it moves (wld::chr::Param). The offsets are the character's, where Param starts at 0x20;
+ * members from 0x290 on are placed here although Param's end is not known.
  */
 class Param {
 public:
@@ -324,19 +332,20 @@ public:
     /** The unit vector of m_Dir (chr::GetDirVec). */
     math::Vec3 getDirVec() const;
 
-    math::Vec3 m_FirstPos;  // 0x20: where the character was placed
+    math::Vec3 m_FirstPos;  // 0x20: where the character was last placed (setPos)
     math::Vec3 m_Position;  // 0x30
     math::Vec3 m_DispOffsetPos;  // 0x40: where the model is drawn, from the position
-    math::Vec3 m_SubOffsetPos;   // 0x50: cleared in party::state::Command::postCollision
-    math::Vec3 m_SetPos;       // 0x60: the position as last set from outside
-    math::Vec3 m_SetPosPrev;   // 0x70
-    math::Vec3 m_SetPosPrev2;  // 0x80
+    // 0x50: moves the model aside so that it doesn't overlap another character (correctOverlap)
+    math::Vec3 m_SubOffsetPos;
+    math::Vec3 m_SetPos;       // 0x60: the position at the end of the last frame
+    math::Vec3 m_SetPosPrev;   // 0x70: and one frame earlier
+    math::Vec3 m_SetPosPrev2;  // 0x80: and two frames earlier
     math::Vec3 m_MoveVec;  // 0x90: the last frame's movement
     math::Vec3 m_HitOffsetPos;  // 0xa0
     // The model's own scale under m_Scale (sac::CreateStarModel sets 0.75).
     math::Vec3 m_ModelScale;  // 0xb0
     math::Vec3 m_Scale;  // 0xc0
-    // The tilt of an NPC falling over (npc::state::Fall; provisional name).
+    // The tilt of an NPC falling over (npc::state::Fall; name invented).
     f32 m_FallAngle;  // 0xd0
     u8 pad_d4[0xe0 - 0xd4];
     math::Vec3 m_Rot;        // 0xe0
@@ -349,7 +358,7 @@ public:
     f32 m_HitDepth;   // 0x12c
     f32 m_Weight;      // 0x130: divides the bound's speeds (Bound::update)
     // 0x134: the direction the model shows (player::CheckLeftForEndRollMode compares it with
-    // the camera's; provisional name).
+    // the camera's; name invented).
     f32 m_ModelDir;
     f32 m_Dir;         // 0x138
     f32 m_FirstDir;    // 0x13c
@@ -378,6 +387,8 @@ public:
     math::Vec3 m_AccessBaseSize;       // 0x1d0: the size as last set by the script
     math::Vec3 m_AccessBaseOffsetPos;  // 0x1e0
     math::Vec3 m_TalkableIconOffset;  // 0x1f0
+    // The frame of the last change of the position from outside (sys::g_Counter), how often it was changed, and the
+    // low byte of that number in the last three frames (markPositionChanged).
     u32 m_PosChangeFrame;  // 0x200
     u32 m_PosChangeCount;  // 0x204
     u8 m_PosChangeHistory[3];  // 0x208
@@ -398,7 +409,7 @@ public:
     math::Vec3 m_HitMapSideNormal; // 0x240
     u8 pad_250[0x258 - 0x250];
     ChrHandle m_HitChr;  // 0x258: the character hit last (chr::GetHitChr, IsHitChrPlayer)
-    // The characters hit this frame (addHitChr).
+    // The characters hit this frame, each of its hits once (addHitChr).
     std::vector<ChrHandle> m_HitChrs;  // 0x278
 
     // The map object the character stands on (set on Mario by Mobj::updateBefore).
@@ -408,9 +419,10 @@ public:
     u8 pad_2d0[0x2d8 - 0x2d0];
     u64 m_HitFootFlag;             // 0x2d8
     u32 m_HitFootMaterials[2];     // 0x2e0 (chr::GetFootCollisionMaterial)
-    std::string m_ModelName;       // 0x2e8
-    // The height the walks have carried the character up (the script walks that keep their
-    // height add each upward step; what reads it is not traced).
+    // 0x2e8: while the character stands on a map object, that object's name (updateHit); picks the ground's sounds
+    std::string m_ModelName;
+    // How far the floor has risen under the character while a script walks it at a fixed height; the collision step
+    // looks for the ground from that much higher.
     f32 m_RiseHeight;  // 0x300
     // The model leans to the floor's normal under its feet (chr::SetUseFootNormal; turning it off
     // clears m_2ndRot).
@@ -427,7 +439,8 @@ public:
     math::Vec3 m_SurfaceMove;      // 0x330
     bool m_CheckMapAdhere;         // 0x340 (setCheckMapAdhere)
     u8 pad_341[0x344 - 0x341];
-    s32 m_HitObjMode;              // 0x344: 1 once the partner's setup made its collision objects
+    // 0x344: 0 for the player, 1 a partner, 2 an NPC, 3 an item, 4 the others; nothing reads it.
+    s32 m_HitObjMode;
     HitObj* m_HitObj;          // 0x348
     GroundInfo* m_GroundInfo;  // 0x350
     u8 pad_358[0x35c - 0x358];
@@ -452,13 +465,13 @@ public:
     char m_HammerHitEffectLabel2[0x40];  // 0x473
     bool m_HammerEffect;          // 0x4b3 (player::EnableHammerEffect)
     f32 m_HammerEffectScale;      // 0x4b4
-    bool reserved_4b8;                // 0x4b8
+    bool reserved_4b8;            // 0x4b8
     char m_HammerEffectLabel[0x40];  // 0x4b9 (party::ChangeEffectSESet)
     u8 pad_4f9[0x4fc - 0x4f9];
     f32 reserved_4fc;                 // 0x4fc
     f32 reserved_500;                 // 0x500
     u8 pad_504[0x510 - 0x504];
-    math::Vec3 reserved_510;          // 0x510 (Param + 0x4f0)
+    math::Vec3 reserved_510;          // 0x510
     char m_LandingEffectLabel[0x40];  // 0x520
     f32 reserved_560;                 // 0x560
     bool m_FootstepEffect;        // 0x564
@@ -516,8 +529,7 @@ struct HeadBumpHit;
 struct FaceHit;
 
 /** A face the collision object's walk met (the name is invented). */
-// FAKE: the two vectors are copied in a loop: HitObj's copy constructor unrolls the copy of all 16
-// walls only when the second vector's address is taken from the first's.
+// FAKE: the two vectors are copied in a loop, so that HitObj's copy constructor copies the 16 walls one by one.
 struct MapContact {
     MapContact() {
         for (s32 i = 0; i < 2; i++) {
@@ -579,8 +591,7 @@ struct ContactList : ContactBuffer<T> {
 };
 
 /** A pointer into one of HitObj's buffers and its size. */
-// FAKE: the copy constructor is written out: HitObj's copy constructor copies the two members and
-// not the 4 bytes after them.
+// FAKE: the copy constructor is written out, so that the 4 bytes after the two members are left alone.
 template <typename T>
 struct HitObjSpan {
     HitObjSpan() : data(nullptr), size(0) {}
@@ -602,8 +613,8 @@ struct ExtraContact {
     u64 value;
 };
 
-// FAKE: an empty member with its own copy constructor: it keeps HitObj's copy constructor from
-// copying the members before and after it as one run of bytes.
+// FAKE: an empty member with its own copy constructor: it keeps HitObj's copy constructor from copying the members
+// before and after it as one run of bytes.
 struct HitObjCopyFence {
     HitObjCopyFence() = default;
     HitObjCopyFence(const HitObjCopyFence&) {}
@@ -721,9 +732,9 @@ struct HitObj {
     math::Vec3 push;            // 0x60
     math::Vec3 pushHistory[4];  // 0x70
     s32 pushCount;  // 0xb0
-    f32 jumpParam;  // 0xb4: the character's jump data + 0x38
+    f32 jumpParam;  // 0xb4: JumpData::hitObjParam of the character's jump
     math::Vec3 prevPos;
-    // The walk keeps the object inside the box of this half size about boundsCenter when the end-of-frame
+    // The walk keeps the object inside the box of this half size about boundsMtx's position when the end-of-frame
     // wall test meets nothing.
     math::Vec3 boundsHalf;  // 0xd0
     // collectNearFaces' last search box (half size, the object's axes, centre) and the move's
@@ -736,8 +747,7 @@ struct HitObj {
     f32 minRadius;  // 0x178: the smaller
     // The radius of the ring of ground rays tried when no probe stands on a face (0 for none; GroundRing).
     f32 groundRingRadius;  // 0x17c
-    // Cleared as the roll mode ends under DebugFlag::m_EllipseTest; the constructor
-    // clears the flag (names provisional; their use is not traced).
+    // Cleared as the roll mode ends under DebugFlag::m_EllipseTest; nothing here reads them (the names are guesses).
     f32 slopeTime;  // 0x180
     bool slopeSet;  // 0x184
     math::Vec3 size;      // 0x190
@@ -789,7 +799,7 @@ struct HitObj {
     // in the air (no ground under it); both are cleared when the player's stop state starts.
     bool m_Rising;    // 0x12ce0
     bool m_Airborne;  // 0x12ce1: set when the walk finds no ground
-    // Three more flags the constructor clears; their use is not traced.
+    // The constructor clears these; nothing here reads them.
     bool reserved_12ce2;
     bool reserved_12ce3;
     bool reserved_12ce4;
@@ -837,14 +847,14 @@ struct HitObj {
     bool ringFound;    // 0x17f54
     // The walls pass (ResolveWalls, PushOutOfWalls, ResolveStep):
     bool stuckInWalls;   // 0x17f55: the walls were cut down to the water kinds and none pushed
-    bool wallKind15;     // 0x17f56: a wall met was of the kinds of bit 15
-    bool wallWater;      // 0x17f57: a wall met was of the water kinds (0x1000000440)
-    bool stuckKind15;    // 0x17f58: after the cut, a wall left is of the kinds of bit 15
+    bool wallKind15;     // 0x17f56: a wall met was of the kind FACE_STUCK_WALL (bit 15; hit_obj_walk.h)
+    bool wallWater;      // 0x17f57: a wall met was of the kinds FACE_WATER
+    bool stuckKind15;    // 0x17f58: after the cut, a wall left is of the kind FACE_STUCK_WALL
     bool stuckWater;     // 0x17f59: after the cut, a wall left is of the water kinds
     bool stuck;          // 0x17f5a: the body started inside the walls
     // When stuck, the object takes stuckSize instead of leaving out more kinds.
     bool shrinkWhenStuck;  // 0x17f5b
-    // Frames left while the kinds of bit 14 are left out too (walk; counted down by
+    // Frames left while the kind FACE_STUCK_PASS is left out too (walk; counted down by
     // CheckCTree::_checkMap).
     f32 extraExcludeTime;  // 0x17f5c
     // The player's paper modes (Player::onAnimeEvent sets them with the style).
@@ -891,22 +901,23 @@ const u32 HIT_OBJ_MOVE_HEAD_BUMP = 4;  // the head hit a ceiling while rising
 const u32 HIT_OBJ_MOVE_ON_GROUND = 8;  // put on the ground
 
 
-/** What registers the parts of a character's hit shape (Chr::m_HitObject). */
+/**
+ * What builds the parts of a character's hit shape in one form, a box or a cylinder for example (Chr::m_HitObject). It
+ * is the same class as collision::hit::ShapeObjCtrl.
+ */
 class HitObject {
 public:
-    /** Slots 0 to 3 (the destructors, then the two set-ups of a shape). */
     virtual ~HitObject();
-    /**
-     * Slot 2: builds the parts of `shape` from the character's hit size and offset
-     * (Chr::setHitSize, chr::SetHitShape).
-     */
+    /** Builds the parts of `shape` from the character's hit size and offset (Chr::setHitSize, chr::SetHitShape). */
     virtual void setupShape(collision::object::ObjRoot* shape, Chr* chr);
+    /** The same from a size and an offset (ShapeObjCtrl::Attach). */
     virtual void slot3();
-    /** Slot 4: sets the box of `part` (size, then offset from the character). */
+    /** Sets the size of `part` and its offset from the character. */
     virtual void resizePart(collision::hit::ShapeObj* part, f32 sizeX, f32 sizeY, f32 sizeZ, f32 offsetX,
                             f32 offsetY, f32 offsetZ);
+    /** Places the shape at a point (ShapeObjCtrl::Move). */
     virtual void slot5();
-    /** Slot 6: updates `shape` when the character follows its hit shape (Chr::updatePosition). */
+    /** Places `shape` at the character's hit offset. */
     virtual void updateShape(collision::object::ObjRoot* shape, Chr* chr);
 };
 
@@ -929,18 +940,13 @@ struct Tail {
     std::string label;  // 0x60
     u8 pad_78[0x80 - 0x78];
 
-    /**
-     * Once a frame: the tail's points follow the character's body locators ("Lct_Body%d_Jnt") (written in
-     * part).
-     */
+    /** One frame: the tail's points follow the locators of the character's body ("Lct_Body%d_Jnt"). */
     void update();
 };
 static_assert(sizeof(Tail) == 0x80, "Tail layout");
 
-// FAKE: main's Chr::m_Tail is a std::unique_ptr<Tail>, freed with the members (after the one at
-// 0xb18, before m_CamTarget). m_Tail stays a plain pointer here, because a member call on it lets
-// SimplifyCFG drop the tail natives' null paths of the handle; this empty member, declared after
-// it, frees it at that point instead.
+// FAKE: the original keeps the tail in a std::unique_ptr. Here m_Tail is a plain pointer, which keeps the tests for a
+// missing character in the script functions of the tail, and this empty member, declared after it, frees the tail.
 struct TailOwner {
     inline ~TailOwner();
 };
@@ -968,7 +974,7 @@ public:
     /** The look of a kind of footprints (s_FootprintsData, 0x28 bytes). */
     struct Data {
         const char* m_FileR;   // 0x00: "contents:/mobj/bom/Mobj_Footprints..."
-        const char* m_FileL;   // 0x08
+        const char* m_FileL;   // 0x08: the left foot's file
         f32 m_Scale;           // 0x10
         f32 m_FootOffset;      // 0x14
         f32 m_FadeMsec;        // 0x18
@@ -1010,10 +1016,10 @@ static_assert(offsetof(Footprints::Data, m_StepMinMsec) == 0x24, "Footprints::Da
 struct Access {
     /** Made by Chr::createAccess (0x50 bytes). */
     explicit Access(Chr* owner)
-        : chr(owner), offerState(0), offered(false), offeredSeen(false), balloonType(0), balloonDir(0), balloonSubType(0),
-          state(0), balloonOffsRate(0.5f) {
-        // The zero vector is read before the limits are cleared, and `offset` (not cleared by
-        // its own constructor: it is in an unnamed union) is copied last.
+        : chr(owner), offerState(0), offered(false), offeredSeen(false), balloonType(0), balloonDir(0), accessType(0),
+          disabledTypes(0), balloonOffsRate(0.5f) {
+        // The zero vector is read before the limits are cleared; `offset`, which has no constructor of its own in the
+        // unnamed union, is copied last.
         const math::Vec3& zero = math::Vec3Static::Zero();
         new (&offset) math::Vec3(zero);
         limitMin = 0.0f;
@@ -1022,23 +1028,27 @@ struct Access {
     }
 
     /**
-     * Offers or withdraws the access as the character is drawn and as the balloon type's bit of `state`
-     * allows (Chr::updateHit and the NPC's normal and talking states). offerState is 0 while not offered, 1
-     * while offered and 2 once the character was hidden. `player` (Mario, as every caller passes) is not
-     * read.
+     * Offers the access to Mario while he is in its range, and withdraws it when he leaves, when its type is disabled
+     * or once he has pressed the button (updateHit calls it each frame). `player` is not read.
      */
     void update(Chr* player);
 
+    // Values of offerState.
+    enum {
+        OFFER_NONE = 0,
+        OFFER_SHOWN = 1,
+        OFFER_TAKEN = 2,  // Mario pressed the button; for one frame
+    };
+
     Chr* chr;  // 0x0: the owner
-    s32 offerState;    // 0x8: what update last did (0 to 2)
+    s32 offerState;    // 0x8: OFFER_*
     bool offered;      // 0xc: set while update offers the access
-    bool offeredSeen;  // 0xd: `offered` as of the owner's last visibility step (updateVisibility)
+    bool offeredSeen;  // 0xd: `offered` as of the owner's last Chr::update
     s32 balloonType;  // 0x10 (chr::SetAccessBalloonType)
     s32 balloonDir;  // 0x14 (chr::BalloonDir_*)
-    // 0x18: the second argument of SetAccessBalloonType; 0 takes the type's entry of
-    // wld::chr::s_actionballoonData.
-    s32 balloonSubType;
-    s32 state;       // 0x1c: 0 when enabled, -1 when disabled
+    // 0x18: what the access is for (chr::AccessType_*). SetAccessBalloonType takes the balloon type's own for 0.
+    s32 accessType;
+    s32 disabledTypes;       // 0x1c: a bit for each access type that is disabled (0 when enabled, -1 for all)
     f32 balloonOffsRate;  // 0x20 (chr::SetAccessBalloonOffsRate): 0.5
     u8 pad_24[0x30 - 0x24];
     union {
@@ -1050,19 +1060,19 @@ struct Access {
     u8 pad_4c[0x50 - 0x4c];
 };
 static_assert(sizeof(Access) == 0x50, "Access layout");
-static_assert(offsetof(Access, balloonSubType) == 0x18, "Access layout");
+static_assert(offsetof(Access, accessType) == 0x18, "Access layout");
 static_assert(offsetof(Access, reserved_48) == 0x48, "Access layout");
 
-/** An entry of the table the executable exports as "wld::chr::s_actionballoonData" (0x18 bytes). */
+/** What belongs to a balloon type (Access::balloonType): "wld::chr::s_actionballoonData" of the game's data. */
 struct ActionBalloonData {
     u32 flags;    // 0x00
     u8 pad_4[4];
     const char* label;  // 0x08
-    s32 subType;  // 0x10: the default of Access::balloonSubType
+    s32 accessType;  // 0x10: the access type (chr::AccessType_*)
     u8 pad_14[0x18 - 0x14];
 };
 static_assert(sizeof(ActionBalloonData) == 0x18, "ActionBalloonData layout");
-static_assert(offsetof(ActionBalloonData, subType) == 0x10, "ActionBalloonData layout");
+static_assert(offsetof(ActionBalloonData, accessType) == 0x10, "ActionBalloonData layout");
 
 /** The access shape a character asks for (Chr::setupAccessShape; built on the stack by updateHit). */
 struct AccessShape {
@@ -1073,12 +1083,12 @@ struct AccessShape {
 static_assert(sizeof(AccessShape) == 0x1c, "AccessShape layout");
 static_assert(offsetof(AccessShape, offset) == 0x10, "AccessShape layout");
 
-/** How Chr::setFollow attaches the character (the natives SetFollow build it on the stack). */
+/** How Chr::setFollow attaches the character. */
 struct FollowParam {
     const char* locator;  // the locator of the followed character's model, or null
     bool keepRelative;    // 0x8: keep the placement relative to the locator
-    bool ignoreVisible;   // 0x9
-    bool ignoreHit;       // 0xa
+    bool posRelative;     // 0x9: the placement is relative to the locator's position and not to its rotation
+    bool moveOnly;        // 0xa: only the character's position follows, its model isn't turned
     // Follow the bone's matrix in the space of its parent bone (Ride::boneLocal).
     bool boneLocal;       // 0xb
 };
@@ -1097,16 +1107,13 @@ struct RideRequest {
 static_assert(sizeof(RideRequest) == 0x30, "RideRequest layout");
 static_assert(offsetof(RideRequest, relative) == 0x20, "RideRequest layout");
 
-/**
- * How a character jumps: an entry of the table the executable exports as the symbol
- * "wld::chr::s_jumpData" (0x48 bytes each, ended by a null name; the class name is not known).
- */
+/** How a character jumps: an entry of the table "wld::chr::s_jumpData" of the game's data, ended by a null name. */
 struct JumpData {
     const char* name;  // "mario_jumpstand", ...
-    /** The words a jump starts from (the field items copy them into Chr::m_Jump.params). */
+    /** The words a jump starts from: Jump's speed and its three accelerations (Jump::params). */
     f32 params[4];  // 0x8
     u8 pad_18[0x1c - 0x18];
-    /** The words a field item's jump goes on from once it hits a ceiling or starts to fall. */
+    /** The words of the fall after the jump's peak: its speed and three accelerations. */
     f32 fallParams[4];  // 0x1c
     u8 pad_2c[0x30 - 0x2c];
     // Added to the first word once a field item's bound has slowed to half (Bound::enter).
@@ -1136,7 +1143,7 @@ struct ResSlot {
     /** Releases the resource. */
     ~ResSlot();
     ResSlot(ResSlot&& other);
-    /** The same, with the test for the slot itself made by the caller (Load's move). */
+    /** Takes `other`'s resource unless `isSelf`: the caller has tested whether the two are one (Load's move). */
     ResSlot(ResSlot&& other, bool isSelf);
     /** Releases the resource, then takes `other`'s. */
     ResSlot& operator=(ResSlot&& other);
@@ -1155,7 +1162,7 @@ bool ResSlot<res::ResTexture>::isReady();
 template <>
 bool ResSlot<res::ResLight>::isReady();
 
-/** The files of a character's model set (ModelCtrl::m_Set; the class name is invented). */
+/** The files of a character's models (ModelCtrl::m_Set; the name is invented). */
 struct ModelSet {
     /** The files of one render object (0x100 bytes). */
     struct Load {
@@ -1172,7 +1179,7 @@ struct ModelSet {
         ResSlot<res::ResModel> extra;      // 0xc0
     };
 
-    /** Whether every file asked for has loaded (the battle states' Init updates). */
+    /** Lets every file go that was asked for. */
     ~ModelSet() {
         for (Load& load : loads) {
             if (load.model.isReady()) {
@@ -1212,6 +1219,7 @@ struct ModelSet {
         loads.clear();
         textures.clear();
     }
+    /** Whether every file asked for has loaded (the battle states' Init updates). */
     bool isDone() const;
     /** Asks for the files of one render object (empty paths for none). */
     void load(const char* model, const char* texture, const char* light, const char* extra,
@@ -1220,10 +1228,10 @@ struct ModelSet {
     void copyExtraTextures(base::Model* model);
     /** Asks for the texture `name` of render object `index` (chr::SetBadgeColor). */
     void requestTexture(u32 index, std::string_view name, bool now);
-    /** Puts the textures asked for on once they have loaded. */
+    /** Puts the textures asked for on `model` once they have loaded. */
     void applyTextures(base::Model* model);
     /**
-     * Adds the render objects of the loads that have loaded to `model` (the characters' entries and set-ups).
+     * Adds a render object to `model` for each load that has loaded, with its texture and its light animations.
      * `option` is passed on to base::Model::addObj (not read there).
      */
     void build(base::Model* model, const char* name, s32 type, const s32& option = 1);
@@ -1236,14 +1244,14 @@ static_assert(offsetof(ModelSet, textures) == 0x18, "ModelSet layout");
 static_assert(sizeof(ModelSet::Load) == 0x100, "ModelSet::Load layout");
 static_assert(offsetof(ModelSet::Load, extra) == 0xc0, "ModelSet::Load layout");
 
-// Which of a character's models ModelCtrl::setup loads: those the function accepts, every one
-// when it is empty (the entries pass an empty one).
+/** Which of a character's models ModelCtrl::setup loads: those the function accepts, or all when it is empty. */
 typedef std::function<bool(const fld::data::ModelFile&)> ModelFilter;
 
 /**
- * The model loads of a character (Chr::m_ModelLoads, 0x740; SlitModelCtrl's models; 0x160
- * bytes). The battle states' Init updates wait on its set (ModelSet::isDone) before they set
- * the character up.
+ * A character's models and what they play (Chr::m_ModelLoads; the slit models have their own). A character has several
+ * render objects, of which one shows at a time. The motion ("歩く") says which animations its names stand for, and the
+ * model style picks the front or the back of the paper: 0 front, 1 back, 2 and 3 the same of a second set for one that
+ * faces right, 4 and 5 of a third set for sides 4 and 5 of the turn.
  */
 class ModelCtrl {
 public:
@@ -1259,55 +1267,66 @@ public:
         std::string name;                   // 0x0
         std::array<std::vector<AnimeEntry>, 6> styles;  // 0x18: by model style
     };
+    /** An offset for the render objects of a variant of the model; nothing here uses another than the first. */
     struct Variant {
         u8 pad_0[0x8];
         s32 objBase;  // 0x8: the first render object of the variant
         u8 pad_c[0x10 - 0xc];
     };
 
-    /** The loads of a character with no model (Chr's constructor); `scene` null for the world's scene. */
+    /** No models yet; `scene` is null for the world's scene. */
     explicit ModelCtrl(gfx::SceneObj* scene);
     ~ModelCtrl();
     /** Loads the models of `data` and builds the motions (the characters' entries). */
     void setup(const fld::data::ModelSet* data, bool now, const char* textureSuffix, bool noLight,
                const ModelFilter& filter);
-    /** Starts loading the model `model` from `dir` (map::MapBase's loads call it). */
+    /** Loads the one model `model` from `dir`, without motions (map::MapBase::load). */
     void request(const char* dir, const char* model, bool now, bool noTexture,
                  const char* textureSuffix, const char* extraSuffix);
     /** Takes the texture of render object `index` off (chr::SetBadgeColor). */
     void resetTexture(u32 index);
-    /** Flips the paper model (Chr::applyRideMtx). */
+    /** Flips the picture of a paper model with a back (Chr::applyRideMtx). */
     void setFlip(bool flip);
-    /** Takes the animations of the motion and model style again (after either changed). */
+    /** Plays every channel's animation again for the present motion and model style, at the same frame. */
     void reload(bool = false);
-    /** Makes `name` the motion, removing every channel's animation. */
+    /** Makes `name` the motion and stops all animations; with `check` only when it isn't the motion already. */
     bool setMotion(const char* name, bool check);
     /** Sets the number of animation channels to `num` (chr::ResizeCh). */
     void resizeCh(s32 num);
-    /** Plays `name` of the motion on channel `index`. */
+    /**
+     * Plays `name` of the motion on channel `index`; `flags` is passed on to base::Model::changeAnime. Returns 1 when it
+     * plays already and `force` isn't set, else 0.
+     */
     s32 changeAnime(const char* name, s32 index, bool force, u64 flags);
-    /** The animation `name` of `motion` for the model style `style`. */
+    /**
+     * The entry of the animation `name` in `motion` for the model style `style`, or null. With `fallback` style 0 is
+     * looked up when the style has none.
+     */
     const AnimeEntry* findAnime(std::string_view motion, s32 style, std::string_view name,
                                 bool fallback);
-    /** Draws the models flat or not (chr::SetFlat). */
+    /** Keeps the paper from bending, or lets it bend again (chr::SetFlat). */
     void setFlat(bool flat);
-    /** Plays `name` of render object `model` on channel `index`. */
+    /**
+     * Plays the animation `name` of the model called `model` on channel `index`, whatever the motion says. Returns 1
+     * when it plays there already, 2 when there is no such model, else 0.
+     */
     s32 changeObjAnime(std::string_view model, std::string_view name, s32 index);
     /** Whether playing `name` on channel `index` switches the render object. */
     bool changesObj(const char* name, s32 index);
     /** Whether the animation `name` exists for the model style `style`. */
     bool hasAnime(const char* name, s32 style, bool fallback);
     /**
-     * Whether the current motion has animations of style 1 (a back model), style 2 (a model without one),
-     * style 3, styles 4 and 5, and whether the motion exists at all.
+     * Whether the present motion has animations of style 1 (a back), style 2 (a second front), style 3 (its back),
+     * styles 4 and 5 (the third set), and whether there is such a motion at all.
      */
     bool hasBackModel();
     bool hasNoBackModel();
     bool hasAltModel();
     bool hasAltBackModels();
     bool hasMotion();
-    /** Helpers of the members above. */
+    /** The present motion, or null. */
     const Motion* findMotion() const;
+    /** Makes the render object of `anime` the one that shows (changeAnime). */
     util::HandlePtr* selectObj(const AnimeEntry* anime, s32 index);
 
     std::unique_ptr<ModelSet> m_Set;   // 0x000: owned
@@ -1315,8 +1334,8 @@ public:
     s32 m_Variant;                     // 0x088
     u8 pad_8c[0x90 - 0x8c];
     gfx::Handle<base::Model> m_Model;  // 0x090
-    // 1 for a model that can have a back face (party::Party::onAnimeEvent); SlitModelCtrl sets
-    // it once initialize built the model.
+    enum { KIND_PAPER = 1 };  // m_ModelKind: a paper model, which can have a back
+    // KIND_PAPER or 0; SlitModelCtrl sets it once initialize built the model.
     s32 m_ModelKind;                   // 0x0b0
     u8 pad_b4[0xb8 - 0xb4];
     gfx::SceneObj* m_Scene;            // 0x0b8: the world's scene unless the constructor got one
@@ -1327,11 +1346,11 @@ public:
     // light animation playing on each (chr::ChangeLightAnime; 2).
     std::vector<std::string> m_AnimeNames;       // 0x0c8
     std::vector<std::string> m_LightAnimeNames;  // 0x0e0
-    std::string m_SavedAnime;                    // 0x0f8: what an NPC goes back to after a menu stopped it (sys.cpp)
-    // What m_MotionName follows, or null.
+    std::string m_SavedAnime;                    // 0x0f8: what an NPC plays again after a menu stopped it (sys.cpp)
+    // The data that m_Motions was made from, or null for a model without motions.
     const fld::data::ModelSet* m_MotionSource;    // 0x110
     std::map<s32, s32> m_ObjIndices;             // 0x118: render objects by model index
-    // The motion the animations follow (npc::PopActionPrev).
+    // The motion the animations are looked up in (npc::PopActionPrev).
     std::string m_MotionName;                    // 0x130
     std::vector<Motion> m_Motions;               // 0x148
 };
@@ -1343,7 +1362,7 @@ static_assert(offsetof(ModelCtrl::Motion, styles) == 0x18, "ModelCtrl::Motion la
 static_assert(sizeof(ModelCtrl::Variant) == 0x10, "ModelCtrl::Variant layout");
 static_assert(offsetof(ModelCtrl::Variant, objBase) == 0x8, "ModelCtrl::Variant layout");
 
-/** The clock a character's owner runs by. */
+/** The clock a character's manager runs by. */
 struct FrameClock {
     u8 pad_0[0x10];
     f32 m_Frames;  // 0x10: frames since the last update
@@ -1351,13 +1370,20 @@ struct FrameClock {
 static_assert(sizeof(FrameClock) == 0x14, "FrameClock layout");
 static_assert(offsetof(FrameClock, m_Frames) == 0x10, "FrameClock layout");
 
-/** What a character belongs to (Chr::m_Owner). */
+/**
+ * What a character belongs to (Chr::m_Owner): its manager. It stands for chr::Manager, whose virtual functions these
+ * are, in their order.
+ */
 struct Owner {
-    virtual void ownerSlot0() = 0;
-    virtual void ownerSlot1() = 0;
-    virtual void ownerSlot2() = 0;
-    virtual void ownerSlot3() = 0;
-    virtual void attach(class Chr* chr) = 0;
+    /** Slots 0 and 1: the two destructors of chr::Manager, never called from here. */
+    virtual void destroy() = 0;
+    virtual void destroyAndDelete() = 0;
+    /** Slot 2: chr::Manager::update. */
+    virtual void update() = 0;
+    /** Slot 3: chr::Manager::updateBefore. */
+    virtual void updateBefore() = 0;
+    /** Slot 4: chr::Manager::remove: takes the character out and deletes it. */
+    virtual void remove(class Chr* chr) = 0;
     u8 pad_8[0x20 - 0x8];
     FrameClock* m_Clock;  // 0x20
 };
@@ -1366,10 +1392,7 @@ static_assert(offsetof(Owner, m_Clock) == 0x20, "Owner layout");
 
 class Chr;
 
-/**
- * A character thrown back by a hit: it slides in one direction while it bounces (the object at
- * 0xa10; the class name is not known).
- */
+/** A character thrown back by a hit: it slides in one direction while it bounces (the class name is not known). */
 struct Bound {
     /** One frame of the slide and the bounce (the player's damage and knock-back states). */
     void update();
@@ -1424,10 +1447,7 @@ struct Flight {
 static_assert(sizeof(Flight) == 0x70, "Flight layout");
 static_assert(offsetof(Flight, duration) == 0x68, "Flight layout");
 
-/**
- * What a character rides on (Chr::m_Ride). Chr::updateAttached recurses into the character it names.
- * The transform of a rider's model as Ride::apply writes it: the members of gfx::Srt at their offsets.
- */
+/** The transform of a rider's model as Ride::apply writes it: the members of gfx::Srt at their offsets. */
 struct RiderSrt {
     u8 pad_0[0x20];
     nn::util::MatrixRowMajor4x3fType worldMatrix;  // 0x20 (gfx::Srt::m_WorldMatrix)
@@ -1443,13 +1463,11 @@ struct RiderSrt {
 };
 static_assert(offsetof(RiderSrt, applyFlags) == 0xf6, "RiderSrt layout");
 
+/** What a character rides on (Chr::m_Ride): another character or one of its locators. */
 struct Ride {
     /** Nothing ridden, with identity matrices (0x1d0 bytes, made by Chr::setFollow). */
     Ride();
-    /**
-     * Lets go of the character ridden (chr::ClearFollow), clearing its rider flag (+0xde9) first, and starts
-     * over as a new Ride.
-     */
+    /** Lets go of the character ridden, which is told so (m_Ridden), and starts over as a new Ride. */
     void detach();
     /**
      * Rides `target` (on its locator param.locator, if any); false when there is no such character or
@@ -1466,7 +1484,7 @@ struct Ride {
      * (Chr::applyRideMtx).
      */
     void update();
-    /** The rider's world matrix from the followed one. */
+    /** The rider's world matrix: its own (localMtx) and its placement, on the matrix followed. */
     const math::Mtx43& getMtx();
     /** Places the rider's model (RiderScope::updateRiders). */
     void apply();
@@ -1479,14 +1497,15 @@ struct Ride {
     char locator[0x40];  // 0x30: the locator followed, empty for the model itself
     s32 boneIndex;       // 0x70: the locator's bone, -1 for none
     bool ignoreVisible;  // 0x74 (chr::SetIgnoreVisibleOfFollow)
-    bool keepHitMap;  // 0x75 (chr::SetIgnoreHitOfFollow stores its argument here): the rider still collides with the map itself
-    // Whether the character ridden is shown (update); Chr::applyRideMtx sets FOLLOW_FLAG_RIDING
-    // while it is not.
-    bool keepFollowFlag;  // 0x76
+    // 0x75: the rider still collides with the map itself (chr::SetIgnoreHitOfFollow stores its argument here)
+    bool keepHitMap;
+    // 0x76: the character ridden is shown (update), and the locator with it; the rider hides with it
+    // (FOLLOW_FLAG_HIDDEN).
+    bool keepFollowFlag;
     bool keepRelative;    // 0x77 (FollowParam::keepRelative)
-    bool relativeFirst;   // 0x78 (FollowParam+0x9): the placement applies before the locator's
-                          // rotation
-                          // 0x79 (FollowParam+0xa): only the position follows; Chr::updateRide applies the ride first.
+    // 0x78 (FollowParam at 0x9): only the followed position counts for the placement, not the rotation
+    bool posRelative;
+    // 0x79 (FollowParam at 0xa): only the character's position follows; Chr::updateRide applies the ride first
     bool moveOnly;
     bool boneLocal;  // 0x7a (FollowParam::boneLocal)
     bool hasLocalMtx;   // 0x7b: localMtx holds the model's own matrix (Chr::applyRideMtx)
@@ -1507,7 +1526,7 @@ static_assert(offsetof(Ride, boneIndex) == 0x70, "Ride layout");
 static_assert(offsetof(Ride, localMtx) == 0xc0, "Ride layout");
 static_assert(offsetof(Ride, flipScale) == 0x1cc, "Ride layout");
 
-/** Extended Ride layout whose trailing pointer at 0x1d0 is read by Ride::apply. */
+/** What a rider's slot in Chr::m_Riders points at: a Ride with the transform it writes to (Ride::apply). */
 struct Rider : Ride {
     RiderSrt* riderSrt;  // 0x1d0
 };
@@ -1527,11 +1546,14 @@ struct RiderScope {
 static_assert(sizeof(RiderScope) == 0x10, "RiderScope layout");
 static_assert(offsetof(RiderScope, owner) == 0x8, "RiderScope layout");
 
-/** A character's jump (Chr::m_Jump, 0x9a0; the class name is not known). */
+/** A character's jump (Chr::m_Jump; the class name is not known). */
 struct Jump {
-    /** The height after one frame of the jump from `y` (the field items' moves and the player's height). */
+    /**
+     * The height after one frame of the jump from `y`. With `fixed` the speed doesn't change; with `noRise` a rise is
+     * left out, as under a ceiling.
+     */
     f32 calcHeight(f32 y, Chr* chr, bool noRise, bool fixed);
-    /** Steps the jump until its speed falls under `target`. */
+    /** In a fall, lets time pass until the speed is `target` or less; in a rise, only sets the speed. */
     void skipTo(f32 target);
 
     /** The parameters by name. */
@@ -1617,9 +1639,8 @@ const s32 STATUS_FIX_ROT = 0x1000000;
 const s32 STATUS_FIX_TRANS = 0x2000000;
 const s32 STATUS_FIX_SRT = STATUS_FIX_ROT | STATUS_FIX_TRANS;
 
-// FAKE: FixFrontDir and EntryVirtualScene inline the PeraType_FixFront setup instead of calling
-// setPeraType out of line (the member pointer assignment uses a GOT load there, so it came from
-// this header).
+// FAKE: setPeraType's case for PeraType_FixFront, written out in this header, so that FixFrontDir and
+// EntryVirtualScene have their own copy as in the original.
 inline void Direction::setFixFront(f32 angle) {
     m_FixFrontAngle = angle;
     s32 type = m_PeraType;
@@ -1638,6 +1659,10 @@ inline void Direction::setFixFront(f32 angle) {
 }
 
 // Bits of Chr::m_StyleFlags.
+// Unknown: two bits that setFollow clears as a character starts to ride; nothing here sets them.
+const u32 STYLE_CLEARED_BY_RIDE = 0xc;
+// The loop sound and effect of moving on the ground run (UpdateLoopEffects).
+const u32 STYLE_MOVE_EFFECT = 0x20;
 const u32 STYLE_LOCATOR_VISIBILITY = 0x1;  // chr::SetLctVisible, TrySetLctVisible
 const u32 STYLE_SPEEDUP = 0x40;        // chr::EnableSpeedup
 const u32 STYLE_BLINK = 0x10;          // cleared by player::EndBlink
@@ -1652,7 +1677,10 @@ const u32 STYLE_YOSHI_RIDE = 0x1000;   // player::BeginYoshiRide
 const u32 STYLE_BARREL_LIFT = 0x2000;  // player::BeginBarrelLift
 const u32 STYLE_DOT = 0x4000;          // chr::EnableDotMode
 
-// Chr::m_ExistState: left out of the managers' lists.
+// Bit of Chr::m_FollowFlags: what the character rides is not shown (applyRideMtx; cleared by chr::ClearFollow).
+const u32 FOLLOW_FLAG_HIDDEN = 0x4000000;
+
+// Chr::m_ExistState: the character is being removed and is left out of the managers' lists.
 const s32 EXIST_STATE_REMOVED = 2;
 
 // Bits of Chr::m_HitCheckFlags (script constants chr::CHECK_FLG_*).
@@ -1682,9 +1710,11 @@ const u32 CHECK_FLG_COLLISION_WEAPON = 0x400000;
 // The number of floor material names (Chr::playMaterialSE).
 const u32 MATERIAL_NAME_COUNT = 0x84;
 
-// Chr::m_SurfaceMaterial values.
-const s32 SURFACE_WATER = 10;
-const s32 SURFACE_WATER_SORP = 0x66;
+// The materials of the ground that the code tests (the script constants hit::COL_MATERIAL_*; Chr::m_SurfaceMaterial,
+// m_GroundHitIndex and the low byte of CMeshWiiU::m_Flags).
+const s32 COL_MATERIAL_WATER = 10;
+const s32 COL_MATERIAL_REPLICATE = 71;  // takes over the material of the ground below
+const s32 COL_MATERIAL_WATERSOAP = 102;
 
 // The number of private work variables (GetPrivWork) before the script work (GetWork).
 const s32 PRIV_WORK_COUNT = 8;
@@ -1712,20 +1742,17 @@ public:
 };
 
 /** The node of class T, whose base class is B (NoBase for Chr): a function-local static. */
-// FAKE: always_inline. main has no out-of-line copy of it or of the GetStaticType functions; a unit
-// with cold GetStaticType calls makes clang defer inlining it into them. Whether T's node inlines
-// Chr's guard and node in its cold path instead of calling Chr::GetStaticType.
-// FAKE: main does this for Player's node (Check_Door::check, Check_Bero::check) and calls it for
-// the others (btl::mobj::Mobj's, fld::mobj::Mobj's); wld/fld/player/player.h specialises it.
 struct NoBase;
 
+/** Whether T's node makes Chr's node in place instead of calling Chr::GetStaticType(). */
+// FAKE: it only says which of the two forms StaticChrType has; wld/fld/player/player.h sets it for the player.
 template <class T>
 struct InlinesChrNode {
     static constexpr bool value = false;
 };
 
 /** The type record of character class T, made on the first call with its base's as parent. */
-// FAKE: always_inline, so that it is inlined at every use, as in main.
+// FAKE: always_inline: the original has no copy of it on its own.
 template <class T, class B>
 __attribute__((always_inline)) inline const ChrType* StaticChrType() {
     if constexpr (!InlinesChrNode<T>::value) {
@@ -1781,9 +1808,6 @@ public:
     inline ~DamageEventContext();
 };
 
-/** The effects of the "!" balloon for the views 1 to 3 (relocated pointers, the names are not read yet). */
-extern const char* const s_BikkuriEffects[3];
-
 /** The name of the model file for `name`. */
 std::string FindModelName(const std::string& name);
 
@@ -1806,115 +1830,172 @@ static_assert(offsetof(ChrEvent, type) == 0x8, "ChrEvent layout");
 
 class Chr : public nn::util::IntrusiveListBaseNode<Chr>, public Param, public Object {
 public:
-    /** A character of `owner` with the model data `data`. */
+    // The virtual functions, by their slots. Slots 0 and 1 are the destructors.
+
+    /** Builds a character of `owner`; `data` is the scene its model belongs to, or null for the world's. */
     Chr(Owner* owner, void* data);
     virtual ~Chr();
-    virtual void attach();  // slot 2: forwards to the object at 0x6a8
-    virtual void updateVisibility();  // slot 3
-    virtual void updateBefore();  // slot 4
-    virtual void updateMove();  // slot 5
-    virtual void updateHit();  // slot 6
+    /** Slot 2: has the character's manager take it out and delete it. */
+    virtual void remove();
+    /**
+     * Slot 3: the character's frame. The base pauses its animations under the system flags, steps the paper style and
+     * counts Mario's actions; the derived classes run their states.
+     */
+    virtual void update();
+    /** Slot 4: the frame before the collision step: the model's swing, visibility and facing, wind and footprints. */
+    virtual void updateBefore();
+    /** Slot 5: the collision step's start: the ground carries the character, and its shapes are placed. */
+    virtual void updateMove();
+    /** Slot 6: the collision step's end: the access, and the sounds and effects of the ground. */
+    virtual void updateHit();
     /** Slot 7: the node of the object's class in the type tree (a ChrType). */
-    virtual void* getDefaultParam();
-    virtual void onUpdateBegin();  // slot 8: empty
-    /** Slot 9: empty; the partner and the player pass a badge colour change to their slit models. */
+    virtual void* getChrType();
+    /** Slot 8: does nothing in any class. */
+    virtual void onUpdateBegin();
+    /** Slot 9: takes an event; the base does nothing, and the partner and the player pass a new badge colour on. */
     virtual void onEvent(const ChrEvent& event);
-    virtual void updateChildren();  // slot 10
-    /** The id scripts know the character by; the base returns m_Name (slot 11). */
+    /** Slot 10: shows or hides the model, fades the last animation out and turns the character to its direction. */
+    virtual void updateModel();
+    /** Slot 11: the id scripts know the character by; the base returns m_Name. */
     virtual const char* getId();
-    virtual void updateShadow();  // slot 12
-    virtual f32 getFaceAngle();  // slot 13
-    virtual bool isHidden();  // slot 14: !m_Visible
-    virtual bool isActive();  // slot 15
-    virtual bool isVisible();  // slot 16
+    /** Slot 12: places the model, the sounds, the balloon and the tail at the character's position. */
+    virtual void updateModelPlacement();
+    /** Slot 13: where the character looks from the camera's view, in degrees: 90 right or 270 left, less 45 from behind. */
+    virtual f32 getFaceAngle();
+    /** Slot 14: it was hidden with hide(). */
+    virtual bool isHidden();
+    /** Slot 15: it can be seen: shown, out of its house and not faded for being too near the camera. */
+    virtual bool isActive();
+    /** Slot 16: it is shown (show and hide). */
+    virtual bool isVisible();
     virtual void show();  // slot 17: npc::Show
     virtual void hide();  // slot 18: npc::Hide
-    virtual void setHouseOut();  // slot 19
-    virtual void clearHouseOut();  // slot 20
-    virtual bool isHouseOut();  // slot 21
-    virtual void setPos(f32 x, f32 y, f32 z);  // slot 22
+    /** Slots 19 to 21: whether the character is outside, or in a house that is open; a closed house hides it. */
+    virtual void setHouseOut();
+    virtual void clearHouseOut();
+    virtual bool isHouseOut();
+    /** Slot 22: puts the character at a position at once. */
+    virtual void setPos(f32 x, f32 y, f32 z);
     virtual f32 getPosX();  // slot 23
-    virtual f32 getPosY();             // slot 24
-    virtual f32 getPosZ();             // slot 25
-    virtual f32 getCenterX();  // slot 26
-    virtual f32 getCenterY();          // slot 27: y + 1
-    virtual f32 getCenterZ();          // slot 28
-    virtual void onPosSet();  // slot 29: empty
-    virtual f32 getHitOffsetY();       // slot 30: 0
-    virtual f32 getHitOffsetZ();       // slot 31: 0
-    virtual bool isWalkSpeed();  // slot 32: move speed <= run speed
-    virtual void updateDisp();  // slot 33
-    virtual void updateModelSrt();  // slot 34
-    virtual void updateModelAnime();  // slot 35
-    virtual void updateDispModel(bool on);  // slot 36
-    virtual void setHitActive(bool active);  // slot 37
-    virtual void playJumpSE();  // slot 38
-    virtual void playInSE();  // slot 39: tests m_InSE
-    virtual void playOutSE();  // slot 40: tests m_OutSE
-    /** Whether a footstep of the model's sound signal is due (slot 41). */
-    virtual bool isFootstepsTiming();
-    /** Slot 42: runs `event` on the model loads. */
-    virtual void notifyEvent(const std::function<void(ModelCtrl&)>& event);
-    virtual void checkHit(void* result, bool react);  // slot 43
-    virtual void updateHitAfter();  // slot 44
-    /** The collision kinds the character's segment tests use (slot 45): none. */
-    virtual u64 getCollisionMask();
-    virtual void setHitSize(const math::Vec3& size);  // slot 46: chr::SetHitSize
-    virtual void setSeparateHammerHit(bool enable);  // slot 47
-    virtual math::Vec3 getHammerHitSize();  // slot 48
-    virtual void setHammerHitSize(const math::Vec3& size);  // slot 49
-    virtual math::Vec3 getHammerHitOffsetPos();  // slot 50
-    virtual void setHammerHitOffsetPos(const math::Vec3& pos);  // slot 51
-    virtual bool isSeparateHammerHit();  // slot 52
-    virtual void setCheckToHitMap(bool enable);  // slot 53
-    virtual void setCheckToHitMapUpper(bool enable);  // slot 54
-    virtual void setCheckToHitMapLower(bool enable);  // slot 55
-    virtual void setCheckToHitMapSide(bool enable);   // slot 56
-    /** Whether the character collides with the map at all, and with each side (slots 57-60). */
-    virtual bool isCheckToHitMap();  // slot 57
-    virtual bool isCheckToHitMapUpper();  // slot 58
-    virtual bool isCheckToHitMapLower();  // slot 59
-    virtual bool isCheckToHitMapSide();  // slot 60
-    virtual void setCheckMapWaterSurface(bool enable);  // slot 61
-    virtual bool isCheckMapWaterSurface();              // slot 62
-    virtual void setCheckMapAdhere(bool enable);  // slot 63
-    virtual bool isCheckMapAdhere();                    // slot 64
-    virtual bool isPlayer();  // slot 65: false
-    virtual bool isParty();            // slot 66: false
-    virtual void onEncount();          // slot 67: empty
-    virtual void forceHitMapFoot(bool on);  // slot 68: chr::ForceHitMapFoot
-    virtual void setupHitObj();  // slot 69
-    virtual bool isBeginSlitMode();  // slot 70: false (the player: beginning the slit mode)
-    virtual bool isEndSlitMode();    // slot 71: false (the player: ending it)
-    virtual bool isSlitMode();       // slot 72: false (the player: in it, neither)
-    virtual bool isRollMode();       // slot 73: false
-    virtual bool isModeDirLeft();    // slot 74: false (the player: facing left in those modes)
-    virtual void onAnimeEvent(s32 event);  // slot 75
-    virtual void onRemove();           // slot 76: empty
-    virtual bool isDrawn();  // slot 77: the character stands on the ground (HIT_PLACE_ONGROUND)
-    virtual bool isFalling();  // slot 78
-    virtual math::Vec3 getPos();  // slot 79
-    virtual void* getKeyControl();  // slot 80: null
+    virtual f32 getPosY();  // slot 24
+    virtual f32 getPosZ();  // slot 25
+    /** Slots 26 to 28: the character's centre, one unit above its position. */
+    virtual f32 getCenterX();
+    virtual f32 getCenterY();
+    virtual f32 getCenterZ();
+    /** Slot 29: the position was set; the base does nothing. */
+    virtual void onPosSet();
+    /** Slots 30 and 31: how far the camera looks ahead of the character, to the side and in depth (Target); 0. */
+    virtual f32 getHitOffsetY();
+    virtual f32 getHitOffsetZ();
+    /** Slot 32: it moves no faster than its run speed. */
+    virtual bool isWalkSpeed();
+    /** Slot 33: the footstep sounds and effects that the shown model's animations ask for this frame. */
+    virtual void updateAnimeSignals();
+    /** Slot 34: plays the footstep that the model's sound signal asks for. */
+    virtual void updateFootstepSE();
+    /** Slot 35: plays the effect that the model's effect signal asks for. */
+    virtual void updateSignalEffect();
     /**
-     * Slots 81 and 82: start the talk animation `name` (TalkAnim::start, TalkAnim::startLoop) when
-     * the character has one, else play the animation (changeAnime on channel 0).
+     * Slot 36: the landing's sound and effect (chr::PlayLanding). `checkGround` looks the material up under the
+     * character instead of taking the one it stood on.
      */
-    virtual void startTalk(const char* name);  // slot 81
-    virtual void startTalkLoop(const char* name);  // slot 82
-    virtual bool hasTalkAnime(const char* name);  // slot 83: the model has the animation
-    virtual f32 getModelAlpha();  // slot 84
-    virtual f32 getModelFrame();  // slot 85
+    virtual void playLanding(bool checkGround);
+    /** Slot 37: the landing's sound without its effect, even when it is turned off (chr::PlayLandingSE). */
+    virtual void playLandingSE(bool checkGround);
+    /** Slot 38: the jump's sound (chr::PlayJump). */
+    virtual void playJumpSE();
+    /** Slots 39 and 40: the sound and effect of coming onto another ground, and of leaving the old one. */
+    virtual void playInSE();
+    virtual void playOutSE();
+    /** Slot 41: whether a footstep of the model's sound signal is due. */
+    virtual bool isFootstepsTiming();
+    /** Slot 42: calls `func` with the character's models; the player and the partner add their paper forms'. */
+    virtual void forEachModelLoads(const std::function<void(ModelCtrl&)>& func);
+    /**
+     * Slot 43: decides what the touch `hitInfo` (a collision::hit::HitInfo) means and writes its m_Place. With `react`
+     * only an enemy keeps it.
+     */
+    virtual void checkHit(void* hitInfo, bool react);
+    /** Slot 44: after the collision step moved the character: moves its hit shape after it. */
+    virtual void updateHitAfter();
+    /** Slot 45: the collision kinds that the character's segment tests use; none. */
+    virtual u64 getCollisionMask();
+    /** Slot 46: chr::SetHitSize. */
+    virtual void setHitSize(const math::Vec3& size);
+    /** Slots 47 to 52: the box the hammer hits, which is the hit box unless it was made separate. */
+    virtual void setSeparateHammerHit(bool enable);
+    virtual math::Vec3 getHammerHitSize();
+    virtual void setHammerHitSize(const math::Vec3& size);
+    virtual math::Vec3 getHammerHitOffsetPos();
+    virtual void setHammerHitOffsetPos(const math::Vec3& pos);
+    virtual bool isSeparateHammerHit();
+    /**
+     * Slots 53 to 60: whether the character collides with the map, and with its ceilings, floors and walls. The base
+     * has one switch for all; the player and the NPC have one for each side.
+     */
+    virtual void setCheckToHitMap(bool enable);
+    virtual void setCheckToHitMapUpper(bool enable);
+    virtual void setCheckToHitMapLower(bool enable);
+    virtual void setCheckToHitMapSide(bool enable);
+    virtual bool isCheckToHitMap();
+    virtual bool isCheckToHitMapUpper();
+    virtual bool isCheckToHitMapLower();
+    virtual bool isCheckToHitMapSide();
+    /** Slots 61 and 62: whether water surfaces over the character are looked for. */
+    virtual void setCheckMapWaterSurface(bool enable);
+    virtual bool isCheckMapWaterSurface();
+    /** Slots 63 and 64: whether the character sticks to the ground as it goes downhill. Guess: from the name. */
+    virtual void setCheckMapAdhere(bool enable);
+    virtual bool isCheckMapAdhere();
+    virtual bool isPlayer();   // slot 65: false
+    virtual bool isParty();    // slot 66: false
+    virtual void onEncount();  // slot 67: a battle begins; the base does nothing
+    /** Slot 68: counts the character as standing on the map at once (chr::ForceHitMapFoot). `on` is not read. */
+    virtual void forceHitMapFoot(bool on);
+    /** Slot 69: sizes the collision object from the hit box and puts it at the position. */
+    virtual void setupHitObj();
+    /** Slots 70 to 74: the player's Paper Mode and Tube Mode: begins, ends, in it, rolls, faces left; else false. */
+    virtual bool isBeginSlitMode();
+    virtual bool isEndSlitMode();
+    virtual bool isSlitMode();
+    virtual bool isRollMode();
+    virtual bool isModeDirLeft();
+    /** Slot 75: event 0 is a new motion or model: how the model turns is taken from what it has. */
+    virtual void onAnimeEvent(s32 event);
+    /** Slot 76: called first by updateAttached; does nothing in any class. */
+    virtual void onUpdateAttached();
+    /** Slot 77: it stands on the ground. */
+    virtual bool isGrounded();
+    /** Slot 78: its jump is past the peak. */
+    virtual bool isFalling();
+    /** Slot 79: its position; the partner gives Mario's. */
+    virtual math::Vec3 getPos();
+    /** Slot 80: the keys that control it (KeyControl), or null. */
+    virtual void* getKeyControl();
+    /**
+     * Slots 81 and 82: start the talk animation `name` (TalkAnim::start, TalkAnim::startLoop) when the character has
+     * one, else play the animation (changeAnime on channel 0).
+     */
+    virtual void startTalk(const char* name);
+    virtual void startTalkLoop(const char* name);
+    /** Slot 83: the model has the animation `name`. */
+    virtual bool hasTalkAnime(const char* name);
+    /** Slot 84: the last frame of the animation on channel 0; 0 without one. */
+    virtual f32 getMainAnimeEndFrame();
+    /** Slot 85: 1 when the animation on channel 0 has just come round or ended, or there is none; else 0. */
+    virtual f32 getMainAnimeLooped();
 
     static const ChrType* GetStaticType() { return StaticChrType<Chr, NoBase>(); }
 
-    /** The model fade (chr::StartModelFadeIn, StartModelFadeOut, SetModelFadeToDefault). */
+    /** Fade the model in or out (chr::StartModelFadeIn, StartModelFadeOut), or end its fade and show it plainly. */
     void startModelFadeIn();
     void startModelFadeOut();
     void setModelFadeToDefault();
 
     /**
-     * Plays the sound effect `flagName` (with the voice `name`) from the character's actor, when its sound
-     * effects are on; stops the voice `name`.
+     * Plays the sound `flagName` with the voice `name` (the character's name without one) at the character, when its
+     * sounds are on.
      */
     snd::VoiceHandle playSE(const char* flagName, f32 vol, f32 fade);
     snd::VoiceHandle playSE(const char* name, const char* flagName, f32 vol, f32 fade);
@@ -1928,10 +2009,11 @@ public:
                                    bool follow);
     snd::VoiceHandle playMaterialSE(const char* name, const char* suffix, u32 material, bool ray,
                                     f32 vol, f32 lpf);
+    /** Stops the voice `name` (the character's name for null). */
     void stopSE(const char* name);
 
     /**
-     * Shows the "!" or "?" balloon over `chr` for `frame` frames. Static: the natives keep the call for a
+     * Shows the "!" or "?" balloon over `chr` for `frame` frames. Static: the script functions keep the call for a
      * null character (a member call would let the compiler assume `this` is not null).
      */
     static void bikkuri(Chr* chr, EmotionBalloonViewType view, f32 frame);
@@ -1998,17 +2080,22 @@ public:
     void setHouseId(const std::string& id) { m_HouseId = id; }
     void setHelpLabel(const std::string& label) { m_HelpLabel = label; }
 
+    /** Keep a model with a back from showing it, and let it again (chr::DisableBackFace, EnableBackFace). */
     void disableBackFace();
     void enableBackFace();
-    /** Defined in src/wld/chr/chr.cpp; the game has no out-of-line copy. */
+    /** Mirrors the model's picture. */
     void setImageFlip(bool flip);
 
+    /** The access state, made on first use; the "access" part of the hit shape is switched on then. */
     Access* createAccess();
-    void setAccessBalloonType(s32 type, s32 subType);
+    /** Sets the balloon and the kind of the access (chr::ActionBalloonType_*, chr::AccessType_*). */
+    void setAccessBalloonType(s32 type, s32 accessType);
+    /** Limits the access to directions within `max` of `min` (chr::SetAccessLimit). */
     void setAccessLimit(f32 min, f32 max);
+    /** Sets the balloon's height as a share of the character's, or how far above the character it is. */
     void setAccessBalloonOffsRate(f32 rate);
     void setAccessBalloonOffsHeight(f32 height);
-    /** Rebuilds the collision and access shapes after their sizes changed. */
+    /** Builds the "access" part of the hit shape again from its size. */
     void refreshHitShape();
 
     /**
@@ -2028,13 +2115,16 @@ public:
         return m_HitFootMaterials[0];
     }
 
-    /** Moves what is attached to the character after its position changed. */
+    /** Brings the character, and first all that it rides on, to its place and pose at once. */
     void updateAttached();
 
-    /** Refreshes the character's placement after its ride changed (chr::ClearFollow). */
+    /** Places the character on what it rides, its model at the position, and its riders on it. */
     void updateRide();
 
-    /** Plays the animation `name` on channel `index` (chr::ChaseLoopInit, the jump natives). */
+    /**
+     * Plays the animation `name` on channel `index`, with the last one fading out over `blend` frames. Returns 0 when it
+     * was started, 1 when it plays already and 2 when the animation is fixed.
+     */
     s32 changeAnime(const char* name, s32 index, f32 blend, bool force, bool keepFrame);
     /**
      * Makes `name` the motion (m_MotionName) when the character has animations and it differs; whether it
@@ -2043,7 +2133,7 @@ public:
     bool changeMotion(const char* name);
 
     /**
-     * The animation on channel `index` of the model (the character's natives chr::GetAnimeFrame,
+     * The animation on channel `index` of the model (the character's script functions chr::GetAnimeFrame,
      * IsAnimeEnd, ...). Without a frame control: frame and end frame 0, and the animation ended.
      */
     f32 getAnimeFrame(s32 index);
@@ -2052,55 +2142,88 @@ public:
     bool isAnimeLoopTiming(s32 index);
     f32 getAnimeEndFrame(s32 index);
 
-    /** Turns the character to m_Dir, at once when `direct` (chr::SetDir, Look). */
-    void applyDir(bool direct, bool);
+    /** Turns the character to m_Dir and picks the model for the side shown; `direct` turns at once. */
+    void applyDir(bool direct, bool force);
 
-    /** The camera's angle around the character's model, turning to it and the camera's side vector. */
+    /** The camera's angle around the character's model. */
     f32 getCameraAngle();
+    /** Turns the character's direction to the side it shows, left or right in the view; `finish` ends the turn. */
     void setDirFromCamera(bool finish);
+    /** The unit vector of that direction. */
     math::Vec3 getCameraSideVec();
-    /** The model styles of the back and without a back model. */
+    /** Take the front or the back of the first and of the second set of models, as the character faces. */
     void selectBackModel();
     void selectNoBackModel();
     /** Pauses the animations of `sub` (a slit model) under the character's system flags. */
     void applySystemFlag(const ModelCtrl* sub);
-    void updatePlayerActionCount();
-    void updateBomBreath();
-    void updateHitShapeMtx();
-    /** The "access" part from `shape` (a box when `box`). */
-    void setupAccessShape(const AccessShape& shape, bool box);
-    /** The effect `label` at the character, `offset` away, or at `offset`; the footstep effect `label`. */
-    eft::Handle entryEffect(const char* label, const math::Vec3& offset);
-    eft::Handle entryEffectAtPos(const char* label, const math::Vec3& offset);
-    eft::Handle entryFootstepEffect(std::string_view label);
-    const char* getMotionAnimeName(const char* name);
-    void changeLightAnime(const char* name, s32 index);
     /**
-     * `obj` is the character's collision object (CollisionStep::updatePositions passes it in x1);
-     * the body never reads it.
+     * Counts the player's turns, hammer swings and jumps while m_GetPlayerAction is set (chr::GetPlayerDirCount). A
+     * count starts over when no new one follows within its limit.
      */
+    void updatePlayerActionCount();
+    /** Restarts the Bob-omb breath at the locator "Lct_Breath" every 180 frames while m_BomBreath is set. */
+    void updateBomBreath();
+    /** Moves the hit shape to the character; one that turns freely (3D) also takes the model's rotation. */
+    void updateHitShapeMtx();
+    /**
+     * Makes the "access" part of the hit shape from `shape`, which only answers to the player: a box when `box`, else
+     * a cylinder for a round base or an ellipse.
+     */
+    void setupAccessShape(const AccessShape& shape, bool box);
+    /** Starts the effect `label` on the character, `offset` away, so that it follows it. */
+    eft::Handle entryEffect(const char* label, const math::Vec3& offset);
+    /** Starts the effect `label` at the character's position plus `offset`, where it stays. */
+    eft::Handle entryEffectAtPos(const char* label, const math::Vec3& offset);
+    /**
+     * Starts the footstep effect `label` ("_BG" is added for Mario in the background) on the material under the feet, at
+     * the model's effect locator (m_EffectLctName) or the model. On water it is at the surface, and for the paper and
+     * the roll mode it faces their way.
+     */
+    eft::Handle entryFootstepEffect(std::string_view label);
+    /** The model's animation that the motion calls `name`, for the present model style; null for none. */
+    const char* getMotionAnimeName(const char* name);
+    /** Plays the light animation `name` on channel `index` (chr::ChangeLightAnime). */
+    void changeLightAnime(const char* name, s32 index);
+    /** The collision step's first part for the character: updateMove, or for one that isn't moved here its place. */
     void updatePosition(collision::object::ObjRoot* obj);
     /**
-     * Records what the hit shape touched this frame: m_HitPlaceFlags, m_HitChr and m_HitChrs, then updateHit.
-     * `obj` is the character's collision object; the body never reads it.
+     * The collision step's last part: records what the hit shape touched this frame (m_HitPlaceFlags, m_HitChr and
+     * m_HitChrs), then runs updateHit. It does nothing in a battle and for a character that is not moved here.
      */
     void updateHitChr(collision::object::ObjRoot* obj);
+    /** Notes that the character stands on the mesh `part` of the map, which carries it along (MoveWithGround). */
     void setGroundPart(u32 part);
     void applyRideMtx();
+    /** Brings what the character rides on up to date first, then the character and its pose; once a frame. */
     void updateFollowChain();
     /** Rides `target` as `param` says (chr::SetFollow). */
     void setFollow(const ChrHandle& target, const FollowParam& param);
+    /**
+     * How many characters hang on each other from this one on, up or down (up to 9 levels; 0 while the field stands
+     * still for a battle), plus 0x10000 on moving ground. The collision step takes them in this order.
+     */
     u32 getFollowDepth(u32 level);
+    /** Makes `count` script work variables and frees the old ones. */
     void setWorkCount(s32 count);
-    /** The hit size from the bounds of `mesh` when none was given. */
+    /** Sizes the hit box to the parts of `mesh` when the data gave no size. */
     void fitHitSizeToModel(const collision::mesh::MeshData* mesh);
-    /** Pushes the character and `other` apart, or the party apart. */
+    /**
+     * Moves this character's model in the depth of the view (m_SubOffsetPos), so that its paper and `other`'s don't
+     * lie in one another: each frame a third of the way to `range` toward the camera when it is in front of `other`, or
+     * away from it when it is behind. With `half` it goes behind unless it is well in front, and then has no offset.
+     * This is done while they are closer than `range` in depth and closer than `scale` times half their widths. The
+     * character must collide and ride nothing, and with `onlyInEvent` an item must be shown; `force` skips these tests.
+     */
     void correctOverlap(Chr* other, f32 range, f32 scale, bool onlyInEvent, bool half, bool force);
-    void correctOverlapParty(bool a, f32 range, f32 push, bool b, bool c, bool checkMode);
+    /**
+     * Keeps this character's paper and the partner's apart in depth (correctOverlap). With `checkMode` only while Mario hides with Vivian or uses the shell, or the
+     * partner's own action runs; else the offset goes back to none.
+     */
+    void correctOverlapParty(bool onlyInEvent, f32 range, f32 scale, bool half, bool force, bool checkMode);
 
-    // Param members (0x20..0x6a8) live in Param above.
-    Owner* m_Owner;  // 0x6a8: what the character belongs to (attach() forwards to it)
-    bool m_UpdateEnabled;  // 0x6b0: the NPC runs the base updateBefore and updateChildren
+    // The members of Param (0x20 to 0x6a8) come first.
+    Owner* m_Owner;  // 0x6a8: its manager
+    bool m_UpdateEnabled;  // 0x6b0: the character has been set up; before, the derived classes' updates do nothing
     u8 pad_6b1[0x6b8 - 0x6b1];
     EmotionBalloon m_EmotionBalloon;  // 0x6b8 (Chr::bikkuri, hatena)
     // The collision mesh of the map the character is in (collision::hit::CheckBranch).
@@ -2116,8 +2239,8 @@ public:
     ModelCtrl m_ModelLoads;  // 0x740
     Direction m_Direction;  // 0x8a0
     /**
-     * The swing (PrBase, 0x50 bytes) starts here and overlaps the bounce members below; only its two lists
-     * are members, so the destructor frees them.
+     * The swing (PrBase) starts here. Its other members are the bounce members below, so that only its two lists are
+     * freed here.
      */
     struct PrBaseLists {
         std::vector<gfx::models::DefaultObj*> m_Models;  // 0x00
@@ -2125,7 +2248,7 @@ public:
     } m_PrBaseLists;
     PrBase& getPrBase() { return *reinterpret_cast<PrBase*>(&m_PrBaseLists); }
     // The squash of the model as the character lands (set by updateBefore and the partner's
-    // Landing and Stay states from player::g_MoveWork; the names are ours).
+    // Landing and Stay states from player::g_MoveWork; the names are invented).
     f32 m_BounceTime;     // 0x958
     f32 m_BounceScaleX;   // 0x95c
     f32 m_BounceScaleY;   // 0x960
@@ -2138,7 +2261,7 @@ public:
     u8 pad_973[0x978 - 0x973];
     bool m_WasPeraEnd;    // 0x978
     u8 pad_979[0x97c - 0x979];
-    s32 reserved_97c;     // 0x97c: SyncBones::updateVisible takes the flags from here on
+    s32 reserved_97c;     // 0x97c: SyncBones::updateVisible takes the flags from here on (SyncBones::ChrState)
     bool reserved_980;    // 0x980
     u8 pad_981[0x984 - 0x981];
     u32 m_StatusFlags;  // 0x984 (chr::STATUS_*)
@@ -2147,7 +2270,7 @@ public:
     u32 m_HitResultFlags;  // 0x990 (chr::CheckHits)
     u32 m_HitCheckFlags;  // 0x994 (chr::CHECK_FLG_*)
     u32 m_ReactionFlags;  // 0x998: collision::hit::HIT_PLACE_FLAG_*
-    u32 m_FollowFlags;  // 0x99c: bit 26 is cleared by chr::ClearFollow
+    u32 m_FollowFlags;  // 0x99c (FOLLOW_FLAG_HIDDEN; the other bits are not known)
     Jump m_Jump;  // 0x9a0 (isFalling reads its `falling`)
     bool m_DamageEventStarted;  // 0x9c8: a damage reaction was started (the party damage* functions)
     u8 pad_9c9[0x9cc - 0x9c9];
@@ -2155,7 +2278,7 @@ public:
     DamageEventContext m_DamageEvent;  // 0x9d0: the damage event script (party::SetDamageEvent)
     ChrHandle m_DamageHitChr;       // 0x9e8
     u8 pad_a08[0xa10 - 0xa08];
-    /** The bound lives in a buffer of 8-byte words (0xa10) and is reached through a cast. */
+    // 0xa10: a throw (Bound) or a flight to a point; reached through getBound.
     union {
         u64 m_BoundBuffer[sizeof(Bound) / sizeof(u64)];
         Flight m_Flight;  // 0xa10 (_FlyPos)
@@ -2178,7 +2301,7 @@ public:
     bool m_MoveByOwner;   // 0xb01: moved by its owner, not by itself (updatePosition)
     u8 pad_b02[0xb08 - 0xb02];
     Access* m_Access;      // 0xb08 (chr::CreateAccess)
-    s32 m_AccessDirType;   // 0xb10
+    s32 m_AccessDirType;   // 0xb10: from which sides Mario can access it (chr::AccessDirType_*)
     u8 pad_b14[0xb18 - 0xb14];
     ActionScripts m_ActionScripts;  // 0xb18
     as::Variable** m_Works;  // 0xc58: PRIV_WORK_COUNT private variables, then the script's
@@ -2199,14 +2322,14 @@ public:
     bool m_FollowHidden;         // 0xc83
     u8 pad_c84[0xc88 - 0xc84];
     std::unique_ptr<Wind> m_Wind;  // 0xc88
-    std::unique_ptr<StyleMode> m_Pera;  // 0xc90
+    std::unique_ptr<StyleMode> m_Pera;  // 0xc90: the paper style it is in (PERA_*)
     std::unique_ptr<Footprints> m_Footprints;  // 0xc98
     u8 pad_ca0[0xcac - 0xca0];
-    // 0xcac: Chr::updateHit hides the character while it is off the screen (MobjEntry::screenCull).
+    // 0xcac: it stands still while it is off the screen (updateHit; MobjEntry::screenCull).
     bool m_ScreenCull;
     u8 pad_cad[0xcb0 - 0xcad];
     snd::Handle m_SoundTrigger;  // 0xcb0 (chr::SoundTriggerSetString)
-    // The sound action set it takes (snd::GogoS::PrepareField gives Mario his map's).
+    // The sounds of what the player does here (snd::GogoS::PrepareField gives Mario his map's).
     snd::Handle m_SoundAction;  // 0xcc0
     // Set by the field item's constructor after setWorkCount.
     bool m_UseWorkCount;  // 0xcd0
@@ -2252,8 +2375,8 @@ public:
 };
 static_assert(offsetof(Chr::PrBaseLists, m_Bones) == 0x18, "Chr::PrBaseLists layout");
 
-// Kept (possibly original): the nodes are reached through the GOT, as when another unit defines them; the
-// instantiations are in src/wld/chr/chr_handle.cpp and src/wld/fld/handles.cpp.
+// Kept (possibly original): instantiated in src/wld/chr/chr_handle.cpp and src/wld/fld/handles.cpp only, so that the
+// other files reach the nodes as another file's.
 extern template const ChrType* StaticChrType<Chr, NoBase>();
 
 /** `chr` as a T, or null when it is null or of another class (T::GetStaticType() is its node). */
@@ -2262,7 +2385,7 @@ inline T* DynamicCast(Chr* chr) {
     if (chr == nullptr) {
         return nullptr;
     }
-    const ChrType* type = static_cast<const ChrType*>(chr->getDefaultParam());
+    const ChrType* type = static_cast<const ChrType*>(chr->getChrType());
     const ChrType* target = T::GetStaticType();
     // The first node is never null, so only the parent links are tested.
     if (type != target) {
@@ -2308,22 +2431,22 @@ inline TailOwner::~TailOwner() {
 void ForEachModel(Chr* chr, const std::function<void(gfx::models::DefaultObj*)>& func);
 
 /**
- * The model setups' helpers (NPC entry, partner init, item setup, battle unit models): the reflection drawn
- * after the scene (the item's, switched off), the paper shadow and the field's versions of the "_MM"/"_DM"
- * textures.
+ * The setup of a character's model: SetupAfterReflection makes its reflection be drawn after the scene (`kind` names
+ * its group of settings), SetupItemAfterReflection does it for an item, whose reflection starts off. EnablePeraShadow
+ * gives a paper model its shadow, and SetupMapTextures puts the field's own versions of the textures "_MM" and "_DM" on.
  */
 void SetupAfterReflection(Chr* chr, const char* kind, size_t category, s32 priority, s32 flags);
 void SetupItemAfterReflection(Chr* chr);
 void EnablePeraShadow(Chr* chr, bool castShadow);
 void SetupMapTextures(Chr* chr);
 
-// FAKE: helpers with the bodies of the chr/npc natives kept out of line in another unit, so that
-// ThinLTO inlines them only at the link, after the native's handle lookup (its null path stays in
-// front of their accesses). Direction::finishTurn (chr::FinishPera) and the animation slot teardown
-// (chr::DestroyAnime) are in pera_calculator.cpp; the paused-script test
-// (npc::IsPausedAction) in script_func.cpp.
+/** Ends the turn of `direction` at its target. */
+// FAKE: these are what the script functions chr::FinishPera, chr::DestroyAnime and npc::IsPausedAction do. They are in
+// other files (pera_calculator.cpp, script_func.cpp), so that the functions' test for a missing character stays in front.
 void FinishDirectionTurn(Direction& direction);
+/** Removes the animation of channel `index`. */
 void DestroyModelAnime(ModelCtrl& ctrl, s32 index);
+/** Whether the running action script of `actions` is paused. */
 bool IsActionPaused(const ActionScripts* actions);
 
 }  // namespace chr

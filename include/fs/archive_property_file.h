@@ -66,8 +66,7 @@ struct pair<const basic_string<char, char_traits<char>, allocator<char> >,
     pair(pair<_U1, _U2>&& __p)
         : first(std::forward<_U1>(__p.first)), second(std::forward<_U2>(__p.second)) {}
 
-    // FAKE: keep pair::~pair() out-of-line so __hash_table::__deallocate_node stays small and
-    // inlines into Property::~Property().
+    // FAKE: noinline: the original calls the pair's destructor where a table of values is freed.
     __attribute__((noinline)) ~pair() {}
 };
 }  // namespace __1

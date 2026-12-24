@@ -76,7 +76,7 @@ namespace {
 
 using namespace wld::btl::weapon;
 
-/** The four moves of each partner the party menu lists. */
+/** The moves of each partner that the party menu lists: two at the start, one more with each rank. */
 const s32 WIN_PARTY_SKILL_COUNT = 4;
 const char* s_KuriSkills[WIN_PARTY_SKILL_COUNT] = {
     PARTY_WEAPON_PKR_NORMAL_JUMP, PARTY_WEAPON_PKR_MONOSIRI, PARTY_WEAPON_PKR_RENZOKU_ZUTSUKI,
@@ -114,14 +114,15 @@ const s32 WIN_PARTY_ENTRY_YOSHI = 3;
 const s32 WIN_PARTY_YOSHI_ICON = 0x158;
 const s32 WIN_PARTY_YOSHI_ICON_COLORS = 6;
 
+/** The partners in the order of the menu's wheel. */
 WinPartyEntry g_WinPartyEntries[WIN_PARTY_ENTRY_COUNT] = {
-    {1, 0x155, "name_party0", "msg_menu_party_kuri", s_KuriSkills},
-    {2, 0x156, "name_party1", "msg_menu_party_noko", s_NokoSkills},
-    {5, 0x15f, "name_party4", "msg_menu_party_cloud", s_CloudSkills},
-    {4, 0x158, "name_party3_naming", "msg_menu_party_yoshi", s_YoshiSkills},
-    {6, 0x160, "name_party5", "msg_menu_party_vivi", s_ViviSkills},
-    {3, 0x157, "name_party2", "msg_menu_party_bom", s_BomSkills},
-    {7, 0x161, "name_party6", "msg_menu_party_chu", s_ChuSkills},
+    {pouch::PARTY_CHRISTINE, 0x155, "name_party0", "msg_menu_party_kuri", s_KuriSkills},
+    {pouch::PARTY_NOKOTARO, 0x156, "name_party1", "msg_menu_party_noko", s_NokoSkills},
+    {pouch::PARTY_CLOUD, 0x15f, "name_party4", "msg_menu_party_cloud", s_CloudSkills},
+    {pouch::PARTY_YOSHI, 0x158, "name_party3_naming", "msg_menu_party_yoshi", s_YoshiSkills},
+    {pouch::PARTY_VIVIAN, 0x160, "name_party5", "msg_menu_party_vivi", s_ViviSkills},
+    {pouch::PARTY_BARREL, 0x157, "name_party2", "msg_menu_party_bom", s_BomSkills},
+    {pouch::PARTY_CHUCHULINA, 0x161, "name_party6", "msg_menu_party_chu", s_ChuSkills},
 };
 
 namespace {
@@ -176,7 +177,7 @@ void winPartyListMake(WinWork* wp) {
         }
     }
     wp->partyFront = cursor;
-    wp->partyState = 0;
+    wp->partyState = WIN_PARTY_STATE_WHEEL;
     wp->partyAngle = wp->partyAngleTo = 360.0f / wp->partyCount * cursor;
     wp->partySkillCount = pouch->party[g_WinPartyEntries[wp->partyEntry].id].lv + 2;
     u8 color = pouch->party[pouch::PARTY_YOSHI].color;
@@ -212,7 +213,7 @@ void winPartyInit(WinWork* wp) {
         return;
     }
     wp->partyTimer = 0.0f;
-    wp->partyState = 0;
+    wp->partyState = WIN_PARTY_STATE_WHEEL;
     wp->partyAngle = wp->partyAngleTo = 360.0f / wp->partyCount * wp->partyCursor;
     SetCursorPos(wp, -200.0f, 20.0f);
     winPartySkillsReset(wp);
@@ -220,7 +221,7 @@ void winPartyInit(WinWork* wp) {
     Explain* explain = g_Manager->m_Explain;
     explain->m_InRequested = true;
     explain->m_Layer.playAnim("Wdw_Explain_In", 2, false, false, false);
-    explain->m_Ending = true;
+    explain->m_HeldByMenu = true;
     explain->m_Shown = true;
     winExplainSet(wp, 0, g_WinPartyEntries[wp->partyEntry].explain, "", "", -1);
     for (s32 i = 0; i < wp->partyCount; i++) {
@@ -273,8 +274,7 @@ const char* const s_AcImgTypes[WIN_PARTY_ENTRY_COUNT] = {
 };
 
 /** The weapon of the party move called `name` (g_WinPartyEntries[entry].skills[skill]). */
-// FAKE: a copy of winGetWeapon in this file: with the original one, a null test in party_skill_guide_disp would
-// be dropped at the link.
+// FAKE: a copy of winGetWeapon in this file, as the original tests its result for null below.
 inline const wld::btl::data::WEAPON* PartySkillWeapon(const char* name) {
     const snd::fnd::StringFind<wld::btl::data::WEAPON>& table = wld::btl::data::g_WeaponTable;
     u32 hash = snd::fnd::CalcCrc32(name, 0);
@@ -300,7 +300,6 @@ inline void PrintStyled(msg::TextWriter* writer, const char16_t* text, s32 lengt
     writer->resetCursor();
     msg::SetTextStyle(writer, style);
     {
-        // The copy is gone before the print ends.
         nn::font::TextWriterBase<u16> printer(*writer);
         printer.PrintImpl(msg::AsU16(text), length, 0, nullptr, nullptr);
         writer->SetCursor(printer.GetCursorX(), printer.GetCursorY());
@@ -314,7 +313,6 @@ inline msg::TextWriter* NodeWriter(Layer* layer, const char* node) {
 }
 
 /** Shows the layer and its parts (a copy of Layer::show). */
-// A copy in this file is inlined earlier, so that the callers read the layer's model again after it.
 inline void ShowLayer(Layer& layer) {
     for (const std::unique_ptr<BindModel>& part : layer.m_Parts) {
         part->m_Obj->m_HideFlags &= ~gfx::RenderObj::HIDE_BY_LAYER;
@@ -342,7 +340,7 @@ inline void FadeInBehind(f32 z) {
     fade.playAnim("Fade_Thin_Black_In", 0, false, false, false);
 }
 
-/** The renderer's object called `name`, or null (a copy of Renderer::findObj, which would be inlined later). */
+/** The renderer's object called `name`, or null (a copy of Renderer::findObj). */
 inline gfx::RenderObj* FindSceneObj(gfx::Renderer& renderer, const char* name) {
     std::vector<gfx::Renderer::Entry>::iterator it = renderer.m_Entries.begin();
     std::vector<gfx::Renderer::Entry>::iterator end = renderer.m_Entries.end();
@@ -407,7 +405,10 @@ void party_skill_guide_disp(s32 entry, s32 skill) {
     });
 }
 
-/** One frame of the party menu. Returns -2 to close the menu. */
+/**
+ * One frame of the party menu: the wheel of partners, the moves of the front one, and the window with a move's
+ * picture. Returns -2 to close the menu, -1 or 1 for the tab to the left or right, 0 to stay.
+ */
 s32 winPartyMain(WinWork* wp) {
     s32 count = wp->partyCount;
     if (count == 0) {
@@ -437,9 +438,9 @@ s32 winPartyMain(WinWork* wp) {
         return -2;
     }
     switch (wp->partyState) {
-    case 0: {
-        // FAKE: the timer is read from the global work here, not from `wp`.
-        if (g_WinWork.sheets[0].timer == 100) {
+    case WIN_PARTY_STATE_WHEEL: {
+        // FAKE: the sheet is read from the global work here, not from `wp`.
+        if (g_WinWork.sheets[0].state == WIN_SHEET_STATE_SHOWN) {
             u32 trigger = wp->trigger;
             if (trigger & WIN_KEY_A) {
                 wp->partyTimer = pouch::g_PouchData->fieldTimeStep * 7.0f;
@@ -450,31 +451,31 @@ s32 winPartyMain(WinWork* wp) {
                     chr.playAnim("N_TalkA1", 0, false, false, true);
                 } else {
                     switch (id) {
-                    case 1:
+                    case pouch::PARTY_CHRISTINE:
                         chr.playAnim("N_KissA1", 0, false, false, true);
                         snd::se::Play("", "SE_SYS_Menu_Party_Decide_KURS", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
-                    case 2:
+                    case pouch::PARTY_NOKOTARO:
                         chr.playAnim("N_AppealA1", 0, false, false, true);
                         snd::se::Play("", "SE_SYS_Menu_Party_Decide_NOKT", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
-                    case 5:
+                    case pouch::PARTY_CLOUD:
                         chr.playAnim("N_AppealB1", 0, false, false, true);
                         snd::se::Play("", "SE_SYS_Menu_Party_Decide_CLDA", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
-                    case 4:
+                    case pouch::PARTY_YOSHI:
                         chr.playAnim("N_BoastA1", 0, false, false, true);
                         snd::se::Play("", "SE_SYS_Menu_Party_Decide_YOSB", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
-                    case 6:
+                    case pouch::PARTY_VIVIAN:
                         chr.playAnim("N_AttackD1", 0, false, false, true);
                         snd::se::Play("", "SE_SYS_Menu_Party_Decide_VVA", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
-                    case 3:
+                    case pouch::PARTY_BARREL:
                         chr.playAnim("N_AppealB1", 0, false, false, true);
                         snd::se::Play("", "SE_SYS_Menu_Party_Decide_BOMB", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
-                    case 7:
+                    case pouch::PARTY_CHUCHULINA:
                         chr.playAnim("N_AttackB1", 0, false, false, true);
                         snd::se::Play("", "SE_SYS_Menu_Party_Decide_TYUR", snd::Fade(0.0f), 0.0f, 1.0f);
                         break;
@@ -486,7 +487,7 @@ s32 winPartyMain(WinWork* wp) {
             if (wp->stickRepeat & WIN_KEY_STICK_DOWN) {
                 // Down goes to the partner's moves.
                 wp->partySkill = 0;
-                wp->partyState = 1;
+                wp->partyState = WIN_PARTY_STATE_SKILL;
                 winPartySkillCursor(wp, -1, 0);
                 winPartyChangeButtons(wp, true);
                 snd::se::Play("", "SE_SYS_Menu_Party_Cursor_In", snd::Fade(0.0f), 0.0f, 1.0f);
@@ -522,7 +523,8 @@ s32 winPartyMain(WinWork* wp) {
                         wp->partyAngle += 360.0f;
                     }
                     if (prev != next) {
-                        snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                        snd::VoiceHandle voice =
+                            snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                     SetPartyEntry(wp, wp->partyIds[wp->partyCursor]);
                 } else if ((wp->repeat & WIN_KEY_STICK_RIGHT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
@@ -538,7 +540,8 @@ s32 winPartyMain(WinWork* wp) {
                         wp->partyAngle -= 360.0f;
                     }
                     if (prev != next) {
-                        snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                        snd::VoiceHandle voice =
+                            snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
                     }
                     SetPartyEntry(wp, wp->partyIds[wp->partyCursor]);
                 } else {
@@ -555,10 +558,10 @@ s32 winPartyMain(WinWork* wp) {
         winExplainSet(wp, 0, g_WinPartyEntries[wp->partyEntry].explain, "", "", -1);
         break;
     }
-    case 1: {
+    case WIN_PARTY_STATE_SKILL: {
         u32 trigger = wp->trigger;
         if (trigger & WIN_KEY_A) {
-            wp->partyState = 2;
+            wp->partyState = WIN_PARTY_STATE_IMG_IN;
             winMenuPlayPartAnim(wp, WIN_MENU_PARTY, ("Lct_Skill" + std::to_string(wp->partySkill + 1)).c_str(),
                                 "Btn_Select_Skill_Push", 0, true, false, false);
             party_skill_guide_disp(wp->partyEntry, wp->partySkill);
@@ -568,7 +571,7 @@ s32 winPartyMain(WinWork* wp) {
             if (prev == 0) {
                 // Up from the first move goes back to the wheel.
                 snd::se::Play("", "SE_SYS_Menu_Party_Cursor_Out", snd::Fade(0.0f), 0.0f, 1.0f);
-                wp->partyState = 0;
+                wp->partyState = WIN_PARTY_STATE_WHEEL;
                 winPartySkillCursor(wp, wp->partySkill, -1);
                 winPartyChangeButtons(wp, false);
             } else {
@@ -607,7 +610,8 @@ s32 winPartyMain(WinWork* wp) {
                     wp->partyAngle += 360.0f;
                 }
                 if (prev != next) {
-                    snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                    snd::VoiceHandle voice =
+                        snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 SetPartyEntry(wp, wp->partyIds[wp->partyCursor]);
             } else if ((wp->repeat & WIN_KEY_STICK_RIGHT) && std::fabs(wp->partyAngle - wp->partyAngleTo) < 20.0f) {
@@ -626,7 +630,8 @@ s32 winPartyMain(WinWork* wp) {
                     wp->partyAngle -= 360.0f;
                 }
                 if (prev != next) {
-                    snd::VoiceHandle voice = snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
+                    snd::VoiceHandle voice =
+                        snd::se::Play("", "SE_SYS_Menu_Party_Ring_Turn", snd::Fade(0.0f), 0.0f, 1.0f);
                 }
                 SetPartyEntry(wp, wp->partyIds[wp->partyCursor]);
             } else {
@@ -679,7 +684,7 @@ s32 winPartyMain(WinWork* wp) {
         break;
     }
     }
-    case 2: {
+    case WIN_PARTY_STATE_IMG_IN: {
         // The move picture's window opens.
         Layer* window = g_Manager->findBind("Wdw_AcImg");
         if (window == nullptr) {
@@ -688,15 +693,15 @@ s32 winPartyMain(WinWork* wp) {
         if (!window->m_Parts.empty()) {
             gfx::ModelAnim* anim = window->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
             if (anim == nullptr || anim->isEnd()) {
-                wp->partyState = 3;
+                wp->partyState = WIN_PARTY_STATE_IMG;
                 return 0;
             }
         }
         break;
     }
-    case 3:
+    case WIN_PARTY_STATE_IMG:
         if (wp->trigger & WIN_KEY_B) {
-            wp->partyState = 4;
+            wp->partyState = WIN_PARTY_STATE_IMG_OUT;
             if (!g_WinModel.m_Fade.m_Parts.empty()) {
                 g_WinModel.m_Fade.playAnim("Fade_Thin_Black_Out", 0, false, false, false);
             }
@@ -709,7 +714,7 @@ s32 winPartyMain(WinWork* wp) {
             return -2;
         }
         break;
-    case 4: {
+    case WIN_PARTY_STATE_IMG_OUT: {
         // The window closes, then the moves have the cursor again.
         Layer* window = g_Manager->findBind("Wdw_AcImg");
         if (window == nullptr) {
@@ -718,7 +723,7 @@ s32 winPartyMain(WinWork* wp) {
         gfx::ModelAnim* anim = window->m_Parts.empty() ? nullptr : window->m_Model->m_Obj->m_AnimSet->m_Anims[0].get();
         if (anim == nullptr || anim->isEnd()) {
             g_Manager->removeBind("Wdw_AcImg");
-            wp->partyState = 1;
+            wp->partyState = WIN_PARTY_STATE_SKILL;
             return 0;
         }
         break;
@@ -770,14 +775,14 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
     winMenuSetText(wp, WIN_MENU_PARTY, "Txt_HP_Num2", "MainMenuParty_Info1_01", party.maxHp, 0);
     winMenuSetText(wp, WIN_MENU_PARTY, "Txt_HP_Num2_Sdw", "MainMenuParty_Info1_01", party.maxHp, 0);
     // The partners' places start hidden; those on the wheel are shown below.
-    HidePartner(1);
-    HidePartner(2);
-    HidePartner(3);
-    HidePartner(4);
-    HidePartner(5);
-    HidePartner(6);
-    HidePartner(7);
-    // FAKE: partyIds, reached from the member before it: it keeps the array's address apart from the loop's.
+    HidePartner(pouch::PARTY_CHRISTINE);
+    HidePartner(pouch::PARTY_NOKOTARO);
+    HidePartner(pouch::PARTY_BARREL);
+    HidePartner(pouch::PARTY_YOSHI);
+    HidePartner(pouch::PARTY_CLOUD);
+    HidePartner(pouch::PARTY_VIVIAN);
+    HidePartner(pouch::PARTY_CHUCHULINA);
+    // FAKE: partyIds, reached from the member before it.
     const s32* ids = &wp->partyChanged + 1;
     for (s32 i = 0; i < wp->partyCount; i++) {
         // The wheel is tilted 13 degrees towards the camera; each partner stands 100 from its
@@ -789,19 +794,18 @@ void winPartyDisp(s32 camera, WinWork* wp, s32 sheet) {
         math::Vec3 pos = tilt.Transform(turn.Transform(math::Vec3(0.0f, 0.0f, 100.0f)));
         s32 id = ids[i];
         if (i == wp->partyCursor) {
-            // FAKE: no partner has the id 0; it keeps the look-ups of the two branches apart.
+            // FAKE: no partner has the id 0; telling the compiler so keeps the two branches apart.
             __builtin_assume(id != 0);
             f32 dx = pos.get_x() * 3.0f;
             f32 dy = pos.get_y() * 3.0f;
             gfx::lct::Locator* locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
             locator->m_Translate->set(math::Vec3(x + dx, y + dy, pos.get_z() / 10.0f + 10.0f));
-            // The cloud is drawn smaller.
-            // FAKE: 0.9f. The annotation keeps the constant's place before the partner's model and the test of
-            // the id.
+            // Flurrie is drawn smaller.
+            // FAKE: 0.9f through an annotation, which only steers the compiler.
             f32 small = __builtin_bit_cast(f32, __builtin_annotation(0x3f666666, ""));
             const math::Vec3 smallScale(small, small, small);
             Layer& chr = g_WinModel.m_PartyChrs[id];
-            locator->m_Scale->set(id == 5 ? smallScale : math::Vec3(1.0f, 1.0f, 1.0f));
+            locator->m_Scale->set(id == pouch::PARTY_CLOUD ? smallScale : math::Vec3(1.0f, 1.0f, 1.0f));
             locator = PartyLocators()->findLocator(g_WinPartyLocators[id]);
             if (!locator->m_IsVisible) {
                 if (!locator->m_IsEnabled) {

@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::models::BatchObj (RTTI; derived from gfx::ModelObj): a model drawn as a batch of instances of another
-// model, with the instances' matrices and materials in two uniform buffers. Member names are invented.
+// gfx::models::BatchObj: a model drawn as a batch of instances of another model, with the instances' matrices
+// and materials in two uniform buffers. Member names are invented.
 
 #include <memory>
 #include <vector>
@@ -19,6 +19,7 @@ struct GpuMemory;
 
 namespace models {
 
+/** Draws many instances of another model in one batch. */
 class BatchObj : public ModelObj {
 public:
     // Instances one frame can draw: the uniform blocks hold this many.
@@ -31,7 +32,7 @@ public:
         bool m_CullsBehind;      // 0x08: drops instances behind the camera (set when added)
         bool m_CullsByDistance;  // 0x09: drops instances farther than m_CullDistance
         f32 m_CullDistance;      // 0x0c
-        bool m_Flag;             // 0x10: setGroupFlag (no reader is known)
+        bool m_IsUncrushable;    // 0x10: the player and his hammer do not crush the instances
     };
 
     /** One instance (0xb0 bytes). */
@@ -53,10 +54,10 @@ public:
 
     /** Writes the matrices and materials of the instances that pass the culling. */
     void calcWorld() override;
-    /** Adds the batch's one draw element for collect type 9. */
+    /** Adds the batch's one draw element, for the scenes' own pass only. */
     bool collect(element::Manager& manager, CollectType type) const override;
 
-    /** Slots 14 and 15: those of the model drawn, 0 without one. */
+    /** The number of triangles of the batched model, 0 without a model. */
     u32 getTriangleCount() const override;
     s32 getShapeCount() const override;
 
@@ -71,15 +72,16 @@ public:
      */
     void addInstance(s32 shape, const nn::util::MatrixRowMajor4x3fType& matrix,
                      const nn::util::Vector4fType& userData, const nn::util::Vector4fType& sway);
-    /** Instance `index`, and the store of its three rows of the materials block. */
+    /** Instance `index` of the batch. */
     Instance& getInstance(s32 index);
+    /** Sets the material values of one instance. */
     void setInstanceMaterial(s32 index, const f32* material);
     /**
      * Gives every group whose shape's bone name starts with `bonePrefix` a cull distance; with `sceneryOnly`
-     * only when the source model is opaque.
+     * only when the source model is scenery.
      */
     void setCullDistance(const char* bonePrefix, f32 distance, bool sceneryOnly);
-    /** Sets Group::m_Flag of the groups whose bone name starts with `bonePrefix`. */
+    /** Sets Group::m_IsUncrushable of the groups whose bone name starts with `bonePrefix`. */
     void setGroupFlag(const char* bonePrefix, bool flag);
 
     bool reserved_5d0;      // 0x5d0: cleared by ModelObj's constructor; nothing else reads it
@@ -106,7 +108,7 @@ static_assert(offsetof(BatchObj, m_Memory) == 0x5d8, "BatchObj layout");
 static_assert(offsetof(BatchObj, m_InstanceCount) == 0x628, "BatchObj layout");
 static_assert(offsetof(BatchObj, m_CollectType) == 0x7a0, "BatchObj layout");
 static_assert(sizeof(BatchObj::Group) == 0x14, "BatchObj::Group layout");
-static_assert(offsetof(BatchObj::Group, m_Flag) == 0x10, "BatchObj::Group layout");
+static_assert(offsetof(BatchObj::Group, m_IsUncrushable) == 0x10, "BatchObj::Group layout");
 static_assert(sizeof(BatchObj::Instance) == 0xb0, "BatchObj::Instance layout");
 static_assert(offsetof(BatchObj::Instance, m_IsVisible) == 0xa0, "BatchObj::Instance layout");
 

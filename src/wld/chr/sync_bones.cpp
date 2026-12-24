@@ -34,6 +34,7 @@ s32 GetSyncIndex(const char* name) {
 
 }  // namespace
 
+/** The identity matrix. */
 static inline const math::Mtx43& GetIdentityMtx() {
     static const math::Mtx43 s_Identity(nn::util::MatrixRowMajor4x3f::ConstantIdentity);
     return s_Identity;
@@ -72,6 +73,7 @@ bool SyncBones::Bone::setMatrix(const math::Mtx43* mtx, bool force) {
     return false;
 }
 
+/** The inverse of a 4x3 matrix (its three axes and its position). */
 static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -84,7 +86,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x4_t r2_yzxw = nn::util::neon::VectorSwizzle(
         m.val[2], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
     float32x4_t r0 = m.val[0];
-    // FAKE: FAKE_VALUE_FP: rank r0 after r1_zxyw so Reassociate keeps r1_zxyw * r0.
+    // FAKE: an empty asm hides the first row, so that it stays the second factor of the product below.
     FAKE_VALUE_FP(r0);
     float32x4_t p1 = vmulq_f32(vmulq_f32(r1_zxyw, r0), r2_yzxw);
     float32x4_t detTerm = vsubq_f32(p0, p1);
@@ -114,7 +116,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     float32x2_t t1_zxyw_hi =
         nn::util::neon::VectorSwizzle2(t.val[1], nn::util::neon::detail::SwizzleYW);
     float32x4_t c0_mul = vmulq_f32(t1_yzxw, t2_zxyw);
-    // FAKE: FAKE_VALUE_FP: keep c0's product ahead of t1_zxyw's vcombine so c0 allocates v20 and row0 allocates v18.
+    // FAKE: an empty asm, so that c0's product is worked out first.
     FAKE_VALUE_FP(c0_mul);
     float32x4_t t1_zxyw = vcombine_f32(t1_zxyw_lo, t1_zxyw_hi);
     float32x4_t c0 = vfmsq_f32(c0_mul, t2_yzxw, t1_zxyw);
@@ -146,7 +148,7 @@ static inline float32x4x4_t MatrixInverse4x3Local(float32x4x4_t m) {
     return inverse;
 }
 
-// FAKE: noinline, so that it stays a call, as in main.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void SyncBones::Bone::calc() {
     if (m_Parent != nullptr) {
         return;
@@ -324,6 +326,7 @@ void SyncBones::updateVisible(const void* chrState, bool hidden) {
         mode = 2;
         hide = true;
     } else {
+        // STATUS_NO_TOUCH and the bits 20 and 31, whose meaning is not known.
         u32 flags = state->m_StatusFlags & 0x80110000;
         hide = flags != 0;
         mode += hide;

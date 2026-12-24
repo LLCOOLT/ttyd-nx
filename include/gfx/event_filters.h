@@ -1,9 +1,7 @@
 #pragma once
 
-// Screen filters the event scripts switch on and drive through the gfx natives (RTTI names:
-// gfx::EventRadialBlurFilter and gfx::EventMonitorFilter derive from gfx::ScreenSpaceObj; gfx::GlowFilter
-// from gfx::ScreenSpaceObj and, privately, gfx::UtilMixin). Only the members the natives set are mapped;
-// their names follow the natives.
+// Screen filters that the event scripts switch on and drive: gfx::EventRadialBlurFilter,
+// gfx::EventMonitorFilter and gfx::GlowFilter. Member names are invented.
 
 #include <array>
 #include <memory>
@@ -49,12 +47,12 @@ public:
     void calc() override;
     /** Blurs the screen towards the centre and copies it back. */
     void draw(CommandBuffer& buffer) override;
-    /** Event 1 resets the parameters and hides the filter. */
+    /** EVENT_RESET_SCRIPT_SETTINGS resets the parameters and hides the filter. */
     bool onEvent(s32 event, const void* arg) override;
     /** Hides the filter when reading; nothing is exchanged. */
     void exchangeParams(ParamArchive& archive) override;
 
-    /** The parameters' defaults. */
+    /** Puts the parameters back to their defaults. */
     void resetParams() {
         m_CenterX = 0.5f;
         m_CenterY = 0.5f;
@@ -102,7 +100,7 @@ public:
         m_CromaticAberrationUB = ub;
         m_CromaticAberrationVB = vb;
     }
-    /** Switching the motion blur on starts it without the previous frames. */
+    /** Switches the motion blur on, without the previous frames, or off. */
     void setMotionBlurEnabled(bool enable) {
         if (!m_EnablesMotionBlur && enable) {
             m_HasMotionBlurHistory = false;
@@ -132,7 +130,7 @@ public:
     explicit EventMonitorFilter(Manager& manager);
     ~EventMonitorFilter() override;
 
-    /** Follows the screen size and writes the constant buffer. */
+    /** Takes over the screen size and writes the constant buffer. */
     void calc() override;
     void draw(CommandBuffer& buffer) override;
     bool onEvent(s32 event, const void* arg) override;
@@ -145,7 +143,7 @@ public:
      */
     bool _drawStencil(CommandBuffer& buffer);
 
-    /** The parameters' defaults. */
+    /** Puts the parameters back to their defaults. */
     void resetParams() {
         m_EnablesCromaticAberration = false;
         m_CromaticAberrationUR = 0.0012f;
@@ -241,7 +239,7 @@ static_assert(offsetof(EventMonitorFilter::Params, m_ScrollElapsed) == 0x40, "Ev
  */
 class GlowFilter : public ScreenSpaceObj, private UtilMixin {
 public:
-    /** The constant buffer of the glow shader (only the values the constructor writes are mapped). */
+    /** The constant buffer of the glow shader. Only the values the constructor writes have names. */
     struct Params {
         Params() : m_Threshold{3.5f, 1.0f, 3.5f, 1.0f}, m_Blend{0.2f, 1.0f} {}
 
@@ -283,8 +281,8 @@ public:
     util::Sampler m_LinearSampler;               // 0xca0
     util::TextureSet m_BlurTargets[4];           // 0xd20: 800x450 down to 100x56
     util::TextureSet m_BlurWorkTargets[4];       // 0xf80: the same sizes
-    nn::gfx::BlendState m_GlowBlend;             // 0x11e0: blend mode 11
-    nn::gfx::BlendState m_CopyBlend;             // 0x1208: blend mode 2
+    nn::gfx::BlendState m_GlowBlend;             // 0x11e0: BLEND_MODE_MAX_COLOR
+    nn::gfx::BlendState m_CopyBlend;             // 0x1208: BLEND_MODE_ADD
     bool m_MasksScene = true;                    // 0x1230: m_Scene's models mask the glow
     bool m_MasksCharaScene = true;               // 0x1231: m_CharaScene's models mask the glow
     u8 pad_1232[0x1234 - 0x1232];

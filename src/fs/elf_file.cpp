@@ -1,3 +1,5 @@
+// fs::Elf and fs::ElfFile: the game's data modules. They are ELF files whose tables are found by symbol name.
+
 #include "fs/elf_file.h"
 
 #include <string.h>
@@ -142,9 +144,10 @@ void Elf::load(u8* image) {
     Relocate(*this, m_DataSection, m_RelaDataSection);
 }
 
+/** Has nothing to free. */
 ElfFile::~ElfFile() {}
 
-/** Loads the file and reads the program out of it (loading thread). */
+/** Loads the file and prepares its image for the lookups (loading thread). */
 void ElfFile::_loadingTask() {
     File::_loadingTask();
     if (m_Data) {
@@ -152,6 +155,7 @@ void ElfFile::_loadingTask() {
     }
 }
 
+/** Nothing is left to do on the main thread: the file is ready. */
 void ElfFile::_setupTask() { onFlag(FLAG_READY); }
 
 }  // namespace fs

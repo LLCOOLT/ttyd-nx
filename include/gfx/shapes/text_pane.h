@@ -36,24 +36,29 @@ class DefaultObj;
 
 namespace shapes {
 
+/** The text of a text pane: a msg::TextWriter lays the characters out, draw turns them into rectangles. */
 class TextPane : public ShapeObj {
 public:
     /**
      * The quad the panes draw their characters with: one buffer in its own GPU memory, shared by every pane.
      */
     struct QuadBuffer {
+        /** Fills the buffer with the indices of 0x1000 quads, two triangles each. */
         QuadBuffer();
+        /** Releases the buffer and its memory. */
         ~QuadBuffer();
 
         GpuMemory* m_Memory;        // 0x00
         nn::gfx::Buffer m_Buffer;   // 0x08
     };
 
-    /** `charMax` characters at most; the vertex and index buffers take 0x120 bytes per character. */
+    /** Draws at most `charMax` characters, in the place of `locator`. */
     TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax);
     ~TextPane() override;
 
-    void update() override;  // nothing to do
+    /** Does nothing. */
+    void update() override;
+    /** Draws the text, one rectangle for each character, cut to the pane while m_Clip is set. */
     void draw(CommandBuffer& cmd) override;
 
     ui::UI* m_Locator;               // 0x30
@@ -77,23 +82,24 @@ public:
     u8 pad_202[0x210 - 0x202];
     nn::util::Vector3fType m_ClipMin;  // 0x210
     nn::util::Vector3fType m_ClipMax;  // 0x220
-    UniformBuffer m_UniformBuffer;     // 0x230: vertex/index buffers in the shape's memory or TextPanePool
+    UniformBuffer m_Vertices;          // 0x230: the characters' vertices, for two frames
     nn::gfx::Sampler m_ShadowSampler;  // 0x2d0
     nn::gfx::DescriptorSlot m_ShadowSamplerSlot;  // 0x348
-    // Constants of the pane's shader, set by the constructor.
-    f32 m_ShaderParams[0x20];        // 0x350
-    // Unknown: 96 values the message window clears when a page starts.
-    f32 m_CharWork[0x60];  // 0x3d0
+    // Offsets from -1 to 1 in no order, by which waving and shaking characters are moved.
+    f32 m_Jitter[0x20];              // 0x350
+    // The scale of the first 96 characters that pop in: from 3 towards 1. 0 for a character not drawn yet; the
+    // message window clears them when a page starts.
+    f32 m_CharScales[0x60];  // 0x3d0
     // The text style is smaller than full width (UIStyleData::widthRate below 100, from
     // msg::SetTextStyle).
     bool m_NarrowStyle;  // 0x550
-    s32 m_CharCount;  // 0x554
+    s32 m_FrameCount;  // 0x554: the frames the text has been shown, for its animations
 };
 static_assert(sizeof(TextPane::QuadBuffer) == 0x50, "TextPane::QuadBuffer layout");
 static_assert(offsetof(TextPane::QuadBuffer, m_Buffer) == 0x8, "TextPane::QuadBuffer layout");
 // The constructor clears both; msg::SetTextStyle writes the first.
 static_assert(offsetof(TextPane, m_NarrowStyle) == 0x550, "TextPane layout");
-static_assert(offsetof(TextPane, m_CharCount) == 0x554, "TextPane layout");
+static_assert(offsetof(TextPane, m_FrameCount) == 0x554, "TextPane layout");
 
 }  // namespace shapes
 }  // namespace gfx

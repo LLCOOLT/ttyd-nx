@@ -160,7 +160,7 @@ void ZakogunExtMain() {
                 zako.start.set_z(z);
                 zako.pos.set_z(z);
             }
-                // fallthrough
+                // fall through
             case ZAKO1_STATE_RETURN: {
                 math::Vec3 home = unit->m_HomePosition;
                 f32 hx = home.get_x();
@@ -424,7 +424,7 @@ void ZakogunExtMain() {
                 }
                 zako.state = ZAKO1_STATE_LIFT;
                 zako.timer = 5.0f;
-                // fallthrough
+                // fall through
             case ZAKO1_STATE_LIFT: {
                 if (i >= 3) {
                     f32 timer = zako.timer;
@@ -461,7 +461,7 @@ void ZakogunExtMain() {
                 zako.start = zako.pos;
                 zako.target = target;
             }
-                // fallthrough
+                // fall through
             case ZAKO1_STATE_CHARGE_RUN:
                 zako.pos.set_x(IntplValue(zako.start.get_x(), zako.target.get_x(), math::MOVE_TYPE_LINEAR,
                                           (s32)(zako.timerMax - zako.timer), (s32)zako.timerMax, false));
@@ -552,7 +552,7 @@ void ZakogunExtMain() {
                 zako.state = ZAKO1_STATE_DEAD_TIP_LOWER;
                 zako.rot.z = 0.0f;
                 zako.timer = 6.0f;
-                // fallthrough
+                // fall through
             case ZAKO1_STATE_DEAD_TIP_LOWER: {
                 f32 timer = zako.timer;
                 if (i < 3) {

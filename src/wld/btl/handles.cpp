@@ -1,4 +1,4 @@
-// The audience data lookup of the audience kinds' set-up (src/wld/btl/data/data.cpp).
+// Two look-ups by name that other files inline: a map object of the stage, and the data of an audience kind.
 
 #include <cstdio>
 #include <cstring>
@@ -21,7 +21,8 @@ static inline bool IsLive(const chr::Chr& obj) {
     return obj.m_ExistState != chr::EXIST_STATE_REMOVED && obj.m_StateReady;
 }
 
-// FAKE: the home is a guess: any unit but work.cpp, whose StageWork::init inlines it at the link only.
+/** The map object of the battle called `name`, or null. */
+// FAKE: in this file and not in work.cpp, so that the compiler inlines it into StageWork::init late.
 mobj::Mobj* FindStageMobj(const char* name) {
     for (chr::Chr& chr : g_BattleWork->m_MobjManager->m_ChrList) {
         mobj::Mobj* found = chr::DynamicCast<mobj::Mobj>(&chr);
@@ -47,14 +48,11 @@ static const AudienceData* FindAudienceData(const char* name) {
     return nullptr;
 }
 
-// FAKE: defined out of line here and inlined at link time (--lto-O2) so per-unit -O3
-// SimpleLoopUnswitch does not unswitch SetupAudienceKindParams on `baseOnly`.
-// FAKE_VALUE(data) sits on the null fallback so LTO preserves the fallback loop's "NULL"
-// check without injecting inline asm into the post-search join block (which shifts scheduling).
 /**
  * The data of the audience kind `kind`: that of the stage set, else the plain one; `baseOnly` takes the plain
  * one at once.
  */
+// FAKE: in this file and not in data.cpp, so that the compiler inlines it into SetupAudienceKindParams late.
 __attribute__((always_inline)) const AudienceData* FindAudienceKindDataFake(s64 kind, bool baseOnly) {
     const AudienceData* data = nullptr;
     if (!baseOnly) {
@@ -66,7 +64,7 @@ __attribute__((always_inline)) const AudienceData* FindAudienceKindDataFake(s64 
     if (data == nullptr) {
         data = FindAudienceData(s_AudienceKindNames[kind]);
         if (data == nullptr) {
-            // FAKE: an empty asm hides `data` from the optimiser.
+            // FAKE: an empty asm, so that the second search keeps its test for a missing entry.
             FAKE_VALUE(data);
         }
     }

@@ -18,7 +18,7 @@ static_assert(offsetof(EventFeedbackBlurFilter, m_UniformBuffer) == 0x6b8, "");
 static_assert(offsetof(EventFeedbackBlurFilter, m_Msec) == 0x758, "");
 
 EventFeedbackBlurFilter::EventFeedbackBlurFilter(Manager& manager)
-    : ScreenSpaceObj(manager, InitArg(1)) {
+    : ScreenSpaceObj(manager, InitArg(util::BLEND_MODE_ALPHA)) {
     nn::gfx::Device* device = &m_Manager->m_Device;
     m_Shader = std::make_shared<Shader>("filter", "event_feedbackblur");
     m_Shader->selectProgram();

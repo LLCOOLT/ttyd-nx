@@ -12,8 +12,9 @@ namespace fld {
 namespace item {
 namespace state {
 
-Fall::Fall(const char* name, s32 id) : State(name, id), m_Time(0.0f) {}
+Fall::Fall(const char* name, s32 id) : ItemState(name, id), m_Time(0.0f) {}
 
+/** The item falls on; one that falls more than 10000 is removed. */
 void Fall::update(Item* item) {
     if ((sys::GetActiveSystemFlags() & item->m_SystemFlag) != 0) {
         return;
@@ -25,10 +26,12 @@ void Fall::update(Item* item) {
     }
 }
 
+/** The item no longer looks for water. */
 void Fall::exit(Item* item) {
     item->setCheckMapWaterSurface(false);
 }
 
+/** Shows the item and lets it fall, looking for water. */
 void Fall::enter(Item* item) {
     item->show();
     item->setBoundJump();
@@ -42,6 +45,7 @@ void Fall::enter(Item* item) {
     m_Time = 0.0f;
 }
 
+/** In water the item sinks, on the floor it rests or bounces. An item that is to be taken in the fall is taken. */
 void Fall::postCollision(Item* item) {
     if (IsSystemStopped(item)) {
         return;

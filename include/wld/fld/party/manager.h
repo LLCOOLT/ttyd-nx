@@ -25,7 +25,9 @@ class Manager : public chr::Manager {
 public:
     explicit Manager(cam::RoadData* road);
     ~Manager() override;
+    /** Finds how strong Flurrie's gust may grow before it hits the map, and starts its time at 0. */
     void startCloudWind();
+    /** Lets the gust blow `time` longer; it grows with the time, as far as the map lets it. */
     void addCloudWindTime(f32 time);
     /** A copy of the partners on the field. */
     std::list<Party*> getPartyList() const;
@@ -34,20 +36,21 @@ public:
     /** The partner called `name`, or null. */
     Party* find(const char* name);
     /**
-     * Adds `party` to the partners on the field, as an extra partner when `ex`, and takes it out
-     * (party::AddParty, RemoveParty).
+     * Adds `party` to the partners on the field (party::AddParty, AddExParty): behind the last one when `last`, else
+     * right behind Mario.
      */
-    void addParty(Party* party, bool ex);
+    void addParty(Party* party, bool last);
+    /** Takes `party` out; the partner behind it follows whom it followed (party::RemoveParty). */
     void removeParty(Party* party);
-    /** Whether `pos` lies in the fixed gust of the following partner. */
+    /** Whether `pos` lies in Flurrie's gust at the size m_CloudWindPower gives, whatever its time. */
     bool isInCloudWindFix(const math::Vec3& pos);
-    /** Whether `pos` lies in the gust as far as it has grown. */
+    /** Whether `pos` lies in Flurrie's gust as far as it has grown. */
     bool isInCloudWind(const math::Vec3& pos);
-    /** Unlinks the partner `chr` and gives its slot back (slot 4). */
+    /** Unlinks the partner `chr` and gives its slot back. */
     void remove(chr::Chr* chr) override;
-    /** The debug text over the partners (slot 5). */
+    /** The debug text over the partners. */
     void drawDebugName() override;
-    /** Slot 9: empty. */
+    /** Empty. */
     virtual void updateLast();
     /** Takes every partner out and deletes them (fld::Manager::releaseMap). */
     void removeAll();
@@ -55,7 +58,10 @@ public:
     PartyHandle create(const EntryParam& param);
     /** Makes the partners the pouch has out (fld::Manager::disposMap). */
     void entryPouchParty();
-    /** Cancels the partner's action when the field's main state asks. */
+    /**
+     * Puts the partner that is out into the Command state when the field's main state asks; an ability of Flurrie's
+     * is stopped first.
+     */
     void checkCancelAction();
 
     // The pool the partners are made in (RTTI util::FastAllocLite<wld::fld::party::Party, 0>).
@@ -70,7 +76,7 @@ public:
     // Set by party::Entry as it makes a partner.
     bool m_ScriptEntry;             // 0x70
     u8 pad_71[0x74 - 0x71];
-    // Cloud wind (Flurrie's gust): the full time, the time left and the strongest power.
+    // Flurrie's gust: the time it takes to grow to its full size, and how long it has blown.
     f32 m_CloudWindTimeMax;         // 0x74
     f32 m_CloudWindTime;            // 0x78
     // The power of a full gust, and the strongest the gust may grow to now (startCloudWind

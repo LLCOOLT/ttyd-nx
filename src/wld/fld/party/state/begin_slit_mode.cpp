@@ -16,7 +16,7 @@ namespace fld {
 namespace party {
 namespace state {
 
-BeginSlitMode::BeginSlitMode(const char* name, s32 id) : State(name, id), m_Finished(false) {}
+BeginSlitMode::BeginSlitMode(const char* name, s32 id) : PartyState(name, id), m_Finished(false) {}
 
 BeginSlitMode::~BeginSlitMode() {}
 

@@ -33,7 +33,8 @@ namespace mri {
 // in the game.
 static __attribute__((always_inline)) inline void LandOnFloor(Puni* puni, math::Vec3& pos) {
     puni->m_NextMode = PUNI_MODE_PREHAGURE;
-    // In the area 18 a Puni fallen below the trap floor is caught in its trap.
+    // In mri_17 a Puni fallen below the trap floor is caught in its trap (an area code is the number of the map
+    // plus one).
     if (g_PuniSystem->m_AreaCode == 18 && pos.get_y() < s_Position9.get_y() - 30.0f) {
         s32 no = puni->m_Number;
         pos.set_y(s_Position9.get_y() - 31.0f + 0.1f);

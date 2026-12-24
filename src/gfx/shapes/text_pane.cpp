@@ -35,23 +35,22 @@ namespace shapes {
 
 namespace {
 
-/** Each character takes 0x120 bytes of vertices and as many of indices. */
+/** The size of the four vertices of a character. */
 const size_t CHAR_BUFFER_SIZE = 0x120;
 
-/**
- * The values of m_ShaderParams: sixteen 2D directions of about unit length. Guess: the pattern the shadow of
- * the text is sampled in.
- */
-const f32 SHADER_PARAMS[0x20] = {
+/** The values of TextPane::m_Jitter. */
+const f32 JITTER[0x20] = {
     -0.204906f, -0.314239f, 0.622509f,  0.874008f,  -0.632071f, 0.684859f,  -0.452685f, -0.911474f,
     -0.197121f, -0.067316f, 0.958105f,  -0.985369f, 0.420201f,  -0.682914f, 0.246397f,  0.485023f,
     -0.782744f, 0.918651f,  -0.88661f,  0.834292f,  0.181486f,  0.882374f,  0.614207f,  -0.999501f,
     -0.988523f, 0.059364f,  0.763762f,  0.49934f,   -0.301624f, 0.233806f,  -0.241339f, -0.632147f,
 };
 
-// The first part of the inverse of the 4x3 matrix `m`: its rows, except the translation, go to `pOutRows`.
-// Returns a mask of ones when the matrix has an inverse.
-// FAKE: the SDK's inverse with its steps in the order of gfx/lct/locator.cpp's copy, cut in two.
+/**
+ * The first part of the inverse of the 4x3 matrix `m`: its rows, except the translation, go to `pOutRows`.
+ * Returns a mask of ones when the matrix has an inverse.
+ */
+// FAKE: nn::util::neon::MatrixInverse4x3 written out with its steps in another order and cut in two.
 static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutDeterminant, float32x4x4_t m) {
     float32x4_t r1_yzxw = nn::util::neon::VectorSwizzle(
         m.val[1], nn::util::neon::detail::SwizzleYZ, nn::util::neon::detail::SwizzleXW);
@@ -109,7 +108,7 @@ static inline uint32x4_t MatrixInverseRows(float32x4x4_t* pOutRows, float* pOutD
     return vmvnq_u32(isZero);
 }
 
-/** The rest of the inverse: the rows, or zero where the matrix has none. */
+/** Completes the inverse that MatrixInverseRows started with the translation `tr`; zero when there is none. */
 static inline float32x4x4_t MatrixInverseFromRows(float32x4x4_t rows, uint32x4_t isRegular, float32x4_t tr) {
     float32x4_t row3 = vmulq_laneq_f32(vnegq_f32(rows.val[0]), tr, 0);
     row3 = vfmsq_laneq_f32(row3, rows.val[1], tr, 1);
@@ -188,6 +187,10 @@ inline void InitVertexState(TextPane* pane, nn::gfx::Device* device) {
 
 }  // namespace
 
+/**
+ * Makes the writer, the buffers for `charMax` characters (in the memory of the model when it has room, else
+ * in a pool of their own), the samplers and the vertex state. The text is centred in the pane.
+ */
 TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32 charMax)
     : ShapeObj(shape, model),
       m_Locator(locator),
@@ -200,10 +203,10 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
       m_ClipSet(false),
       m_ClipMin(nn::util::Vector3f::ConstantZero),
       m_ClipMax(nn::util::Vector3f::ConstantZero),
-      m_UniformBuffer(),
+      m_Vertices(),
       m_ShadowSamplerSlot(),
       m_NarrowStyle(false),
-      m_CharCount(0) {
+      m_FrameCount(0) {
     nn::font::DispStringBuffer* dispString = &m_DispString;
 
     {
@@ -242,10 +245,10 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
         MemoryPoolSet* pools = m_Model->m_SharedPools;
         bool useShared = false;
         if (pools != nullptr) {
-            if (pools->m_Mode != 1 && pools->m_Pools.size() < 3) {
+            if (pools->m_Mode != MemoryPoolSet::MODE_ONE_POOL && pools->m_Pools.size() < 3) {
                 useShared = true;
             } else {
-                GpuMemory* mem = pools->m_Mode == 1 ? pools->m_Pools[0] : pools->m_Pools[2];
+                GpuMemory* mem = pools->m_Mode == MemoryPoolSet::MODE_ONE_POOL ? pools->m_Pools[0] : pools->m_Pools[2];
                 ptrdiff_t off = (mem->m_Offset + alignment - 1) & -alignment;
                 if (static_cast<size_t>(off + poolSize) <= mem->m_Size) {
                     useShared = true;
@@ -254,19 +257,19 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
         }
 
         if (useShared) {
-            m_UniformBuffer.initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
+            m_Vertices.initialize(pools, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
                                        nn::gfx::GpuAccess_VertexBuffer);
         } else {
             Manager* manager = g_Manager;
             GpuMemory::InitArg poolArg;
             poolArg.m_Name = "TextPanePool";
-            poolArg.m_PoolProperty = 0x22;
+            poolArg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
             poolArg.m_Size = poolSize;
             GpuMemory* pool = new GpuMemory(manager, poolArg);
             manager->addGpuMemory(pool);
             m_Pool = pool;
 
-            m_UniformBuffer.initialize(pool, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
+            m_Vertices.initialize(pool, static_cast<size_t>(m_CharMax) * CHAR_BUFFER_SIZE,
                                        nn::gfx::GpuAccess_VertexBuffer);
         }
     }
@@ -283,18 +286,19 @@ TextPane::TextPane(Shape* shape, models::DefaultObj* model, ui::UI* locator, u32
     }
     m_Writer->SetTagProcessor(m_DrawParam.get());
     m_Writer->SetFont(&font::g_Manager->m_Font);
-    m_Writer->SetDrawFlag(0x111);
+    m_Writer->SetDrawFlag(msg::DRAW_FLAG_CENTERED);
     m_Writer->ClearDrawFlags(0xff);
 
-    std::memcpy(m_ShaderParams, SHADER_PARAMS, sizeof(m_ShaderParams));
-    std::memset(m_CharWork, 0, sizeof(m_CharWork));
-    m_CharCount = 0;
+    std::memcpy(m_Jitter, JITTER, sizeof(m_Jitter));
+    std::memset(m_CharScales, 0, sizeof(m_CharScales));
+    m_FrameCount = 0;
 }
 
+/** Releases the buffers, the samplers and the string buffer. */
 TextPane::~TextPane() {
     nn::gfx::Device* device = &g_Manager->m_Device;
     m_VertexState.Finalize(device);
-    m_UniformBuffer.finalize();
+    m_Vertices.finalize();
     if (m_Pool != nullptr) {
         m_Pool->destroy();
     }
@@ -310,11 +314,11 @@ TextPane::~TextPane() {
 /** Nothing to update. */
 void TextPane::update() {}
 
-/** The two triangles of each of 0x1000 quads. */
+/** Fills the buffer with the indices of 0x1000 quads, two triangles each. */
 inline TextPane::QuadBuffer::QuadBuffer() {
     GpuMemory::InitArg arg;
     arg.m_Name = "TextIndexPool";
-    arg.m_PoolProperty = 0x22;
+    arg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
     arg.m_Size = 0xc000;
     Manager* manager = g_Manager;
     GpuMemory* memory = new GpuMemory(manager, arg);
@@ -346,17 +350,35 @@ inline TextPane::QuadBuffer::QuadBuffer() {
     }
 }
 
-/** Draws the text of the pane, one rectangle for each character, clipped to the pane's scissor rectangle. */
+/**
+ * Draws the text of the pane, one rectangle for each character, with the effects of its tags; a line that is
+ * wider than the pane is narrowed when the style asks for it.
+ */
 void TextPane::draw(CommandBuffer& cmd) {
-    // The font texture a character is drawn from.
+    /** The font texture a character is drawn from. */
     struct CharTexture {
         bool isRegistered() const { return m_Slot.IsValid(); }
 
         u8 pad_0[0x20];
         nn::gfx::DescriptorSlot m_Slot;  // 0x20
     };
+    /**
+     * A character the writer has laid out. The flags are those the message tags set; their names are
+     * invented.
+     */
     struct CharEntry {
-        // The low bit of m_Texture is a flag. Unknown: what it says.
+        enum Flag {
+            FLAG_WAVE = 0x01,         // moved up or down and turned, each letter by its own amount
+            FLAG_RAINBOW = 0x02,      // the colours of RAINBOW_LABELS in turn
+            FLAG_BLACK_SHADOW = 0x04,  // the second colour is black instead of white
+            FLAG_RUBY = 0x08,         // the small text above another; it counts as no character of its own
+            FLAG_KEEPS_START = 0x10,  // the first two characters are not narrowed
+            FLAG_SHAKE = 0x20,        // moved at random every frame
+            FLAG_CIRCLE = 0x40,       // moved round a small circle
+            FLAG_POP_IN = 0x80,       // starts three times as large
+        };
+
+        /** The texture without the low bit of m_Texture, a flag. Unknown: what it says. */
         const CharTexture* getTexture() const {
             return reinterpret_cast<const CharTexture*>(m_Texture & ~uintptr_t(1));
         }
@@ -379,6 +401,7 @@ void TextPane::draw(CommandBuffer& cmd) {
     };
     static_assert(sizeof(CharEntry) == 0x38, "CharEntry size");
 
+    /** A corner of a character's rectangle. */
     struct TextVertex {
         f32 m_X, m_Y, m_Z;
         f32 m_R, m_G, m_B, m_A;
@@ -394,15 +417,15 @@ void TextPane::draw(CommandBuffer& cmd) {
     };
 
     {
-        f32* charWork = m_CharWork;
+        f32* scales = m_CharScales;
         for (s32 i = 0; i < 0x60; i++) {
-            if (charWork[i] > 0.0f) {
-                charWork[i] = (charWork[i] - 1.0f) * 0.5f + 1.0f;
+            if (scales[i] > 0.0f) {
+                scales[i] = (scales[i] - 1.0f) * 0.5f + 1.0f;
             }
         }
     }
 
-    m_CharCount += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
+    m_FrameCount += static_cast<s32>(pouch::g_PouchData->fieldTimeStep);
     m_Locator->update();
 
     if (m_DispCharCount == 0) {
@@ -468,8 +491,8 @@ void TextPane::draw(CommandBuffer& cmd) {
         }
     }
 
-    m_UniformBuffer.m_Current ^= 1;
-    nn::gfx::Buffer* vtxBuf = &m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer;
+    m_Vertices.m_Current ^= 1;
+    nn::gfx::Buffer* vtxBuf = &m_Vertices.m_Buffers[m_Vertices.m_Current].m_Buffer;
     TextVertex* vertices = static_cast<TextVertex*>(vtxBuf->Map());
     TextVertex* curVtx = vertices;
 
@@ -480,17 +503,18 @@ void TextPane::draw(CommandBuffer& cmd) {
         f32 invMinY = vgetq_lane_f32(invMin._v, 1);
         f32 invSizeX = vgetq_lane_f32(invMax._v, 0) - invMinX;
         f32 invSizeY = vgetq_lane_f32(invMax._v, 1) - invMinY;
-        u32 colorIdx = 0;
+        u32 charIndex = 0;
 
         for (s32 i = 0; i < charCount; i++) {
             const CharEntry& entry = entries[i];
             f32 param = 0.0f;
-            if ((entry.m_Flags & 1) != 0) {
-                param = m_ShaderParams[colorIdx & 0x1f];
+            if ((entry.m_Flags & CharEntry::FLAG_WAVE) != 0) {
+                param = m_Jitter[charIndex & 0x1f];
             }
             u8 sheet = entry.m_Sheet;
 
             nn::util::Color4f color;
+            // FLAG_RAINBOW is bit 1.
             if (((entry.m_Flags >> 1) & 1) == 0) {
                 color.v[0] = static_cast<f32>(entry.m_Color[0]) * (1.0f / 255.0f);
                 color.v[1] = static_cast<f32>(entry.m_Color[1]) * (1.0f / 255.0f);
@@ -504,22 +528,24 @@ void TextPane::draw(CommandBuffer& cmd) {
                 color.v[3] = static_cast<f32>(labelColor.a) * (1.0f / 255.0f);
             }
             nn::util::Color4f shadowColor =
-                (entry.m_Flags & 4) != 0 ? nn::util::Color4f::ConstantBlack : nn::util::Color4f::ConstantWhite;
+                (entry.m_Flags & CharEntry::FLAG_BLACK_SHADOW) != 0 ? nn::util::Color4f::ConstantBlack
+                                                                    : nn::util::Color4f::ConstantWhite;
 
             f32 offX = 0.0f;
             f32 offY = 0.0f;
             f32 scale = 1.0f;
+            // FLAG_CIRCLE is bit 6.
             if (((entry.m_Flags >> 6) & 1) != 0) {
                 f32 shift = entry.m_X * -0.5f;
-                f32 phase = (static_cast<f32>(m_CharCount) / 60.0f) * 1000.0f * 0.01f + shift * 0.02f;
+                f32 phase = (static_cast<f32>(m_FrameCount) / 60.0f) * 1000.0f * 0.01f + shift * 0.02f;
                 offX = std::cos(phase) * -6.0f;
                 offY = std::sin(phase) * 6.0f;
             }
-            if ((entry.m_Flags & 0x80) != 0) {
+            if ((entry.m_Flags & CharEntry::FLAG_POP_IN) != 0) {
                 offY = 0.0f;
                 scale = 1.0f;
-                if (colorIdx < 0x60) {
-                    f32* work = &m_CharWork[colorIdx];
+                if (charIndex < 0x60) {
+                    f32* work = &m_CharScales[charIndex];
                     scale = *work;
                     if (scale == 0.0f) {
                         *work = 3.0f;
@@ -528,10 +554,11 @@ void TextPane::draw(CommandBuffer& cmd) {
                 }
                 offX = 0.0f;
             }
+            // FLAG_SHAKE is bit 5.
             if (((entry.m_Flags >> 5) & 1) != 0) {
-                u32 idx = static_cast<u32>(m_CharCount) + colorIdx;
-                offX = m_ShaderParams[idx & 0x1f] * 2.0f;
-                offY = m_ShaderParams[(idx + 1) & 0x1f] * 2.0f;
+                u32 idx = static_cast<u32>(m_FrameCount) + charIndex;
+                offX = m_Jitter[idx & 0x1f] * 2.0f;
+                offY = m_Jitter[(idx + 1) & 0x1f] * 2.0f;
             }
 
             f32 halfW = entry.m_Width * 0.5f;
@@ -546,7 +573,7 @@ void TextPane::draw(CommandBuffer& cmd) {
             f32 sinW = scale * (halfW * sinA);
             f32 yStep = msg::g_Manager->m_WaveOffsetY;
             f32 italic = 0.0f;
-            if ((entry.m_Flags & 8) != 0) {
+            if ((entry.m_Flags & CharEntry::FLAG_RUBY) != 0) {
                 f32 slope = msg::g_Manager->m_RubyScale;
                 italic = -sinW / slope;
             }
@@ -678,7 +705,8 @@ void TextPane::draw(CommandBuffer& cmd) {
             }
 
             curVtx += 4;
-            colorIdx += ((entry.m_Flags >> 3) ^ 1) & 1;
+            // FLAG_RUBY is bit 3.
+            charIndex += ((entry.m_Flags >> 3) ^ 1) & 1;
         }
     }
 
@@ -705,6 +733,7 @@ void TextPane::draw(CommandBuffer& cmd) {
         f32 textWidth = vgetq_lane_f32(worldMax, 0) - vgetq_lane_f32(worldMin, 0);
         if (paneWidth < textWidth) {
             const CharEntry* entries = static_cast<const CharEntry*>(m_DispStringWork);
+            // FLAG_KEEPS_START is bit 4.
             if (((entries[0].m_Flags >> 4) & 1) == 0) {
                 f32 scale = paneWidth / textWidth;
                 for (size_t i = 0; i != vertexCount; i++) {
@@ -722,12 +751,12 @@ void TextPane::draw(CommandBuffer& cmd) {
         }
     }
 
-    m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.Unmap();
+    m_Vertices.m_Buffers[m_Vertices.m_Current].m_Buffer.Unmap();
 
     cmd.current().SetVertexState(&m_VertexState);
     {
         nn::gfx::GpuAddress vtxAddr;
-        m_UniformBuffer.m_Buffers[m_UniformBuffer.m_Current].m_Buffer.GetGpuAddress(&vtxAddr);
+        m_Vertices.m_Buffers[m_Vertices.m_Current].m_Buffer.GetGpuAddress(&vtxAddr);
         s32 current = cmd.m_Current;
         size_t size = static_cast<size_t>(m_DispCharCount) * CHAR_BUFFER_SIZE;
         cmd.m_Buffers[current].SetVertexBuffer(0, vtxAddr, sizeof(TextVertex), size);
@@ -781,6 +810,7 @@ void TextPane::draw(CommandBuffer& cmd) {
     }
 }
 
+/** Releases the buffer and its memory. */
 TextPane::QuadBuffer::~QuadBuffer() {
     m_Buffer.Finalize(&g_Manager->m_Device);
     m_Memory->destroy();

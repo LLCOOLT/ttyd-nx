@@ -214,13 +214,13 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
             front.SetComparisonFunction(nn::gfx::ComparisonFunction_Always);
         },
         &m_Finalizer);
-    util::InitializeBlendState(&m_AlphaMaxBlend, 1, 1, 0xf, false, &m_Finalizer,
+    util::InitializeBlendState(&m_AlphaMaxBlend, util::BLEND_MODE_ALPHA, 1, 0xf, false, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int index) {
                                    info.SetAlphaBlendFunction(nn::gfx::BlendFunction_Max);
                                    info.SetSourceAlphaBlendFactor(nn::gfx::BlendFactor_One);
                                    info.SetDestinationAlphaBlendFactor(nn::gfx::BlendFactor_Zero);
                                });
-    util::InitializeBlendState(&m_Blend, 0, 1, 0xf, false, &m_Finalizer);
+    util::InitializeBlendState(&m_Blend, util::BLEND_MODE_OPAQUE, 1, 0xf, false, &m_Finalizer);
     m_Sampler.initialize(
         [](nn::gfx::SamplerInfo& info) {
             info.SetFilterMode(nn::gfx::FilterMode_MinLinear_MagLinear_MipLinear);
@@ -244,14 +244,14 @@ CombineAlbedoScene::CombineAlbedoScene(Manager& manager) : SceneObj(manager) {
         info.m_Width = width;
         info.m_Height = height;
         std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
-        info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0x1307);
+        info.m_DepthFormat = nn::gfx::ImageFormat_D24_Unorm_S8_Uint;
         info.m_HasColor = true;
         info.m_HasDepth = true;
         std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
         info.m_MipCounts[0] = 1;
         info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
         info.m_ColorCount = 1;
-        info.m_ViewKind = 1;
+        info.m_ArrayLength = 1;
         target.m_FrameBuffer = std::make_unique<FrameBuffer>(m_Manager);
         target.m_FrameBuffer->initialize(info, nullptr);
         m_Finalizer += target.m_FrameBuffer.get();
@@ -307,15 +307,15 @@ void CombineAlbedoScene::_makeMipmap(CommandBuffer& buffer, const CombineAlbedoC
 namespace {
 
 /**
- * Tells the renderer a scene is drawn (event 12) and binds the extra material buffer to the pixel stage's
- * storage slot 3, as SceneObj::drawMain does.
+ * Tells the renderer a scene is drawn (EVENT_BIND_TILE_LIGHTS) and binds the extra material buffer to the
+ * pixel stage's storage slot 3, as SceneObj::drawMain does.
  */
 // FAKE: always_inline, so that it is inlined at every use.
 static __attribute__((always_inline)) inline void BeginSceneDraw(CombineAlbedoScene* scene, CommandBuffer& buffer) {
     {
         SceneDrawEvent event;
         event.m_Buffer = &buffer;
-        scene->m_Renderer->sendEvent(12, &event);
+        scene->m_Renderer->sendEvent(Renderer::EVENT_BIND_TILE_LIGHTS, &event);
     }
     ExtraMaterials* materials = scene->m_Manager->m_Renderer->m_ExtraMaterials.get();
     nn::gfx::GpuAddress address;

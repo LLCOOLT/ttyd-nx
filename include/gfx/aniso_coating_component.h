@@ -10,6 +10,7 @@
 
 namespace gfx {
 
+/** Gives the shapes of a model the settings of the anisotropic coating, by material. */
 class AnisoCoatingComponent : public ModelComponent {
 public:
     // Its key in ModelObj::m_Components.

@@ -81,8 +81,7 @@ static inline size_t SearchIndex(ItemFind::SearchData* const* found) {
 }
 
 /**
- * The place of the item called `id` in the index; -1 as a u32 for a name the table does not have. The callers that
- * have the search inline merge the two results at 64 bits.
+ * The place of the item called `id` in the index; -1 as a u32 for a name the table does not have.
  */
 static inline size_t FindItemIndex(const char* id) {
     if (g_ItemFind.m_Sorted == nullptr) {

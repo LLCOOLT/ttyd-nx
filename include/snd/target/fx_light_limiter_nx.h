@@ -1,6 +1,7 @@
 #pragma once
 
-// snd::target::FxLightLimiterNX: the light limiter effect on the audio renderer in the back end (class name from RTTI), an nn::atk effect of the audio renderer.
+// snd::target::FxLightLimiterNX: the light limiter effect on the audio renderer in the back end (class name from
+// RTTI), an nn::atk effect of the audio renderer.
 
 #include "snd/fx/fx_light_limiter.h"
 

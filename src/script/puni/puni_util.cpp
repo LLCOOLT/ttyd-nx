@@ -299,6 +299,7 @@ __attribute__((noinline)) void MakePuniTexBuf() {
     addEntries(PUNIGROUP, PUNIANIM_DWN, 9);
     addEntries(PUNIGROUP, PUNIANIM_ROL, 1);
     addEntries(PUNIGROUP, PUNIANIM_END, 1);
+    // In mri_11 and mri_08, where the Punies fight (an area code is the number of the map plus one).
     if (g_PuniSystem->m_AreaCode == 12 || g_PuniSystem->m_AreaCode == 9) {
         // The longest run counts its entries before filling each.
         f32 frame = 0.0f;
@@ -435,7 +436,7 @@ s32 CountMapLinks() {
 // FAKE: macros instead of inline helpers: the game has the code written out at each use.
 #define PLAY_PUNI_SE(handle, label, pos, onlyIdle) do { const char* seLabel = (label); if (!(handle).isValid()) { (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } else if (!(onlyIdle) && strcmp((handle).Get<snd::VoiceBase>()->m_SubLabel, seLabel) != 0) { snd::se::Stop((handle), snd::Fade(0.0f)); (handle) = snd::se::PlayPos("", seLabel, (pos).get_x(), (pos).get_y(), (pos).get_z(), snd::Fade(0.0f), 0.0f, 1.0f, 0, 0x10001, 0); } } while (0)
 
-// Stops the sound of `handle`, leaving it empty (at each call site, as above).
+// Stops the sound of `handle`, leaving it empty.
 #define STOP_PUNI_SE(handle)                                                                                      \
     do {                                                                                                          \
         if ((handle).isValid()) {                                                                                 \

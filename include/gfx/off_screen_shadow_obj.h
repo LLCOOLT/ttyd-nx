@@ -1,7 +1,7 @@
 #pragma once
 
-// gfx::OffScreenShadowObj (gfx::ScreenSpaceObj, private gfx::UtilMixin at 0x618): the drop shadow
-// drawn from an off-screen view. The parameter names come from the property set ("drop_shadow").
+// gfx::OffScreenShadowObj: the drop shadow drawn from an off-screen view. The names of the parameters come
+// from the property set "drop_shadow".
 
 #include <stddef.h>
 #include <memory>
@@ -21,12 +21,12 @@ namespace gfx {
 class GaussianFilter;
 class SceneObjOffscreen;
 
+/** Draws the drop shadow of the off-screen scene. */
 class OffScreenShadowObj : public ScreenSpaceObj, private UtilMixin {
 public:
     /** The "drop_shadow" parameters. */
     struct Params {
-        // FAKE: a user-provided constructor makes Params non-POD, so its assignment copies only
-        // the data size. The default member initialisers are the constructor's stores.
+        // FAKE: a constructor of its own, which decides how many bytes an assignment copies.
         Params() {}
 
         s32 m_BlurSamplingCount = 10;           // 0x00
@@ -76,9 +76,9 @@ public:
      */
     static void _drawBlurPass(CommandBuffer& buffer, FrameBuffer* source, FrameBuffer* target,
                               const util::Sampler& sampler, bool strip, bool fromDepth, bool half);
-    /** Event 0 ends the overwrite of the parameters. */
+    /** EVENT_RESIZE ends the overwriting of the parameters. */
     bool onEvent(s32 event, const void* arg) override;
-    /** The "drop_shadow" parameters, then applies them. */
+    /** Exchanges the "drop_shadow" parameters with `archive`, then applies them. */
     void exchangeParams(ParamArchive& archive) override;
 
     std::unique_ptr<element::Manager> m_ElementManager;  // 0x630: "OffScreenShadow"

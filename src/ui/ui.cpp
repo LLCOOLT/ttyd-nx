@@ -1,6 +1,5 @@
-// The 2D scene's node list (RTTI ui::Manager; its process code is in
-// src/ui/manager.cpp) and the ui::UI text locators its nodes keep. addNode and removeNode exist
-// only inlined into their callers.
+// The 2D scene's node list (RTTI ui::Manager; its process code is in src/ui/manager.cpp) and the ui::UI text
+// locators its nodes keep.
 
 #include "ui/ui.h"
 
@@ -18,12 +17,10 @@ namespace ui {
 
 namespace {
 
-/**
- * A callback of this file nothing sets or calls: the file's static initialiser only clears it and registers
- * its destructor.
- */
+/** A callback that nothing sets or calls. */
 std::function<void()> s_Callback;
 
+/** The size of a text without a size given, and of one whose layout record gives none. */
 const s32 DEFAULT_FONT_SIZE = 0x80;
 const s32 DATA_DEFAULT_FONT_SIZE = 0x20;
 
@@ -91,10 +88,6 @@ __attribute__((noinline)) UI::UI(SceneNode* node, gfx::lct::Manager* manager, s3
       m_Node(node),
       reserved_290(0) {}
 
-/**
- * The callbacks and the locator base are released by the compiler. (complete-object destructor) (deleting
- * destructor)
- */
 UI::~UI() {}
 
 /** Makes the text of the shape on this bone, with the font size `fontSize`. */
@@ -102,24 +95,22 @@ UI::~UI() {}
 __attribute__((noinline)) void UI::createTextPane(s32 fontSize) {
     gfx::Shape* shape = nullptr;
     if (m_ShapeIndex >= 0) {
-        // The index first: it is read before m_Owner in the original.
         size_t index = m_ShapeIndex;
         shape = m_Owner->m_Shapes[index];
     }
     gfx::models::DefaultObj* owner = m_Owner;
-    // FAKE: placement new in the memory manager's storage: the original reads the pane's handle again after the
-    // stores into m_TextPane.
+    // FAKE: placement new in the memory manager's storage instead of a plain `new`.
     gfx::shapes::TextPane* pane = new (mem::g_Manager->Alloc(sizeof(gfx::shapes::TextPane), 0x10, 0))
         gfx::shapes::TextPane(shape, owner, this, fontSize);
     shape->m_Drawers.push_back(*pane);
-    // FAKE: hides the shape from the compiler, which decides the registers of the shape and the font size.
+    // FAKE: an empty asm: it does nothing, but the compiler then stores its values as the original does.
     FAKE_VALUE_VOLATILE(shape);
     m_TextPane.assign(pane);
 }
 
 /**
- * The three addUIs differ only in the text size of a "Txt_" bone: walks the bones, makes a text locator for
- * each "Txt_" one and hands each "Csr_" locator to the text locator before it.
+ * Makes a text locator on `node` for each "Txt_" bone of `model`, with characters of the size `fontSize` gives the
+ * bone's name, and links the locator of each "Csr_" bone (the text's cursor), hidden, to the text locator before it.
  */
 template <class FontSize>
 static void AddUIs(SceneNode* node, gfx::models::DefaultObj* model, FontSize fontSize) {
@@ -165,26 +156,17 @@ static void AddUIs(SceneNode* node, gfx::models::DefaultObj* model, FontSize fon
     }
 }
 
-/**
- * Makes a ui::UI on the node for every "Txt_" bone of `model` (a text pane of size `fontSize`, or of the size
- * `data` gives the bone's name) and links each "Csr_" bone's locator to the text locator before it.
- */
+/** Makes the text locators of `model` on the node, with characters of the default size. */
 void SceneNode::addUIs(gfx::models::DefaultObj* model) {
     AddUIs(this, model, [](const char*) { return DEFAULT_FONT_SIZE; });
 }
 
-/**
- * Makes a ui::UI on the node for every "Txt_" bone of `model` (a text pane of size `fontSize`, or of the size
- * `data` gives the bone's name) and links each "Csr_" bone's locator to the text locator before it.
- */
+/** Makes the text locators of `model` on the node, with characters of size `fontSize`. */
 void SceneNode::addUIs(gfx::models::DefaultObj* model, s32 fontSize) {
     AddUIs(this, model, [fontSize](const char*) { return fontSize; });
 }
 
-/**
- * Makes a ui::UI on the node for every "Txt_" bone of `model` (a text pane of size `fontSize`, or of the size
- * `data` gives the bone's name) and links each "Csr_" bone's locator to the text locator before it.
- */
+/** Makes the text locators of `model` on the node, with the character sizes of its layout record `data`. */
 void SceneNode::addUIs(gfx::models::DefaultObj* model, const UIModelData* data) {
     AddUIs(this, model, [data](const char* name) { return FontSizeOf(data, name); });
 }
@@ -230,7 +212,7 @@ void Manager::removeNode(SceneNode* node) {
     delete node;
 }
 
-/** ui::Layer::playPartAnim's `sync` step: the animation on channel `channel` at its end frame, cut to a whole one. */
+/** Puts the animation on channel `channel` of `model` at its end, cut to a whole frame (Layer::playPartAnim). */
 void SetPartAnimToEnd(BindModel* model, s32 channel) {
     gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
     if (anim != nullptr && anim->m_FrameCtrl != nullptr) {
@@ -238,7 +220,7 @@ void SetPartAnimToEnd(BindModel* model, s32 channel) {
     }
 }
 
-/** ui::Layer::getPartAnimName's name step: the name of the animation on channel `channel` of `model`, or "". */
+/** The name of the animation on channel `channel` of `model`, or "" (Layer::getPartAnimName). */
 const char* GetPartAnimNameOf(BindModel* model, s32 channel) {
     gfx::ModelAnim* anim = model->m_Obj->m_AnimSet->m_Anims[channel].get();
     return anim != nullptr ? anim->m_Name : "";

@@ -5,7 +5,7 @@
 /** Makes room for `count` meshes; the base class has none. */
 void CModel::Allocate(u32 count) {}
 
-/** The bounding box of every mesh (slot 4). */
+/** Works out the box round all meshes. */
 void CModel::CalcBounds() {
     m_Min = math::Vec3(99999.0f, 99999.0f, 99999.0f);
     m_Max = math::Vec3(-99999.0f, -99999.0f, -99999.0f);
@@ -32,7 +32,7 @@ void CModel::CalcBounds() {
     }
 }
 
-/** The vertex and index totals of the meshes (slot 5). */
+/** Adds up the vertices and indices of the meshes. */
 void CModel::CalcCounts() {
     m_IndexCount = 0;
     m_VertexCount = 0;
@@ -47,5 +47,5 @@ CMeshT* CModel::GetMesh() {
     return nullptr;
 }
 
-/** Slot 7. */
+/** Does nothing; nobody calls it. */
 void CModel::Reserved() {}

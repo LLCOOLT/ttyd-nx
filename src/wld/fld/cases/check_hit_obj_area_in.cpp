@@ -16,7 +16,10 @@ void Check_HitObjAreaIn::onEntry(Obj* obj) {
     param->m_Inside = false;
 }
 
-/** Whether `pos` is inside the parameter's box, sphere or shape. */
+/**
+ * IsInArea written out for this check. With `DiffFirst` the box's centre is read before its rows, as the original does
+ * for the second point.
+ */
 template <bool DiffFirst>
 static inline bool IsInAreaLocal(const Check_HitObjAreaIn::Param* param, const math::Vec3& pos) {
     if (const AreaBox* box = param->m_Box; box != nullptr) {

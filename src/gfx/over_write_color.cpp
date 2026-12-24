@@ -41,7 +41,7 @@ ScreenSpaceObj::InitArg MakeStencilInitArg(s32 mode, bool test, u8 ref, u8 readM
 }  // namespace
 
 OverWriteColor::OverWriteColor(Manager& manager)
-    : ScreenSpaceObj(manager, MakeStencilInitArg(3, true, 0, 7, 7, true)),
+    : ScreenSpaceObj(manager, MakeStencilInitArg(util::BLEND_MODE_MULTIPLY, true, 0, 7, 7, true)),
       m_Scene(nullptr),
       m_Camera(nullptr),
       m_LdrBuffer(nullptr),
@@ -59,14 +59,14 @@ OverWriteColor::OverWriteColor(Manager& manager)
         m_BlendExShaders[mode]->selectProgram();
     }
 
-    util::InitializeBlendState(&m_DecalBlend, 0, 1, 0xf, false, &m_Finalizer);
-    util::InitializeBlendState(&m_ExBlend, 7, 3, 0xf, true, &m_Finalizer,
+    util::InitializeBlendState(&m_DecalBlend, util::BLEND_MODE_OPAQUE, 1, 0xf, false, &m_Finalizer);
+    util::InitializeBlendState(&m_ExBlend, util::BLEND_MODE_ALPHA_TARGET_0, 3, 0xf, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int target) {
                                    if (target == 0) {
                                        info.SetChannelMask(7);
                                    }
                                });
-    util::InitializeBlendState(&m_ExBlendOpaque, 7, 3, 0xf, true, &m_Finalizer,
+    util::InitializeBlendState(&m_ExBlendOpaque, util::BLEND_MODE_ALPHA_TARGET_0, 3, 0xf, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int target) {
                                    if (target == 0) {
                                        info.SetColorBlendFunction(nn::gfx::BlendFunction_Add);
@@ -75,7 +75,7 @@ OverWriteColor::OverWriteColor(Manager& manager)
                                        info.SetChannelMask(7);
                                    }
                                });
-    util::InitializeBlendState(&m_CoreBlend, 6, 3, 0xf, true, &m_Finalizer,
+    util::InitializeBlendState(&m_CoreBlend, util::BLEND_MODE_ALPHA_TARGETS_0_2, 3, 0xf, true, &m_Finalizer,
                                [](nn::gfx::BlendTargetStateInfo& info, int target) {
                                    if (target == 1) {
                                        info.SetDestinationColorBlendFactor(nn::gfx::BlendFactor_OneMinusSourceAlpha);
@@ -281,15 +281,15 @@ void OverWriteColor::draw(CommandBuffer& buffer) {
     }
 }
 
-/** Event 1 puts back the default parameters. */
+/** EVENT_RESET_SCRIPT_SETTINGS puts back the default parameters. */
 bool OverWriteColor::onEvent(s32 event, const void* arg) {
-    if (event == 1) {
+    if (event == Renderer::EVENT_RESET_SCRIPT_SETTINGS) {
         m_Settings = Settings();
         m_EnablesBlendEX = false;
         m_EnablesBlendTexture = false;
         m_IsFillMode = false;
     }
-    return event == 1;
+    return event == Renderer::EVENT_RESET_SCRIPT_SETTINGS;
 }
 
 }  // namespace gfx

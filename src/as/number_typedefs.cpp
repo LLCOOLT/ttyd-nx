@@ -42,6 +42,7 @@ void RegisterTypedefs(asIScriptEngine* engine) {
 
 namespace dbg {
 
+/** Makes the context, the buffer and the two styles that the debug drawing starts with. */
 DrawManager::DrawManager() : DrawManagerInstance(this) {
     m_Context = new Context();
     m_Buffer = new Buffer();

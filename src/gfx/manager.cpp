@@ -26,8 +26,8 @@ inline GobjManager::GobjManager(Manager* manager) : m_Manager(manager) {}
 
 namespace {
 
-/** Gives `f` back. FAKE: a template that does nothing; it keeps the numbering of the file's lambdas. */
-// FAKE: a template that only hands the lambda back.
+/** Gives `f` back. */
+// FAKE: a template that does nothing; it keeps the numbering of the file's lambdas.
 template <class F>
 auto StandIn(F f) {
     return f;
@@ -41,6 +41,11 @@ struct Is {
 };
 
 }  // namespace
+
+/** What nvnDeviceGetInteger is asked for, by the graphics library's own names. */
+const s32 NVN_DEVICE_INFO_RESERVED_TEXTURE_DESCRIPTORS = 0x11;
+const s32 NVN_DEVICE_INFO_RESERVED_SAMPLER_DESCRIPTORS = 0x12;
+const s32 NVN_DEVICE_INFO_QUEUE_COMMAND_MEMORY_MIN_SIZE = 0x52;
 
 /** The allocation functions given to NVN: heap 3 of the game's memory manager. */
 static void* NvAllocate(size_t size, size_t alignment, void*) {
@@ -62,10 +67,12 @@ static void* NvReallocate(void* address, size_t size, void*) {
     return mem::g_Manager->GetAllocator(Manager::HEAP)->Reallocate(address, size);
 }
 
+/** Sets g_Manager. */
 ManagerSelf::ManagerSelf(Manager* manager) {
     g_Manager = manager;
 }
 
+/** Clears the members and starts the worker threads; initialize does the rest. */
 Manager::Manager() : ManagerSelf(this), m_DescriptorMutex(true) {
     m_DrawThreads[0] = nullptr;
     m_DrawThreads[1] = nullptr;
@@ -75,15 +82,15 @@ Manager::Manager() : ManagerSelf(this), m_DescriptorMutex(true) {
     m_UpdateFlags |= UPDATE_ALL;
     Renderer* renderer = m_Renderer;
     if (renderer != nullptr) {
-        renderer->m_StartupSwitches[0] = true;
-        renderer->m_StartupSwitches[1] = true;
-        renderer->m_StartupMode = 2;
+        renderer->m_EnablesLights = true;
+        renderer->m_EnablesPostEffects = true;
+        renderer->m_LocalShadowMode = Renderer::LOCAL_SHADOW_MODE_VSM;
     }
     m_TaskManager.reset(new TaskManager);
     m_TaskManager->startThreads();
 }
 
-/** Save and restore the offsets of the three GPU memories (wld::GfxObj::initialize and finalize). */
+/** Notes how much the three GPU memories have handed out, for popMemoryOffsets. */
 void Manager::pushMemoryOffsets() {
     m_BufferMemory->m_SavedOffsets.push_back(m_BufferMemory->m_Offset);
     m_CachedMemory->m_SavedOffsets.push_back(m_CachedMemory->m_Offset);
@@ -108,18 +115,11 @@ void Manager::popMemoryOffsets() {
     PopBackSavedOffset(invis->m_SavedOffsets);
 }
 
-/**
- * The depth-stencil format of the G-buffer and of "full_d24s8" (NVN's D24S8: channel format R24_G8 with the
- * depth-stencil type). Guess: 0x1407 is D32_Float.
- */
-static const nn::gfx::ImageFormat FORMAT_NONE = static_cast<nn::gfx::ImageFormat>(0);  // an unused colour buffer
-static const nn::gfx::ImageFormat DEPTH_FORMAT_D24S8 = static_cast<nn::gfx::ImageFormat>(0x1307);
-static const nn::gfx::ImageFormat DEPTH_FORMAT_1407 = static_cast<nn::gfx::ImageFormat>(0x1407);
-static const nn::gfx::ImageFormat DEPTH_FORMAT_D16 = static_cast<nn::gfx::ImageFormat>(0xa07);
+/** The format of a colour buffer that is not used. */
+static const nn::gfx::ImageFormat FORMAT_NONE = static_cast<nn::gfx::ImageFormat>(0);
 
 /**
- * Registers the image views of `texture`, if it has none yet, so that a compute pass can write it (the copy
- * in src/gfx/off_screen_shadow_obj.cpp).
+ * Registers the image views of `texture`, if it has none yet, so that a compute pass can write it.
  */
 static void EnableImageSlots(Texture* texture) {
     texture->m_HasImageSlots = true;
@@ -131,7 +131,7 @@ static void EnableImageSlots(Texture* texture) {
     }
 }
 
-/** What clearColors clears the first colour buffer of `frame` to. */
+/** Sets the colour that clearColors clears the first colour buffer of `frame` to. */
 static void SetClearColor(FrameBuffer* frame, f32 r, f32 g, f32 b, f32 a) {
     frame->m_ClearColor[0] = r;
     frame->m_ClearColor[1] = g;
@@ -139,7 +139,7 @@ static void SetClearColor(FrameBuffer* frame, f32 r, f32 g, f32 b, f32 a) {
     frame->m_ClearColor[3] = a;
 }
 
-/** What a frame buffer of `count` colour buffers (`color0` to `color2`) is built from. */
+/** Describes a frame buffer with `count` colour buffers (`color0` to `color2`). */
 static FrameBuffer::Info MakeFrameBufferInfo(s32 width, s32 height, s32 count, nn::gfx::ImageFormat color0,
                                              nn::gfx::ImageFormat color1, nn::gfx::ImageFormat color2,
                                              nn::gfx::ImageFormat depthFormat, bool hasDepth) {
@@ -160,7 +160,7 @@ static FrameBuffer::Info MakeFrameBufferInfo(s32 width, s32 height, s32 count, n
         info.m_ColorFormats[2] = color2;
     }
     info.m_ColorCount = count;
-    info.m_ViewKind = 1;
+    info.m_ArrayLength = 1;
     return info;
 }
 
@@ -177,7 +177,8 @@ static void ShareDepth(FrameBuffer* frame, const FrameBuffer& other) {
 }
 
 /**
- * Creates the shared depth buffer `name` in the first free depth slot (the depth form of createColorBuffer).
+ * Creates the shared depth buffer `name` in the first free slot. `resize` is called when the screen size
+ * changes.
  */
 void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height, nn::gfx::ImageFormat format,
                               const std::function<void(DepthBuffer*, s32, s32)>& resize) {
@@ -192,11 +193,11 @@ void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height
         arg.m_Height = height;
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
-        arg.m_TileMode = 2;
-        arg.m_MemoryIndex = 2;
+        arg.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
+        arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
         arg.m_MultisampleCount = 1;
         arg.m_Format = format;
-        arg.m_GpuAccessFlags = 0x120;
+        arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_DepthStencil;
         DepthBuffer* buffer = general.m_Buffer.get();
         buffer->initialize(arg);
         buffer->createTargets(arg.m_ArrayLength);
@@ -211,7 +212,7 @@ void CreateDepthBuffer(Manager* manager, const char* name, s32 width, s32 height
  * the shader and texture libraries, the renderer and its "Final" pass.
  */
 void Manager::initialize() {
-    // NVN takes its memory from heap 3: 25 MB to start with.
+    // NVN takes its memory from the graphics heap: 25 MB to start with.
     nv::SetGraphicsAllocator(NvAllocate, NvFree, NvReallocate, nullptr);
     void* graphicsMemory = mem::g_Manager->Alloc(0x1900000, 0x1000, HEAP);
     nv::InitializeGraphics(graphicsMemory, 0x1900000);
@@ -235,15 +236,16 @@ void Manager::initialize() {
     {
         GpuMemory::InitArg arg;
         arg.m_Name = "Pool_Uncached";
-        arg.m_PoolProperty = 0x22;
+        arg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
         arg.m_Size = 0x3d00000;
         m_BufferMemory = createGpuMemory(arg);
         arg.m_Name = "Pool_Cached";
-        arg.m_PoolProperty = 0x24;
+        arg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuCached | nn::gfx::MemoryPoolProperty_GpuCached;
         arg.m_Size = 0x80000;
         m_CachedMemory = createGpuMemory(arg);
         arg.m_Name = "Pool_Invisible";
-        arg.m_PoolProperty = 0xa1;
+        arg.m_PoolProperty = nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached |
+                             nn::gfx::MemoryPoolProperty_Compressible;
         arg.m_Size = 0x14180000;
         m_InvisibleMemory = createGpuMemory(arg);
     }
@@ -275,7 +277,7 @@ void Manager::initialize() {
         nvnQueueBuilderSetDevice(&queueBuilder, m_Device.ToNvnDevice());
         nvnQueueBuilderSetDefaults(&queueBuilder);
         int minCommandMemory = 0;
-        nvnDeviceGetInteger(m_Device.ToNvnDevice(), 0x52, &minCommandMemory);
+        nvnDeviceGetInteger(m_Device.ToNvnDevice(), NVN_DEVICE_INFO_QUEUE_COMMAND_MEMORY_MIN_SIZE, &minCommandMemory);
         nvnQueueBuilderSetCommandMemorySize(&queueBuilder, minCommandMemory * 2L);
         nvnQueueBuilderSetCommandFlushThreshold(&queueBuilder, minCommandMemory * 2L);
         size_t queueMemorySize = nvnQueueBuilderGetQueueMemorySize(&queueBuilder);
@@ -313,8 +315,8 @@ void Manager::initialize() {
     }
 
     // The descriptor pools: 256 samplers and 32768 textures after the slots NVN reserves.
-    nvnDeviceGetInteger(m_Device.ToNvnDevice(), 0x12, &m_SamplerSlotBase);
-    nvnDeviceGetInteger(m_Device.ToNvnDevice(), 0x11, &m_TextureSlotBase);
+    nvnDeviceGetInteger(m_Device.ToNvnDevice(), NVN_DEVICE_INFO_RESERVED_SAMPLER_DESCRIPTORS, &m_SamplerSlotBase);
+    nvnDeviceGetInteger(m_Device.ToNvnDevice(), NVN_DEVICE_INFO_RESERVED_TEXTURE_DESCRIPTORS, &m_TextureSlotBase);
     InitializeSlotBits(m_SamplerSlotBits, m_SamplerSlotWords, SAMPLER_SLOT_COUNT);
     m_SamplerSlotBits.reset();
     {
@@ -347,7 +349,7 @@ void Manager::initialize() {
     {
         FrameBuffer::Info info =
             MakeFrameBufferInfo(1600, 900, 3, nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm,
-                                nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, DEPTH_FORMAT_D24S8, true);
+                                nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, nn::gfx::ImageFormat_D24_Unorm_S8_Uint, true);
         m_GBuffer = std::make_shared<FrameBuffer>(this);
         m_GBuffer->initialize(info, nullptr);
         SetClearColor(m_GBuffer.get(), 0.5f, 0.5f, 0.5f, 1.0f);
@@ -355,7 +357,7 @@ void Manager::initialize() {
     // The shared targets (one RGB10A2 colour, D24S8 depth).
     {
         FrameBuffer::Info info = MakeFrameBufferInfo(1600, 900, 1, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, FORMAT_NONE, FORMAT_NONE,
-                                                     DEPTH_FORMAT_D24S8, true);
+                                                     nn::gfx::ImageFormat_D24_Unorm_S8_Uint, true);
         m_SharedFrameBuffer = std::make_shared<FrameBuffer>(this);
         m_SharedFrameBuffer->initialize(info, nullptr);
         SetClearColor(m_SharedFrameBuffer.get(), 0.5f, 0.5f, 0.5f, 1.0f);
@@ -364,7 +366,8 @@ void Manager::initialize() {
     // G-buffer's. Both colours can be written as images (the tiled deferred shading's compute).
     {
         FrameBuffer::Info info = MakeFrameBufferInfo(1600, 900, 2, nn::gfx::ImageFormat_R11_G11_B10_Float,
-                                                     nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, FORMAT_NONE, DEPTH_FORMAT_1407, false);
+                                                     nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm, FORMAT_NONE,
+                                                     nn::gfx::ImageFormat_D32_Float, false);
         m_FrameBuffer = std::make_shared<FrameBuffer>(this);
         m_FrameBuffer->initialize(info, nullptr);
         SetClearColor(m_FrameBuffer.get(), 0.0f, 0.0f, 0.0f, 1.0f);
@@ -376,7 +379,7 @@ void Manager::initialize() {
     // pass, which copies it to the display.
     {
         FrameBuffer::Info info = MakeFrameBufferInfo(1920, 1080, 1, nn::gfx::ImageFormat_R10_G10_B10_A2_Unorm, FORMAT_NONE, FORMAT_NONE,
-                                                     DEPTH_FORMAT_D16, true);
+                                                     nn::gfx::ImageFormat_D16_Unorm, true);
         m_SceneFrameBuffer = std::make_shared<FrameBuffer>(this);
         m_SceneFrameBuffer->initialize(info, nullptr);
         SetClearColor(m_SceneFrameBuffer.get(), 0.5f, 0.5f, 0.5f, 1.0f);
@@ -471,7 +474,7 @@ void Manager::initialize() {
     final->m_HideFlags &= ~RenderObj::HIDE_BY_SCRIPT;
 }
 
-/** The shared targets that follow the render resolution. */
+/** Creates the shared buffers that every pass may use; they follow the size the scenes are drawn at. */
 void Manager::_initializeGeneralBuffer() {
     // FAKE: function objects that do nothing; they keep the numbering of the file's lambdas.
     [[maybe_unused]] auto standIn0 = StandIn([] {});
@@ -488,7 +491,7 @@ void Manager::_initializeGeneralBuffer() {
                       [](ColorBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); },
                       std::function<void(TextureInitArg&)>(),
                       std::function<bool(ColorBuffer*, s32, s32, CommandBuffer&, s32)>());
-    CreateDepthBuffer(this, "full_d24s8", 1600, 900, DEPTH_FORMAT_D24S8,
+    CreateDepthBuffer(this, "full_d24s8", 1600, 900, nn::gfx::ImageFormat_D24_Unorm_S8_Uint,
                       [](DepthBuffer* buffer, s32 width, s32 height) { buffer->resize(width, height); });
 }
 
@@ -809,11 +812,13 @@ void Manager::draw() {
     }
 }
 
-/** The margins of the screen's scissor rectangle, in lines of a 480-line screen (set elsewhere). */
+/** How much setScreenViewport cuts off at the top and the bottom, in lines of a 480-line screen. */
 f32 s_ScreenMarginTop;
 f32 s_ScreenMarginBottom;
 
-/** Sets the viewport and the scissor rectangle of the screen. */
+/**
+ * Sets the viewport to the size the scenes are drawn at and the scissor rectangle to it without the margins.
+ */
 void Manager::setScreenViewport(CommandBuffer& buffer) {
     s32 index = getDrawThreadIndex();
     f32 width = static_cast<f32>(m_Width);
@@ -853,19 +858,19 @@ static inline void WithScreenSize(const Manager* manager, Func func) {
     }
 }
 
-/** The renderer's event 0 with the render size. */
+/** The argument of Renderer::EVENT_RESIZE: the size the scenes are drawn at. */
 inline SceneDrawEvent RenderSizeEvent(const Manager* manager) {
     SceneDrawEvent event;
     event.m_Width = static_cast<f32>(manager->m_Width);
     event.m_Height = static_cast<f32>(manager->m_Height);
-    event.m_Arg = 2;
+    event.m_ParamCount = 2;
     return event;
 }
 
 /**
  * Applies the render resolution setHandheldMode/setDockedMode asked for (and a new shadow map size set): the
  * GPU is drained, the internal-resolution targets and the output-size scene buffer are rebuilt, the render
- * objects get event 0 with the new size, the general buffers follow, and the display crop is set to the
+ * objects get EVENT_RESIZE with the new size, the general buffers follow, and the display crop is set to the
  * output size.
  */
 void Manager::main() {
@@ -891,7 +896,7 @@ void Manager::main() {
         WithScreenSize(this, [this](s32 width, s32 height) { m_SceneFrameBuffer->resize(width, height); });
 
         SceneDrawEvent event = static_cast<const SceneDrawEvent&>(RenderSizeEvent(this));
-        m_Renderer->sendEvent(0, &event);
+        m_Renderer->sendEvent(Renderer::EVENT_RESIZE, &event);
 
         // The buffers without a copy function are resized directly; the others are rebuilt by
         // their copy function, which records as many passes as it asks for, each submitted and
@@ -955,8 +960,8 @@ void Manager::resizeGeneralDepthBuffers(s32 width, s32 height) {
 }
 
 /**
- * The screen size of handheld or docked mode; the render parameters' flags lower it. The flags count only
- * once optimization settings are loaded (a copy of their id is tested).
+ * Gives the size the scenes are drawn at, docked or in the hand. The optimization settings of a room can lower
+ * it, once any are loaded.
  */
 static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s32* height) {
     union RawString {
@@ -968,9 +973,10 @@ static void PickScreenSize(const Renderer* renderer, bool docked, s32* width, s3
     s32 w;
     s32 h;
     if (!raw.str.empty()) {
-        u64 flags = renderer->m_DepthPrepassFlags;
+        u64 flags = renderer->m_OptimizationFlags;
         raw.str.~basic_string();
-        bool reduced = (flags & (docked ? 0x8 : 0x10)) != 0;
+        bool reduced = (flags & (docked ? Renderer::OPTIMIZATION_SMALL_SCREEN_DOCKED
+                                        : Renderer::OPTIMIZATION_SMALL_SCREEN_HANDHELD)) != 0;
         if (docked) {
             w = reduced ? 1536 : 1600;
             // FAKE: FAKE_VALUE has no effect, here and below; it keeps the choices apart.
@@ -1048,7 +1054,7 @@ void SetManagerViewport(Manager* manager, CommandBuffer& buffer, f32 width, f32 
 
 /** Destroys the shared colour buffer `name` once the GPU is done with it. */
 void Manager::destroyColorBuffer(const char* name) {
-    // Frees the buffer when its frames have passed.
+    /** Frees the buffer when its frames have passed. */
     class DelayCleanup : public Delay {
     public:
         explicit DelayCleanup(ColorBuffer* buffer) : m_Buffer(buffer) {}
@@ -1079,7 +1085,7 @@ void Manager::destroyColorBuffer(const char* name) {
     }
 }
 
-/** Sets the viewport of the size scenes are drawn at. */
+/** Sets the viewport and the scissor to the size of the display: 1920x1080 docked, 1280x720 in the hand. */
 void Manager::setSceneViewport(CommandBuffer& buffer) {
     nn::gfx::ViewportScissorState& state = m_ViewportStates[getDrawThreadIndex()].m_State;
     nn::gfx::ViewportScissorState::Data* data = state.ToData();
@@ -1112,7 +1118,7 @@ void Manager::setSceneViewport(CommandBuffer& buffer) {
     buffer.current().SetViewportScissorState(&state);
 }
 
-/** The shared colour buffer called `name` ("pre_hud", "full_r11g11b10", ...). */
+/** The shared colour buffer called `name` ("pre_hud", "full_r11g11b10", ...), or null. */
 ColorBuffer* Manager::findColorBuffer(const char* name) {
     GeneralBuffer<ColorBuffer>* found = nullptr;
     for (GeneralBuffer<ColorBuffer>& general : m_GeneralColorBuffers) {
@@ -1156,10 +1162,10 @@ bool Manager::createColorBuffer(const char* name, s32 width, s32 height, nn::gfx
         arg.m_Depth = 1;
         arg.m_ArrayLength = 1;
         arg.m_Format = format;
-        arg.m_TileMode = 2;
+        arg.m_StorageDimension = nn::gfx::ImageStorageDimension_2d;
         arg.m_MultisampleCount = 1;
-        arg.m_GpuAccessFlags = 0xa0;
-        arg.m_MemoryIndex = 2;
+        arg.m_GpuAccessFlags = nn::gfx::GpuAccess_Texture | nn::gfx::GpuAccess_ColorBuffer;
+        arg.m_MemoryIndex = TextureInitArg::MEMORY_INVISIBLE;
         if (setup) {
             setup(arg);
         }
@@ -1237,9 +1243,11 @@ __attribute__((noinline)) nn::gfx::DescriptorSlot Manager::registerSampler(const
     return result;
 }
 
+/** The members release what they hold. */
 TextureLibrary::~TextureLibrary() {
 }
 
+/** The members release what they hold. */
 GobjManager::~GobjManager() {
 }
 

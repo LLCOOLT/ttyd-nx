@@ -16,9 +16,13 @@
 
 namespace snd {
 
+/**
+ * A signal with `channelNum` channels, each of which can follow one animation. `factory` makes the
+ * effects.
+ */
 EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* name, s32 channelNum)
     : Obj(owner, name), m_Node(), m_Target(nullptr), m_Channels(nullptr), m_DebugState(0), m_DebugName(), m_Suffix(),
-      m_IsTriggerDisabled(false), m_IgnoresConsole(false), m_IsReleasing(false), m_ActiveChannels(0),
+      m_IsTriggerDisabled(false), m_IgnoresPlayMode(false), m_IsReleasing(false), m_ActiveChannels(0),
       m_ChannelNum(channelNum), m_Factory(factory) {
     Channel* channels = static_cast<Channel*>(Alloc(sizeof(Channel) * channelNum, ALLOC_ALIGNMENT));
     Channel* previous = m_Channels;
@@ -47,6 +51,7 @@ EffectSignal::EffectSignal(Manager* owner, IEffectSignal* factory, const char* n
     m_Suffix[0] = '\0';
 }
 
+/** Stops the effects of every channel and frees the channels. */
 EffectSignal::~EffectSignal() {
     for (s32 i = 0; i < m_ChannelNum; i++) {
         StopAnime(this, i, false);
@@ -83,23 +88,9 @@ void EffectSignal::Update() {
     }
 }
 
-namespace {
-
-/** Destroys the effect of `element` through `factory`, fading it out first when `fade`. */
-inline void DestroyEffect(IEffectSignal* factory, EffectSignal::Element& element, bool fade) {
-    if (element.m_Effect != nullptr) {
-        if (fade) {
-            element.m_Effect->fade();
-        }
-        factory->destroy(element.m_Effect);
-    }
-    element.m_Entry = nullptr;
-    element.m_Effect = nullptr;
-}
-
-}  // namespace
-
-/** The frame's work on every active channel, and the start of one effect. */
+/**
+ * The frame's work on every active channel: ends, starts and moves the effects of its animation.
+ */
 void EffectSignal::UpdateChannels() {
     bool isDisp = m_Target->isDisp();
     for (s32 i = 0; i < m_ChannelNum; i++) {
@@ -197,11 +188,11 @@ void EffectSignal::UpdateChannels() {
                         restart = isRestarted;
                     }
                     bool due = (from < entry.frame && entry.frame <= to) || restart;
-                    if (!m_IgnoresConsole) {
-                        if (entry.console == data::EffectSignalEntry::CONSOLE_HANDHELD) {
-                            due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_DOCKED && due;
-                        } else if (entry.console == data::EffectSignalEntry::CONSOLE_DOCKED) {
-                            due = g_Proxy->GetOutputMode() != data::EffectSignalEntry::CONSOLE_HANDHELD && due;
+                    if (!m_IgnoresPlayMode) {
+                        if (entry.playMode == PLAY_MODE_FIELD) {
+                            due = g_Proxy->GetPlayMode() != PLAY_MODE_BATTLE && due;
+                        } else if (entry.playMode == PLAY_MODE_BATTLE) {
+                            due = g_Proxy->GetPlayMode() != PLAY_MODE_FIELD && due;
                         }
                     }
                     if (!due) {
@@ -284,9 +275,8 @@ inline void EffectSignal::SetAnimeData(SoundSignalTarget* target, const data::Ef
 }
 
 /**
- * Starts the effects of animation `name` of `target` on channel `index`, stops those of channel
- * `index`, killing them if `kill`, and tells a channel its animation's frame. Static like
- * SoundSignal's.
+ * Follows animation `name` of `target` on channel `index` from now on. `signal` may be null, as a
+ * handle to a signal that is gone gives.
  */
 void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, const char* name, s32 index) {
     if (index >= signal->m_ChannelNum) {
@@ -320,6 +310,7 @@ void EffectSignal::StartAnime(EffectSignal* signal, SoundSignalTarget* target, c
     signal->m_Owner->PlayEffectSignal(signal);
 }
 
+/** Ends the effects of channel `index`, at once if `kill`. */
 void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
     if (index >= signal->m_ChannelNum) {
         return;
@@ -372,6 +363,7 @@ void EffectSignal::StopAnime(EffectSignal* signal, s32 index, bool kill) {
     signal->m_IsTriggerDisabled = false;
 }
 
+/** Tells channel `index` that its animation is at `frame`. */
 void EffectSignal::SetAnimeFrame(EffectSignal* signal, f32 frame, s32 index) {
     if (index >= signal->m_ChannelNum) {
         return;

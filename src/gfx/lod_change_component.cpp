@@ -96,7 +96,7 @@ void LodChangeComponent::calc() {
         for (s32 i = 0; i < count; i++) {
             m_Model->m_Shapes[i]->m_UsesSceneShader = true;
         }
-        m_Model->m_DisplayType = 0;
+        m_Model->m_DisplayType = models::DefaultObj::DISPLAY_TYPE_DEFAULT;
     }
 }
 

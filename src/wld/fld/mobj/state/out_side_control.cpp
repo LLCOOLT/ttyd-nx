@@ -7,7 +7,7 @@ namespace fld {
 namespace mobj {
 namespace state {
 
-OutSideControl::OutSideControl(const char* name, s32 id) : State(name, id) {}
+OutSideControl::OutSideControl(const char* name, s32 id) : MobjState(name, id) {}
 
 void OutSideControl::enter(Mobj* mobj) {}
 

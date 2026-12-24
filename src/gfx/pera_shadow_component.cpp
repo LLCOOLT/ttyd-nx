@@ -163,7 +163,8 @@ bool PeraShadowComponent::calcShadowMtxs(bool* outHasShapes, nn::util::MatrixRow
         }
         // The draw passes that cast a shadow (DefaultObj::calcView tests them the same way).
         u32 drawPass = shape->m_DrawPass;
-        if (drawPass != 1 && drawPass != 7 && drawPass != 8 && drawPass != 9) {
+        if (drawPass != Shape::DRAW_PASS_SCENE_AND_SUN_SPOT && drawPass != Shape::DRAW_PASS_SUN_POINT_SHADOW &&
+            drawPass != Shape::DRAW_PASS_SCENE_AND_SHADOWS && drawPass != Shape::DRAW_PASS_SHADOWS) {
             continue;
         }
         if (shape->m_ShadowBoneIndex < 0) {

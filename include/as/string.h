@@ -1,5 +1,7 @@
 #pragma once
 
+// The scripts' string type (as::string) and the memory it uses.
+
 #include <stddef.h>
 #include <string>
 
@@ -45,6 +47,7 @@ public:
     char& operator[](size_t index);
     const char& operator[](size_t index) const;
 
+    // The rest are std::string's functions under the same names, for the script registration.
     /** The characters, or null when the string is empty. */
     const char* c_str_or_null() const;
     const char* c_str() const;
@@ -54,7 +57,8 @@ public:
     size_t rfind(const string& str, size_t start = npos) const;
 
     size_t length() const;
-    // FAKE: the game's code has size() inline, AngelScript's add-ons (built as C++14) call the one in string.cpp.
+    // FAKE: the game's code has a copy of size() at every use, AngelScript's add-ons (built as C++14) call the one in
+    // string.cpp.
 #if __cplusplus >= 201703L && !defined(AS_STRING_DEFINE_SIZE)
     size_t size() const { return basic_string::size(); }
 #else

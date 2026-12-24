@@ -31,7 +31,7 @@ namespace fld {
 namespace player {
 namespace state {
 
-AirUp::AirUp(const char* name, s32 id) : State(name, id) {}
+AirUp::AirUp(const char* name, s32 id) : PlayerState(name, id) {}
 
 /** Starts the way up of a jump. */
 void AirUp::enter(Player* player) {
@@ -86,16 +86,18 @@ void AirUp::update(Player* player) {
 /** What the jump meets: a pipe to hang on to, water, a ceiling. */
 void AirUp::postCollision(Player* player) {
     math::Vec3 grabPos(0.0f, 0.0f, 0.0f);
-    collision::hit::RelayPoint* found1 = nullptr;
-    for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[1]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Place == 1) {
-            found1 = point;
+    collision::hit::RelayPoint* headHit = nullptr;
+    for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_HEAD];
+         point != nullptr; point = point->m_Next) {
+        if (point->m_Info->m_Place == collision::hit::HIT_PLACE_HEAD) {
+            headHit = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;
             }
         }
     }
-    if (found1 != nullptr && !(player->isJumpStandData() && found1->getObjType() == 6)) {
+    if (headHit != nullptr && !(player->isJumpStandData() &&
+                                headHit->getObjType() == collision::hit::HITOBJTYPE_AREA)) {
         g_MoveWork.waterRange = 0.0f;
         if (!col::FindHitShape("BB_HIT_FALL", math::Vec3(player->m_Position), 0.0f).empty()) {
             std::memcpy(player->m_Jump.params, player->m_Jump.data->fallParams,
@@ -108,62 +110,68 @@ void AirUp::postCollision(Player* player) {
             }
         }
     }
-    if (!player->isAnime("下から叩く") && collision::hit::GetRelayTable().findObjType(1, 0) != nullptr) {
+    if (!player->isAnime("下から叩く") &&
+        collision::hit::GetRelayTable().findObjType(collision::hit::HIT_PLACE_HEAD,
+                                                    collision::hit::HITOBJTYPE_MOBJ) != nullptr) {
         if (!player->changeAnime("下から叩く", 0, 0.0f, false, false)) {
             player->m_ModelLoads.m_Model->setAnimeFrame(0.0f, 0);
             player->m_StatusFlags |= chr::STATUS_NO_HIP_ATTACK;
         }
     }
     if (player->m_Koopa2D) {
-        collision::hit::RelayPoint* found11 = nullptr;
-        for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[11]; point != nullptr; point = point->m_Next) {
-            if (point->m_Info->m_Place == 11) {
-                found11 = point;
+        collision::hit::RelayPoint* knockUp = nullptr;
+        for (collision::hit::RelayPoint* point =
+             collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_KNOCKUP]; point != nullptr;
+                 point = point->m_Next) {
+            if (point->m_Info->m_Place == collision::hit::HIT_PLACE_KNOCKUP) {
+                knockUp = point;
                 if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                     break;
                 }
             }
         }
-        if (found11 != nullptr && player->getKoopa2DLevel() != 3) {
+        if (knockUp != nullptr && player->getKoopa2DLevel() != 3) {
             std::memcpy(player->m_Jump.params, player->m_Jump.data->fallParams,
                         sizeof(player->m_Jump.params));
             player->m_Jump.step = 0.0f;
             player->m_Jump.falling = true;
         }
     }
-    collision::hit::RelayPoint* found9 = nullptr;
-    for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[9]; point != nullptr; point = point->m_Next) {
-        if (point->m_Info->m_Place == 9) {
-            found9 = point;
+    collision::hit::RelayPoint* ceiling = nullptr;
+    for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_ONCEIL];
+         point != nullptr; point = point->m_Next) {
+        if (point->m_Info->m_Place == collision::hit::HIT_PLACE_ONCEIL) {
+            ceiling = point;
             if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                 break;
             }
         }
     }
     bool hitGrab = false;
-    if (found9 != nullptr && player->isJabaraJumpData()) {
-        // The point is looked up again; its mesh tells a bar to grab (bit 52) from a wall to fall
-        // down from (bit 34).
-        collision::hit::RelayPoint* point9 = nullptr;
-        for (collision::hit::RelayPoint* point = collision::hit::GetRelayTable().m_Lists[9]; point != nullptr;
+    if (ceiling != nullptr && player->isJabaraJumpData()) {
+        // The point is looked up again; its mesh tells a bar to grab from a ceiling
+        // that ends the jump with a plain fall; any other flattens Mario.
+        collision::hit::RelayPoint* ceilingPoint = nullptr;
+        for (collision::hit::RelayPoint* point =
+             collision::hit::GetRelayTable().m_Lists[collision::hit::HIT_PLACE_ONCEIL]; point != nullptr;
              point = point->m_Next) {
-            if (point->m_Info->m_Place == 9) {
-                point9 = point;
+            if (point->m_Info->m_Place == collision::hit::HIT_PLACE_ONCEIL) {
+                ceilingPoint = point;
                 if ((point->m_Flags & collision::hit::RELAY_FLAG_STAY) != 0) {
                     break;
                 }
             }
         }
         const collision::result::ResultMeshHit* mesh =
-            point9->m_Info->GetResult<collision::result::ResultMeshHit>();
+            ceilingPoint->m_Info->GetResult<collision::result::ResultMeshHit>();
         const collision::result::ResultMeshHit* wallMesh;
         if (mesh != nullptr && (mesh->flags & ATTRIBUTE_JABARA_GRAB_SOLID) != 0) {
             const collision::result::ResultMeshHit* barMesh =
-                point9->m_Info->GetResult<collision::result::ResultMeshHit>();
+                ceilingPoint->m_Info->GetResult<collision::result::ResultMeshHit>();
             grabPos = barMesh != nullptr ? barMesh->pos : math::Vec3(0.0f, 0.0f, 0.0f);
             hitGrab = true;
-        } else if ((wallMesh = point9->m_Info->GetResult<collision::result::ResultMeshHit>()) == nullptr ||
-                   (wallMesh->flags & (1ull << 34)) == 0) {
+        } else if ((wallMesh = ceilingPoint->m_Info->GetResult<collision::result::ResultMeshHit>()) == nullptr ||
+                   (wallMesh->flags & COL_FLAG_JABARA_FALL) == 0) {
             player->m_StateManager->change(STATE_JABARA_HIT_FALL);
         } else {
             const chr::JumpData* data = FindJumpData(player->m_Style->m_JumpDataName);

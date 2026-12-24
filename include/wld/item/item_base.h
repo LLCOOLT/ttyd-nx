@@ -15,11 +15,13 @@ public:
 
     ItemBase(chr::Owner* owner, void* data) : chr::Chr(owner, data) {}
 
-    // The character's moves, hits and children run only while its update is enabled
-    // (slots 5, 6 and 10).
-    void updateMove() override;      // 0x710055b3f8
-    void updateHit() override;       // 0x710055b408
-    void updateChildren() override;  // 0x710055b3e8
+    /**
+     * The character's moves, hits and children run only while its update is enabled
+     * (slots 5, 6 and 10).
+     */
+    void updateMove() override;
+    void updateHit() override;
+    void updateModel() override;
 };
 
 }  // namespace item

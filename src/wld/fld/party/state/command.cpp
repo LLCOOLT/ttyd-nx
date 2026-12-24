@@ -64,7 +64,7 @@ const u64 ATTRIBUTE_ABILITY_END = 1ull << 53;
 
 }  // namespace
 
-Command::Command(const char* name, s32 id) : State(name, id) {}
+Command::Command(const char* name, s32 id) : PartyState(name, id) {}
 
 /** The partner stops where it is and runs its field ability; the other partner turns to Mario. */
 void Command::enter(Party* party) {
@@ -110,9 +110,10 @@ void Command::enter(Party* party) {
 // them; Koops's shell passes some more.
 const u64 ABILITY_WALL_MASK = COL_FLAG_IGNORE_PARTY_MASK | COL_FLAG_IGNORE_OUTLINE | 0x12ULL;
 const u64 KOURA_WALL_MASK = ABILITY_WALL_MASK | ATTRIBUTE_KOURA_THROUGH;
+// The faces that `party` passes, by who it is.
 #define WALL_MASK(party) ((party)->m_PartyMemberType == pouch::PARTY_NOKOTARO ? KOURA_WALL_MASK : ABILITY_WALL_MASK)
 
-/** The first effect of that name, in any category, or null. */
+/** The effect of Flurrie's breath, or null when it does not play. */
 static inline eft::Effect* FindWindbreathEffect() {
     const auto& categories = eft::g_Manager->m_Categories;
     for (size_t c = 0; c < categories.size(); c++) {
@@ -131,7 +132,11 @@ static inline eft::Effect* FindWindbreathEffect() {
 #define POSITION_BESIDE_CALL(party) \
     (*reinterpret_cast<const math::Vec3*>(reinterpret_cast<uintptr_t>(party) + offsetof(chr::Chr, m_Position)))
 
-/** Pushes the partner out of a wall it moved into, and keeps the carried partners at Mario. */
+/**
+ * Pushes the partner out of a wall it moved into. Flurrie, Vivian's shadow and Bobbery stay at m_FollowOffsetPosition
+ * from Mario while they are with him; the effect of Flurrie's breath goes with her mouth, the shadow lies on the slope
+ * of the map jin_10, and Bobbery turns with Mario.
+ */
 void Command::postCollision(Party* party) {
     player::Player* mario = player::g_Manager->find("mario");
     if (party->m_HitShape->isEnabled() && m_HitShapeActive) {
@@ -141,7 +146,6 @@ void Command::postCollision(Party* party) {
             f32 height = party->m_HitHeight;
             math::Vec3 off0;
             off0.set_y(height * 0.3f);
-            // The two upper offsets are built after the ray before them.
             f32 y1 = height * 0.6f;
             f32 y2 = height * 0.8f;
             math::Vec3 hitPos;
@@ -285,7 +289,7 @@ void Command::postCollision(Party* party) {
         if (shadow != nullptr && shadow->isVisible()) {
             math::Vec3 p = mario->m_Position + party->m_FollowOffsetPosition;
             shadow->m_Position = p;
-            shadow->m_Direction.setPeraType(0);
+            shadow->m_Direction.setPeraType(chr::PeraType_Nothing);
             shadow->m_RotOrder = 3;
             if (m_OnJin10) {
                 math::Vec3 top = p + math::Vec3(0.0f, 0.1f, 0.0f);

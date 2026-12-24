@@ -73,7 +73,7 @@ void HipAttack::enter(Player* player) {
     player->m_HitObj->m_Airborne = false;
     player->m_HitObj->hipAttack = true;
     player->m_Direction.m_CorrectAngle = 0.0f;
-    m_Step = 0;
+    m_Step = HIP_ATTACK_STEP_HANG;
     m_Time = 0;
     m_NoSave = false;
     m_YSaved = false;
@@ -92,9 +92,9 @@ void HipAttack::enter(Player* player) {
 
 /** Hangs for 0.4 seconds (Bowser as long as the battle's parameter says), then falls, hits and gets up. */
 void HipAttack::update(Player* player) {
-    m_Time += nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[1].m_DeltaTicks).GetMilliSeconds();
+    m_Time += nn::os::ConvertToTimeSpan(sys::time::g_TimeManager->m_Timers[sys::time::TIMER_BASE].m_DeltaTicks).GetMilliSeconds();
     switch (m_Step) {
-    case 0: {
+    case HIP_ATTACK_STEP_HANG: {
         // In the air: the model rises to its height, then the fall starts.
         s64 wait = player->m_Koopa2D ? static_cast<s32>(GetParameter("KOOPA2D_HIPATTACK_AIR_WAIT", 0)->m_Float) : 400;
         if (m_Speed < m_SpeedMax) {
@@ -107,7 +107,7 @@ void HipAttack::update(Player* player) {
         if (m_Time > wait) {
             SetExportOffset(player, 0.0f, false);
             m_Time = 0;
-            m_Step = 1;
+            m_Step = HIP_ATTACK_STEP_FALL;
             ResetHitObjForFall(player);
             const chr::JumpData* data = player->m_Jump.data;
             std::memcpy(&player->m_Jump.params, data->fallParams, sizeof(player->m_Jump.params));
@@ -119,7 +119,7 @@ void HipAttack::update(Player* player) {
         }
         break;
     }
-    case 1:
+    case HIP_ATTACK_STEP_FALL:
         // Falling.
         player->m_StatusFlags = (player->m_StatusFlags & ~(chr::STATUS_JUMP | chr::STATUS_FALL)) | chr::STATUS_FALL;
         player->getStateManager()->updateHeight();
@@ -138,7 +138,7 @@ void HipAttack::update(Player* player) {
             }
         }
         break;
-    case 2: {
+    case HIP_ATTACK_STEP_LAND: {
         // Landed: the impact.
         player->m_StatusFlags = (player->m_StatusFlags & ~chr::STATUS_AIR_MASK) | chr::STATUS_GROUND;
         if (!player->m_InDamageEvent && !Player::isRunning(player->m_DamageEvent) &&
@@ -172,23 +172,23 @@ void HipAttack::update(Player* player) {
         }
         player->m_Flags->action |= ACTION_HIP_ATTACK;
         m_Time = 0;
-        m_Step = 3;
+        m_Step = HIP_ATTACK_STEP_WAIT;
         break;
     }
-    case 3: {
+    case HIP_ATTACK_STEP_WAIT: {
         f32 wait = player->m_Koopa2D ? GetParameter("KOOPA2D_HIPATTACK_LAND_WAIT", 0)->m_Float
                                      : g_MoveWork.hipAttackLandWait;
         if (static_cast<f32>(m_Time) > wait) {
             m_Time = 0;
             if (player->m_Koopa2D) {
-                // FAKE: the draw flags are read as a whole (a volatile read).
+                // FAKE: the hit places are read as a whole (a volatile read).
                 const volatile u32& hitPlaces = player->m_HitPlaceFlags;
                 if (m_PassedSavedY && m_YSaved && (hitPlaces & collision::hit::HIT_PLACE_FLAG_ONGROUND) == 0) {
                     // Bowser broke through: the fall goes on.
                     m_YSaved = false;
                     m_PassedSavedY = false;
                     m_NoSave = false;
-                    m_Step = 1;
+                    m_Step = HIP_ATTACK_STEP_FALL;
                     ResetHitObjForFall(player);
                     const chr::JumpData* data = player->m_Jump.data;
                     std::memcpy(&player->m_Jump.params, data->fallParams, sizeof(player->m_Jump.params));
@@ -211,9 +211,9 @@ void HipAttack::update(Player* player) {
     default:
         goto end;
     }
-    if (m_Step == 1) {
+    if (m_Step == HIP_ATTACK_STEP_FALL) {
         // A fall far below the map for three seconds puts the player back.
-        f32 waitTime = sys::time::g_TimeManager->m_Timers[2].m_Rate + m_WaitTime;
+        f32 waitTime = sys::time::g_TimeManager->m_Timers[sys::time::TIMER_FIELD].m_Rate + m_WaitTime;
         m_WaitTime = waitTime;
         f32 y = player->m_Position.get_y();
         // The lowest height of the map: the bottom of the collision scene's mesh.
@@ -240,7 +240,7 @@ end:
 
 /** The fall ends on a floor. A large Bowser with the button held breaks through floors that let him. */
 void HipAttack::postCollision(Player* player) {
-    if (m_Step != 1) {
+    if (m_Step != HIP_ATTACK_STEP_FALL) {
         return;
     }
     u32 hitPlaces = player->m_HitPlaceFlags;
@@ -255,7 +255,7 @@ void HipAttack::postCollision(Player* player) {
             if (n != 0) {
                 chr::MapContact* end = floor + n;
                 do {
-                    if (floor->info.m_Mesh >= -1 && (floor->info.m_Attribute & 0x400000) != 0) {
+                    if (floor->info.m_Mesh >= -1 && (floor->info.m_Attribute & COL_FLAG_KOOPA2D_BREAK) != 0) {
                         goto afterLanding;
                     }
                 } while (++floor != end);
@@ -263,7 +263,7 @@ void HipAttack::postCollision(Player* player) {
         }
         player->m_Flags->action &= ~ACTION_JUMP;
         m_NoSave = true;
-        player->updateDispModel(false);
+        player->playLanding(false);
         // The slippery grounds keep the slide of the last frames.
         u32 material = static_cast<u32>(player->m_HitFootMaterials[0]) - COL_MATERIAL_ICE;
         bool ice = material < ICE_MATERIAL_NUM && ((ICE_MATERIALS >> material) & 1) != 0;
@@ -286,7 +286,7 @@ void HipAttack::postCollision(Player* player) {
             f32 speed = move.Length();
             f32 scale = 0.1f;
             if (speed > 0.1f) {
-                scale = intplGetValue(2, 0.3f, 1.0f, speed, player->getRunSpeed());
+                scale = intplGetValue(math::MOVE_TYPE_DOUBLE_ACCEL, 0.3f, 1.0f, speed, player->getRunSpeed());
             }
             player->setSlideVec(player->m_SlideVecPrev * scale);
         }
@@ -299,7 +299,7 @@ afterLanding:
         m_YSaved = true;
         m_SavedY = player->m_Position.get_y();
     }
-    if (m_Step != 1) {
+    if (m_Step != HIP_ATTACK_STEP_FALL) {
         return;
     }
     if (!m_NoSave) {
@@ -311,7 +311,7 @@ afterLanding:
     } else if (player->m_Koopa2D && player->getKoopa2DLevel() >= 2 && m_YSaved) {
         m_PassedSavedY = true;
     }
-    m_Step = 2;
+    m_Step = HIP_ATTACK_STEP_LAND;
 }
 
 /** Ends the spin jump and its hit shapes. */
@@ -324,7 +324,7 @@ void HipAttack::exit(Player* player) {
     player->m_Flags->action &= ~ACTION_HIP_ATTACK;
 }
 
-HipAttack::HipAttack(const char* name, s32 id) : State(name, id) {}
+HipAttack::HipAttack(const char* name, s32 id) : PlayerState(name, id) {}
 
 }  // namespace state
 }  // namespace player

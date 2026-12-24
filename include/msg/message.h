@@ -135,25 +135,52 @@ struct Toge {
     // MulTranslateVec3 callback on each.
     void createTails();
 
+    // m_Dir: the side of the window the tail is on (the scripts' TogeDir_*).
+    enum Dir {
+        DIR_UP = 0,
+        DIR_DOWN = 1,
+        DIR_LEFT = 2,
+        DIR_RIGHT = 3,
+        DIR_NONE = 4,  // no tail was turned yet
+    };
+    // m_Fix: the place on that side, as a script wants it (the scripts' TogeFix_*).
+    enum Fix {
+        FIX_UP = 0,
+        FIX_DOWN = 1,
+        FIX_LEFT = 2,
+        FIX_RIGHT = 3,
+        FIX_MIDDLE_LEFT = 4,
+        FIX_MIDDLE_RIGHT = 5,
+        FIX_CENTER = 6,
+        FIX_AUTO = 7,  // by the place of the target on the screen; the scripts have no name for it
+        FIX_SIDE_LEFT = 8,
+        FIX_SIDE_RIGHT = 9,
+        FIX_UP_LEFT = 10,
+        FIX_UP_RIGHT = 11,
+        FIX_UP_MIDDLE_LEFT = 12,
+        FIX_UP_MIDDLE_RIGHT = 13,
+    };
+
     explicit Toge(Message* owner) : m_Owner(owner) {}
 
     Message* m_Owner = nullptr;
-    s32 m_ShownDir = 4;  // the direction the tail was last turned to
-    s32 m_Dir = 1;
-    s32 m_Fix = 7;
-    s32 m_DirSign = 0;
+    s32 m_ShownDir = DIR_NONE;  // the direction the tail was last turned to (DIR_*)
+    s32 m_Dir = DIR_DOWN;       // DIR_*
+    s32 m_Fix = FIX_AUTO;       // FIX_*
+    s32 m_DirSign = 0;          // -1 or 1: the tail is left or right of the middle of the window
     bool m_Visible = true;
-    bool m_Auto = false;
-    bool m_Created = false;
-    bool m_FixRotate = false;
+    bool m_Auto = false;       // the tail shows only while its target is on the screen
+    bool m_Created = false;    // the window's tail has been built
+    bool m_FixRotate = false;  // the tail keeps the angle m_FixRotateDeg
     f32 m_FixRotateDeg = 0.0f;
-    s32 m_TargetCheckCount = 0;
+    s32 m_TargetCheckCount = 0;  // the frames a fixed tail's length has been set by the target's distance
+    // The tail's size and its change: frame and frames of the move, from, to, now, and the curve (math::MOVE_TYPE_*).
     f32 m_ScaleFrame = 0.0f;
     f32 m_ScaleFrames = 0.0f;
     f32 m_ScaleFrom = 1.0f;
     f32 m_ScaleTo = 1.0f;
     f32 m_Scale = 1.0f;
-    s32 m_ScaleInterp = 11;
+    s32 m_ScaleInterp = 11;  // math::MOVE_TYPE_SIN
     // While a selector is open the tail shrinks, after m_ShrinkDelay frames.
     bool m_Shrink = false;
     s32 m_ShrinkDelay = 0;
@@ -166,7 +193,7 @@ struct Toge {
     wld::btl::unit::UnitHandle m_TargetUnit;
     s32 m_TargetType = 0;  // Message::TargetType
     bool m_TargetSet = false;
-    bool m_FixLong = false;
+    bool m_FixLong = false;  // a fixed tail stays long when its target is near
     // The frames the target's talk animation runs before the voice moves on (startTalk).
     s32 m_TalkWait = 0;
     std::string m_TalkAnime = "\xE4\xBC\x9A\xE8\xA9\xB1";  // the speaker's animations while the text prints and waits
@@ -270,14 +297,14 @@ public:
         STATE_NEXT_KEY = 14,        // wait for the key before the next page
         STATE_NEXT_DELAY = 15,      // count down, then clear the page
         STATE_NEXT_PAGE = 16,       // start the next page
-        STATE_IDLE = 17,            // nothing
+        STATE_IDLE = 17,            // the text has stopped at a tag
         STATE_SELECT_WAIT = 18,     // wait for a selection window
-        STATE_SELECT = 19,
+        STATE_SELECT = 19,          // take the choice made
         STATE_SCROLL_KEY = 20,      // wait for the key before scrolling
         STATE_SCROLL_DELAY = 21,    // count down before scrolling
         STATE_SCROLL_OUT = 22,      // start the text-out animation
-        STATE_SCROLL_OUT_WAIT = 23,
-        STATE_SCROLL = 24,
+        STATE_SCROLL_OUT_WAIT = 23, // wait for it
+        STATE_SCROLL = 24,          // give the speaker its animations for the next page
         STATE_SCROLL_IN = 25,       // start the text-in animation
         STATE_SCROLL_IN_WAIT = 26,  // wait for it, then print on
         STATE_COUNT
@@ -331,7 +358,7 @@ public:
 
         void stateSetup();    // find the star's locator in the window
         void stateIn();       // show the star and play its in animation
-        void stateNone();
+        void stateNone();     // nothing to do
         void stateInWait();   // wait for the in animation, then play the wait one
         void stateOut();      // play the out animation
         void stateOutWait();  // wait for it, then hide the star
@@ -434,7 +461,8 @@ public:
     // B held. 0 or 1.
     u32 isNextKey() const {
         hid::Manager* hid = hid::g_Manager;
-        bool trigger = (hid->m_PadTrigger & (m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B)) != 0;
+        bool trigger =
+            (hid->m_PadTrigger & (m_KeyX ? hid::PAD_A | hid::PAD_B | hid::PAD_X : hid::PAD_A | hid::PAD_B)) != 0;
         u32 hold = (hid->m_PadHold & hid::PAD_B) != 0 ? hid->m_Hold.b : 0;
         return hold | trigger;
     }
@@ -543,13 +571,13 @@ public:
         writer->EndPrint();
     }
 
-    // How far from the 3D camera of the scene on screen the tail points (inlined everywhere).
+    // How far from the 3D camera of the scene on screen the tail points.
     f32 getTargetDistance();
     // Places the window above or below its target by where the target is on screen, the tail pointing at it.
     void setPosAuto();
     // The animations the speaker plays while talking and while waiting.
     void setChrAnime(const char* talkAnime, const char* stayAnime);
-    // The speaker's motion, which a character also starts (inlined into stateScroll).
+    // The speaker's motion, which a character also starts.
     inline void setMotion(const std::string& motion);
     // The small-talk styles ("FaceSmallTalk", "Audience", "small", "SmallTalk", ...), which do not count as
     // an open window.
@@ -631,21 +659,21 @@ public:
     s64 m_TextLength;  // the units of m_Text in use
     s32 m_TextPos;  // the character printed next
     s32 m_PageTop;  // the first character the window shows
-    s32 m_Page;
-    s32 m_State;
+    s32 m_Page;     // the page the window opens on (the number after a # in the label)
+    s32 m_State;    // State
     s32 m_StateDelay;  // frames before the state handler runs again
     u8 pad_2424[0x2428 - 0x2424];
     nn::os::Tick m_PageTimerStart;  // when the page timer started (the timer's total ticks)
     s32 m_CharWaitMsec = 0;  // the time until the next letter prints
-    s32 m_PageTimerMsec;
-    s32 m_SelectWaitFrame;
-    s32 m_SelectDefaultCursor;
+    s32 m_PageTimerMsec;    // the time a pause or the end of the page still waits, from m_PageTimerStart
+    s32 m_SelectWaitFrame;  // the frames before a selection of the text can be answered
+    s32 m_SelectDefaultCursor;  // the row the cursor of a selection starts on, once set, instead of the tag's
     bool m_SelectDefaultCursorSet;
     u8 pad_2441[0x2450 - 0x2441];
     Toge m_Toge;
     Star m_Star;
     s32 m_ShakeCount;  // the shakes left
-    f32 m_ShakeAmpX;
+    f32 m_ShakeAmpX;   // how far it shakes
     f32 m_ShakeAmpY;
     u8 pad_261c[0x2620 - 0x261c];
     struct Scissor {
@@ -666,22 +694,22 @@ public:
     gfx::lct::Locator* m_ScissorTopLocator;    // 0x2630
     gfx::lct::Locator* m_ScissorBottomLocator; // 0x2638
     const MessageStyle* m_Style;
-    bool m_Follow;  // the window follows its target
-    bool m_FollowStarted;
+    bool m_Follow;         // the window follows its target
+    bool m_FollowStarted;  // it has been placed at the target once
     u8 pad_264a[0x2650 - 0x264a];
-    math::Vec3 m_FollowOffset;
+    math::Vec3 m_FollowOffset;  // from the target to the window
     // The text is centred vertically in the window (calcTextPos tests either).
     bool m_CenterLines;
     bool m_CenterPage;
-    bool m_CenteringY;
-    bool m_FollowClamp;
-    bool m_PosZSet;
-    bool m_Billboard;
+    bool m_CenteringY;   // a tag of the page asks for m_CenterPage
+    bool m_FollowClamp;  // a window that follows its target stays inside the screen
+    bool m_PosZSet;      // a script gave the window its depth
+    bool m_Billboard;    // the window turns to the 3D camera
     u8 pad_2666[0x2668 - 0x2666];
     s32 m_PageWaitMsec;  // set: a page ends by itself after this time
     f32 m_PageTimerExtraMsec;  // added to the page timer while the text waits
 
-    s32 m_WaitFrame;
+    s32 m_WaitFrame;  // the frames left of the delay after a key
     // The scroll of the text into a new page: frame and frames of the move, from and to, the
     // offset now and the curve (math::MOVE_TYPE_*).
     f32 m_ScrollFrame;
@@ -692,7 +720,7 @@ public:
     s32 m_ScrollInterp;
     bool m_OpenRequest;
     bool m_CloseRequest;
-    bool m_StopOnFinish;
+    bool m_StopOnFinish;  // the window sets m_Stopped once it has closed
     u8 pad_268f[0x2690 - 0x268f];
     math::Vec3 m_Pos;
     math::Vec3 m_Scale;
@@ -701,11 +729,11 @@ public:
     bool m_Priority;
     nn::util::Color4u8 m_TextColor;          // 0x26d1
     u8 pad_26d5[0x26d8 - 0x26d5];
-    s32 m_PrintSpeed;                        // 0x26d8
-    f32 m_PrintAccum;                        // 0x26dc
-    s32 m_WindowIndex;                       // 0x26e0
+    s32 m_PrintSpeed;                        // 0x26d8: milliseconds a letter
+    f32 m_PrintAccum;                        // 0x26dc: the letters due to print, a part of one kept for the next
+    s32 m_WindowIndex;                       // 0x26e0: its slot in ui::hud::MessageWindowManager, or -1
     u8 pad_26e4[0x26f0 - 0x26e4];
-    std::function<void(s32)> m_Callback;     // 0x26f0
+    std::function<void(s32)> m_Callback;     // 0x26f0: called by a tag of the text
     // The values the text's tags insert: the Print natives give the first four, addText copies all eight.
     pm2::InsertValues m_Values;              // 0x2720
     Handle<SelectMessage> m_SelectMessage;  // a selection window the text opened
@@ -716,16 +744,16 @@ public:
     f32 m_VoicePan;  // the voice's pan, 0 for the middle
     bool m_SmallVoice;
     bool m_VoiceDisabled;
-    bool m_FaceLeft;
+    bool m_FaceLeft;   // the speaker's icon stands on this side of the window
     bool m_FaceRight;
     bool m_Skip;  // the rest of the text prints at once
     bool m_Skippable;  // the text can be skipped
 
     bool m_HintMode;
-    bool m_TextOnly;
+    bool m_TextOnly;  // the window itself is hidden
     bool m_TextClip;  // 0x28e4
-    bool m_AutoHide;
-    bool m_SmallVoice2DMode;
+    bool m_AutoHide;  // a small talk leaves the screen while the menu is open
+    bool m_SmallVoice2DMode;  // a small talk's voice has no place in the scene
     u8 pad_28e7[0x28e8 - 0x28e7];
     s32 m_TalkAnimeFrame;  // EnableSmallTalkAnime sets 20
     u8 reserved_28ec = 0;
@@ -734,7 +762,7 @@ public:
     bool m_SkipLocked;  // the keys do not skip the text
     bool m_NextKeyWait;  // with the style's nextKeyWait: the next page waits for the key
     bool m_PrintAtOnce = false;  // print speed 0 (the style or a speed tag): open goes straight to printing
-    bool m_Toge4;
+    bool m_Toge4;  // the tail in the style of the script's SetToge4 ("Tail4_On")
     bool m_IconSePlayed = false;  // the sound of an icon tag has played
     s32 m_ScrollFrameNum;
     // The script msg::WaitScript runs the talk and stay functions of, and the functions.
@@ -777,11 +805,8 @@ namespace pm2 {
 
 /**
  * Writes the text `label` to `out` (at most `size` UTF-16 units) with its tags expanded, and returns the
- * units written. It reads the text with LMS_GetTextByLabel from the open message files (" " when none has
- * it), copies it unit by unit and, at each tag (0xe group, type, byte size; 0xf closes one), inserts the
- * value the tag names: the first s32 value formatted with "%d", or the texts whose labels are the std::string
- * values, which it reads the same way. It also keeps the capital after a line feed and at the start of a
- * sentence, swapping "ij"/"IJ" as a pair in language 8.
+ * units written. A tag that names a value is replaced by it: a number, or the text whose label the value is.
+ * Articles, plurals and particles are made to agree with the values. The other tags are copied (msg/tag.h).
  */
 size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const char* label,
                   const void* reserved = nullptr);
@@ -795,7 +820,7 @@ size_t ExpandText(const InsertValues& values, char16_t* out, size_t size, const 
 struct MessageParam {
     const char* label;                 // 0x000; null: "<noname>"
     gfx::SceneObj* scene;              // 0x008: the scene the window is drawn in
-    std::function<void(s32)> callback; // 0x010: called when the window closes
+    std::function<void(s32)> callback; // 0x010: Message::m_Callback
     pm2::InsertValuesBase values;      // 0x040: the values the text's tags insert
     wld::chr::ChrHandle speaker;       // 0x180: the character the tail points at (msg::PrintStart)
     wld::btl::unit::UnitHandle unit;   // 0x1a0: the battle unit the tail points at

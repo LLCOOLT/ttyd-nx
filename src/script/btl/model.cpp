@@ -31,7 +31,7 @@ using gfx::models::DefaultObj;
 namespace wld {
 namespace chr {
 /** Makes `chr` follow `target`'s locator (src/wld/chr/chr.cpp). */
-void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool ignoreHit);
+void FollowChr(Chr* chr, const ChrHandle& target, const char* locator, bool keepRelative, bool moveOnly);
 }  // namespace chr
 }  // namespace wld
 
@@ -63,7 +63,7 @@ static ModelHandle Entry(const as::string& name, const as::string& model_id) {
 /** Removes a model. */
 static void Delete(ModelHandle handle) {
     if (Model* model = handle.get()) {
-        model->attach();
+        model->remove();
     }
     as::Context::current()->done();
 }
@@ -189,9 +189,9 @@ static void ChangeAnimeForce(ModelHandle handle, const as::string& anime, s32 ch
 }
 
 /**
- * True while `anim` has a frame control and has not ended (a reference: both fields are read before the
- * test, one `ccmp`).
+ * Whether `anim` plays and has not ended.
  */
+// A reference, because the game reads both fields before it tests them.
 static inline bool IsAnimeRunning(const gfx::ModelAnim& anim) { return anim.m_FrameCtrl != nullptr && !anim.m_IsEnded; }
 
 /** Waits while the animation in slot 0 plays and has not ended. */
@@ -337,8 +337,8 @@ static void SetFallAccel(const ModelHandle& handle, f32 spd) {
 }
 
 /**
- * The move natives below follow btl::item's; the models keep the same move members 0x20 bytes earlier than
- * the items do.
+ * Makes a model jump to a point and waits until it lands. `count` is the time in frames; with 0 it follows
+ * from the model's moving speed.
  */
 static void JumpPosition(const ModelHandle& handle, f32 ex, f32 ey, f32 ez, f32 count) {
     Model* model = handle.get();
@@ -431,7 +431,7 @@ static void JumpContinue(const ModelHandle& handle) {
         model->m_MoveMode = wld::btl::unit::MOVEMODE_MOVE;
         model->m_MovePosition = model->m_Position;
     }
-    // The inner loop is rotated (its test at the bottom); the outer test is the guard.
+    // One step of up to a frame after the other, until the time is used up or the floor is reached.
     f32 step = pouch::g_PouchData->fieldTimeStep;
     while (step > 0.0f) {
         while (true) {

@@ -1,6 +1,6 @@
 #pragma once
 
-// Splitting a string at a separator (in the code after the fade unit).
+// Splitting a string at a separator.
 
 #include <string>
 #include <vector>

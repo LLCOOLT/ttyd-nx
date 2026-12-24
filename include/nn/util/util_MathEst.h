@@ -3,7 +3,7 @@
 // Fast trigonometric estimates from the NintendoSDK's nn::util. The game has them
 // inlined, so only the constant tables they read survive as imports from nnSdk
 // (nn::util::detail::FloatPi, SinCoefficients, ...). Their bodies here are rebuilt from the
-// game's inlined copies; the function names follow the SDK's `...Est` naming (see NAME_PROVENANCE.md).
+// game's inlined copies; the function names follow the SDK's `...Est` naming (see docs/NAME_PROVENANCE.md).
 
 #include <arm_neon.h>
 #include <cmath>
@@ -63,12 +63,9 @@ inline float AtanPoly(float x) {
 }
 
 /**
- * The arctangent of the complementary or supplementary angle: `offset` (a constant read here, in
- * the polynomial's own scope) plus or minus the polynomial. Reading the constant inside keeps its
- * load in the same debug scope as the polynomial: with -g, a load from the caller's scope that the
- * scheduler sinks into the polynomial cuts the scope's variable ranges, and the debug values
- * re-emitted after it change main's A57 FP register choice (math::AtanDeg, Atan2Deg). The
- * polynomial is written out in each (a call to AtanPoly would be a scope of its own again).
+ * `constant` plus the arctangent of `x` (AtanPolySub: minus it), for the arctangent of the complementary or
+ * supplementary angle. The polynomial is written out here once more, because a call of AtanPoly gives slightly
+ * different code.
  */
 inline float AtanPolyAdd(const float& constant, float x) {
     float offset = constant;
@@ -133,12 +130,11 @@ inline float AtanPolyNegSub(const float& constant, float x) {
 }  // namespace detail
 
 // The polynomials are evaluated by Horner's scheme, innermost coefficient first, each multiply
-// written inside the add (no named product). Written inside each function (not in a shared
-// helper), the steps keep the operand order of the game's code; with -g this form also leaves the
-// debug values main's A57 FP load balancing sees (snd::coef::Apf::Calc, PeakingEQ::Calc).
+// written inside the add. They are written out in each function and not in a shared helper, because that gives the
+// original's code.
 
 /** sin(x) = x * (1 - x^2/3! + x^4/5! - ...) */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline float SinEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
@@ -153,7 +149,7 @@ __attribute__((always_inline)) inline float SinEst(float radian) {
 }
 
 /** cos(x) = 1 - x^2/2! + x^4/4! - ... */
-// FAKE: always_inline: the game has a copy at every use.
+// FAKE: always_inline: the original has a copy at every use.
 __attribute__((always_inline)) inline float CosEst(float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);
@@ -167,11 +163,7 @@ __attribute__((always_inline)) inline float CosEst(float radian) {
     return sign * y;
 }
 
-/**
- * Each polynomial one expression after its first coefficient, and the sine finished before the
- * cosine: with -g that is main's register choice (math::Mtx44::PerspectiveFieldOfViewRightHanded,
- * TanDeg, TanRad, gfx::cam::View::getExtLookAt).
- */
+/** The sine and the cosine of `radian`. */
 inline void SinCosEst(float* pOutSin, float* pOutCos, float radian) {
     float sign;
     float x = detail::ReduceRadian(&sign, radian);

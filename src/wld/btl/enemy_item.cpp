@@ -19,9 +19,8 @@ namespace btl {
 
 namespace {
 
-// FAKE: FpOwner: BTLUNIT::getFp/getMaxFp as they read when inlined here, without the null path that
-// btlunit.cpp's copy keeps.
 /** The one whose FP `u` uses: Mario for a partner. */
+// FAKE: a copy of what BTLUNIT::getFp and getMaxFp do, without their test for a missing Mario.
 inline unit::BTLUNIT* FpOwner(unit::BTLUNIT* u) {
     if (u->m_KindId != UNITKIND_PARTY) {
         return u;
@@ -45,7 +44,7 @@ const char* const s_AttackItems[] = {
     "ITEM_USE_KAMINARI_DOKKAN",   "ITEM_USE_KIRAKIRA_OTOSHI", "ITEM_USE_KOORINO_IBUKI",
     "ITEM_USE_YURAYURA_JISHIN",   "ITEM_USE_SUITOORU",
 };
-/** The items that give the player's side a bad status. */
+/** The items that give the other side a bad status. */
 const char* const s_StatusAttackItems[] = {
     "ITEM_USE_NEMURE_YOIKOYO", "ITEM_USE_STOP_WATCH",     "ITEM_USE_GURUGURU_MEMAWASHI",
     "ITEM_USE_MINIMINI_KUN",   "ITEM_USE_FUNYAFUNYA_KUN", "ITEM_USE_MADOWASENO_KONA",
@@ -79,8 +78,7 @@ inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
         targetBelong = belong;
         break;
     }
-    // FAKE: a second use of the target belong (it is a side, 0 to 2) keeps the s8 conversion after the merge
-    // of the three cases, where the original has it.
+    // FAKE: tells the compiler that a side is 0 to 2, which keeps the conversion to s8 below.
     if (targetBelong > unit::BTL_BELONG_NEUTRAL) {
         __builtin_unreachable();
     }
@@ -109,8 +107,8 @@ inline void SampleEnemyItemTargets(unit::BTLUNIT* unit, const char* itemName) {
 
 }  // namespace
 
-// Each check samples the targets of the item's weapon for `unit` and gives the item's weapon
-// if one is worth using the item on, null if none is.
+// Each check below collects the targets of the item `unit` holds, and returns the item's weapon when one of
+// them is worth it, else null.
 
 /**
  * Whether the unit can act at all: it is not asleep, stopped, frozen or out, and not marked by
@@ -136,8 +134,8 @@ inline unit::BTLUNIT* SampledTarget(s32 i) {
 }
 
 /**
- * Power Punch's guarding Koops or any other unit down: the quake items are used on a target
- * that cannot act.
+ * Whether a Koops who cannot act is among the targets last collected (on his back a quake hits him well),
+ * unless `unit` is a corpse.
  */
 inline bool HasDownedKoops(unit::BTLUNIT* unit) {
     for (s32 i = 0; i < g_WeaponTargetWork.m_TargetCount; i++) {
@@ -271,8 +269,8 @@ const char* _check_fp_recover_item(unit::BTLUNIT* unit) {
 }
 
 /**
- * Mystery and Point Swap: any of the sampled targets. The quake items (Pow Block, Earth Quake) are used on a
- * Koops who cannot act as well.
+ * Mystery and Spite Pouch: any target will do. (The look for a Koops with the quake items has no effect, as
+ * they are never checked here.)
  */
 const char* _check_other_attack_item(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
@@ -287,7 +285,10 @@ const char* _check_other_attack_item(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-/** The attack items: any sampled target, by a chance of 20 in a hundred a turn since the battle began. */
+/**
+ * The attack items: with any target, by a chance of 20 in a hundred for each turn of the battle; a quake item
+ * always when a Koops who cannot act is among the targets.
+ */
 inline const char* CheckAttackItem(unit::BTLUNIT* unit) {
     const char* itemName = unit->m_PossessionItem.c_str();
     SampleEnemyItemTargets(unit, itemName);
@@ -305,12 +306,16 @@ inline const char* CheckAttackItem(unit::BTLUNIT* unit) {
     return nullptr;
 }
 
-// FAKE: LowWord: the original tests only w0 of the pointer the HP and FP checks return.
+/** The lower half of the pointer `weapon`. */
+// FAKE: the original tests only this half of what the HP and FP checks return.
 inline s32 LowWord(const char* weapon) {
     return static_cast<s32>(reinterpret_cast<intptr_t>(weapon));
 }
 
-/** The none event. The name is set first: with the kind first, clang merges the stores with the use event's. */
+/**
+ * The event of no item used. (The name is set first, or the compiler merges this with the event of an item
+ * used.)
+ */
 inline EnemyItemEvent NoItemEvent() {
     EnemyItemEvent none;
     none.m_Name = nullptr;
@@ -335,7 +340,8 @@ EnemyItemEvent BattleEnemyUseItemCheck(unit::BTLUNIT* unit) {
     }
     const fld::item::ItemData* item = fld::data::GetItemData(itemName);
     const char* id = item->id;
-    // The item is used whatever the check of its list gives; only the HP and FP checks at the end decide.
+    // BUG: the item is used whatever the check of its list says: a null only leaves the test here and goes on
+    // to the last line. Only the HP and FP checks at the end decide.
     if (IsAny(id, s_AttackItems, COUNT(s_AttackItems))) {
         if (CheckAttackItem(unit) != nullptr) {
             return EnemyItemEvent(ENEMY_ITEM_EVENT_USE, weapon->m_Name);

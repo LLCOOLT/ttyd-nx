@@ -74,18 +74,20 @@ void StatusPartyHpIconSet(s32 frame);
 void StatusSetText(const std::string& node, const std::string& label, s32 value);
 
 /** The status bar's state bits (StatusWork::flags). */
-const u16 STATUS_OPENING = 0x1;
-const u16 STATUS_CLOSING = 0x2;
-const u16 STATUS_OPEN_PENDING = 0x4;
-const u16 STATUS_CLOSE_PENDING = 0x8;
-const u16 STATUS_OPENED = 0x10;
-const u16 STATUS_FORCE_OPEN = 0x40;
-const u16 STATUS_FORCE_CLOSE = 0x80;
-const u16 STATUS_COIN_HOLD = 0x400;
-const u16 STATUS_COIN_MAX = 0x800;  // the coin counter plays "Info_Status_Coin_Max" next
+const u16 STATUS_OPENING = 0x1;  // on its way in, or in
+const u16 STATUS_CLOSING = 0x2;  // on its way out, or out
+const u16 STATUS_OPEN_PENDING = 0x4;   // the next frame starts the slide in
+const u16 STATUS_CLOSE_PENDING = 0x8;  // the next frame starts the slide out
+const u16 STATUS_OPENED = 0x10;        // held open by the scripts
+const u16 STATUS_CLOSED = 0x20;        // held closed by the scripts
+const u16 STATUS_FORCE_OPEN = 0x40;    // starts the slide in, as STATUS_OPEN_PENDING
+const u16 STATUS_FORCE_CLOSE = 0x80;   // starts the slide out, as STATUS_CLOSE_PENDING
+const u16 STATUS_SHOWN_WAITING = 0x100;  // it opened because Mario stands still or by the button; nothing tests it
+const u16 STATUS_COINS_ALONE = 0x200;    // only the coin counter slides in or out
+const u16 STATUS_COIN_HOLD = 0x400;      // the coin counter stays in while the rest goes out (the shops)
+const u16 STATUS_COIN_MAX = 0x800;       // the coin counter plays "Info_Status_Coin_Max" next
 const u16 STATUS_WIN_HIDDEN = 0x1000;
-const u16 STATUS_CLOSED = 0x20;
-const u16 STATUS_STATUS_ONLY = 0x2000;
+const u16 STATUS_STATUS_ONLY = 0x2000;  // shows the bar as if a number had changed
 
 struct MonosiriData;
 
@@ -99,32 +101,89 @@ struct WinLogText {
 static_assert(sizeof(WinLogText) == 0x28, "WinLogText layout");
 static_assert(offsetof(WinLogText, enabled) == 0x20, "WinLogText layout");
 
+/**
+ * WinTab::state: a tab waits for its turn, slides in from above and stays; when the menu closes, it waits again
+ * and slides out.
+ */
+const s32 WIN_TAB_STATE_OPEN = 0;
+const s32 WIN_TAB_STATE_WAIT_IN = 1;
+const s32 WIN_TAB_STATE_IN = 2;
+const s32 WIN_TAB_STATE_SHOWN = 3;
+const s32 WIN_TAB_STATE_CLOSE = 10;
+const s32 WIN_TAB_STATE_WAIT_OUT = 11;
+const s32 WIN_TAB_STATE_OUT = 12;
+
 /** A tab of the pause menu. */
 struct WinTab {
     s32 menu;          // the WinMenu it opens (ui/hud/win_model.h)
     f32 x;             // 0x4
     f32 y;             // 0x8
-    s32 state;         // 0xc
-    s32 timer;         // 0x10
+    s32 state;         // 0xc: WIN_TAB_STATE_*
+    s32 timer;         // 0x10: frames left to wait, or into the slide
     u8 pad_14[0x18 - 0x14];
     const char* msg;   // 0x18: its title ("msg_menu_mario", ...)
 };
 static_assert(sizeof(WinTab) == 0x20, "WinTab layout");
 static_assert(offsetof(WinTab, msg) == 0x18, "WinTab layout");
 
+/** WinSheet::state. Each move has a state that starts it and one that counts its frames. */
+const s32 WIN_SHEET_STATE_NONE = -1;  // not in use
+const s32 WIN_SHEET_STATE_OPEN = 0;   // the menu opens
+const s32 WIN_SHEET_STATE_OPENING = 1;
+const s32 WIN_SHEET_STATE_CLOSE = 10;  // the menu closes
+const s32 WIN_SHEET_STATE_CLOSING = 11;
+const s32 WIN_SHEET_STATE_NEXT = 20;  // turned to from the tab on its left
+const s32 WIN_SHEET_STATE_NEXT_TURNING = 21;
+const s32 WIN_SHEET_STATE_PREV = 30;  // turned to from the tab on its right
+const s32 WIN_SHEET_STATE_PREV_TURNING = 31;
+const s32 WIN_SHEET_STATE_AWAY = 40;  // Unknown: a move out that nothing starts
+const s32 WIN_SHEET_STATE_AWAY_TURNING = 41;
+const s32 WIN_SHEET_STATE_SHOWN = 100;
+
 /** A menu's sheet in the pause menu's stack of sheets. */
 struct WinSheet {
     s32 menu;   // the WinMenu on it
     f32 x;      // 0x4
     f32 y;      // 0x8
-    s32 timer;  // 0xc: frames left of its move
-    s32 step;   // 0x10: counts the frames of the menu's own steps (winRootMain)
+    s32 state;  // 0xc: WIN_SHEET_STATE_*
+    s32 timer;  // 0x10: counts the frames of the move (winRootMain)
 };
 static_assert(sizeof(WinSheet) == 0x14, "WinSheet layout");
-static_assert(offsetof(WinSheet, step) == 0x10, "WinSheet layout");
+static_assert(offsetof(WinSheet, timer) == 0x10, "WinSheet layout");
 
-/** The state of the pause menu that opens menu `menu` (WinWork::state). */
-const s32 WIN_STATE_MENU = 11;
+/** WinWork::openStep: what winMain is doing. */
+const s32 WIN_OPEN_STEP_CLOSED = 0;
+const s32 WIN_OPEN_STEP_LOAD = 1;            // waits for the models winOpen loads
+const s32 WIN_OPEN_STEP_RUN = 2;             // the menu is open
+const s32 WIN_OPEN_STEP_END = 3;             // sets the status bar and lets go of the models
+const s32 WIN_OPEN_STEP_CHANGE_PARTY = 100;  // the partner chosen comes out
+const s32 WIN_OPEN_STEP_CHANGE_PARTY_RUN = 101;
+const s32 WIN_OPEN_STEP_USE_ITEM = 200;  // the item chosen is used up
+const s32 WIN_OPEN_STEP_USE_ITEM_END = 201;
+const s32 WIN_OPEN_STEP_DIARY = 300;  // the ghost's diary is read (evt_diary)
+const s32 WIN_OPEN_STEP_DIARY_END = 301;
+const s32 WIN_OPEN_STEP_STOP = 400;  // Unknown: nothing sets it
+const s32 WIN_OPEN_STEP_STOPPED = 401;  // on the maps yuu_* the menu goes here instead of opening, and stays
+
+/** WinWork::sortState: the sort window is closed, opening, or taking input. */
+const s32 WIN_SORT_STATE_CLOSED = 0;
+const s32 WIN_SORT_STATE_OPENING = 1;
+const s32 WIN_SORT_STATE_OPEN = 2;
+
+/** WinWork::lectureStep: the presses of R the lecture of the menu wants, then A; it is over when the menu closes. */
+const s32 WIN_LECTURE_STEP_R1 = 0;
+const s32 WIN_LECTURE_STEP_R2 = 1;
+const s32 WIN_LECTURE_STEP_R3 = 2;
+const s32 WIN_LECTURE_STEP_A = 3;
+const s32 WIN_LECTURE_STEP_CLOSE = 4;
+const s32 WIN_LECTURE_STEP_END = 5;
+/** WinWork::state. After WIN_STATE_CLOSING comes one more, in which winRootExit waits for the closing animation. */
+const s32 WIN_STATE_OPEN = 0;
+const s32 WIN_STATE_TABS = 10;       // choosing a tab
+const s32 WIN_STATE_MENU = 11;       // a menu has the input: this plus its WinMenu
+const s32 WIN_STATE_CLOSE = 20;      // starts the closing
+const s32 WIN_STATE_CLOSING = 21;    // waits for the closing animation, then lets the music go on
+const s32 WIN_STATE_SHEET_IN = 100;  // Unknown: waits for the tab's sheet; nothing sets it
 
 /** The cursor and the scroll of a list of items of the pause menu's log. */
 struct WinListView {
@@ -207,7 +266,7 @@ struct WinWork {
     s32 openPage;     // 0x20
     bool openRequested;
     u8 pad_25[0x28 - 0x25];
-    s32 openTimer;
+    s32 openStep;  // 0x28: WIN_OPEN_STEP_*; from WIN_OPEN_STEP_USE_ITEM on the menu is gone already
     s32 state;     // 0x2c: WIN_STATE_*; a menu's is WIN_STATE_MENU + its WinMenu
     s32 lockCount;  // 0x30
     u8 pad_34[0x38 - 0x34];
@@ -226,7 +285,7 @@ struct WinWork {
     // The explanation line of the menu's front page (winRootMain): its place, its step and the step's frames.
     f32 rootTextX;      // 0x190
     f32 rootTextY;      // 0x194
-    s32 rootTextState;  // 0x198
+    s32 rootTextState;  // 0x198: WIN_ROOT_TEXT_STATE_* (win_root.cpp)
     s32 rootTextTimer;  // 0x19c
     s32 menuTextMenu;  // 0x1a0: the menu of the text last set (winExplainSet)
     u8 pad_1a4[0x1a8 - 0x1a4];
@@ -247,9 +306,9 @@ struct WinWork {
     f32 sortToY;  // 0x1ec
     s32 sortCursor;  // 0x1f0: the chosen button
     s32 sortCount;   // 0x1f4: the buttons of the open kind
-    s32 sortBusy;  // 0x1f8: the sort window is still open
+    s32 sortState;  // 0x1f8: WIN_SORT_STATE_*
     s32 sortDescending;  // 0x1fc: the sort window's order is last to first
-    s32 sortKind;  // 0x200: the kind of list sorted (g_WinSortData)
+    s32 sortKind;  // 0x200: the list being sorted (WIN_SORT_KIND_*)
     bool sortUsed[8];  // 0x204: by kind, a sort has run since the menu opened
     s32 sortTypes[8];  // 0x20c: by kind, the last sort: its button times two, plus one when descending
     s32 reserved_22c;  // 0x22c: only cleared (winReInit)
@@ -278,7 +337,7 @@ struct WinWork {
     s32 reserved_28c[4];  // 0x28c: only cleared (winReInit)
     s32 partyFront;    // 0x29c: the place on the wheel at the front
     f32 partyTimer;    // 0x2a0: frames left before the chosen partner takes over
-    s32 partyState;    // 0x2a4
+    s32 partyState;    // 0x2a4: WIN_PARTY_STATE_*
     s32 partySkillCount;  // 0x2a8: the partner's moves shown (its rank plus two)
     s32 partySkill;       // 0x2ac: the move under the cursor
     s32 itemState;       // 0x2b0: WIN_ITEM_STATE_*
@@ -324,8 +383,8 @@ struct WinWork {
     s32 logCursor;  // 0xdf8: the log's chosen button, two to a row
     s32 logTextCount;  // 0xdfc: the log's buttons made (winLogListMake)
     WinLogText logTexts[8];  // 0xe00
-    s32 logMapPlateState;    // 0xf40: the plate of the map's place: 0 out, 1 coming in, 2 in, 3 going out
-    s32 logMapState;         // 0xf44: 0 the map is moved, 1 it zooms (winLogMapPageMain)
+    s32 logMapPlateState;    // 0xf40: WIN_LOG_MAP_PLATE_*
+    s32 logMapState;         // 0xf44: WIN_LOG_MAP_STATE_*
     bool logMapOpen;         // 0xf48
     u8 pad_f49[0xf50 - 0xf49];
     std::vector<wld::fld::data::UIMapData> logEntries;  // 0xf50
@@ -419,8 +478,8 @@ struct WinWork {
     std::vector<WinSoundTrack> soundTracks;  // 0x17d0
     f32 soundTitleScroll;  // 0x17e8: how far the playing tune's title has scrolled by
     s32 settingCursor;  // 0x17ec: the settings menu's button (WIN_SETTING_*)
-    s32 settingState;   // 0x17f0: the button's window open, WIN_SETTING_* + 1; 0 for none
-    s32 settingTitleBackStep;  // 0x17f4: how far the title-back question has come (winSettingTitleBackMain)
+    s32 settingState;   // 0x17f0: WIN_SETTING_STATE_*
+    s32 settingTitleBackStep;  // 0x17f4: TITLEBACK_STEP_* (src/ui/hud/select_window.cpp)
     Selector* settingSelector;  // 0x17f8
     msg::Handle<msg::Message> message;  // 0x1800
     // The vibration and brightness as their windows opened: the settings are saved when they

@@ -3,9 +3,8 @@
 // The script value types math::Vec2, math::Vec3 and math::Vec4 (registered sizes 8, 16 and 16). Vec3 and Vec4
 // extend the SDK's nn::util::Vector3f / Vector4f: one float32x4_t, operated on with NEON. A Vec3 keeps 0 in
 // w, which set_z and the operations that could disturb it restore. Vec2 is two plain floats.
-// Vec3 has a user-provided copy constructor (a copy of the base) and Vec4 a user-declared destructor, so both
-// are returned through memory even though they are copied like plain data. Vec3 has no destructor: arrays of
-// records holding a Vec3 are allocated without a new[] cookie (CTreeWiiU::Load).
+// Vec3 has a copy constructor and Vec4 a destructor of its own, although neither does anything special: the way the
+// original passes and returns the two shows it.
 
 #include <cmath>
 
@@ -94,7 +93,7 @@ public:
 
 class Vec3 : public nn::util::Vector3f {
 public:
-    /** The zero vector, kept in a function-local static (a copy of Vec3Static::Zero's; provisional name). */
+    /** The zero vector. Guess: the name; Vec3Static::Zero, which scripts use, does the same. */
     static const Vec3& Zero();
 
     Vec3() { _v = nn::util::neon::VectorZero(); }

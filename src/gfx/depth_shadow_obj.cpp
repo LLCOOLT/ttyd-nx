@@ -116,8 +116,8 @@ void DepthShadowObj::_drawCommon(CommandBuffer& buffer, int index, bool skips, b
     element::Manager* elements = m_Elements[index].get();
     FrameBuffer* target = m_CasterFrames[index].get();
     u32 mapFlags = m_MapFlags;
-    bool usesColor = (~mapFlags & 5) == 0;
-    cascade->m_UsesAltFormat = (mapFlags & 1) != 0;
+    bool usesColor = (~mapFlags & (MAP_MOMENTS | MAP_LATE_BLUR)) == 0;
+    cascade->m_UsesAltFormat = (mapFlags & MAP_MOMENTS) != 0;
     cascade->m_UsesColor = usesColor;
     if (!skips && target != nullptr) {
         nn::gfx::DepthStencilView* depth = target->getDepthTarget();
@@ -371,7 +371,7 @@ void DepthShadowObj::calc() {
             u8& flags = elements->m_RasterizerStates[variant].GetFlags();
             flags = (flags & ~nn::gfx::RasterizerState::FLAG_DEPTH_CLIP) | depthClipFlag;
         }
-        m_Elements[i]->m_ViewMode = 0;
+        m_Elements[i]->m_ViewMode = element::Manager::VIEW_MODE_MATRIX;
     }
 
     // The box the cascades are fitted around: the map's (m_GetCastBox), the fixed one, or the
@@ -460,10 +460,10 @@ void DepthShadowObj::calc() {
 
     updateReceiverParams(range[1], range[2], range[3]);
 
-    // With the blur of bit 1 of m_MapFlags: the Gaussian weights of m_BlurSamplingCount taps,
+    // With MAP_BLUR: the Gaussian weights of m_BlurSamplingCount taps,
     // m_BlurIntensity * e^-(m_BlurBias * tap)^2 normalized over both sides of the centre, and
     // the filter's constants for the blur textures' side.
-    if ((m_MapFlags & 2) != 0) {
+    if ((m_MapFlags & MAP_BLUR) != 0) {
         s32 count = m_BlurSamplingCount;
         f32 intensity = m_BlurIntensity;
         f32 bias = m_BlurBias;
@@ -502,7 +502,7 @@ void DepthShadowObj::calc() {
     m_CasterCounts[2] = casterCount;
 }
 
-/** Resets the statistics and lets the casters of each cascade drawn this frame collect their elements . */
+/** Resets the statistics and lets the casters of each cascade drawn this frame collect their elements. */
 void DepthShadowObj::prepareDraw() {
     for (s32 i = 0; i < 3; i++) {
         m_DrawnNonBaseCounts[i] = 0;
@@ -719,9 +719,9 @@ inline __attribute__((always_inline)) void DepthShadowObj::resizeCascade(s32 ind
     ResizeCascade(this, s_PresetMapSizes[getMapSizePreset()], getBlurMapSize(), index);
 }
 
-/** Event 0, a change of the screen size: resizes the shadow maps and their blur targets. */
+/** EVENT_RESIZE resizes the shadow maps and their blur targets. */
 bool DepthShadowObj::onEvent(s32 event, const void*) {
-    if (event == 0) {
+    if (event == Renderer::EVENT_RESIZE) {
         s32 preset = getMapSizePreset();
         const s32* sizes = s_PresetMapSizes[preset];
         s32 blurSize = getBlurMapSize();
@@ -732,7 +732,7 @@ bool DepthShadowObj::onEvent(s32 event, const void*) {
         // FAKE: FAKE_BARRIER has no effect; it keeps the order of the writes around it.
         FAKE_BARRIER();
     }
-    return event == 0;
+    return event == Renderer::EVENT_RESIZE;
 }
 
 /** Tells the renderer whether anything was drawn into the maps. */
@@ -765,12 +765,12 @@ static inline void SetCasterFrameInfo(FrameBuffer::Info& info, s32 size) {
     std::memset(info.m_ColorFormats, 0, sizeof(info.m_ColorFormats));
     info.m_ColorFormats[0] = nn::gfx::ImageFormat_R8_G8_B8_A8_Unorm;
     info.m_ColorCount = 1;
-    info.m_ViewKind = 1;
+    info.m_ArrayLength = 1;
     std::memset(info.m_MipCounts, 0, sizeof(info.m_MipCounts));
     info.m_MipCounts[0] = 1;
     info.m_HasColor = false;
     info.m_HasDepth = true;
-    info.m_DepthFormat = static_cast<nn::gfx::ImageFormat>(0xa07);
+    info.m_DepthFormat = nn::gfx::ImageFormat_D16_Unorm;
 }
 
 DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
@@ -892,7 +892,7 @@ DepthShadowObj::DepthShadowObj(Manager& manager, int mapFlags)
         info.SetAddressV(nn::gfx::TextureAddressMode_ClampToEdge);
         info.SetAddressW(nn::gfx::TextureAddressMode_ClampToEdge);
     };
-// Kept (possibly original): the pragma unrolls the loop.
+    // The pragma, which the original may have too, unrolls the loop.
 #pragma unroll
     for (s32 c = 0; c < CASCADE_COUNT; c++) {
         rowMap(0, c).initialize(firstSize, 1, nn::gfx::ImageFormat_R16_G16_Float, nullptr, initRowSampler);
@@ -1001,9 +1001,9 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
             upScales = m_UseUpScale != 0;
         }
     }
-    bool noBlur = (m_MapFlags & 2) == 0;
+    bool noBlur = (m_MapFlags & MAP_BLUR) == 0;
     bool simple = index > 1 || noBlur;
-    bool lateSimple = (m_MapFlags & 4) == 0 || cascade->m_IsDone;
+    bool lateSimple = (m_MapFlags & MAP_LATE_BLUR) == 0 || cascade->m_IsDone;
     if (late && lateSimple) {
         simple = true;
     }
@@ -1045,7 +1045,7 @@ void DepthShadowObj::_drawBlur(CommandBuffer& buffer, int index, bool drawn, boo
         data->scissor[2] = static_cast<s32>(width);
         data->scissor[3] = static_cast<s32>(height);
         buffer.current().SetViewportScissorState(&state);
-        // FAKE: as in onEvent.
+        // FAKE: FAKE_BARRIER has no effect; it keeps the order of the writes around it.
         FAKE_BARRIER();
         nn::gfx::DescriptorSlot sampler = m_BorderLinearSampler.m_Slot;
         buffer.current().SetTextureAndSampler(0, nn::gfx::ShaderStage_Pixel, source, sampler);

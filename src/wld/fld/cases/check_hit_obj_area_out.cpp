@@ -63,6 +63,7 @@ static inline s32 GetCaseType(const Obj* obj) {
     return obj->m_CaseType;
 }
 
+/** IsChrInArea for the front and the back of the character, by IsInAreaOut. */
 static inline bool IsChrInAreaOut(const Obj* obj, const Check_HitObjAreaOut::Param* param,
                                   chr::Chr* chr) {
     s32 type = obj->m_CaseType == collision::hit::HIT_PLACE_NONE ? collision::hit::HIT_PLACE_FRONT : GetCaseType(obj);

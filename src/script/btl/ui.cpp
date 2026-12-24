@@ -465,7 +465,7 @@ static void HealHP(s32 id, s32 num, f32 ox, f32 oy, f32 oz) {
     as::Context::current()->done();
 }
 
-/** The same at a point of the stage. */
+/** Shows the HP that a unit gets back at a point of the stage. */
 static void HealHP(s32 num, f32 x, f32 y, f32 z) {
     btlui::UIDamage* damage = g_BattleWork->m_UIManager->getUI<btlui::UIDamage>();
     f32 scale = btlui::g_DispScale;
@@ -473,7 +473,7 @@ static void HealHP(s32 num, f32 x, f32 y, f32 z) {
     as::Context::current()->done();
 }
 
-/** The same with a size. */
+/** Shows the HP that a unit gets back at a point of the stage, `dispScale` times as large. */
 static void HealHP(s32 num, f32 x, f32 y, f32 z, f32 dispScale) {
     btlui::UIDamage* damage = g_BattleWork->m_UIManager->getUI<btlui::UIDamage>();
     f32 scale = btlui::g_DispScale;
@@ -498,7 +498,7 @@ static void HealFP(s32 id, s32 num, f32 ox, f32 oy, f32 oz) {
     as::Context::current()->done();
 }
 
-/** The same at a point of the stage. */
+/** Shows the FP that a unit gets back at a point of the stage. */
 static void HealFP(s32 num, f32 x, f32 y, f32 z) {
     btlui::UIDamage* damage = g_BattleWork->m_UIManager->getUI<btlui::UIDamage>();
     f32 scale = btlui::g_DispScale;
@@ -522,7 +522,7 @@ static void AudienceAttackButtonStart() {
     as::Context::current()->done();
 }
 
-/** Hides that button. */
+/** Hides the button to press against a member of the audience who throws. */
 static void AudienceAttackButtonEnd() {
     btlui::UIAudienceAttack* attack = g_BattleWork->m_UIManager->getUI<btlui::UIAudienceAttack>();
     if (attack->m_State != 0 && attack->m_State != 3) {
@@ -557,7 +557,7 @@ static UIHandle EntryUIModel3D(const as::string& name, const as::string& folder,
     return UIHandle(ui);
 }
 
-/** The same with a 2D layout. */
+/** Creates a 2D layout UI object of model `model` in folder `folder`, called `name`. */
 static UIHandle EntryUIModel2D(const as::string& name, const as::string& folder, const as::string& model) {
     UIModel* ui = EntryScriptUI<UIModel>();
     ui->loadLayout(name.c_str(), folder.c_str(), model.c_str());
@@ -565,7 +565,10 @@ static UIHandle EntryUIModel2D(const as::string& name, const as::string& folder,
     return UIHandle(ui);
 }
 
-/** The same as a layer, which other objects can follow. */
+/**
+ * Creates a UI object of model `model` in folder `folder`, called `name`, as a layer, which other objects can
+ * follow.
+ */
 static UIHandle EntryUILayer(const as::string& name, const as::string& folder, const as::string& model) {
     UILayer* ui = EntryScriptUI<UILayer>();
     ui->loadLayout(name.c_str(), folder.c_str(), model.c_str());
@@ -698,7 +701,7 @@ static void ChangeAnimeUI(UIHandle handle, const as::string& anime) {
     as::Context::current()->done();
 }
 
-/** The same on channel `ch`. */
+/** Starts the animation `anime` of a picture on channel `ch`. */
 static void ChangeAnimeUI(UIHandle handle, const as::string& anime, s32 ch) {
     UIModel* model = DynamicCast<UIModel>(handle.get());
     if (model != nullptr) {
@@ -931,7 +934,10 @@ static void SetScissorVisibleUI(UIHandle handle, bool visible) {
     as::Context::current()->done();
 }
 
-/** The same for the start and the end of the clipping apart. */
+/**
+ * Turns the two halves of layer `handle`'s clipping on or off: `vis_on` for where it starts, `vis_off` for
+ * where it ends.
+ */
 static void SetScissorVisibleUI(UIHandle handle, bool vis_on, bool vis_off) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
     if (layer != nullptr) {
@@ -1006,7 +1012,7 @@ static void ShowAudienceWindow() {
     as::Context::current()->done();
 }
 
-/** Hides that window. */
+/** Hides the window with the number of the audience. */
 static void HideAudienceWindow() {
     g_BattleWork->m_UIManager->getUI<btlui::UIAudience>()->m_WindowVisible = false;
     as::Context::current()->done();
@@ -1066,7 +1072,7 @@ static void EnableSoundSignalAudienceWindow() {
     as::Context::current()->done();
 }
 
-/** The same, off. */
+/** Turns the sound signals of the audience window's glow off. */
 static void DisableSoundSignalAudienceWindow() {
     g_BattleWork->m_UIManager->getUI<btlui::UIAudience>()->m_Glow->disableSoundSignal();
     as::Context::current()->done();
@@ -1096,7 +1102,7 @@ static void EnableSoundSingnal(UIHandle handle) {
     as::Context::current()->done();
 }
 
-/** The same, off. */
+/** Turns the sound signals of layer `handle`'s model off. */
 static void DisableSoundSingnal(UIHandle handle) {
     UILayer* layer = DynamicCast<UILayer>(handle.get());
     UIModel* model = DynamicCast<UIModel>(handle.get());

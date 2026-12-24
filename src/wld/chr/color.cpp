@@ -35,14 +35,14 @@ void SetBadgeColor(ChrHandle handle) {
 }
 
 /** Gives the character the colours `color`. */
-// FAKE: noinline: main calls it out of line, and clang would inline it.
+// FAKE: noinline: keeps it a function of its own, as in the original.
 __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
     Chr* chr = handle.get();
     Chr* target;
     if (chr == nullptr) {
         goto done;
     }
-    chr->notifyEvent([color](ModelCtrl& loads) {
+    chr->forEachModelLoads([color](ModelCtrl& loads) {
         // The model set and the model of ModelCtrl.
         base::Model* model = loads.m_Model.get();
         s32 count = model->m_Objs.size();
@@ -65,9 +65,7 @@ __attribute__((noinline)) void SetBadgeColor(ChrHandle handle, Color color) {
     });
     target = handle.get();
     target->changeAnime(target->m_ModelLoads.m_AnimeNames[0].c_str(), 0, 0.0f, true, true);
-    // FAKE: the early-out jumps past `message`: clang 13 gives a local that a goto bypasses no
-    // lifetime markers, so StackColoring keeps it apart from the std::function's slot (main's frame
-    // 0x70, the event at sp) while `event` still shares that slot.
+    // FAKE: the early way out jumps past `message`, so that it gets a place of its own on the stack.
     ChrEvent message;
     {
         OnSetBadgeColor event;
@@ -114,9 +112,8 @@ void SetGoldTexture(ChrHandle handle) {
     if (chr == nullptr) {
         return;
     }
-    chr->notifyEvent([](ModelCtrl& loads) {
-        // FAKE: `loads` escapes, so ArgumentPromotion does not turn the handle's fields into values
-        // loaded at the call; main loads them in the lookup's order.
+    chr->forEachModelLoads([](ModelCtrl& loads) {
+        // FAKE: the address of `loads` is taken, so that the handle is passed whole and read in the lookup.
         FAKE_USE_VOLATILE(&loads);
         base::Model* model = loads.m_Model.operator->();
         s32 count = model->m_Objs.size();

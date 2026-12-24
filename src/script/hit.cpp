@@ -26,7 +26,7 @@
 
 using wld::fld::player::GetMario;
 
-// Script constants (registered by address).
+// Constants that the scripts read.
 static const s32 HIT_PLACE_NONE = -1;
 static const s32 HIT_PLACE_FOOT = 0;
 static const s32 HIT_PLACE_HEAD = 1;
@@ -296,7 +296,7 @@ static inline const std::string& GetPointName(const RelayPoint* point) {
     return point->m_Chr != nullptr ? point->m_Name : point->m_Info->getName();
 }
 
-/** The same as characters: each kind's own c_str(). */
+/** The name a point is known by (GetPointName) as characters. */
 static inline const char* GetPointNameText(const RelayPoint* point) {
     if (point->m_Chr != nullptr) {
         return point->m_Name.c_str();
@@ -364,7 +364,10 @@ static bool IsHitChr(s32 hitplace, as::string col_name, s32 targetHitObjType, bo
     return hit;
 }
 
-/** The same for any kind of character. */
+/**
+ * Whether the player touches the character `col_name` ("name/shape") of any kind with `hitplace`; `begin_match`
+ * compares only the start of the name.
+ */
 static bool IsHitChr(s32 hitplace, as::string col_name, bool begin_match) {
     // Any of the kinds from HITOBJTYPE_MOBJ to HITOBJTYPE_AREA.
     if (IsHitChr(hitplace, col_name, HITOBJTYPE_MOBJ, begin_match)) {
@@ -388,7 +391,10 @@ static bool IsHitChr(s32 hitplace, as::string col_name, bool begin_match) {
     return IsHitChr(hitplace, col_name, HITOBJTYPE_AREA, begin_match);
 }
 
-/** The same for any place of the player. */
+/**
+ * Whether the player touches the character `col_name` ("name/shape") of any kind with any part of the body;
+ * `begin_match` compares only the start of the name.
+ */
 static bool IsHitChr(as::string col_name, bool begin_match) {
     // The places from HIT_PLACE_FOOT to 5, all of them tested.
     bool foot = IsHitChr(HIT_PLACE_FOOT, col_name, begin_match);
@@ -466,7 +472,7 @@ static bool CheckLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, co
     return hit;
 }
 
-/** The same for the parts of the map that move. */
+/** Whether a part of the map that moves lies between two points; gives where, and the direction of the face. */
 static bool CheckDynamicCollisionLineSegment(math::Vec3& out_normal, math::Vec3& out_hit_pos, const math::Vec3& start,
                                              const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
@@ -529,7 +535,7 @@ static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end) {
     return MapMeshHitLength(g_CollisionScene, segment);
 }
 
-/** The same, without the meshes of `ignore_flag`. */
+/** How far it is from `start` to the map, on the way to `end`, without the meshes of `ignore_flag`. */
 static f32 CheckLineSegmentLen(const math::Vec3& start, const math::Vec3& end, u64 ignore_flag) {
     as::Context::current()->done();
     CollisionSegment segment;
@@ -569,7 +575,9 @@ static bool IsHitCollision(const as::string& mesh_owner, const as::string& mesh_
     return false;
 }
 
-/** The same with the object's handle. */
+/**
+ * Whether the player touches the mesh `mesh_name` of the object with the handle `mesh_owner` with `hitplace`.
+ */
 static bool IsHitCollision(wld::chr::ChrHandle mesh_owner, const as::string& mesh_name, s32 hitplace) {
     RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {
@@ -641,7 +649,7 @@ static as::string GetHitMeshName(const as::string& mesh_owner, s32 hitplace) {
     return as::string("");
 }
 
-/** The same with the object's handle. */
+/** The mesh of the object with the handle `mesh_owner` the player touches with `hitplace`, or "". */
 static as::string GetHitMeshName(wld::chr::ChrHandle mesh_owner, s32 hitplace) {
     RelayTable& table = GetRelayTable();
     if (hitplace == HIT_PLACE_NONE) {

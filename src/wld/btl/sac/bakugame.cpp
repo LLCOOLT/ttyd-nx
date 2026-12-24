@@ -486,7 +486,7 @@ static void bakuGameEnemySurpriseReset() {
                 };
                 char* head_bytes = reinterpret_cast<char*>(
                     __builtin_annotation(reinterpret_cast<uintptr_t>(head), "fake"));
-                // FAKE: the same for the string, so that it is read and not turned into constants.
+                // FAKE: hides the string's address, so that the string is read and not turned into constants.
                 const char* pose = reinterpret_cast<const char*>(
                     __builtin_annotation(reinterpret_cast<uintptr_t>("N_Head_WaitA1"), "fake"));
                 UnalignedU64 lo = *reinterpret_cast<const UnalignedU64*>(pose);
@@ -535,7 +535,7 @@ __attribute__((used)) static void bakuGameMarioSurprise(BTLUNIT* mario, BTLUNIT*
     if (party == nullptr) {
         return;
     }
-    // FAKE: the hint makes the partner's absence unlikely, but not rare (see above).
+    // FAKE: the hint makes the partner's absence unlikely, but not rare, which decides how the kinds are compared below.
     if (__builtin_expect_with_probability(!bakuGamePartyExist(party), 0, 0.9)) {
         return;
     }
@@ -965,8 +965,10 @@ s32 BakuGameMain(bool first, s32 marioId, s32 partyId, s32& holder, s32& gauge, 
         sprintf(path, "contents:/%s.bfres", "character/pera/HEIBL_Audience");
         ac->m_BakuHeihoRes = res::g_ResManager->load<res::ResModel>(path);
         res::g_ResManager->popCategory();
-        // m_Scenes read as ten 0x20-byte camera/scene pairs (as UIModel::loadLayout does); pair 5
-        // is the battle's 3D scene.
+        /**
+         * m_Scenes read as ten 0x20-byte camera/scene pairs (as UIModel::loadLayout does); pair 5
+         * is the battle's 3D scene.
+         */
         struct CameraScene {
             gfx::Camera* m_Camera;
             gfx::SceneObj* m_Scene;

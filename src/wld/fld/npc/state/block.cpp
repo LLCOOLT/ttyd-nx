@@ -1,6 +1,7 @@
 // An NPC's Block state (wld::fld::npc::state::Block).
 
 #include "wld/fld/npc/state.h"
+#include "wld/fld/constants.h"
 #include "wld/fld/player/manager.h"
 #include "wld/fld/player/player.h"
 
@@ -9,7 +10,7 @@ namespace fld {
 namespace npc {
 namespace state {
 
-Block::Block(const char* name, s32 id) : State(name, id) {}
+Block::Block(const char* name, s32 id) : NpcState(name, id) {}
 
 void Block::update(Npc* npc) {}
 
@@ -20,12 +21,11 @@ void Block::enter(Npc* npc) {
 }
 
 /**
- * Whether the NPC's access is offered for talking: both bytes of its flags set and the balloon
- * of a talk (sub type 2).
+ * Whether the NPC's access has been offered for a talk, this frame and the one before.
  */
 static inline bool IsTalkAccess(const chr::Access* access) {
     return access != nullptr && access->offered && access->offeredSeen &&
-           access->balloonSubType == 2;
+           access->accessType == ACCESS_TYPE_TALK;
 }
 
 /** Reacts to a hit, starts a talk, or goes back to normal once Mario is out of the way. */
