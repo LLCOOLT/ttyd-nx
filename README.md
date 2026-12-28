@@ -8,7 +8,7 @@ Paper Mario: The Thousand-Year Door (Nintendo Switch)
 
 A matching decompilation of Paper Mario: The Thousand-Year Door for the Nintendo Switch, versions 1.0.0 and 1.0.1. The game's code is rebuilt as C++ that compiles to the same instructions as the original, function by function.
 
-This repository does **not** contain any game executables, assets or keys. You need your own copy of the game to build it.
+This repository does **not** contain any game executables, assets or console keys. You need your own copy of the game to build it. The one key in the source is the game's own for its save files, which is part of the code (`src/save/storage.cpp`).
 
 ## Status
 
@@ -70,6 +70,7 @@ A good build ends with a line that starts with `GATE OK`.
 The project's own code is under the MIT licence: [LICENSE](LICENSE). Third-party code keeps its own licence; see [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md). Thanks to the authors of:
 
 - [AngelScript](https://www.angelcode.com/angelscript/) by Andreas Jonsson, included under the zlib licence.
+- The [GameCube decompilation](https://github.com/LLCOOLT/ttyd) and [doldecomp/ttyd](https://github.com/doldecomp/ttyd) by NWPlayer123, which it began from, under the MIT licence.
 - [LLVM](https://llvm.org/) (clang 13 and ld.lld) and [Zig](https://ziglang.org/) 0.9.1 for the headers.
 - [Ghidra](https://github.com/NationalSecurityAgency/ghidra), [Capstone](https://www.capstone-engine.org/) and [pyelftools](https://github.com/eliben/pyelftools).
 - `tools/ninja_syntax.py` from the [Ninja](https://ninja-build.org/) project.
