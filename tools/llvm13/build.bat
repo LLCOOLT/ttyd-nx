@@ -15,7 +15,13 @@ pushd "%ROOT%" || exit /b 1
 set ROOT=%CD%
 popd
 rem In a git worktree: use the main checkout's compilers directory.
-for /f "delims=" %%d in ('git -C "%ROOT%" rev-parse --path-format=absolute --git-common-dir') do set COMMON=%%d
+rem The quotes around --path-format=absolute matter: cmd splits an unquoted = into two arguments.
+set COMMON=
+for /f "delims=" %%d in ('git -C "%ROOT%" rev-parse "--path-format=absolute" --git-common-dir') do set COMMON=%%d
+if not defined COMMON (
+  echo git could not find this repository: clone it with git, then run this script again.
+  exit /b 1
+)
 for %%d in ("%COMMON%\..") do set MAIN=%%~fd
 set C=%MAIN%\compilers
 set SRC=%C%\llvm-13-src

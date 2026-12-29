@@ -286,7 +286,7 @@ def main():
         a.mllvm_cc = os.environ.get("TTYD_MLLVM_CC", "").split()
     if a.compiler is None:
         sys.exit("patched clang 13 not found: compilers/llvm-13-patched/bin (this checkout or the main one).\n"
-                 "Build it once with tools/llvm13/build.sh, on Windows tools\\llvm13\\build.bat (docs/BUILDING.md).\n"
+                 "Build it once with tools/llvm13/build.sh, on Windows ./tools/llvm13/build.bat (docs/BUILDING.md).\n"
                  "Zig's clang is not used by default: it lacks -aarch64-trap-a32-udf, so the deleting destructors of\n"
                  "abstract classes don't match.\n"
                  "To build with another compiler anyway, pass --compiler or set $TTYD_COMPILER.")

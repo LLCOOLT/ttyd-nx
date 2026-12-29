@@ -24,7 +24,7 @@ Live progress map (the interactive version of the treemap above): [1.0.1](https:
 
 ## Quick build
 
-You need Python 3, [ninja](https://github.com/ninja-build/ninja/releases), the headers of Zig 0.9.1 and a patched clang 13.0.1, which you build once (30 to 60 minutes). [docs/BUILDING.md](docs/BUILDING.md) has the steps for each.
+You need git, Python 3.12 or newer, [ninja](https://github.com/ninja-build/ninja/releases), the headers of Zig 0.9.1 and a patched clang 13.0.1, which you build once (20 to 60 minutes). [docs/BUILDING.md](docs/BUILDING.md) has the steps for each.
 
 ```sh
 git clone https://github.com/LLCOOLT/ttyd-nx.git
@@ -33,6 +33,8 @@ python -m venv .venv
 source .venv/bin/activate    # Windows, in Git Bash: source .venv/Scripts/activate
 pip install -r requirements.txt
 python tools/setup.py --version 1.0.1 --nso <exefs/main of the 1.0.1 update>
+# Once: get the Zig 0.9.1 headers and build the compiler (docs/BUILDING.md)
+bash tools/llvm13/build.sh   # Windows, in Git Bash: ./tools/llvm13/build.bat
 python configure.py
 ninja
 bash tools/gate.sh

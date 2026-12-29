@@ -170,7 +170,7 @@ The compiler is clang 13.0.1 from the public LLVM source with two small patches.
 
 `tools/llvm13/lld-cache.patch` changes only the linker. It makes the ThinLTO cache work together with `--save-temps`, so that a build after a small change is faster. The code stays the same.
 
-**Building it.** Run `tools\llvm13\build.bat` on Windows or `bash tools/llvm13/build.sh` on Linux and macOS. [BUILDING.md](BUILDING.md#compiler) lists what they need. Steps that are already done are skipped, so a script can be started again after an error. When a patch has changed since you built the compiler, reset the source first, which undoes the old patch, and run the script again:
+**Building it.** Run `tools\llvm13\build.bat` on Windows (in Git Bash `./tools/llvm13/build.bat`) or `bash tools/llvm13/build.sh` on Linux and macOS. [BUILDING.md](BUILDING.md#compiler) lists what they need. Steps that are already done are skipped, so a script can be started again after an error. When a patch has changed since you built the compiler, reset the source first, which undoes the old patch, and run the script again:
 
 ```
 git -C compilers/llvm-13-src checkout -- clang llvm lld

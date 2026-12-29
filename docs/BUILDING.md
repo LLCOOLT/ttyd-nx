@@ -11,7 +11,7 @@ The build compiles the code and compares it with the original, function by funct
 
 ## Dependencies and setup
 
-You need Python 3.12 or newer, Ninja (on `PATH`; `tools/gate.sh` also finds it in `compilers/ninja/`) and the `main` file of your own copy of the game. Everything below goes under `compilers/` and `orig/`, which git ignores, so none of it is ever committed.
+You need git, Python 3.12 or newer, Ninja (on `PATH`; `tools/gate.sh` also finds it in `compilers/ninja/`) and the `main` file of your own copy of the game. Everything below goes under `compilers/` and `orig/`, which git ignores, so none of it is ever committed.
 
 ### Python packages
 
@@ -49,7 +49,7 @@ This reads your 1.0.1 executable and writes `build/tables/vtables.csv` (every vt
 
 ### Headers
 
-The libc++, musl and clang builtin headers come from Zig 0.9.1. On Linux or macOS run `pip install ziglang==0.9.1` in the same virtual environment. On Windows unzip the release to `compilers/zig-windows-x86_64-0.9.1/`. `configure.py` finds either.
+The libc++, musl and clang builtin headers come from Zig 0.9.1. On Linux or macOS run `pip install ziglang==0.9.1` in the same virtual environment. On Windows download [zig-windows-x86_64-0.9.1.zip](https://ziglang.org/download/0.9.1/zig-windows-x86_64-0.9.1.zip) and unzip it in `compilers/` (create that folder first), which gives `compilers/zig-windows-x86_64-0.9.1/`. `configure.py` finds either.
 
 ### Compiler
 
@@ -57,10 +57,12 @@ The build uses clang 13.0.1 with `tools/llvm13/fork-options.patch`, which adds o
 
 ```
 bash tools/llvm13/build.sh      # Linux, macOS: needs git, cmake, ninja and a C++ compiler
-tools\llvm13\build.bat          # Windows: Visual Studio Build Tools 2022 with the MSVC 14.29 toolset
+./tools/llvm13/build.bat        # Windows, in Git Bash: needs Visual Studio Build Tools 2022 with the MSVC 14.29 toolset
 ```
 
-It fetches `llvmorg-13.0.1`, applies the patches and puts `clang` and `ld.lld` in `compilers/llvm-13-patched/bin/`, where `configure.py` looks (worktrees share the main checkout's copy). Expect 30 to 60 minutes and 2 to 2.5 GB of disk. Both scripts run 8 compile jobs at a time; set `NJ` to change that, such as `NJ=4`.
+It fetches `llvmorg-13.0.1`, applies the patches and puts `clang` and `ld.lld` in `compilers/llvm-13-patched/bin/`, where `configure.py` looks (worktrees share the main checkout's copy). Expect 20 to 60 minutes and 2 to 2.5 GB of disk. Both scripts run 8 compile jobs at a time; set `NJ` to change that, such as `NJ=4`.
+
+In cmd or PowerShell the Windows script is `tools\llvm13\build.bat`. In the Visual Studio Installer, choose "Desktop development with C++" with its CMake tools, and add "MSVC v142 - VS 2019 C++ x64/x86 build tools (v14.29-16.11)" under Individual components.
 
 On Windows the script also needs git, Python and Ninja (on `PATH` or in `compilers\ninja\`). It uses the CMake that comes with Visual Studio. It looks for Visual Studio in `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools`; for another edition or folder, set `VSDIR` to that folder first.
 
@@ -81,7 +83,9 @@ ninja
 bash tools/gate.sh
 ```
 
-`ninja` compiles AngelScript to `build/obj/`, compiles the game code to bitcode in `build/bc/` and links it with ThinLTO into `build/lto/`.
+`ninja` compiles AngelScript to `build/obj/`, compiles the game code to bitcode in `build/bc/` and links it with ThinLTO into `build/lto/`. The first build takes about 10 minutes with 8 jobs. `build/` takes 3.2 GB; allow about 7 GB for everything. The linker's warning `cannot find entry symbol _start` is expected.
+
+To use fewer processor cores, run `ninja -j 4`. `NINJA_JOBS=4` does the same for `tools/gate.sh`, and `TTYD_LTO_JOBS=4`, set before `configure.py`, limits the link.
 
 `tools/gate.sh` needs a Bash shell; on Windows, Git Bash will do. It builds what has changed, checks every function marked `O` (matching) in `data/functions.csv`, and checks that these functions refer to the right variables, tables and callees. The line that starts with `GATE` is the result:
 
